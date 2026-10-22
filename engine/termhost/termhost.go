@@ -1,0 +1,415 @@
+// termhost.go
+// Author: Kennt Kim
+// Created: 2026-10-14 · Last updated: 2026-10-23
+//
+// Purpose: one live terminal — a program reached through a Link (link.go), the emulator that models
+// its screen (package term), and the plumbing between them (Docs/DESIGN.md §3, §5).
+//
+// Notes:
+// - Taken from SiliconDesk's host/internal/termhost/termhost.go on 2026-10-23. Changed: the
+//   program is reached through a Link, not only a keeper connection, and is started by the
+//   engine's user (launch.go, keeper.Start); a link that ends without the program's exit is
+//   reported as lost (OnLost), never as the program's end — SiliconDesk's reported it as an exit
+//   with code -1, which made a shell another device took over look ended (DESIGN.md §10).
+// - Every link begins with a replay: a keeper's of the program's recent output, which rebuilds
+//   the screen in a fresh emulator; a link with no memory (a plain SSH shell) an empty one.
+//   Replies the emulator would send for replayed output (cursor reports and the like) are not
+//   sent. After the replay a full-screen program (alternate screen) gets its size nudged so it
+//   redraws.
+// - Goroutines: a reader feeds the link's output into the emulator and calls Config.OnChange,
+//   and reports the exit through Config.OnExit or the loss through Config.OnLost; a writer drains
+//   queued input (user input and the emulator's replies) to the link. The emulator is guarded by
+//   mu; everything else the owner calls (Input, Resize, Frame, Close, Detach) takes mu too, so the
+//   owner needs no locking.
+// - OnChange, OnExit, OnLost, OnClipboard, OnNotify, OnBell, OnStatus and OnCommandFinished run on
+//   those goroutines (or the caller's, for EndActive) and must not block; OnChange is never called
+//   with mu held. Text the program put on the clipboard, and notifications and bells it asked for,
+//   while its old output was replayed are not passed on: they belong to an earlier time. Its status
+//   is: after the replay, once, as `restored` (state as found, not news — SiliconDesk's SDTERM-2.md
+//   §3.2). Commands that ended in the replay are not reported either, and a command begun in it has
+//   no known start unless the shell gave one (shell integration).
+// - Close hangs the program up (SIGHUP, through the link); Detach leaves it to its keeper, when
+//   the link has one, for the next attach.
+// - Input that the program does not read piles up to maxPendingInput bytes; beyond that new input
+//   is dropped rather than holding memory without bound.
+
+//go:build unix
+
+package termhost
+
+import (
+	"errors"
+	"os"
+	"sync"
+	"time"
+
+	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	"github.com/kennss/sdTerm/engine/keeper"
+	"github.com/kennss/sdTerm/engine/term"
+)
+
+const maxPendingInput = 4 << 20
+
+// Config is the owner's part of a terminal: how the emulator answers, and the callbacks.
+type Config struct {
+	HistoryLimit int
+	// Colors answer the program's colour queries (term.Colors).
+	Colors term.Colors
+	// Name is how the terminal names itself to a program that asks (term.Options.Name).
+	Name string
+	// Hostname is the name of the machine the program runs on, to tell its own directories from
+	// another host's (OSC 7); empty: this machine's.
+	Hostname string
+	OnChange func()
+	// OnExit reports the program's end; the terminal keeps its last screen.
+	OnExit func(code int, signal string)
+	// OnLost reports that the link ended without the program's exit: another device took the
+	// keeper over (takenOver), or the connection or the keeper went away (err). The program may
+	// still run; the owner decides whether to attach again.
+	OnLost func(takenOver bool, err error)
+	// OnClipboard receives text the program puts on the clipboard (OSC 52); nil ignores it.
+	OnClipboard func(text string)
+	// OnNotify receives a notification the program asked for (OSC 9, 777, 99); nil ignores it.
+	OnNotify func(title, body string)
+	// OnBell is called at each bell (BEL) the program rings, in order with the notifications; nil
+	// ignores bells.
+	OnBell func()
+	// OnStatus receives the program's status when it changes (OSC 7501, OSC 9;4), and once after
+	// the replay when there is one (restored); nil ignores it.
+	OnStatus func(status term.Status, restored bool)
+	// OnCommandFinished receives each command shell integration reports ended (OSC 133); nil
+	// ignores them.
+	OnCommandFinished func(term.CommandFinished)
+	// Triggers are looked for from the start, replayed output included (term.Trigger); OnTriggered
+	// receives the lines that match one that notifies — never in replayed output.
+	Triggers    []term.Trigger
+	OnTriggered func(term.Triggered)
+}
+
+// Terminal is a running (or exited) program reached through a link.
+type Terminal struct {
+	mu        sync.Mutex
+	emu       *term.Terminal
+	link      Link
+	info      LinkInfo
+	replaying bool
+	meta      keeper.Meta
+
+	inMu      sync.Mutex
+	inCond    *sync.Cond
+	inPending [][]byte
+	inBytes   int
+	inClosed  bool
+
+	closeOnce sync.Once
+}
+
+// Attach starts a terminal on a link: the emulator, the reader and the writer. The link's replay
+// comes first and rebuilds the screen silently.
+func Attach(link Link, info LinkInfo, cfg Config) *Terminal {
+	cols, rows := info.Columns, info.Rows
+	if cols <= 0 || rows <= 0 {
+		cols, rows = term.DefaultColumns, term.DefaultRows
+	}
+	t := &Terminal{link: link, info: info, replaying: true, meta: info.Meta}
+	t.inCond = sync.NewCond(&t.inMu)
+	clipboard := func(text string) {
+		// Called from the emulator, under mu.
+		if !t.replaying && cfg.OnClipboard != nil {
+			cfg.OnClipboard(text)
+		}
+	}
+	notify := func(title, body string) {
+		if !t.replaying && cfg.OnNotify != nil {
+			cfg.OnNotify(title, body)
+		}
+	}
+	bell := func() {
+		if !t.replaying && cfg.OnBell != nil {
+			cfg.OnBell()
+		}
+	}
+	var emu *term.Terminal
+	status := func() {
+		if !t.replaying && cfg.OnStatus != nil {
+			cfg.OnStatus(emu.Status(), false)
+		}
+	}
+	finished := func(c term.CommandFinished) {
+		if !t.replaying && cfg.OnCommandFinished != nil {
+			cfg.OnCommandFinished(c)
+		}
+	}
+	triggered := func(h term.Triggered) {
+		if !t.replaying && cfg.OnTriggered != nil {
+			cfg.OnTriggered(h)
+		}
+	}
+	// Replayed output was written at some earlier time: a command begun in it has no known start
+	// unless the shell gave one (term.Options.Now).
+	now := func() time.Time {
+		if t.replaying {
+			return time.Time{}
+		}
+		return time.Now()
+	}
+	host := cfg.Hostname
+	if host == "" {
+		host, _ = os.Hostname()
+	}
+	emu = term.New(term.Options{Columns: cols, Rows: rows, HistoryLimit: cfg.HistoryLimit, Colors: cfg.Colors,
+		Reply: t.reply, Clipboard: clipboard, Notify: notify, Bell: bell, StatusChanged: status, CommandFinished: finished,
+		Now: now, Hostname: host, Name: cfg.Name, Triggered: triggered})
+	emu.SetTriggers(cfg.Triggers)
+	t.emu = emu
+	go t.writeLoop()
+	go func() {
+		exited := false
+		// The replay is gathered and written at its end: a replay of keeper.KeptBytes was cut,
+		// and keepers of earlier builds cut it anywhere (keeper.CleanStart).
+		var replay []byte
+		err := link.ReadEvents(keeper.Events{
+			Output: func(b []byte) {
+				t.mu.Lock()
+				if t.replaying {
+					replay = append(replay, b...)
+					t.mu.Unlock()
+					return
+				}
+				t.emu.Write(b)
+				t.mu.Unlock()
+				cfg.OnChange()
+			},
+			ReplayEnd: func() {
+				t.mu.Lock()
+				if len(replay) >= keeper.KeptBytes {
+					replay = keeper.CleanStart(replay)
+				}
+				t.emu.Write(replay)
+				replay = nil
+				found := t.emu.Status()
+				t.mu.Unlock()
+				t.replayed()
+				if cfg.OnStatus != nil && (found.State != "" || found.Progress >= 0 || found.Indeterminate) {
+					cfg.OnStatus(found, true)
+				}
+				cfg.OnChange()
+			},
+			Exit: func(e keeper.Exit) {
+				exited = true
+				cfg.OnExit(e.Code, e.Signal)
+			},
+		})
+		t.stopInput()
+		if !exited && cfg.OnLost != nil {
+			cfg.OnLost(errors.Is(err, keeper.ErrTakenOver), err)
+		}
+	}()
+	return t
+}
+
+// Status returns the program's status now (term.Status).
+func (t *Terminal) Status() term.Status {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.emu.Status()
+}
+
+// EndActive ends the program's working and blocked status records: the owner saw the program
+// that set them end (term.Terminal.EndActive). OnStatus follows when that changed anything.
+func (t *Terminal) EndActive() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.emu.EndActive()
+}
+
+// SetTriggers replaces the patterns looked for in the program's output (term.Trigger).
+func (t *Terminal) SetTriggers(triggers []term.Trigger) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.emu.SetTriggers(triggers)
+}
+
+// CommandRanElsewhere says the program in front runs on another host (term.Terminal's): true when a
+// prompt's mark changed, for a frame to carry it.
+func (t *Terminal) CommandRanElsewhere() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.emu.CommandRanElsewhere()
+}
+
+// PID is the program's process id (the shell, a session leader of its own), or 0 when not known.
+func (t *Terminal) PID() int { return t.info.PID }
+
+// replayed ends the replay: replies flow again, and a full-screen program is made to redraw.
+func (t *Terminal) replayed() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.replaying = false
+	if t.emu.AltScreen() {
+		cols, rows := t.emu.Columns(), t.emu.Rows()
+		_ = t.link.Resize(cols, max(1, rows-1))
+		_ = t.link.Resize(cols, rows)
+	}
+}
+
+// reply is the emulator's answer to the program (called with mu held, from Write).
+func (t *Terminal) reply(b []byte) {
+	if t.replaying {
+		return // an answer to old output would arrive as stray input
+	}
+	t.queueInput(b)
+}
+
+func (t *Terminal) writeLoop() {
+	for {
+		t.inMu.Lock()
+		for len(t.inPending) == 0 && !t.inClosed {
+			t.inCond.Wait()
+		}
+		if t.inClosed {
+			t.inMu.Unlock()
+			return
+		}
+		batch := t.inPending
+		t.inPending, t.inBytes = nil, 0
+		t.inMu.Unlock()
+		for _, b := range batch {
+			if err := t.link.Input(b); err != nil {
+				return
+			}
+		}
+	}
+}
+
+// queueInput hands bytes to the writer without blocking.
+func (t *Terminal) queueInput(b []byte) {
+	if len(b) == 0 {
+		return
+	}
+	t.inMu.Lock()
+	defer t.inMu.Unlock()
+	if t.inClosed || t.inBytes+len(b) > maxPendingInput {
+		return
+	}
+	t.inPending = append(t.inPending, append([]byte(nil), b...))
+	t.inBytes += len(b)
+	t.inCond.Signal()
+}
+
+// Write queues bytes for the program's input, unchanged (TerminalWrite).
+func (t *Terminal) Write(b []byte) { t.queueInput(b) }
+
+// Paste queues text for the program's input as a paste, bracketed when it asked (TerminalWrite
+// with paste).
+func (t *Terminal) Paste(text string) {
+	t.mu.Lock()
+	b := t.emu.EncodePaste(text)
+	t.mu.Unlock()
+	t.queueInput(b)
+}
+
+// Input encodes user input for the program according to its modes (PROTOCOL.md §7.5).
+func (t *Terminal) Input(in *pb.TerminalInput) {
+	t.mu.Lock()
+	var b []byte
+	switch k := in.GetKind().(type) {
+	case *pb.TerminalInput_Text:
+		b = []byte(k.Text)
+	case *pb.TerminalInput_Key:
+		b = t.emu.EncodeKey(term.Key(k.Key.GetCode()), term.Mod(k.Key.GetModifiers()), k.Key.GetText())
+	case *pb.TerminalInput_Paste:
+		b = t.emu.EncodePaste(k.Paste)
+	case *pb.TerminalInput_Mouse:
+		m := k.Mouse
+		b = t.emu.EncodeMouse(term.MouseAction(m.GetAction()), term.MouseButton(m.GetButton()),
+			int(m.GetColumn()), int(m.GetRow()), term.Mod(m.GetModifiers()))
+	case *pb.TerminalInput_Focus:
+		b = t.emu.EncodeFocus(k.Focus)
+	}
+	t.mu.Unlock()
+	t.queueInput(b)
+}
+
+// Resize changes the pseudo-terminal's size (the program gets SIGWINCH) and the screen's.
+func (t *Terminal) Resize(cols, rows int) {
+	if cols <= 0 || rows <= 0 || cols > 1000 || rows > 1000 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if cols == t.emu.Columns() && rows == t.emu.Rows() {
+		return
+	}
+	t.emu.Resize(cols, rows)
+	_ = t.link.Resize(cols, rows)
+}
+
+// SetColors sets what the program's colour queries answer.
+func (t *Terminal) SetColors(c term.Colors) {
+	t.mu.Lock()
+	t.emu.SetColors(c)
+	t.mu.Unlock()
+}
+
+// Info returns the title and working directory the program reported.
+func (t *Terminal) Info() (title, dir string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.emu.Title(), t.emu.WorkingDirectory()
+}
+
+// Remember tells the link's keeper the title and directory to describe the terminal with, when
+// they change; a link without a keeper ignores it.
+func (t *Terminal) Remember(title, dir string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if title == t.meta.Title && dir == t.meta.Directory {
+		return
+	}
+	t.meta.Title, t.meta.Directory = title, dir
+	_ = t.link.SetMeta(t.meta)
+}
+
+// RememberRestorationID tells the link's keeper the owner's name for the terminal's window, when it
+// changes.
+func (t *Terminal) RememberRestorationID(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if id == t.meta.RestorationID {
+		return
+	}
+	t.meta.RestorationID = id
+	_ = t.link.SetMeta(t.meta)
+}
+
+// SyncHeld reports whether the program holds synchronized output (DECSET 2026).
+func (t *Terminal) SyncHeld() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.emu.SyncOutput()
+}
+
+// Close hangs up: the program's process group gets SIGHUP, and its keeper, if it has one, ends.
+func (t *Terminal) Close() {
+	t.closeOnce.Do(func() {
+		t.stopInput()
+		t.link.Hangup()
+	})
+}
+
+// Detach leaves the program to its keeper for the next attach; a link without a keeper ends it.
+func (t *Terminal) Detach() {
+	t.closeOnce.Do(func() {
+		t.stopInput()
+		t.link.Close()
+	})
+}
+
+func (t *Terminal) stopInput() {
+	t.inMu.Lock()
+	t.inClosed = true
+	t.inPending = nil
+	t.inCond.Broadcast()
+	t.inMu.Unlock()
+}

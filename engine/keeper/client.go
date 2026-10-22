@@ -1,0 +1,264 @@
+// client.go
+// Author: Kennt Kim
+// Created: 2026-10-14 · Last updated: 2026-10-23
+//
+// Purpose: a client's side of the keeper protocol (Docs/KEEPER.md): starting a keeper for a new
+// terminal, connecting to one (new or left from before), reading its output and exit, sending
+// input, sizes and what to remember, and listing the keepers in a folder.
+//
+// Notes:
+// - Taken from SiliconDesk's host/internal/keeper/client.go on 2026-10-23. Changed: a connection is
+//   any byte stream (NewConn), so a keeper reached over SSH through `attach` is one too
+//   (Docs/DESIGN.md §5.3); ReadEvents returns ErrTakenOver when another client took the keeper
+//   over; List reads the keepers' descriptions without connecting to any. Where these notes say
+//   "session", read the client.
+// - Start runs `command` (the session binary with "keep", or a test helper) in a session of its own
+//   (Setsid), so it is not in the session's process group and outlives it; the session reaps it if
+//   it ends first.
+// - Writes come from the session's loop and its goroutines alike; they are serialised.
+// - Closing a Conn without Hangup detaches: the keeper keeps the program for the next session.
+
+//go:build unix
+
+package keeper
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// helloTimeout is how long a new connection waits for the keeper's Hello.
+const helloTimeout = 5 * time.Second
+
+// Conn is a client's connection to one keeper.
+type Conn struct {
+	Hello Hello
+	conn  io.ReadWriteCloser
+	r     *bufio.Reader
+	wmu   sync.Mutex
+}
+
+// SocketPath is where the keeper with this id listens in dir.
+func SocketPath(dir, id string) string { return filepath.Join(dir, id+".sock") }
+
+// Start runs a keeper for cfg with command and connects to it.
+func Start(command []string, cfg Config, timeout time.Duration) (*Conn, error) {
+	in, err := json.Marshal(cfg)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(command[0], command[1:]...)
+	cmd.Stdin = strings.NewReader(string(in))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("start keeper: %w", err)
+	}
+	go func() { _ = cmd.Wait() }() // reaped if it ends while this session runs
+
+	answer := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(out).ReadString('\n')
+		answer <- strings.TrimSpace(line)
+	}()
+	select {
+	case line := <-answer:
+		if line != "ready" {
+			if line == "" {
+				line = "the keeper ended without an answer"
+			}
+			return nil, errors.New(strings.TrimPrefix(line, "error: "))
+		}
+	case <-time.After(timeout):
+		_ = cmd.Process.Kill()
+		return nil, errors.New("the keeper did not start in time")
+	}
+	return Dial(cfg.Socket)
+}
+
+// Dial connects to a keeper's socket and reads its Hello; the kept output follows on ReadEvents.
+func Dial(socket string) (*Conn, error) {
+	conn, err := net.DialTimeout("unix", socket, 2*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	return NewConn(conn)
+}
+
+// NewConn reads a keeper's Hello from a stream that reaches it — a socket, or a relay such as
+// `sdterm-keeper attach` over SSH — and returns the connection; the kept output follows on
+// ReadEvents. The stream is closed when no Hello comes within helloTimeout.
+func NewConn(rw io.ReadWriteCloser) (*Conn, error) {
+	c := &Conn{conn: rw, r: bufio.NewReaderSize(rw, 256*1024)}
+	timer := time.AfterFunc(helloTimeout, func() { rw.Close() })
+	kind, payload, err := readFrame(c.r)
+	if !timer.Stop() && err != nil {
+		err = errors.New("keeper: no Hello in time")
+	}
+	if err == nil && kind != frameHello {
+		err = errors.New("keeper: expected Hello")
+	}
+	if err == nil {
+		err = json.Unmarshal(payload, &c.Hello)
+	}
+	if err != nil {
+		rw.Close()
+		return nil, err
+	}
+	return c, nil
+}
+
+// Events are what ReadEvents delivers, from its goroutine.
+type Events struct {
+	Output    func([]byte)
+	ReplayEnd func()
+	Exit      func(Exit)
+}
+
+// ReadEvents reads the keeper's frames until the connection ends; it returns that error.
+func (c *Conn) ReadEvents(ev Events) error {
+	for {
+		kind, payload, err := readFrame(c.r)
+		if err != nil {
+			return err
+		}
+		switch kind {
+		case frameOutput:
+			ev.Output(payload)
+		case frameReplayEnd:
+			ev.ReplayEnd()
+		case frameExit:
+			var e Exit
+			if json.Unmarshal(payload, &e) == nil {
+				ev.Exit(e)
+			}
+		case frameTakenOver:
+			c.conn.Close()
+			return ErrTakenOver
+		}
+	}
+}
+
+func (c *Conn) send(kind byte, payload []byte) error {
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	return writeBytesOrEmpty(c.conn, kind, payload)
+}
+
+func writeBytesOrEmpty(w io.Writer, kind byte, payload []byte) error {
+	if len(payload) == 0 {
+		return writeFrame(w, kind, nil)
+	}
+	return writeBytes(w, kind, payload)
+}
+
+// Input writes to the program's input.
+func (c *Conn) Input(b []byte) error {
+	if len(b) == 0 {
+		return nil
+	}
+	return c.send(frameInput, b)
+}
+
+// Resize sets the pseudo-terminal's size.
+func (c *Conn) Resize(cols, rows int) error { return c.send(frameResize, resizePayload(cols, rows)) }
+
+// SetMeta tells the keeper what to remember for the next session.
+func (c *Conn) SetMeta(m Meta) error {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	return c.send(frameMeta, b)
+}
+
+// Hangup ends the terminal: the program gets SIGHUP and the keeper exits.
+func (c *Conn) Hangup() {
+	_ = c.send(frameHangup, nil)
+	c.conn.Close()
+}
+
+// Stop ends the program gently — SIGTERM, then SIGKILL if it is still there after the keeper's
+// grace period — and then the keeper. The connection stays open: the program's Exit comes on it.
+func (c *Conn) Stop() error { return c.send(frameStop, nil) }
+
+// Close detaches: the keeper keeps the program for the next session.
+func (c *Conn) Close() { c.conn.Close() }
+
+// DescriptionPath is the description file beside a keeper's socket (Description).
+func DescriptionPath(socket string) string { return strings.TrimSuffix(socket, ".sock") + ".json" }
+
+// List returns the description of every keeper in dir without connecting to any (connecting
+// takes a keeper over). A description whose keeper is gone is stale and removed with its socket;
+// so is a socket left with no description by a keeper that died.
+func List(dir string) []Description {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []Description
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		b, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var d Description
+		if json.Unmarshal(b, &d) != nil || d.KeeperPID <= 0 || !alive(d.KeeperPID) {
+			_ = os.Remove(path)
+			_ = os.Remove(strings.TrimSuffix(path, ".json") + ".sock")
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// alive reports whether process pid exists.
+func alive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+// Discover returns the Hello of every keeper listening in dir; sockets nobody answers on are
+// removed. It connects to each — taking each over from whoever held it — and closes the
+// connection again: for tests and repair only. Clients list keepers with List.
+func Discover(dir string) []Hello {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []Hello
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".sock") {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		c, err := Dial(path)
+		if err != nil {
+			_ = os.Remove(path)
+			continue
+		}
+		out = append(out, c.Hello)
+		c.Close()
+	}
+	return out
+}
