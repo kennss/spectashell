@@ -1,0 +1,5 @@
+# sdTerm — files git should never track.
+# Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-23
+
+# macOS
+.DS_Store
