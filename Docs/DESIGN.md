@@ -222,6 +222,26 @@ key, its Face ID or Touch ID gate and its record in the Keychain are SiliconDesk
 read from `~/.ssh` on the Mac, and keys an agent holds, are used by SDCore directly; it asks the
 app only for a passphrase.
 
+### 4.4 Signals, crashes and panics
+
+The Go runtime installs signal handlers in the app's process, and depends on them: a nil pointer
+in Go code arrives as `SIGSEGV`, which Go's handler turns into a panic. In a C archive it handles
+the synchronous signals (`SIGSEGV`, `SIGBUS`, `SIGFPE`) and `SIGPIPE`, and passes on those it did
+not cause to the handler installed before it (Go's `os/signal`, "Go programs that use cgo").
+
+- **No in-process crash reporter.** One that installs its own signal handlers after Go's would
+  take Go's panics for crashes, or Go's would hide its reports. sdTerm collects no metrics anyway;
+  Apple's crash reports are written by another process from Mach exceptions, and are unaffected.
+  Any native signal handler the app ever needs is installed before SDCore starts, with
+  `SA_ONSTACK`, as the Go documentation requires.
+- **A Go panic is caught and written down before the app ends.** Every goroutine the message
+  layer starts recovers a panic, writes its message and the goroutine's stack to the app's log
+  (`os_log`), and then ends the app, so a crash report is never only `runtime.raise`. Go's
+  symbols are kept in the archive (no `-s -w`), so Xcode's dSYM names Go frames.
+- *To check in M0*, on the Mac and the iOS Simulator: a deliberate panic and a deliberate nil
+  dereference in a test build each leave a crash report whose Go frames are named, and a log entry
+  with the stack.
+
 ## 5. Connections
 
 Each terminal has a **link**: where its bytes go and come from. SiliconDesk's `termhost` reads only
@@ -247,9 +267,11 @@ launch gives each back with its screen, as SiliconDesk's sessions do; after a re
 which no shell survives, the app asks and reopens (sdterm.md §2.3), with the Mac's boot time
 (`kern.boottime`) in place of Linux's `boot_id`.
 
-- **Sockets** are in `~/Library/Application Support/sdTerm/keepers/` (0700), not in `$TMPDIR`,
-  which macOS cleans. A Unix socket's path may be at most 104 bytes on macOS: keeper ids are 16
-  characters, and a home folder too long for them is an error the app shows, never a silent failure.
+- **Sockets** are in `~/Library/Application Support/sdTerm/keepers/` (0700), not in a temporary
+  folder, which macOS cleans (§5.3 has the evidence). A Unix socket's path may be at most 104 bytes
+  on macOS: keeper ids are 16 characters, and a home folder too long for them is an error the app
+  shows, never a silent failure. It is the same folder a keeper uses when this Mac is reached as a
+  host (§5.3), so a shell started here can be taken over from the iPhone over SSH to this Mac.
 - **The shell** is the user's login shell (from the user database, not `$SHELL`, which a GUI app
   does not get), started as a login shell with shell integration injected (SiliconDesk's
   `shellinteg`). The environment adds `TERM=xterm-256color`, `COLORTERM=truecolor`,
@@ -279,6 +301,21 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
 - **Host keys** are trusted on first use and a changed key is refused, as in SiliconDesk
   (`KnownHosts.swift`'s rules, OpenSSH's file format). On the Mac, `~/.ssh/known_hosts` is read too,
   so a host the user already trusts is not asked about again; sdTerm writes only its own file.
+- **Agent forwarding is off** unless the user turned it on for that host — `ForwardAgent yes` in
+  `~/.ssh/config`, or the host book's switch, which says what it allows — as in OpenSSH. A
+  forwarded agent lets that host's root log in anywhere with the user's keys while the connection
+  lasts.
+- **Local Network permission.** Since macOS 15 a Mac app needs the user's permission to reach
+  machines on its own network (`nas.local`, `192.168.x.x`), as an iOS app does, and the permission
+  belongs to the app that started the process: every shell in sdTerm's keepers, and SDCore's own
+  connections, are judged as sdTerm. Without it, `ssh nas` typed in a local shell fails with "No
+  route to host" — what iTerm2's users met on macOS 15. So both apps carry
+  `NSLocalNetworkUsageDescription`, and the first connection to the network asks. Tailscale's
+  addresses are not the local network and need no permission. *During development* the permission
+  must be given again after every build: it follows the executable's Mach-O UUID, which every code
+  change alters, whatever the signing (found on SiliconScope, 2026-09-30); testing against the box's
+  Tailscale address avoids the prompt. *To check in M1:* that shells kept by a previous build keep
+  the permission after the app is updated.
 - **Jumps.** `ProxyJump`, from `~/.ssh/config` or the host book: each next connection is made
   over the previous one's `direct-tcpip` channel. `ProxyCommand` runs a local program, so it works
   on the Mac only; iOS runs no programs.
@@ -305,11 +342,25 @@ own small `main`:
   exec channel's standard input into `~/.local/share/sdterm/<build>/`, a temporary name renamed
   into place, `version` checked, then a `.complete` marker. Every command is wrapped in `sh -c`, so
   the user's shell does not matter.
-- **Sockets** are in `<temp dir>/sdterm-<uid>/keepers/` (0700), tmux's place and SiliconDesk's:
-  not `$XDG_RUNTIME_DIR`, which logind deletes when the user's last login ends unless lingering is
-  on (off by default on Ubuntu) — that would delete the sockets of shells that must outlive every
-  login (SiliconDesk `paths.go`). Each keeper refreshes the directory's times, so `systemd-tmpfiles`
-  never ages it out; in SiliconDesk the session did that, and here there is no session.
+- **Sockets depend on the host's system.**
+  - *Linux:* `/tmp/sdterm-<uid>/keepers/`, tmux's place and SiliconDesk's — not
+    `$XDG_RUNTIME_DIR`, which logind deletes when the user's last login ends unless lingering is on
+    (off by default on Ubuntu), taking the sockets of shells that must outlive every login
+    (SiliconDesk `paths.go`). Each keeper refreshes the times of its socket, its description and
+    the directory, so `systemd-tmpfiles` never ages them out; in SiliconDesk the session did that,
+    and here there is no session.
+  - *macOS:* `~/Library/Application Support/sdTerm/keepers/`, the folder the Mac app uses for its
+    own (§5.1). *Evidence (2026-10-23, macOS 27):* `/usr/libexec/tmp_cleaner` runs daily and
+    deletes regular files in `/tmp` not read, written or changed for 3 days, and empty folders —
+    sockets are spared, but the descriptions beside them are regular files, and `$TMPDIR` is a
+    per-user folder for an app yet unset in an SSH login, so "the temporary folder" is not even
+    one place on a Mac.
+- **The folder must be the user's own**, or no keeper starts: SiliconDesk's `EnsurePrivateDir`
+  comes with the keeper — created 0700, then checked with `lstat` to be a real directory (not a
+  symbolic link), owned by the user, with no group or other permission. On a shared server another
+  user could create `/tmp/sdterm-<uid>` first, or a link there; then sdTerm refuses and says so,
+  rather than use it, and `SDTERM_RUNTIME_DIR` names another place. The `keepers` folder inside is
+  checked the same way, and descriptions are written 0600.
 - **`list` never connects to a keeper**, because connecting takes it over (sdterm.md §2.2, the
   gotcha found in SiliconDesk's tests). Each keeper writes its description — id, program, title,
   directory, started, exited, the build that started it — beside its socket, and `list` reads those.
@@ -336,7 +387,16 @@ own small `main`:
 
 iOS suspends an app soon after it leaves the screen, and its connections with it. A shell in a
 keeper loses nothing: on return SDCore attaches again and the keeper replays the screen. A plain
-SSH shell is usually gone, and shows Reconnect. Notifications from a program (a waiting agent, a
+SSH shell is usually gone, and shows Reconnect.
+
+**SDCore learns at once that a connection died, instead of waiting for TCP to give up.** A
+suspended app's goroutines and timers simply stop and go on; a connection that died meanwhile can
+look alive for minutes. So the app tells SDCore when it comes back to the front and when the network
+path changes (Wi-Fi to cellular, from `NWPathMonitor`), and SDCore then sends an SSH keepalive on
+every connection and gives each 2 seconds to answer; one that does not is closed, reconnected, and
+its keepers attached again. While in front, a keepalive every 15 seconds finds a dead link the same
+way. *Target:* a keeper's pane is back within 3 seconds of returning, as SiliconDesk's are; M4 is
+not done before that is measured on the iPad. Notifications from a program (a waiting agent, a
 long command's end) reach the user only while the app still runs; reaching a suspended iPhone
 needs a push service, which stays out of scope as in SiliconDesk (`PUSH-RELAY.md`).
 
@@ -526,6 +586,7 @@ what it is written against (the widget tree, the session) does not exist here.
 | `host/internal/paneinfo` | 642 | **Copy** for Linux hosts, into the keeper; a Mac reader is new (§5.1) |
 | `host/internal/ports` | 449 | **Copy**, into the keeper (Linux) |
 | `host/internal/sshconfig` | 366 | **Copy.** The Mac's host book |
+| `host/internal/paths` `EnsurePrivateDir` | ~30 | **Copy**, into the keeper: the socket folder must be the user's own (§5.3) |
 | `host/internal/session/terminal.go` pacing | ~40 | **Adapt** into SDCore (§3.1) |
 | `apps/terminal/restart.go` resume, `termpaths.go` path reading | ~150 | **Adapt.** Claude Code's resume command, printed paths |
 | `apps/terminal/layout.go`, `attention.go`, `hosts.go`, `snippets.go`, `triggers.go`, `settings.go` | 1,693 | **Reference.** Rules for §6 in Swift; `hosts.go`'s scripts copied |
@@ -669,11 +730,11 @@ Each is done when what it names works on a real device, and its tests pass.
 
 | | What | Done when |
 |---|---|---|
-| **M0** | The skeleton: the repository as in §8, the engine and the app layer as separate modules and packages (§3.2); the engine's emulator, termhost, `Link` and local keeper, with `Docs/KEEPER.md`; the xcframework; the model and views copied into `TerminalKit`; the licence check (§8.1); a Mac window with one local shell | zsh runs in it, Korean input composes, the window survives quitting the app and comes back with its screen; frame cost measured (§3.1) |
-| **M1** | The Mac terminal: tabs, splits, menus and keys, Settings, find, links, drops, paste history, scroll bar, shell integration, attention and notifications, coming back after a restart | Kennt works in it in place of sdterm for a day |
+| **M0** | The skeleton: the repository as in §8, the engine and the app layer as separate modules and packages (§3.2); the engine's emulator, termhost, `Link` and local keeper, with `Docs/KEEPER.md`; the xcframework; the model and views copied into `TerminalKit`; the licence check (§8.1); a Mac window with one local shell | zsh runs in it, Korean input composes, the window survives quitting the app and comes back with its screen; frame cost measured (§3.1); a Go panic and a nil dereference leave named Go frames and a logged stack (§4.4) |
+| **M1** | The Mac terminal: tabs, splits, menus and keys, Settings, find, links, drops, paste history, scroll bar, shell integration, attention and notifications, coming back after a restart | Kennt works in it in place of sdterm for a day; `ssh` to the NAS on the LAN works from a local shell, and still after an update (§5.2) |
 | **M2** | SSH in SDCore: host book (with `~/.ssh/config`), login chain, host keys, jumps, plain shells | The GPU box, the NAS and a host with an RSA key and a one-time code all open from the Mac |
 | **M3** | Keepers on hosts: install, start, attach, list, take-over, `Info`, shell integration, Claude Code's resume after a reboot | A Claude Code session on the box survives Wi-Fi off and on, the Mac sleeping, and the app being replaced by a new build |
-| **M4** | The iPad: scenes, tab strip, splits, key row, hardware keyboard, device key with Face ID, background and return; iCloud sync (§6.7) | On the iPad Pro M5, the box's keeper opened from the Mac carries on, and a host added on the Mac is there |
+| **M4** | The iPad: scenes, tab strip, splits, key row, hardware keyboard, device key with Face ID, background and return; iCloud sync (§6.7) | On the iPad Pro M5, the box's keeper opened from the Mac carries on, and a host added on the Mac is there; a keeper's pane is back within 3 seconds of returning to the app (§5.4) |
 | **M5** | The iPhone: one pane at a time, the switcher, the scrolling key row, find, text size | Claude Code is usable on an iPhone held upright |
 | **M6** | Distribution: the Mac's notarized build and its updates (§8.2); TestFlight for iOS | When Kennt calls it |
 | **M7** | The file manager for hosts, from sdfile (§5.6) | Kennt sorts ComfyUI's outputs on the box from the iPad, and drags one to Photos |
@@ -684,7 +745,18 @@ For Kennt. Settled on 2026-10-23: SSH in Go (§3.1), syncing through iCloud (§6
 tabs on the Mac (§6.1), Sparkle (§8.2), the engine's independence (§3.2) and permissive licences
 only (§8.1); SFTP in the terminal first and a file manager from sdfile in M7 (§5.5, §5.6).
 
-1. **mosh's UDP transport.** Out of scope: keepers already keep shells across lost connections,
+1. **SiliconDesk's keepers and sdTerm's on the same box.** On a box running SiliconDesk, its
+   keepers (`/tmp/silicondesk-<uid>/keepers`) and sdTerm's (`/tmp/sdterm-<uid>/keepers`) speak the
+   same protocol but do not see each other. Letting sdTerm reach SiliconDesk's would let an iPhone
+   carry on a Claude Code tab opened in SiliconDesk, which has no iPhone client — a real gain. But
+   done now it breaks SiliconDesk: taking a keeper over closes the session's connection to it, and
+   SiliconDesk's `termhost` reads a connection that ends without an `Exit` as the program gone
+   (`OnExit(-1, "")`), so its window would say the shell ended while it runs; and SiliconDesk's
+   keepers write no description, so listing them means connecting to each — taking each over.
+   *Recommended:* keep the two apart now, and say so; the shared world comes when SiliconDesk takes
+   up the engine (§3.2), whose keepers describe themselves and whose clients are told they were
+   taken over, not that the shell ended. Then one place for keepers serves both.
+2. **mosh's UDP transport.** Out of scope: keepers already keep shells across lost connections,
    and mosh would need its server on every host. Noted because Blink and Termius users ask for it.
 
 ## 11. Sources
