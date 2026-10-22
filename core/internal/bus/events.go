@@ -1,0 +1,68 @@
+// events.go
+// Author: Kennt Kim
+// Created: 2026-10-23 · Last updated: 2026-10-23
+//
+// Purpose: the engine's callbacks turned into the messages the app hears: a program's status,
+// a finished command, and the triggers an app gives in TerminalOpen (Docs/DESIGN.md §4.2).
+//
+// Notes:
+// - Taken from SiliconDesk's host/internal/session/termstatus.go (statusMessage, the command
+//   message) and host/internal/session/terminal.go (compileTriggers) on 2026-10-23.
+
+package bus
+
+import (
+	"fmt"
+	"regexp"
+
+	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	"github.com/kennss/sdTerm/engine/term"
+)
+
+func statusMessage(st term.Status, restored bool) *pb.TerminalStatus {
+	m := &pb.TerminalStatus{State: st.State, Kind: st.Kind, App: st.App, Title: st.Title, Message: st.Message,
+		Indeterminate: st.Indeterminate, Restored: restored}
+	if st.Progress >= 0 {
+		p := uint32(st.Progress)
+		m.Progress = &p
+	}
+	return m
+}
+
+func commandMessage(c term.CommandFinished) *pb.TerminalCommandFinished {
+	m := &pb.TerminalCommandFinished{Command: c.Command}
+	if c.HasExitCode {
+		code := int32(c.ExitCode)
+		m.ExitCode = &code
+	}
+	if c.HasDuration {
+		ms := uint64(c.Duration.Milliseconds())
+		m.DurationMs = &ms
+	}
+	return m
+}
+
+// compileTriggers reads an app's triggers; an error names a pattern RE2 cannot read.
+func compileTriggers(in []*pb.TerminalTrigger) ([]term.Trigger, error) {
+	out := make([]term.Trigger, 0, len(in))
+	for _, tr := range in {
+		re, err := regexp.Compile(tr.GetPattern())
+		if err != nil {
+			return nil, fmt.Errorf("trigger %q: %v", tr.GetId(), err)
+		}
+		out = append(out, term.Trigger{ID: tr.GetId(), Pattern: re, Highlight: tr.GetHighlight(), Notify: tr.GetNotify()})
+	}
+	return out, nil
+}
+
+// colorsOf turns the views' colours into the emulator's.
+func colorsOf(c *pb.TerminalColors) term.Colors {
+	out := term.DefaultColors(false)
+	out.Foreground, out.Background, out.Cursor = c.GetForeground(), c.GetBackground(), c.GetCursor()
+	for i, v := range c.GetPalette() {
+		if i < len(out.Palette) {
+			out.Palette[i] = v
+		}
+	}
+	return out
+}

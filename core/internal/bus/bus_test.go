@@ -1,0 +1,247 @@
+// bus_test.go
+// Author: Kennt Kim
+// Created: 2026-10-23 · Last updated: 2026-10-23
+//
+// Purpose: SDCore's message layer driven as the app drives it, with real keepers (this test binary
+// re-run as `keep`): Start answers Ready; a local shell opens and its frames show what it prints;
+// a stopped core leaves the shell to its keeper, and the next core finds it in Ready.kept, attaches
+// to it and gets its screen back; Close ends it. Also the LANG a local shell gets, and what of the
+// app's environment it does not get.
+
+//go:build unix
+
+package bus
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	"github.com/kennss/sdTerm/engine/keeper"
+)
+
+func TestMain(m *testing.M) {
+	if os.Getenv("SDTERM_KEEPER_HELPER") == "1" {
+		os.Exit(keeper.Main())
+	}
+	os.Exit(m.Run())
+}
+
+// app stands for sdTerm's app: it records what the core sends and acknowledges every frame.
+type app struct {
+	t        *testing.T
+	core     *Core
+	mu       sync.Mutex
+	messages []*cpb.CoreToApp
+	rows     map[uint64]map[uint32]string
+}
+
+func newApp(t *testing.T) *app {
+	a := &app{t: t, rows: map[uint64]map[uint32]string{}}
+	a.core = New(a.receive)
+	t.Cleanup(a.core.Stop)
+	return a
+}
+
+func (a *app) receive(b []byte) {
+	var m cpb.CoreToApp
+	if err := proto.Unmarshal(b, &m); err != nil {
+		a.t.Errorf("unreadable message: %v", err)
+		return
+	}
+	a.mu.Lock()
+	a.messages = append(a.messages, &m)
+	if f := m.GetFrame(); f != nil {
+		id := f.GetTerminalId()
+		if f.GetStartOver() || a.rows[id] == nil {
+			a.rows[id] = map[uint32]string{}
+		}
+		for _, r := range f.GetChangedRows() {
+			var text strings.Builder
+			for _, run := range r.GetLine().GetRuns() {
+				text.WriteString(run.GetText())
+			}
+			a.rows[id][r.GetIndex()] = text.String()
+		}
+		seq := f.GetSeq()
+		a.mu.Unlock()
+		// Acknowledged from another goroutine, as the app's main actor would.
+		go a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Ack{Ack: &pb.TerminalAck{TerminalId: id, Seq: seq}}})
+		return
+	}
+	a.mu.Unlock()
+}
+
+func (a *app) send(m *cpb.AppToCore) {
+	b, err := proto.Marshal(m)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	a.core.Send(b)
+}
+
+func (a *app) screen(id uint64) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []string
+	for i := uint32(0); i < 24; i++ {
+		out = append(out, a.rows[id][i])
+	}
+	return strings.Join(out, "\n")
+}
+
+// find returns the first message that ok accepts, waiting up to 10 seconds.
+func (a *app) find(what string, ok func(*cpb.CoreToApp) bool) *cpb.CoreToApp {
+	a.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		a.mu.Lock()
+		for _, m := range a.messages {
+			if ok(m) {
+				a.mu.Unlock()
+				return m
+			}
+		}
+		a.mu.Unlock()
+		if time.Now().After(deadline) {
+			a.t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (a *app) waitScreen(id uint64, text string) {
+	a.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(a.screen(id), text) {
+		if time.Now().After(deadline) {
+			a.t.Fatalf("timed out waiting for %q on the screen:\n%s", text, a.screen(id))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (a *app) start(keepers, crash string) *cpb.Ready {
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Start{Start: &cpb.Start{
+		AppName: "sdTerm", AppVersion: "0.0-test", KeeperPath: os.Args[0], KeepersFolder: "sdTerm-test",
+		KeepersOverride: "SDTERM_TEST_KEEPERS", PreferredLanguages: []string{"en-KR"}, Build: "test",
+		CrashFile: crash,
+	}}})
+	return a.find("Ready", func(m *cpb.CoreToApp) bool { return m.GetReady() != nil }).GetReady()
+}
+
+func TestALocalShellOutlivesTheCoreAndComesBack(t *testing.T) {
+	base, err := os.MkdirTemp("/tmp", "sdb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(base) })
+	keepers := filepath.Join(base, "k")
+	t.Setenv("SDTERM_TEST_KEEPERS", keepers)
+	t.Setenv("SDTERM_KEEPER_HELPER", "1")
+	crash := filepath.Join(base, "crash.log")
+
+	first := newApp(t)
+	if ready := first.start(keepers, crash); ready.GetLocalUnavailable() != "" || len(ready.GetKept()) != 0 {
+		t.Fatalf("Ready = %v", ready)
+	}
+	first.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 1, Argv: []string{"/bin/sh"}, Persist: true, RestorationId: "window-1", Columns: 60, Rows: 24}}})
+	first.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "printf '\\033]0;my-title\\007'; echo \"term=$TERM program=$TERM_PROGRAM lang=$LANG\"\n"}}}})
+	first.waitScreen(1, "term=xterm-256color program=sdTerm lang=en_US.UTF-8")
+	opened := first.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
+	if len(opened.GetKeeperId()) != 16 {
+		t.Fatalf("Opened = %v, want the keeper's 16-character id", opened)
+	}
+	first.find("the title event", func(m *cpb.CoreToApp) bool { return m.GetEvent().GetTitle() == "my-title" })
+	first.core.Stop()
+
+	// A new core finds the shell, attaches to it, and gets its screen back.
+	second := newApp(t)
+	ready := second.start(keepers, crash)
+	if len(ready.GetKept()) != 1 || ready.GetKept()[0].GetKeeperId() != opened.GetKeeperId() ||
+		ready.GetKept()[0].GetRestorationId() != "window-1" || ready.GetKept()[0].GetTitle() != "my-title" {
+		t.Fatalf("kept = %v", ready.GetKept())
+	}
+	second.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 5, Adopt: ready.GetKept()[0].GetKeeperId()}}})
+	second.waitScreen(5, "program=sdTerm")
+	second.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 5,
+		Kind: &pb.TerminalInput_Text{Text: "echo back-again\n"}}}})
+	second.waitScreen(5, "back-again")
+
+	// Close ends it: the program, the keeper, its description.
+	second.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Close{Close: &pb.TerminalClose{TerminalId: 5}}})
+	second.find("Closed", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == 5 })
+	deadline := time.Now().Add(5 * time.Second)
+	for len(keeper.List(keepers)) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the keeper is still listed after Close: %v", keeper.List(keepers))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestAnOpenThatCannotStartSaysWhy(t *testing.T) {
+	base, err := os.MkdirTemp("/tmp", "sdb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(base) })
+	t.Setenv("SDTERM_TEST_KEEPERS", filepath.Join(base, "k"))
+	a := newApp(t)
+	a.start("", "")
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 2, Argv: []string{"no-such-program-anywhere"}}}})
+	m := a.find("open_failed", func(m *cpb.CoreToApp) bool { return m.GetEvent().GetOpenFailed() != "" })
+	if !strings.Contains(m.GetEvent().GetOpenFailed(), "not found") {
+		t.Fatalf("open_failed = %q", m.GetEvent().GetOpenFailed())
+	}
+}
+
+func TestShellEnvironment(t *testing.T) {
+	old := localeDir
+	localeDir = t.TempDir()
+	t.Cleanup(func() { localeDir = old })
+	for _, name := range []string{"en_US.UTF-8", "en_GB.UTF-8", "ko_KR.UTF-8", "de_DE.UTF-8", "pt_BR.UTF-8", "pt_PT.UTF-8"} {
+		if err := os.Mkdir(filepath.Join(localeDir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		preferred []string
+		want      string
+	}{
+		{[]string{"en-KR", "ko-KR"}, "en_US.UTF-8"}, // the language outranks the region
+		{[]string{"ko-KR"}, "ko_KR.UTF-8"},
+		{[]string{"en-GB"}, "en_GB.UTF-8"},
+		{[]string{"de-AT"}, "de_DE.UTF-8"},
+		{[]string{"pt-AO"}, "pt_PT.UTF-8"},
+		{[]string{"xx-YY", "ko"}, "ko_KR.UTF-8"},
+		{nil, "en_US.UTF-8"},
+	}
+	for _, c := range cases {
+		if got := pickLocale(c.preferred); got != c.want {
+			t.Errorf("pickLocale(%q) = %s, want %s", c.preferred, got, c.want)
+		}
+	}
+	env := shellEnv([]string{"HOME=/Users/x", "XPC_SERVICE_NAME=0", "__CFBundleIdentifier=ai.calidalab.sdterm",
+		"DYLD_FRAMEWORK_PATH=/x", "SDTERM_TEST=1", "PATH=/usr/bin"}, []string{"ko-KR"})
+	want := []string{"HOME=/Users/x", "PATH=/usr/bin", "LANG=ko_KR.UTF-8"}
+	if !slices.Equal(env, want) {
+		t.Fatalf("shellEnv = %q, want %q", env, want)
+	}
+	// A locale the app already has is kept.
+	if env := shellEnv([]string{"LC_ALL=fr_FR.UTF-8"}, []string{"ko-KR"}); !slices.Equal(env, []string{"LC_ALL=fr_FR.UTF-8"}) {
+		t.Fatalf("shellEnv with a locale = %q", env)
+	}
+}

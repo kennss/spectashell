@@ -1,0 +1,29 @@
+# buf.gen.yaml
+# Author: Kennt Kim
+# Created: 2026-10-23 · Last updated: 2026-10-23
+#
+# Purpose: generates the app layer's Go message code (core.proto) into core/gen. Run
+# `go generate ./gen` in core/.
+#
+# Notes:
+# - Run from the repository root (gen/generate.go does), whose buf.yaml holds both modules, so
+#   core.proto's import of the engine's terminal.proto resolves; only core.proto is generated, and
+#   its import refers to the engine's generated package.
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      path: sdterm
+      value: github.com/kennss/sdTerm/core/gen
+    - file_option: go_package_prefix
+      path: terminal
+      value: github.com/kennss/sdTerm/engine/gen
+plugins:
+  - local: ["go", "-C", "core", "tool", "protoc-gen-go"]
+    out: core/gen
+    opt: paths=source_relative
+inputs:
+  - directory: .
+    paths:
+      - core/proto/sdterm

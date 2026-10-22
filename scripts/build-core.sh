@@ -1,0 +1,76 @@
+#!/bin/sh
+# build-core.sh
+# Author: Kennt Kim
+# Created: 2026-10-23 · Last updated: 2026-10-23
+#
+# Purpose: builds SDCore.xcframework — the Go core (core/cmd/sdcore, with the engine) as a C
+# archive for the iPhone and iPad, the iOS Simulator and the Mac (arm64 and x86_64), with the
+# header and module map Swift imports it by (Docs/DESIGN.md §4.1).
+#
+# Usage: scripts/build-core.sh [<out-dir>]   (default: client/sdTermKit/Frameworks)
+#   <out-dir>/SDCore.xcframework
+#
+# Notes:
+# - Skipped when <out-dir> already holds a framework built from the same sources: the hash of this
+#   script, both modules' go.mod and go.sum, and every non-test .go file of engine/ and core/ is
+#   kept beside it (Xcode runs this script on every build).
+# - cgo builds with Xcode's clang and each SDK's -isysroot; deployment targets are the app's
+#   (macOS 15, iOS 18).
+# - Go's symbols are kept (no -s -w), so a crash report's Go frames are named (DESIGN.md §4.4).
+
+set -eu
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+out=${1:-"$here/client/sdTermKit/Frameworks"}
+cd "$here"
+
+# Xcode runs build scripts with a minimal PATH.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin"
+command -v go >/dev/null || { echo "error: build-core.sh: Go is required (https://go.dev/dl/)" >&2; exit 1; }
+
+hash=$( (cat scripts/build-core.sh engine/go.mod engine/go.sum core/go.mod core/go.sum
+	find engine core -name '*.go' ! -name '*_test.go' | LC_ALL=C sort | xargs cat) | shasum -a 256 | cut -c1-16)
+framework="$out/SDCore.xcframework"
+if [ -f "$out/SDCore.hash" ] && [ "$(cat "$out/SDCore.hash")" = "$hash" ] && [ -d "$framework" ]; then
+	exit 0
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# archive <name> <goos> <goarch> <sdk> <clang target flags>
+archive() {
+	name=$1 goos=$2 goarch=$3 sdk=$4 flags=$5
+	sysroot=$(xcrun --sdk "$sdk" --show-sdk-path)
+	clang=$(xcrun --sdk "$sdk" -f clang)
+	(cd core && env CGO_ENABLED=1 GOOS="$goos" GOARCH="$goarch" \
+		CC="$clang -isysroot $sysroot $flags" CGO_CFLAGS="-isysroot $sysroot $flags" \
+		CGO_LDFLAGS="-isysroot $sysroot $flags" \
+		go build -trimpath -buildmode=c-archive -o "$work/$name/libsdcore.a" ./cmd/sdcore)
+}
+
+archive ios ios arm64 iphoneos "-arch arm64 -miphoneos-version-min=18.0"
+archive sim ios arm64 iphonesimulator "-arch arm64 -target arm64-apple-ios18.0-simulator"
+archive mac-arm64 darwin arm64 macosx "-arch arm64 -mmacosx-version-min=15.0"
+archive mac-amd64 darwin amd64 macosx "-arch x86_64 -mmacosx-version-min=15.0"
+mkdir -p "$work/mac"
+lipo -create "$work/mac-arm64/libsdcore.a" "$work/mac-amd64/libsdcore.a" -output "$work/mac/libsdcore.a"
+
+mkdir -p "$work/headers"
+cp "$work/mac-arm64/libsdcore.h" "$work/headers/libsdcore.h"
+cat > "$work/headers/module.modulemap" <<'MODULEMAP'
+module SDCore {
+    header "libsdcore.h"
+    export *
+}
+MODULEMAP
+
+rm -rf "$framework"
+mkdir -p "$out"
+xcodebuild -create-xcframework \
+	-library "$work/ios/libsdcore.a" -headers "$work/headers" \
+	-library "$work/sim/libsdcore.a" -headers "$work/headers" \
+	-library "$work/mac/libsdcore.a" -headers "$work/headers" \
+	-output "$framework" >/dev/null
+echo "$hash" > "$out/SDCore.hash"
+echo "build-core.sh: built $framework ($hash)"

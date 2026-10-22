@@ -1,0 +1,144 @@
+// core.proto
+// Author: Kennt Kim
+// Created: 2026-10-23 · Last updated: 2026-10-23
+//
+// Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
+// stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md
+// §4.2). The terminal's own messages are the engine's (terminal.v1); this file wraps them with
+// what is sdTerm's: starting the core, which link a terminal opens on, keepers to come back to,
+// and what the core reports about itself.
+//
+// Notes:
+// - SDCore and the app are built together into one binary, so these messages are not a frozen
+//   protocol: both sides change in one commit (DESIGN.md §3.1). Field numbers are still never
+//   reused, so that a message written to disk by one build would never be read as another's.
+// - A terminal is named by its terminal_id, chosen by the app: non-zero, never reused while the
+//   core runs.
+
+syntax = "proto3";
+
+package sdterm.core.v1;
+
+import "terminal/v1/terminal.proto";
+
+// App -> SDCore.
+message AppToCore {
+  oneof kind {
+    // First, once: what the core needs to run. Answered with Ready.
+    Start start = 1;
+    // Open a terminal on this Mac: a new program in a keeper of its own, or, with
+    // TerminalOpen.adopt, attach to a keeper that is already there (Ready.kept). Mac only.
+    terminal.v1.TerminalOpen open_local = 2;
+    terminal.v1.TerminalInput input = 3;
+    terminal.v1.TerminalResize resize = 4;
+    terminal.v1.TerminalAck ack = 5;
+    terminal.v1.TerminalWrite write = 6;
+    // Hang the terminal up: its program gets SIGHUP and its keeper ends.
+    terminal.v1.TerminalClose close = 7;
+    // Let go of the terminal and leave its program to its keeper, to attach again later.
+    Detach detach = 8;
+    // The colours the views draw with now, for every terminal's colour answers.
+    terminal.v1.TerminalColors colors = 9;
+    // The views of a terminal were rebuilt and hold nothing: its next frame starts over.
+    StartOver start_over = 10;
+  }
+}
+
+// What the core needs to run.
+message Start {
+  // The application's name, for TERM_PROGRAM and what the terminal calls itself ("sdTerm").
+  string app_name = 1;
+  // The application's version, for TERM_PROGRAM_VERSION.
+  string app_version = 2;
+  // The keeper program for local shells (the Mac app's Contents/Helpers/sdterm-keeper); empty on
+  // the iPad and iPhone, which run no local shells.
+  string keeper_path = 3;
+  // The keepers' folder's name in ~/Library/Application Support ("sdTerm"), and the variable
+  // that names another folder instead (keeper.Place).
+  string keepers_folder = 4;
+  string keepers_override = 5;
+  // Where the shell integration scripts are written; empty: no shell integration.
+  string integration_dir = 6;
+  // The user's preferred languages, most preferred first (BCP 47: "en-KR", "ko-KR"), for the LANG
+  // a local shell gets — an app started from the Finder has none.
+  repeated string preferred_languages = 7;
+  // The build of the keeper program, recorded in each keeper's description.
+  string build = 8;
+  // A file the Go runtime writes a fatal error's report to (runtime/debug.SetCrashOutput), so a
+  // crash in Go is never only a signal in the system's report (DESIGN.md §4.4). The previous run's
+  // report, if any, comes back in Ready.
+  string crash_file = 9;
+  // How much memory the core's Go heap may use, in bytes (runtime/debug.SetMemoryLimit); 0: no
+  // limit.
+  uint64 memory_limit = 10;
+}
+
+message Detach {
+  uint64 terminal_id = 1;
+}
+
+message StartOver {
+  uint64 terminal_id = 1;
+}
+
+// SDCore -> app.
+message CoreToApp {
+  oneof kind {
+    Ready ready = 1;
+    terminal.v1.TerminalFrame frame = 2;
+    terminal.v1.TerminalEvent event = 3;
+    terminal.v1.TerminalClosed closed = 4;
+    // Text a program put on the clipboard (OSC 52; never a read).
+    Clipboard clipboard = 5;
+    // A terminal's link ended without its program's end.
+    Lost lost = 6;
+    // Something the app should write to its log.
+    Log log = 7;
+    // A terminal opened: sent once, before its first frame.
+    Opened opened = 8;
+  }
+}
+
+// A terminal is open on its link.
+message Opened {
+  uint64 terminal_id = 1;
+  // The keeper that holds its program, to attach to again later (TerminalOpen.adopt); empty for a
+  // link without one.
+  string keeper_id = 2;
+}
+
+// The answer to Start.
+message Ready {
+  // This Mac's keepers that are not attached to anything, for the app to attach again; empty on
+  // the iPad and iPhone.
+  repeated terminal.v1.KeptTerminal kept = 1;
+  // Why local shells cannot run (the keepers' folder is not the user's own, say); empty when
+  // they can.
+  string local_unavailable = 2;
+  // The Go runtime's report of the previous run's crash, if it had one (Start.crash_file).
+  string previous_crash = 3;
+}
+
+message Clipboard {
+  string text = 1;
+}
+
+message Lost {
+  uint64 terminal_id = 1;
+  // Another client took the terminal's keeper over: its program still runs.
+  bool taken_over = 2;
+  // Otherwise, what ended the link.
+  string reason = 3;
+}
+
+message Log {
+  enum Level {
+    LEVEL_UNSPECIFIED = 0;
+    LEVEL_DEBUG = 1;
+    LEVEL_INFO = 2;
+    LEVEL_ERROR = 3;
+    LEVEL_FAULT = 4;
+  }
+  Level level = 1;
+  string message = 2;
+}

@@ -1,0 +1,550 @@
+// bus.go
+// Author: Kennt Kim
+// Created: 2026-10-23 · Last updated: 2026-10-23
+//
+// Purpose: SDCore's message layer (Docs/DESIGN.md §4.2): it reads the app's messages (AppToCore),
+// runs the terminals they ask for on the engine, and sends back their frames and events
+// (CoreToApp) through one function, out.
+//
+// Notes:
+// - Threading: Send copies a message and queues it; one goroutine applies them in order, so a
+//   terminal's input keeps its order. Opening a terminal can wait for a keeper to start, so each
+//   open runs on a goroutine of its own and the queue goes on; messages for a terminal still
+//   opening are held and applied, in order, once it is attached (an app may type into a terminal
+//   the moment it asks for it), and dropped if the open fails.
+// - out is called from many goroutines — the dispatcher, each terminal's reader, the pacers'
+//   timers — one at a time (outMu), and must not block: the app copies the bytes and hands them to
+//   its main actor.
+// - A terminal's frames go through its Pacer (engine/termhost/pacer.go); the app acknowledges
+//   each with TerminalAck once applied.
+// - The title and folder a program reports are sent as events when they change, and told to its
+//   keeper, which describes the terminal with them to whoever lists it later.
+// - Bells are one event per piece of output, however many it held (SiliconDesk's PROTOCOL.md
+//   §7.2): a bell sets a flag that the next change turns into one event.
+// - A crash in Go code is written to Start.crash_file by the runtime (debug.SetCrashOutput), and
+//   the next start hands it to the app (DESIGN.md §4.4).
+
+//go:build unix
+
+package bus
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"runtime/debug"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	"github.com/kennss/sdTerm/engine/keeper"
+	"github.com/kennss/sdTerm/engine/term"
+	"github.com/kennss/sdTerm/engine/termhost"
+)
+
+const (
+	// keeperStartup is how long a new keeper has to say it is ready.
+	keeperStartup = 10 * time.Second
+	// queueLength bounds the messages waiting for the dispatcher; Send blocks beyond it.
+	queueLength = 1024
+)
+
+// Core is one running SDCore.
+type Core struct {
+	outMu  sync.Mutex
+	out    func([]byte)
+	closed bool // under outMu: Stop was called, out is never called again
+
+	queue chan []byte
+	tasks chan func()
+	done  chan struct{}
+	stop  sync.Once
+
+	mu          sync.Mutex
+	start       *cpb.Start
+	keepersDir  string
+	localErr    string
+	colors      term.Colors
+	hasColors   bool
+	terminals   map[uint64]*terminal
+	opening     map[uint64][]*cpb.AppToCore
+	usedIDs     map[uint64]bool
+	environment []string
+}
+
+// terminal is one terminal the app opened.
+type terminal struct {
+	id    uint64
+	host  *termhost.Terminal
+	pacer atomic.Pointer[termhost.Pacer]
+	bell  atomic.Bool
+
+	infoMu     sync.Mutex
+	title, dir string
+}
+
+// New starts a core whose messages go to out.
+func New(out func([]byte)) *Core {
+	c := &Core{out: out, queue: make(chan []byte, queueLength), tasks: make(chan func(), queueLength), done: make(chan struct{}),
+		terminals: map[uint64]*terminal{}, opening: map[uint64][]*cpb.AppToCore{}, usedIDs: map[uint64]bool{},
+		environment: os.Environ()}
+	go c.dispatch()
+	return c
+}
+
+// Send queues one AppToCore message; the bytes are copied.
+func (c *Core) Send(b []byte) {
+	msg := append([]byte(nil), b...)
+	select {
+	case c.queue <- msg:
+	case <-c.done:
+	}
+}
+
+// Stop lets go of every terminal and leaves each program to its keeper, then stops the core. Once
+// it returns, out is never called again.
+func (c *Core) Stop() {
+	c.stop.Do(func() {
+		// Taking outMu waits for a call of out in progress; none follows.
+		c.outMu.Lock()
+		c.closed = true
+		c.outMu.Unlock()
+		close(c.done)
+		c.mu.Lock()
+		terminals := c.terminals
+		c.terminals = map[uint64]*terminal{}
+		c.mu.Unlock()
+		for _, t := range terminals {
+			if p := t.pacer.Load(); p != nil {
+				p.Stop()
+			}
+			t.host.Detach()
+		}
+	})
+}
+
+func (c *Core) dispatch() {
+	for {
+		select {
+		case <-c.done:
+			return
+		case f := <-c.tasks:
+			f()
+		case b := <-c.queue:
+			var m cpb.AppToCore
+			if err := proto.Unmarshal(b, &m); err != nil {
+				c.log(cpb.Log_LEVEL_ERROR, "a message from the app could not be read: "+err.Error())
+				continue
+			}
+			c.handle(&m)
+		}
+	}
+}
+
+// post runs f on the dispatcher, after what it is doing.
+func (c *Core) post(f func()) {
+	select {
+	case c.tasks <- f:
+	case <-c.done:
+	}
+}
+
+func (c *Core) handle(m *cpb.AppToCore) {
+	if id := terminalOf(m); id != 0 && c.hold(id, m) {
+		return
+	}
+	switch k := m.GetKind().(type) {
+	case *cpb.AppToCore_Start:
+		c.onStart(k.Start)
+	case *cpb.AppToCore_OpenLocal:
+		c.onOpenLocal(k.OpenLocal)
+	case *cpb.AppToCore_Input:
+		if t := c.terminal(k.Input.GetTerminalId()); t != nil {
+			t.host.Input(k.Input)
+		}
+	case *cpb.AppToCore_Resize:
+		if t := c.terminal(k.Resize.GetTerminalId()); t != nil {
+			t.host.Resize(int(k.Resize.GetColumns()), int(k.Resize.GetRows()))
+		}
+	case *cpb.AppToCore_Ack:
+		if t := c.terminal(k.Ack.GetTerminalId()); t != nil {
+			if p := t.pacer.Load(); p != nil {
+				p.Ack(k.Ack.GetSeq())
+			}
+		}
+	case *cpb.AppToCore_Write:
+		if t := c.terminal(k.Write.GetTerminalId()); t != nil {
+			if k.Write.GetPaste() {
+				t.host.Paste(string(k.Write.GetData()))
+			} else {
+				t.host.Write(k.Write.GetData())
+			}
+		}
+	case *cpb.AppToCore_Close:
+		c.release(k.Close.GetTerminalId(), true)
+	case *cpb.AppToCore_Detach:
+		c.release(k.Detach.GetTerminalId(), false)
+	case *cpb.AppToCore_Colors:
+		colors := colorsOf(k.Colors)
+		c.mu.Lock()
+		c.colors, c.hasColors = colors, true
+		terminals := make([]*terminal, 0, len(c.terminals))
+		for _, t := range c.terminals {
+			terminals = append(terminals, t)
+		}
+		c.mu.Unlock()
+		for _, t := range terminals {
+			t.host.SetColors(colors)
+		}
+	case *cpb.AppToCore_StartOver:
+		if t := c.terminal(k.StartOver.GetTerminalId()); t != nil {
+			if p := t.pacer.Load(); p != nil {
+				p.StartOver()
+			}
+		}
+	}
+}
+
+// terminalOf names the terminal a message is for, or 0 for a message that is for none (or opens one).
+func terminalOf(m *cpb.AppToCore) uint64 {
+	switch k := m.GetKind().(type) {
+	case *cpb.AppToCore_Input:
+		return k.Input.GetTerminalId()
+	case *cpb.AppToCore_Resize:
+		return k.Resize.GetTerminalId()
+	case *cpb.AppToCore_Ack:
+		return k.Ack.GetTerminalId()
+	case *cpb.AppToCore_Write:
+		return k.Write.GetTerminalId()
+	case *cpb.AppToCore_Close:
+		return k.Close.GetTerminalId()
+	case *cpb.AppToCore_Detach:
+		return k.Detach.GetTerminalId()
+	case *cpb.AppToCore_StartOver:
+		return k.StartOver.GetTerminalId()
+	}
+	return 0
+}
+
+// hold keeps a message for a terminal that is still opening, and reports whether it did.
+func (c *Core) hold(id uint64, m *cpb.AppToCore) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	held, ok := c.opening[id]
+	if ok {
+		c.opening[id] = append(held, m)
+	}
+	return ok
+}
+
+// opened ends terminal id's opening: what was held for it is applied in order (attached), or
+// dropped. It runs on the dispatcher, so nothing for the terminal can come between.
+func (c *Core) opened(id uint64) {
+	c.mu.Lock()
+	held := c.opening[id]
+	delete(c.opening, id)
+	c.mu.Unlock()
+	for _, m := range held {
+		c.handle(m)
+	}
+}
+
+func (c *Core) terminal(id uint64) *terminal {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.terminals[id]
+}
+
+// onStart takes the app's settings, finds this Mac's keepers and answers Ready.
+func (c *Core) onStart(s *cpb.Start) {
+	ready := &cpb.Ready{}
+	if s.GetCrashFile() != "" {
+		ready.PreviousCrash = takePreviousCrash(s.GetCrashFile())
+		if f, err := os.OpenFile(s.GetCrashFile(), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600); err == nil {
+			if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
+				c.log(cpb.Log_LEVEL_ERROR, "the crash report file could not be set: "+err.Error())
+			}
+			f.Close() // SetCrashOutput keeps its own descriptor
+		}
+	}
+	if limit := s.GetMemoryLimit(); limit > 0 {
+		debug.SetMemoryLimit(int64(min(limit, uint64(1<<62))))
+	}
+	c.mu.Lock()
+	c.start = s
+	c.mu.Unlock()
+	if s.GetKeeperPath() == "" {
+		ready.LocalUnavailable = "this device runs no local shells"
+	} else {
+		dir, err := keeper.Place{AppSupportName: s.GetKeepersFolder(), TempName: "sdterm", Override: s.GetKeepersOverride()}.Dir()
+		if err != nil {
+			ready.LocalUnavailable = err.Error()
+		} else {
+			c.mu.Lock()
+			c.keepersDir = dir
+			c.mu.Unlock()
+			for _, d := range keeper.List(dir) {
+				ready.Kept = append(ready.Kept, &pb.KeptTerminal{KeeperId: d.KeeperID, Title: d.Meta.Title,
+					WorkingDirectory: d.Meta.Directory, Exited: d.Exited, RestorationId: d.Meta.RestorationID})
+			}
+		}
+	}
+	c.mu.Lock()
+	c.localErr = ready.LocalUnavailable
+	c.mu.Unlock()
+	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Ready{Ready: ready}})
+}
+
+// takePreviousCrash returns the previous run's crash report and clears it.
+func takePreviousCrash(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil || len(b) == 0 {
+		return ""
+	}
+	_ = os.Remove(path)
+	return string(b)
+}
+
+// onOpenLocal opens a terminal on this Mac, on a goroutine of its own: starting a keeper waits for
+// it to be ready.
+func (c *Core) onOpenLocal(o *pb.TerminalOpen) {
+	id := o.GetTerminalId()
+	c.mu.Lock()
+	start, dir, localErr := c.start, c.keepersDir, c.localErr
+	reused := id == 0 || c.usedIDs[id]
+	if !reused {
+		c.usedIDs[id] = true
+		c.opening[id] = nil
+	}
+	c.mu.Unlock()
+	fail := func(err error) {
+		c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_OpenFailed{OpenFailed: err.Error()}})
+		c.post(func() { c.opened(id) })
+	}
+	switch {
+	case reused:
+		c.log(cpb.Log_LEVEL_ERROR, fmt.Sprintf("terminal id %d is zero or was used before", id))
+		return
+	case start == nil:
+		fail(errors.New("the core was not started"))
+		return
+	case localErr != "":
+		fail(errors.New(localErr))
+		return
+	}
+	triggers, err := compileTriggers(o.GetTriggers())
+	if err != nil {
+		fail(err)
+		return
+	}
+	go func() {
+		conn, err := c.localConn(start, dir, o)
+		if err != nil {
+			fail(err)
+			return
+		}
+		c.attach(id, conn.Hello.KeeperID, conn, termhost.KeeperInfo(conn), triggers, o.GetRestorationId())
+		c.post(func() { c.opened(id) })
+	}()
+}
+
+// localConn starts a keeper for o's program, or connects to the one o adopts.
+func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*keeper.Conn, error) {
+	if adopt := o.GetAdopt(); adopt != "" {
+		return keeper.Dial(keeper.SocketPath(dir, adopt))
+	}
+	extra := map[string]string{}
+	for k, v := range o.GetEnvironment() {
+		extra[k] = v
+	}
+	if v := start.GetAppVersion(); v != "" {
+		extra["TERM_PROGRAM_VERSION"] = v
+	}
+	launch := termhost.Launch{Argv: o.GetArgv(), Dir: o.GetWorkingDirectory(),
+		Env: shellEnv(c.environment, start.GetPreferredLanguages()), TermProgram: start.GetAppName(), Extra: extra}
+	if o.GetShellIntegration() {
+		launch.IntegrationDir = start.GetIntegrationDir()
+	}
+	prog, err := termhost.Prepare(launch)
+	if err != nil {
+		return nil, err
+	}
+	id, err := newKeeperID()
+	if err != nil {
+		return nil, err
+	}
+	return keeper.Start([]string{start.GetKeeperPath(), "keep"}, keeper.Config{
+		Socket: keeper.SocketPath(dir, id), KeeperID: id,
+		Path: prog.Path, Argv: prog.Argv, Dir: prog.Dir, Env: prog.Env,
+		Columns: int(o.GetColumns()), Rows: int(o.GetRows()),
+		Meta:  keeper.Meta{Owner: start.GetAppName(), Persist: o.GetPersist(), RestorationID: o.GetRestorationId()},
+		Build: start.GetBuild(),
+	}, keeperStartup)
+}
+
+// newKeeperID is 16 hexadecimal characters, short enough for a socket's path (DESIGN.md §5.1).
+func newKeeperID() (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+// attach runs terminal id on link and starts sending its frames.
+func (c *Core) attach(id uint64, keeperID string, link termhost.Link, info termhost.LinkInfo, triggers []term.Trigger,
+	restorationID string) {
+	t := &terminal{id: id}
+	c.mu.Lock()
+	start, colors, hasColors := c.start, c.colors, c.hasColors
+	c.mu.Unlock()
+	if !hasColors {
+		colors = term.DefaultColors(false)
+	}
+	t.title, t.dir = info.Meta.Title, info.Meta.Directory
+	// changed runs on the terminal's reader goroutine. Until the pacer is stored — after t.host is
+	// set, so a stored pacer means a set host — changes wait for the call below, which covers them.
+	changed := func() {
+		p := t.pacer.Load()
+		if p == nil {
+			return
+		}
+		if t.bell.Swap(false) {
+			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Bell{Bell: &pb.TerminalBell{}}})
+		}
+		c.noteInfo(t)
+		p.Changed()
+	}
+	cfg := termhost.Config{
+		Colors:   colors,
+		Name:     start.GetAppName(),
+		OnChange: changed,
+		OnExit: func(code int, signal string) {
+			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Exited{Exited: &pb.TerminalExited{
+				ExitCode: int32(code), Signal: signal}}})
+		},
+		OnLost: func(takenOver bool, err error) {
+			lost := &cpb.Lost{TerminalId: id, TakenOver: takenOver}
+			if err != nil && !takenOver {
+				lost.Reason = err.Error()
+			}
+			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Lost{Lost: lost}})
+		},
+		OnClipboard: func(text string) {
+			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Clipboard{Clipboard: &cpb.Clipboard{Text: text}}})
+		},
+		OnNotify: func(title, body string) {
+			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Notification{Notification: &pb.TerminalNotification{
+				Title: title, Body: body}}})
+		},
+		OnBell: func() { t.bell.Store(true) },
+		OnStatus: func(st term.Status, restored bool) {
+			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Status{Status: statusMessage(st, restored)}})
+		},
+		OnCommandFinished: func(cf term.CommandFinished) {
+			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_CommandFinished{CommandFinished: commandMessage(cf)}})
+		},
+		Triggers: triggers,
+		OnTriggered: func(h term.Triggered) {
+			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Triggered{Triggered: &pb.TerminalTriggered{
+				Id: h.ID, Line: h.Line}}})
+		},
+	}
+	t.host = termhost.Attach(link, info, cfg)
+	if restorationID != "" {
+		t.host.RememberRestorationID(restorationID)
+	}
+	c.mu.Lock()
+	select {
+	case <-c.done:
+		c.mu.Unlock()
+		t.host.Detach() // the core stopped while the keeper started
+		return
+	default:
+	}
+	c.terminals[id] = t
+	c.mu.Unlock()
+	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Opened{Opened: &cpb.Opened{TerminalId: id, KeeperId: keeperID}}})
+	p := termhost.NewPacer(t.host, id, func(f *pb.TerminalFrame) {
+		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Frame{Frame: f}})
+	})
+	if info.Meta.Title != "" {
+		c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Title{Title: info.Meta.Title}})
+	}
+	if info.Meta.Directory != "" {
+		c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_WorkingDirectory{WorkingDirectory: info.Meta.Directory}})
+	}
+	t.pacer.Store(p)
+	// Changes between the pacer's first frame and its being stored above would otherwise wait for
+	// the next one.
+	changed()
+}
+
+// noteInfo sends the title and folder the program reported when they changed, and tells its
+// keeper.
+func (c *Core) noteInfo(t *terminal) {
+	title, dir := t.host.Info()
+	t.infoMu.Lock()
+	changed := title != t.title || dir != t.dir
+	oldTitle, oldDir := t.title, t.dir
+	t.title, t.dir = title, dir
+	t.infoMu.Unlock()
+	if !changed {
+		return
+	}
+	t.host.Remember(title, dir)
+	if title != oldTitle {
+		c.event(t.id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Title{Title: title}})
+	}
+	if dir != oldDir && dir != "" {
+		c.event(t.id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_WorkingDirectory{WorkingDirectory: dir}})
+	}
+}
+
+// release lets go of a terminal: hangup ends its program, else it is left to its keeper.
+func (c *Core) release(id uint64, hangup bool) {
+	c.mu.Lock()
+	t := c.terminals[id]
+	delete(c.terminals, id)
+	c.mu.Unlock()
+	if t == nil {
+		return
+	}
+	if p := t.pacer.Load(); p != nil {
+		p.Stop()
+	}
+	if hangup {
+		t.host.Close()
+	} else {
+		t.host.Detach()
+	}
+	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Closed{Closed: &pb.TerminalClosed{TerminalId: id}}})
+}
+
+func (c *Core) event(id uint64, e *pb.TerminalEvent) {
+	e.TerminalId = id
+	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Event{Event: e}})
+}
+
+func (c *Core) log(level cpb.Log_Level, message string) {
+	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Log{Log: &cpb.Log{Level: level, Message: message}}})
+}
+
+func (c *Core) send(m *cpb.CoreToApp) {
+	b, err := proto.Marshal(m)
+	if err != nil {
+		return
+	}
+	c.outMu.Lock()
+	defer c.outMu.Unlock()
+	if c.closed {
+		return
+	}
+	c.out(b)
+}
