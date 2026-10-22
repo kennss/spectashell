@@ -1,0 +1,110 @@
+# AGENTS.md — working on sdTerm
+
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-23
+
+Instructions for coding agents (and people) changing this repository. Read this first, then the
+document for the part you touch. [`CLAUDE.md`](CLAUDE.md) only points here.
+
+## What this is
+
+sdTerm is a terminal for macOS, iPadOS and iOS, made from the terminal of
+[SiliconDesk](https://github.com/kennss/SiliconDesk) (its built-in app sdterm). It reuses
+SiliconDesk's design and code wherever they fit, and every decision it inherits keeps its evidence
+in SiliconDesk's `Docs/apps/sdterm.md` and `Docs/SDTERM-2.md`. Read those before changing a part
+that came from there.
+
+The direction agreed with Kennt on 2026-10-23:
+
+- **The emulator runs in the app.** SiliconDesk's Go emulator (`host/internal/term`) is built for
+  Apple platforms and linked into the app, so there is one emulator, not a Go one and a Swift one.
+  Anything that gives a byte stream can be a terminal: a plain SSH channel to any server, and the
+  places a keeper runs.
+- **The renderer draws frames.** The app's views apply frames of changed rows, history and cursor,
+  as SiliconDesk's client does (its `PROTOCOL.md` §7.3), whether the frames come from the emulator
+  in the app or, later, from a host. The views never parse terminal output.
+- **The host is optional.** On a host that allows it, a small keeper (SiliconDesk's
+  `host/internal/keeper`, protocol version 1 forever) holds the shell and its last output, so a
+  shell outlives a dropped connection, a sleeping device and a quit app. A host without one still
+  works over plain SSH.
+
+Decided with Kennt on 2026-10-23, after the direction:
+
+- **The Mac opens local shells, so the Mac app is distributed directly** (Developer ID,
+  notarized, not sandboxed), as iTerm2 and Ghostty are: a sandboxed shell cannot reach the user's
+  own files. The iPad and iPhone app goes out through the App Store and TestFlight, remote only.
+- **The look is the platform's own.** Windows, tabs, menus and settings are native macOS, iPadOS
+  and iOS; SiliconDesk's CDE colours stay as one of the terminal's colour schemes.
+- **The code is copied from SiliconDesk, not shared.** sdTerm takes the files it needs and they
+  evolve here on their own; SiliconDesk is not changed for sdTerm. A bug fixed here that the
+  SiliconDesk original also has is pointed out to Kennt, so he can decide about the other copy.
+- **SSH is Go's** (`golang.org/x/crypto/ssh`, in the core), not SiliconDesk's Swift SSH, which has
+  no RSA, keyboard-interactive, agent or jump hosts ([Docs/DESIGN.md](Docs/DESIGN.md) §3.1).
+- **The host book, snippets, triggers and trusted host keys sync through iCloud** (CloudKit);
+  device keys and passwords never do (DESIGN.md §6.7).
+
+The design is [Docs/DESIGN.md](Docs/DESIGN.md); read the section for the part you change.
+
+The repository has no code yet. The directory table, the build and test commands and the generated
+files are written here with the first code that needs them.
+
+## Conventions
+
+- **Every source file starts with a header**: file name, what it does, author, created and
+  last-updated dates, and notes on its key types and variables (units, gotchas). Update the
+  last-updated date whenever you edit a file. Follow SiliconDesk's form exactly:
+  - Swift: `//  @file`, `@description`, `@author`, `@company`, `@created`, `@lastUpdated`, then
+    notes.
+  - Go, shell, TOML, proto: `// name.go` (or `#`), `Author:`, `Created: … · Last updated: …`,
+    `Purpose:`, `Notes:`.
+  - Markdown documents: see **Writing documents** below.
+- **Code taken from SiliconDesk keeps its history.** Its header keeps its created date and its
+  notes, and its notes name the SiliconDesk file it came from. Its design decisions are not
+  re-argued here without new evidence.
+- **English everywhere in code**: identifiers, comments, strings, UI text.
+- **Write like the surrounding code**: its naming, its comment density, its idioms. Comments say
+  why, in full sentences.
+- **No technical debt.** Fix the cause, not the symptom; no "for now" workarounds. If a quick fix
+  exists that would have to be redone later, mention it and do the durable one.
+- **Debug from evidence.** Read the code, the logs and the data before changing anything; confirm
+  the cause, then fix it, with a test that fails without the fix where that is possible.
+- **Tests are not flaky.** Never wait on a wall-clock deadline for work you can await directly; a
+  test that fails one run in N is a bug to find, in the test or in the code.
+- **Documentation moves with the code.** A change to behaviour updates the documents it
+  contradicts, in the same change. A design decision is written down with its evidence, so the next
+  change starts from what was learned.
+- **Writing documents.** Every Markdown document has the same shape.
+  - Line 1 is the title, `# Name` or `# Name — what it is`; line 3 is
+    `> Author: Kennt Kim · Created: YYYY-MM-DD · Last updated: YYYY-MM-DD`. A status or note
+    follows in the same quote after a `>` line of its own. A generated document says instead which
+    file and script it is generated from, and is never edited by hand.
+  - Design documents and references number their sections, `## 3. Title` and `### 3.2 Title`;
+    entries named after code are not numbered. Short pages (READMEs, `AGENTS.md`) are not
+    numbered.
+  - Prose is wrapped at 100 columns. Tables, code blocks and diagrams are not; a line may run
+    longer only where it cannot break (a long link or path at its start). A code span is never
+    broken across lines.
+  - Lists use `-`; every code block names its language (`text` for diagrams and output).
+  - Dates are ISO (2026-10-23). Cross-references name the document and section
+    (`PROTOCOL.md §7.3`); a bare `§7.3` means the document it is written in.
+  - Each design decision is a paragraph that opens with the decision in bold.
+- **The engine depends on nothing above it.** The terminal engine (`engine/`, `client/TerminalKit/`)
+  knows neither sdTerm's app layer nor SiliconDesk: no imports of them, no names from them, no
+  protocol of theirs. Everything depends on the engine, never the reverse, so it can be taken out
+  and sold on its own (DESIGN.md §3.2). A link to a shell is the engine's `Link` interface; the
+  keeper's protocol is the engine's own (`Docs/KEEPER.md`).
+- **Permissive licences only.** Every dependency is MIT, BSD, Apache 2.0, ISC, zlib or public
+  domain (fonts: SIL OFL 1.1); never GPL, LGPL, AGPL, SSPL or no-selling terms, and nothing
+  without a licence. Adding one adds its licence to the list in DESIGN.md §8.1 in the same commit,
+  and `scripts/check-licences.sh` must pass. Code from GPL projects (kitty, iTerm2) is never copied;
+  their behaviour may be followed.
+- **Security.** sdTerm runs no network service of its own: a host is reached over the user's SSH
+  login, and a keeper's socket stays private to the user (0700). Nothing secret is written to disk
+  in the clear or leaves the device it was made on.
+
+## Git
+
+- Commit straight to `main`; there are no branches or pull requests.
+- Commit messages: `<area>: <what changed>`, then a body that says why.
+- No AI co-author trailers or "generated with" lines in commits.
+- Commit, push and release only when Kennt asks; they are separate steps.
+- Never commit secrets, personal data, or machine-specific settings.

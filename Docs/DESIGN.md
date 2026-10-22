@@ -1,0 +1,702 @@
+# sdTerm — design
+
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-23
+>
+> Status: **draft for Kennt's review.** The direction and the three decisions in
+> [AGENTS.md](../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
+> it, and §10 lists what he decides.
+
+---
+
+## 1. What sdTerm is
+
+A terminal for the Mac, the iPad and the iPhone, made from SiliconDesk's sdterm. In SiliconDesk a
+terminal lives on the Linux host the desktop runs on; sdTerm is the same terminal on its own, able
+to reach any machine:
+
+- **On the Mac, local shells** — the Mac's own terminal, as iTerm2 and Ghostty are.
+- **Any machine over SSH** — a server, a NAS, a router, a container — with nothing installed on it.
+- **Shells that outlive the connection** on a machine where sdTerm may put a small program of its
+  own, the keeper: a dropped Wi-Fi, an iPad asleep, the app quit or updated, and the shell is still
+  there, with its screen, when sdTerm comes back. On the Mac, local shells run in keepers too.
+
+What it is for is the way Kennt works: Claude Code and long training runs left working on the GPU
+box, other machines reached from wherever he is, from a Mac, an iPad or an iPhone. sdterm already
+does this inside SiliconDesk, and its second stage ([SiliconDesk SDTERM-2.md][sdterm2]) made it the
+terminal he reaches for instead of cmux, iTerm2 and Termius. sdTerm keeps all of that and drops
+the condition that the machine runs SiliconDesk.
+
+### 1.1 Platforms
+
+macOS 15, iPadOS 18 and iOS 18 or later, SiliconDesk's own minimums, so the code taken from it
+needs no new availability checks. The Mac app is distributed directly (Developer ID, notarized, not
+sandboxed); the iPad and iPhone app goes through the App Store and TestFlight
+([AGENTS.md](../AGENTS.md)). The iPhone is new: SiliconDesk's client runs on the Mac and the iPad
+only.
+
+### 1.2 In and out of scope
+
+| In | Out |
+|---|---|
+| Everything sdterm has: tabs and splits, the whole history, find, links, drops, OSC 52, the kitty keyboard's first level, Korean input, notifications and agent status, shell integration, a choice of font, the scroll bar, tab information and ports, the host book, snippets, the iPad key row, triggers, paste history, reopening after a restart | Pictures in the terminal (`imgcat`, kitty graphics, sixel), as in sdterm (SDTERM-2.md §1.1) |
+| Local shells on the Mac, kept in keepers | Local shells on the iPad and iPhone: iOS runs no shell |
+| SSH to any host, with or without a keeper | mosh's UDP transport (§10) |
+| The iPhone, with its own layout | A credential vault synced across devices, as in sdterm (SDTERM-2.md §7.4) |
+| SFTP in the terminal, and a file manager for hosts from sdfile (§5.5, §5.6) | A file manager for the Mac's own files: Finder's job |
+
+## 2. Principles
+
+1. **One emulator, in the app.** SiliconDesk's Go emulator is built for Apple platforms and linked
+   into the app. There is no second emulator, in Swift or anywhere else, to keep equal to it.
+2. **The views draw frames and never parse output.** The emulator turns output into frames of
+   changed rows, history and cursor (SiliconDesk PROTOCOL.md §7.3), and the views apply them, as
+   SiliconDesk's client does. So the views come from SiliconDesk nearly unchanged, and a frame
+   source on a host could be added later without touching them.
+3. **A byte stream is enough.** Whatever carries a program's input and output — a local keeper's
+   socket, an SSH channel, a keeper reached over SSH — can be a terminal. A host needs nothing of
+   sdTerm's to be useful; a keeper only adds what a bare stream cannot keep.
+4. **A replay rebuilds state and never announces it** (SDTERM-2.md §2.2): output a keeper replays
+   after a reattach rebuilds the screen, its marks and status silently, with no notification, bell
+   or clipboard write.
+5. **Nothing secret leaves the device it was made on, or reaches a disk in the clear.** Device keys
+   live in the Secure Enclave; the paste history is in memory only (sdterm.md §2.5).
+6. **Take SiliconDesk's code before writing new code, and its decisions with it.** A file copied
+   from SiliconDesk keeps its header's history and names its origin (AGENTS.md). A decision it
+   carries is changed here only with new evidence, written down beside it.
+7. **No edits to the user's shell files.** Shell integration is injected when a shell starts, as
+   sdterm does (SDTERM-2.md §4.3), and can be turned off.
+
+## 3. Architecture
+
+sdTerm is two programs and one library:
+
+```text
+ The app (Swift)                                  SDCore (Go, linked into the app)
+┌──────────────────────────────────┐  messages  ┌──────────────────────────────────────────┐
+│ windows, tabs, splits, menus     │ ─────────▶ │ terminals: emulator + frames (termhost)  │
+│ terminal views (from SiliconDesk)│ ◀───────── │ links: local keeper │ SSH shell │ SSH    │
+│ TerminalModel (from SiliconDesk) │  frames,   │        keeper                             │
+│ host book, settings, key row     │  events    │ SSH client: hosts, auth, jumps, forwards  │
+│ device key (Secure Enclave)      │ ◀─ sign ─▶ │ keeper installer, ~/.ssh/config reader    │
+└──────────────────────────────────┘            └──────────────────────────────────────────┘
+                                                      │ Unix socket          │ SSH
+                                                      ▼                      ▼
+                                      sdterm-keeper on this Mac    sdterm-keeper on a host
+                                      (local shells)               (optional), or a plain shell
+```
+
+- **SDCore** is SiliconDesk's terminal machinery, built as a static library for iOS, the iOS
+  Simulator and macOS (§4). It owns every byte that moves: it runs the emulator, makes the frames,
+  speaks SSH and the keeper protocol. It has no user interface.
+- **The app** is Swift. It draws, takes the keyboard and input methods, holds the device key in the
+  Secure Enclave and asks the user what only the user can answer (a password, a new host key, Face
+  ID). It never parses terminal output and never opens a socket.
+- **sdterm-keeper** is a small Go program that holds a shell and its last output (§5.3). The Mac
+  app carries one for its local shells; SDCore uploads one to a host when the user lets it.
+
+### 3.1 Decisions
+
+**SDCore owns the I/O, SSH included; the app owns the screen** (Kennt, 2026-10-23). The SSH library
+SiliconDesk uses, swift-nio-ssh 0.15, has no RSA and no keyboard-interactive login: its
+`UserAuthenticationMethod` offers only `none`, `password` and `publicKey`, and SiliconDesk's own
+`SSHConnection.swift` says "RSA is not supported". SiliconDesk never needed them, since it reaches
+one box it sets up itself; a terminal that reaches *any* host does — a NAS or router with an RSA
+key, a server that asks for a one-time code. SiliconDesk's Swift SSH also has no shell with a
+pseudo-terminal, no agent, no jump hosts and no keys from `~/.ssh`, all of which sdTerm needs. Go's
+`golang.org/x/crypto/ssh` has all of them, with `ssh/agent` and `ssh/knownhosts`. *Evidence
+(2026-10-23):* x/crypto v0.58.0 built as a C archive for `ios/arm64`, and on the Mac ran and listed
+11 public-key algorithms. With SSH in Go, SiliconDesk's Go terminal code works as it was written:
+`termhost` reads a keeper stream with its own goroutines, and the keeper client needs only a stream.
+*Cost:* SiliconDesk's `SSHConnection`, `Tunnel` and `BrowserProxy` are not taken; its device key,
+Face ID gate, known-hosts format, key install script and host installer are (§7). *Turned down:*
+keeping SSH in Swift and forking swift-nio-ssh to add RSA and keyboard-interactive — owning a fork
+of an SSH implementation's cryptography is the debt this project must not take on.
+
+**The frames keep SiliconDesk's message shapes, under the terminal engine's own name.**
+`TerminalModel` consumes only the `Terminal*` messages of SiliconDesk's `terminal.proto`, and
+`termhost.Frame` produces exactly those. Keeping their shapes — fields, numbers, meanings — is what
+lets the views and the model come over nearly unchanged. They are copied into the engine's own
+`terminal.proto`, in a package of its own (§3.2), not referenced as SiliconDesk's
+`silicondesk.protocol.v1`, and the Swift types lose SiliconDesk's `SD` prefix. Encoding a frame of
+changed rows and decoding it again costs little next to drawing it; M0 measures it (§9). Because
+SDCore and the app are built together into one binary, the messages between them are not a frozen
+protocol: they change in one commit, both sides at once. Only the keeper protocol is frozen (§5.3),
+because keepers outlive builds.
+
+**The pacing moves from SiliconDesk's session into SDCore.** At most one frame per 16 ms per
+terminal, at most two the app has not applied, and frames held while a program holds synchronized
+output, up to 150 ms (SiliconDesk PROTOCOL.md §7.4). On a network it kept a slow link from falling
+behind; in the app it keeps a flood of output (`cat` of a large file) from flooding the main
+thread with frames it cannot draw, and typing still echoes at once.
+
+### 3.2 The terminal engine and the dependency direction
+
+**The terminal is an engine that knows nothing of sdTerm's app or of SiliconDesk; everything
+depends on it, it depends on nothing of theirs** (Kennt, 2026-10-23). *Why:* so the engine can be
+taken out and sold or licensed on its own, and SiliconDesk could one day use it in place of its own
+copy, with nothing to untangle either way.
+
+```text
+            SiliconDesk (later, if ever)        sdTerm's app layer
+                         │                              │
+                         └──────────────┬───────────────┘
+                                        ▼   depends on
+                              the terminal engine
+                      (knows neither of them; imports neither)
+```
+
+| Layer | Go (`core/`) | Swift (`client/sdTermKit/`) |
+|---|---|---|
+| **Engine** (`engine/`, `client/TerminalKit/`) | `term`, `termhost` with its `Link` interface, `keeper` (the keeper, its protocol, its client, the local link), `shellinteg`, `paneinfo`, `ports`; the engine's `terminal.proto` | `TerminalKit`: the model, the views, the renderer, find, links, fonts, themes, the key row; the engine's generated messages |
+| **App** (`core/`, `client/sdTermKit/`, `client/sdTerm/`) | `sshc` (SSH, SFTP, and the SSH links), `sshconfig`, `install`, `bus` and `core.proto`, `cmd/sdcore`, `cmd/sdterm-keeper` | `SDCoreBridge`, `Identity`, sync, and the app: windows, tabs, settings, the host book |
+
+- **A link is the engine's interface, not anyone's protocol.** `termhost` reads and writes through
+  `Link` — output with an optional end of replay, input, resize, hang up, detach — and knows no
+  transport. The keeper is the engine's: its wire format is the engine's own document
+  (`Docs/KEEPER.md`, written from SiliconDesk's `protocol.go`), not a SiliconDesk-internal
+  protocol, so whoever uses the engine can hold shells in keepers. The local keeper link is the
+  engine's (a Unix socket); the SSH links live in the app layer and implement `Link`, since SSH is
+  the app's business, not the terminal's.
+- **The engine's messages are the engine's.** `terminal.proto` lives under the engine, in its own
+  package; `core.proto` (connecting, questions, the host book) is the app layer's and imports it,
+  never the reverse.
+- **Nothing in the engine is named after SiliconDesk or sdTerm's app.** No `SD` prefixes, no
+  `silicondesk` paths or identifiers, no `TERM_PROGRAM` baked in: what a host program should be
+  told is given to the engine by its user. Only the header notes name the SiliconDesk file a piece
+  came from (AGENTS.md).
+- **The direction is held by construction and checked.** The engine is a Go module and a Swift
+  package of its own (§8), so it cannot import the app layer without requiring it.
+  `scripts/check.sh` also fails when the engine's `go.mod` or `Package.swift` gains a dependency
+  that is not on the allowed list (§8.1).
+- **SiliconDesk is not changed now.** sdTerm copies its code (AGENTS.md); the engine is only built
+  so that SiliconDesk *could* depend on it later, never the other way round.
+
+## 4. The core in the app
+
+### 4.1 Building Go for the app
+
+SDCore is a Go `main` package built with `-buildmode=c-archive` for `ios/arm64`, the
+`ios/arm64` simulator and `darwin/arm64` + `darwin/amd64` (one universal archive), and the three
+are put into one `SDCore.xcframework`. *Evidence (2026-10-23):* SiliconDesk's `internal/term`,
+unchanged, built this way for all four with Go 1.27.2 and Xcode 27.0; the framework was accepted by
+`xcodebuild -create-xcframework`; on the Mac a C caller fed it 3 MB of output in 0.36 s, and the
+linked test program was 2.3 MB. The archive holds the Go runtime, so the whole core adds about 3 to
+5 MB to the app (to be measured with the SSH code in M0).
+
+Go needs a C compiler for cgo; the build uses Xcode's `clang` with each SDK's `-isysroot`, run by
+`scripts/build-core.sh`, which Xcode runs as a build phase when a Go source changed. The
+framework is a build product, never committed.
+
+### 4.2 The boundary: messages both ways
+
+The C interface is three functions, as SiliconDesk's app stream is one stream of messages:
+
+```text
+sdcore_start(callback)            the callback receives every message from SDCore
+sdcore_send(bytes, length)        one message to SDCore
+sdcore_stop()                     ends every connection; keepers are left running
+```
+
+A message is a protobuf `AppToCore` or `CoreToApp` (the app layer's `core.proto`), whose terminal
+parts are the engine's `terminal.proto` messages (§3.2) — `TerminalOpen`, `TerminalInput`,
+`TerminalResize`, `TerminalAck`, `TerminalFrame`, `TerminalEvent` — and whose other parts are
+sdTerm's: connecting to a host, the questions SDCore asks (§4.3), the host book from
+`~/.ssh/config`.
+
+- **Threading.** SDCore calls the callback from its goroutines; the app copies the bytes and hands
+  them to the main actor. The callback never blocks, as termhost's callbacks never may.
+- **Questions are messages too.** A signature with the device key, a password, a new host key, a
+  keyboard-interactive prompt: SDCore sends a `Question` with an id and its goroutine waits; the app
+  answers with `Answer {id}`. Nothing calls back into Swift synchronously, so no Go goroutine ever
+  waits on the main thread from inside a C call.
+- **Memory.** iOS ends an app that uses too much; SDCore sets Go's soft memory limit
+  (`debug.SetMemoryLimit`) from what the app reports it may use, and each terminal's history keeps
+  SiliconDesk's 10,000 lines unless the user changes it.
+
+### 4.3 The device key stays in Swift
+
+The Secure Enclave key cannot leave the Secure Enclave, and Go cannot reach it. SDCore's SSH signer
+for the device key sends `Question {sign: data}`; the app signs with CryptoKit and answers. The
+key, its Face ID or Touch ID gate and its record in the Keychain are SiliconDesk's
+`DeviceIdentity.swift` and `DeviceOwner.swift`, taken whole (sdterm.md, commit `ab7a688`). Keys
+read from `~/.ssh` on the Mac, and keys an agent holds, are used by SDCore directly; it asks the
+app only for a passphrase.
+
+## 5. Connections
+
+Each terminal has a **link**: where its bytes go and come from. SiliconDesk's `termhost` reads only
+from a keeper connection; sdTerm gives it a small interface — output with an optional end of
+replay, input, resize, hang up, detach — with three kinds behind it.
+
+| Link | Where | Outlives a lost connection | What it knows besides the stream |
+|---|---|---|---|
+| Local keeper | Mac only | Yes, and the app quitting or updating | What runs in the shell (§5.1) |
+| SSH shell | Any SSH host | No | Nothing |
+| SSH keeper | A host where sdterm-keeper may be put | Yes | What runs in the shell (§5.3) |
+
+What travels inside the stream — titles, the working directory (OSC 7), shell integration's marks,
+notifications, agent status — works on every link alike, because the emulator in SDCore reads it.
+
+### 5.1 Local shells on the Mac
+
+Every local shell runs in a keeper, as every shell does in SiliconDesk: the app carries
+`sdterm-keeper` (built for the Mac, signed with the app) and starts one per shell with SiliconDesk's
+handshake (`keeper.Start`: a JSON configuration on standard input, `ready` on standard output,
+`Setsid`). So quitting the app, updating it or a crash leaves every shell running, and the next
+launch gives each back with its screen, as SiliconDesk's sessions do; after a restart of the Mac,
+which no shell survives, the app asks and reopens (sdterm.md §2.3), with the Mac's boot time
+(`kern.boottime`) in place of Linux's `boot_id`.
+
+- **Sockets** are in `~/Library/Application Support/sdTerm/keepers/` (0700), not in `$TMPDIR`,
+  which macOS cleans. A Unix socket's path may be at most 104 bytes on macOS: keeper ids are 16
+  characters, and a home folder too long for them is an error the app shows, never a silent failure.
+- **The shell** is the user's login shell (from the user database, not `$SHELL`, which a GUI app
+  does not get), started as a login shell with shell integration injected (SiliconDesk's
+  `shellinteg`). The environment adds `TERM=xterm-256color`, `COLORTERM=truecolor`,
+  `TERM_PROGRAM=sdTerm` and a `LANG` from the Mac's language and region, which an app launched from
+  the Finder lacks.
+- **What runs in it** — the program in front, the directory, the git branch, the ports it listens
+  on (SiliconDesk PROTOCOL.md §7.8) — the keeper reads and reports (§5.3). SiliconDesk reads it from
+  Linux's `/proc`; the Mac needs a `libproc` and `sysctl` reader of the same shape, which is new
+  code.
+
+### 5.2 A plain SSH shell
+
+The shell any SSH server gives: a session channel with a pseudo-terminal (`xterm-256color`, the
+pane's size), `LANG`, `COLORTERM` and `TERM_PROGRAM` offered as environment (servers may refuse
+them), then the shell. Resizing sends `window-change`; the exit status ends the pane as a local
+shell's does. When the connection drops, the pane keeps its last screen with a line saying so and a
+Reconnect, which opens a new shell: nothing on the host kept the old one.
+
+- **Hosts.** On the Mac, `~/.ssh/config` is the host book, read by SiliconDesk's `sshconfig`
+  (Include, `%h`, first value wins), as sdterm's book is (SDTERM-2.md §7.1); hosts added in the app
+  join it. The iPad and iPhone have only the app's own book.
+- **Logging in**, in this order: what the host allows with `none` (Tailscale SSH), an agent (on
+  the Mac, `SSH_AUTH_SOCK` or the host's `IdentityAgent`), the keys in `~/.ssh` (Mac) or named by
+  `IdentityFile`, the device key, then keyboard-interactive and password, asked each time and never
+  stored. A password login offers to install the device key on the host, with SiliconDesk's
+  install script (it replaces the device's retired keys), so the next login needs no password.
+- **Host keys** are trusted on first use and a changed key is refused, as in SiliconDesk
+  (`KnownHosts.swift`'s rules, OpenSSH's file format). On the Mac, `~/.ssh/known_hosts` is read too,
+  so a host the user already trusts is not asked about again; sdTerm writes only its own file.
+- **Jumps.** `ProxyJump`, from `~/.ssh/config` or the host book: each next connection is made
+  over the previous one's `direct-tcpip` channel. `ProxyCommand` runs a local program, so it works
+  on the Mac only; iOS runs no programs.
+- **Shell integration** cannot be injected into a plain SSH shell. Hosts menu ▸ Install Shell
+  Integration copies the scripts and adds one line to the shell's startup file, after saying
+  exactly what it will change and asking, as sdterm's does (`hosts.go`).
+
+### 5.3 The keeper on a host
+
+When the user allows it for a host, SDCore puts `sdterm-keeper` there and every new shell on that
+host runs in a keeper. It is the keeper SiliconDesk runs on its box (`internal/keeper`), with its
+own small `main`:
+
+| Command | What it does |
+|---|---|
+| `sdterm-keeper start` | Reads a keeper configuration on standard input, starts a keeper (`keeper.Start`), prints its id and exits; the keeper runs on in a session of its own |
+| `sdterm-keeper attach <id>` | Copies standard input and output to that keeper's socket, unchanged; the keeper protocol travels through it |
+| `sdterm-keeper list` | Prints each keeper's description without connecting to it |
+| `sdterm-keeper version` | Prints the build, for the installer |
+| `sdterm-keeper keep` | The keeper itself, started by `start` |
+
+- **Install**, as SiliconDesk's `SessionInstaller` installs its session: `uname` to learn the
+  system and machine (Linux x86_64 and aarch64, macOS arm64 and x86_64), the binary gzipped over an
+  exec channel's standard input into `~/.local/share/sdterm/<build>/`, a temporary name renamed
+  into place, `version` checked, then a `.complete` marker. Every command is wrapped in `sh -c`, so
+  the user's shell does not matter.
+- **Sockets** are in `<temp dir>/sdterm-<uid>/keepers/` (0700), tmux's place and SiliconDesk's:
+  not `$XDG_RUNTIME_DIR`, which logind deletes when the user's last login ends unless lingering is
+  on (off by default on Ubuntu) — that would delete the sockets of shells that must outlive every
+  login (SiliconDesk `paths.go`). Each keeper refreshes the directory's times, so `systemd-tmpfiles`
+  never ages it out; in SiliconDesk the session did that, and here there is no session.
+- **`list` never connects to a keeper**, because connecting takes it over (sdterm.md §2.2, the
+  gotcha found in SiliconDesk's tests). Each keeper writes its description — id, program, title,
+  directory, started, exited, the build that started it — beside its socket, and `list` reads those.
+- **One device at a time.** Attaching takes a keeper over from whoever held it, as in SiliconDesk:
+  opening the Mac's tab on the iPad moves the shell to the iPad, and the Mac's pane says that
+  another device took it, with a button to take it back.
+- **Builds.** The keeper protocol is version 1 forever and only grows (SiliconDesk `protocol.go`):
+  a newer app's `attach` and SDCore talk to keepers an older build started. A build's directory is
+  removed by the next install once no keeper runs from it.
+- **What runs in the shell.** The keeper protocol grows by one frame, `Info`, sent when it
+  changes: the program in front and its process id, the directory, the git branch and the ports —
+  SiliconDesk's `paneinfo` and `ports`, which read Linux's `/proc` and now run in the keeper beside
+  the shell instead of in a session. An older SDCore skips the frame, as the protocol requires.
+- **Shell integration** is written by the keeper (`shellinteg.Install`, from the binary) and
+  injected into the login shells it starts, as in SiliconDesk.
+- **After a restart of the host**, no keeper is left; the host's boot id differs from the one saved
+  with the layout, and the app asks and reopens as on the Mac (§5.1), with Claude Code's resume
+  command typed at the first prompt (sdterm.md §2.3).
+- **Where it stops**: logind with `KillUserProcesses=yes` ends every process of a user whose last
+  login ends, keepers included, as it ends tmux; the app says so when it finds the keepers gone
+  without a restart.
+
+### 5.4 The iPad and iPhone in the background
+
+iOS suspends an app soon after it leaves the screen, and its connections with it. A shell in a
+keeper loses nothing: on return SDCore attaches again and the keeper replays the screen. A plain
+SSH shell is usually gone, and shows Reconnect. Notifications from a program (a waiting agent, a
+long command's end) reach the user only while the app still runs; reaching a suspended iPhone
+needs a push service, which stays out of scope as in SiliconDesk (`PUSH-RELAY.md`).
+
+
+### 5.5 Files: SFTP
+
+**SFTP lives in SDCore's app layer and the terminal uses it first** (Kennt, 2026-10-23). SDCore
+speaks SFTP (`github.com/pkg/sftp`, BSD, over the same SSH connection as the shells), and in M3 the
+terminal uses it where files meet the terminal:
+
+- **Drop to upload.** A file dropped on a remote pane is uploaded, then its path typed, as sdterm
+  does with a device file (sdterm.md §2.5): into the user's Downloads on the host
+  (`XDG_DOWNLOAD_DIR`, else `~/Downloads`), as AirDrop puts what it receives. A file dropped on a
+  local pane on the Mac is only typed.
+- **Click to open.** A path a remote command printed (`src/main.py:42`, a name in `ls`), which
+  sdterm already finds and underlines (SDTERM-2.md §9.1), is checked with SFTP's `stat` instead of
+  SiliconDesk's path query, and opened by downloading it: Quick Look or its app on the Mac, Quick
+  Look, Share and Save to Files on the iPad and iPhone. An edited file is not sent back: that would
+  be an editor's job, and silent write-back is how files get lost.
+- **Transfers** show in a list with their progress, and can be cancelled.
+- **Hosts without SFTP** (busybox and dropbear on routers): one file at a time over `cat` on an
+  exec channel, as SiliconDesk's installer moves its binary.
+
+A file manager for remote hosts follows in M7, made from SiliconDesk's (§5.6).
+
+### 5.6 The file manager
+
+**A file manager window for a host's files, made from SiliconDesk's sdfile, after the iPhone (M7)**
+(Kennt, 2026-10-23). sdfile, after CDE's dtfile, is SiliconDesk's file manager
+([SiliconDesk Docs/apps/sdfile.md][sdfile]): folders as a table or icons, a sidebar of places and
+favourites, a path bar, the Finder's shortcuts, copy, cut and paste, duplicate, rename, new folder,
+compress and extract, Move to Trash with the freedesktop.org Trash, jobs with progress and Stop,
+undo, name conflicts, Get Info, Quick Look, and dragging files between the host and the device.
+
+- **Its design comes whole; its logic is rewritten.** sdfile's logic is a Python app on the host
+  (`apps/sdfile`, about 2,600 lines, and the SDK's `folders.py`), which draws through SiliconDesk's
+  widget tree; sdTerm has neither the session nor Python. Its decisions and their evidence
+  (`sdfile.md` §2) are kept; the work is done by SDCore: listing, reading and writing over SFTP,
+  and copying, moving, compressing and extracting as commands on the host (`cp`, `mv`, `tar`,
+  `zip`) over exec, so a large copy never travels through the device. The Trash follows the
+  freedesktop.org specification, as SiliconDesk's does (`trash.go`, `fileops.py`): items moved
+  into `<Trash>/files` with their `.trashinfo`.
+- **Its views come with adaptation**: the native tables (`NativeCollection.swift` on the Mac, an
+  `NSTableView` hosting SwiftUI cells; `NativeCollectionUIKit.swift` on the iPad and iPhone), which
+  sdfile moved to after SwiftUI's lists got in a file manager's way on macOS 27; Quick Look of a
+  host file (`HostQuickLook.swift`); dragging to and from Finder and Files (`DragAndDrop.swift`).
+  Their widget-tree model and Motif styling are cut, as for the terminal views (§7.2).
+- **Hosts only.** The Mac's own files are Finder's; sdTerm's file manager opens a host from the
+  host book or from a pane ("Open Folder in File Manager" on the pane's directory).
+- **It is the app layer's**, not the engine's (§3.2): files are not the terminal's business.
+- *Later, if wanted:* the Files app's view of hosts, a File Provider extension that shows each host
+  in Files for every app to open and save into. Nothing of SiliconDesk's applies, and it runs in a
+  process of its own with its own SSH connections and its own way to reach the device key, so it
+  would be a milestone of its own after M7.
+
+## 6. The app
+
+The look is the platform's (AGENTS.md): what sdterm drew as Motif — its menu bar in the window, the
+scroll bar, the find bar, Terminal Options in the Style Manager — becomes the platform's own menu
+bar, scroller, find interface and Settings. What sdterm *does* stays: its commands, their keys,
+and the rules behind them (sdterm.md §2.3).
+
+### 6.1 Windows, tabs and panes
+
+The model is sdterm's: a window holds tabs, a tab holds panes split side by side or stacked, each
+pane a terminal. Its rules come with it from `layout.go`: a new tab or split starts in the folder of
+the pane in use (OSC 7); a split goes next to that pane, inside its split when the axis matches;
+when a pane closes, the one before it takes the keyboard; a shell that exits with 0 closes its
+pane, any other end keeps it with a line saying why; the layout is saved at every change, not at
+quit. The model is the app's, in Swift, since the platform's windows and tabs hold it; the code of
+`layout.go` is the reference, not copied.
+
+- **The Mac's tabs are the system's window tabs** (Kennt, 2026-10-23), as Terminal's are:
+  Command-T, the tab bar, Merge All Windows, a tab dragged out into a window, Mission Control.
+  sdterm's waiting mark goes in the tab's accessory view (`NSWindowTab.accessoryView`) and a remote
+  host's colour in its attributed title. *Turned down:* a strip of sdTerm's own, which would match
+  the iPad's but would have to rebuild all of that, as iTerm2's does. Windows are AppKit's
+  (`NSWindow`), which give sdTerm the first responder, tabbing and restoration directly. *Why
+  AppKit and not SwiftUI's `WindowGroup`:* SiliconDesk hit SwiftUI saving window frames under a
+  per-build key, and a terminal needs exact control of which view holds the keyboard (sdterm.md
+  §2.4).
+- **The iPad's windows are scenes**, and since iPadOS has no window tabs, a window shows its own
+  tab strip when it has more than one tab.
+- **Panes** are laid out by one SwiftUI split view on both platforms, the terminal views inside it
+  as representables, as in SiliconDesk; dividers drag.
+- **The iPhone shows one pane at a time.** A tab with splits shows the pane in use, with a control
+  to move to the others; tabs are chosen from a switcher. A split made on the iPad and opened on
+  the iPhone keeps its panes.
+- **Keyboard focus** is the platform's: each pane is a real view in a real window, so the
+  `KeyboardRelay` SiliconDesk needed for its shared window is not taken; a pane that becomes the
+  one in use is made first responder.
+
+### 6.2 Menus and keys
+
+sdterm's menus become the menu bar on the Mac and the iPad's (`UIMenuBuilder`, shown when Command is
+held on a hardware keyboard): **Shell** — New Window, New Tab, Split Left and Right (Command-D),
+Split Top and Bottom (Shift-Command-D), Connect to ▸ the host book, New Remote Connection…, Close
+Pane (Command-W), Close Tab; **Edit** — Copy, Paste, Paste from History… (Shift-Command-H), Select
+All, Find…, Previous and Next Prompt (Shift-Command-Up and Down), Select Output (Shift-Command-A),
+Copy Output; **View** — Bigger and Smaller Text, Actual Size, Show Status Line, Ports, Go to Next
+Waiting (Shift-Command-U); **Snippets**. The view actions SiliconDesk routes as `desk*` selectors
+through its own command layer are wired to these menus through the responder chain.
+
+### 6.3 Settings
+
+The platform's Settings window (Mac) and screen (iPad, iPhone), from the logic of sdterm's Terminal
+Options (`StyleManager.swift`'s Terminal section): font (SF Mono, D2Coding — the default on a device
+with Korean among its languages — installed fonts on the Mac, fonts added from Files on the iPad
+and iPhone), text size, colour scheme (Automatic follows the system's light and dark; CDE stays as
+a scheme), Option as Meta, the bell, the scroll bar, the key row, shell integration, notify when a
+command ends, triggers, snippets. Snippets and triggers keep sdterm's fields (name, text, enter,
+hosts; pattern, highlight, notify) and are edited in the app, since an iPhone has no text file to
+open.
+
+### 6.4 The iPad and iPhone
+
+- **The key row** is sdterm's (`TerminalKeyRow.swift`): Escape, Tab, Control, arrows and the rest,
+  configurable, hidden while a hardware keyboard is attached unless asked. On the iPhone it
+  scrolls sideways, since eleven keys do not fit across a phone held upright.
+- **Find** uses the system's find interface (`UIFindInteraction`) on the iPhone, where sdterm's bar
+  is too wide.
+- **Text size** starts at 14 points on the iPad, as in sdterm, and smaller on the iPhone, so a
+  phone held upright still shows a usable width; to be chosen on a device in M5.
+- **Selection** is sdterm's long press and drag; handles are a later improvement.
+
+### 6.5 Attention and notifications
+
+sdterm's attention rules (`attention.go`) come as logic: a pane whose program waits for the user
+(agent status `blocked`, a notification) gets a mark on its tab until it is looked at; Go to Next
+Waiting jumps to it; a command that ran longer than the setting says "Finished — 2 h 13 min"; a
+burst of notifications is one. A notification for a pane not in front, or while sdTerm is not the
+front app, goes to the system's notification centre; on the iPad and iPhone only while the app
+still runs (§5.4).
+
+### 6.6 Coming back
+
+At launch the app rebuilds its windows from the saved layout: local panes reattach to their keepers
+at once; panes on a host attach when their tab is first shown, so opening sdTerm does not log in to
+every host — and ask for Face ID for each — at once. A pane whose keeper is gone after a restart of
+its machine is offered to be reopened (§5.1, §5.3).
+
+### 6.7 Syncing through iCloud
+
+**The host book, snippets, triggers and trusted host keys follow the user through iCloud** (Kennt,
+2026-10-23): a host added on the Mac is on the iPhone, ready to open.
+
+| Synced | Stays on the device |
+|---|---|
+| Hosts: name, address, port, user, jump, colour, whether a keeper may be put there | The device key, which cannot leave its Secure Enclave |
+| Snippets and triggers | Passwords and passphrases: never stored anywhere |
+| Trusted host keys (public; once one device has checked a host, the others need not ask) | The Mac's `~/.ssh/config` and `~/.ssh` keys: the Mac's files, read there, never uploaded |
+| | Settings (fonts and sizes differ by device), windows and tabs |
+
+- **CloudKit's private database through `CKSyncEngine`**, one record per host, snippet, trigger and
+  host key, so an edit on one device and another on a second device merge record by record. *Turned
+  down:* iCloud key-value storage — simpler, but a whole value is replaced on conflict (two hosts
+  added on two devices at once would lose one) and it holds 1 MB. `CKSyncEngine` has known traps,
+  written down from SpectaBooks: no `Task {}` from its delegate callbacks, and a device closed
+  mid-upload catches up only when told to fetch.
+- **A changed host key is still refused on every device.** A synced key is trusted as if this
+  device had trusted it, and a host presenting a different one is refused as before (§5.2); the
+  user forgets the old key on purpose, and that forgetting syncs too.
+- **Each device logs in with its own key.** A host learns a new device's key by one password login
+  from that device (§5.2). Later, a device already trusted by a host could install the other
+  devices' public keys on it — each device would publish its public key in the synced store; noted,
+  not designed.
+- **The Mac, distributed directly, needs a Developer ID provisioning profile** for CloudKit, which
+  Apple's capability table lists for Developer ID apps; the same profile lets the Mac use the
+  data-protection keychain, which SiliconDesk's Mac app could not without one
+  (`DeviceIdentity.swift`). To be confirmed with a signed build in M4.
+
+## 7. What comes from SiliconDesk
+
+Counted 2026-10-23 at SiliconDesk `28a42e2`. *Copy*: taken as it is (names and branding changed).
+*Adapt*: taken, with the change named. *Reference*: its rules are kept, the code rewritten because
+what it is written against (the widget tree, the session) does not exist here.
+
+### 7.1 Go
+
+| SiliconDesk | Lines (with tests) | sdTerm |
+|---|---|---|
+| `host/internal/term` | 5,001 | **Copy.** The emulator. Change XTVERSION's `SiliconDesk` and keep `sdterm_started` (the shell scripts' option) |
+| `host/internal/termhost` | 819 | **Adapt.** Reads a `Link` (§3.2) instead of `*keeper.Conn`; `TERM_PROGRAM` given by its user, not built in; frames unchanged |
+| `host/internal/keeper` protocol, keeper, tests | 937 | **Copy**, then grow: the `Info` frame, the description file beside the socket, directory refresh (§5.3) |
+| `host/internal/keeper/client.go` | 203 | **Adapt.** A connection over any stream (an SSH channel), not only a Unix socket |
+| `host/internal/shellinteg` and its scripts | 768 | **Copy.** Paths become `sdterm`'s |
+| `host/internal/paneinfo` | 642 | **Copy** for Linux hosts, into the keeper; a Mac reader is new (§5.1) |
+| `host/internal/ports` | 449 | **Copy**, into the keeper (Linux) |
+| `host/internal/sshconfig` | 366 | **Copy.** The Mac's host book |
+| `host/internal/session/terminal.go` pacing | ~40 | **Adapt** into SDCore (§3.1) |
+| `apps/terminal/restart.go` resume, `termpaths.go` path reading | ~150 | **Adapt.** Claude Code's resume command, printed paths |
+| `apps/terminal/layout.go`, `attention.go`, `hosts.go`, `snippets.go`, `triggers.go`, `settings.go` | 1,693 | **Reference.** Rules for §6 in Swift; `hosts.go`'s scripts copied |
+| The rest of `apps/terminal` and `session` | ~3,700 | Not taken: widget tree and desktop session |
+
+### 7.2 Swift
+
+| SiliconDesk | Lines | sdTerm |
+|---|---|---|
+| `TerminalModel`, `TerminalCommands` | 623 | **Copy.** `apply` and `markClosed` become visible to the module that feeds frames |
+| `TerminalRenderer`, `TerminalFonts`, `TerminalPreferences`, `TerminalPrompts`, `TerminalLinks`, `TerminalPasteHistory`, `TerminalPointerRecognizer` | 1,256 | **Copy** |
+| D2Coding (`D2Coding.ttc`, its OFL licence) | 8.5 MB | **Copy**, whole and unmodified, as its licence requires |
+| `TerminalViewCore`, `TerminalNSView`, `TerminalUIView` | 2,188 | **Adapt.** The engine's own small menu item type in place of SiliconDesk's `DeskMenuItem` (its builder and platform menus come from `DeskMenu.swift`'s portable part, ~250 lines, renamed); drop `DeskCursorHold`, `DeskCommands.isReserved`, `joinedWindow`; rename the `desk*` actions |
+| `TerminalKeyRow` | 274 | **Adapt.** Snippets and hosts from the app; scrolls on the iPhone |
+| `TerminalTheme` | 178 | **Adapt.** Automatic follows the system, not Motif's palette |
+| `TerminalFind` | 445 | **Adapt.** One per window or tab group instead of per `WindowModel` |
+| `TerminalScrollBar` | 245 | **Adapt.** Its state and geometry kept; drawn as the platform's overlay scroller |
+| `TerminalDrop` | 68 | **Adapt.** Quoting kept; drops are local files (Mac) or uploaded to the host's Downloads over SSH |
+| `TerminalWidget` | 411 | **Reference.** Its `configure` wiring and the two representables are the template for sdTerm's pane view |
+| `DeviceIdentity`, `DeviceOwner` | 307 | **Copy.** Keychain names become sdTerm's |
+| `KnownHosts` | 81 | **Reference.** Its rules move to SDCore (§5.2), the file format kept |
+| `SessionInstaller` | 239 | **Reference.** Its install steps, rewritten in Go for the keeper (§5.3) |
+| `HostBook` | 174 | **Adapt.** Gains the login and jump fields |
+| `ConnectView`'s fingerprint text, `HostKeySheet`, `PasswordSheet` | — | **Adapt** to native sheets |
+| `SSHConnection`, `Tunnel`, `BrowserProxy`, `SSHTransport` | 1,284 | Not taken: SSH is SDCore's (§3.1) |
+| `KeyboardFocus`, `DeskCursorHold`, `StyleManager` (except its Terminal section) | — | Not taken |
+| For M7: `NativeCollection`, `NativeCollectionUIKit`, `HostQuickLook`, `DragAndDrop` | 2,451 | **Adapt** for the file manager (§5.6); `apps/sdfile` and `folders.py` are **Reference** |
+
+The tests come with their code: the emulator's, the keeper's and shell integration's in Go;
+`TerminalModelTests`, `TerminalRenderTests`, `TerminalFindTests`, `TerminalPathLinksTests`,
+`TerminalPromptsTests`, `TerminalPreferencesTests`, `TerminalScrollBarTests` and `TerminalDropTests`
+in Swift, with the find-and-links and paste-history tests adapted like their code.
+
+In all, about 9,400 lines of Go (with their tests) and 5,800 of Swift (and about 1,500 of its
+tests) come over copied or adapted. What is new: SDCore's message layer and SSH client, the Mac's
+process reader, the keeper's new commands, and — the largest part — the app around the views:
+windows, tabs, settings, the host book and the iPhone's layout.
+
+## 8. Repository and build
+
+```text
+sdTerm/
+├── AGENTS.md, CLAUDE.md, README.md, CHANGELOG.md
+├── Docs/                      this design; KEEPER.md; one document per part as it is built
+├── engine/                    THE TERMINAL ENGINE — Go module github.com/kennss/sdTerm/engine
+│   ├── proto/terminal.proto   frames, input, events (shapes from SiliconDesk, the engine's package)
+│   ├── term/                  the emulator
+│   ├── termhost/              a terminal: emulator, Link, frames, pacing
+│   ├── keeper/                the keeper, its protocol (KEEPER.md), its client, the local link
+│   ├── shellinteg/            shell integration and its scripts
+│   ├── paneinfo/              what runs in a shell (Linux /proc; Mac libproc)
+│   └── ports/                 ports a shell listens on (Linux)
+├── core/                      THE APP LAYER — Go module github.com/kennss/sdTerm/core
+│   ├── proto/core.proto       connecting, questions, the host book (imports terminal.proto)
+│   ├── internal/sshc          SSH: login, host keys, jumps, shells, exec, SFTP; the SSH links
+│   ├── internal/sshconfig     ~/.ssh/config
+│   ├── internal/install       putting sdterm-keeper on a host
+│   ├── internal/bus           the messages to and from the app
+│   ├── cmd/sdcore             the C archive's exports
+│   └── cmd/sdterm-keeper      the keeper program
+├── client/
+│   ├── TerminalKit/           THE ENGINE'S SWIFT PACKAGE — model, views, renderer, find, links,
+│   │                          fonts, themes, key row, the generated messages
+│   ├── sdTermKit/             the app layer's package: SDCoreBridge, Identity, Sync
+│   ├── sdTerm/                the app: Mac and iOS targets
+│   └── project.yml            XcodeGen; the Xcode project is generated, never committed
+└── scripts/                   build-core.sh (the xcframework), build-keeper.sh, check.sh,
+                               check-licences.sh
+```
+
+The engine is a Go module and a Swift package of its own, with their own `go.mod` and
+`Package.swift`, not a set of directories inside the app's: a module cannot import what it does not
+require, so the direction of §3.2 holds by construction, and the engine can move to a repository of
+its own with no change but its path. The app layer requires it by a local path while both live
+here.
+
+- **Builds.** `scripts/build-core.sh` builds `SDCore.xcframework` (§4.1); `build-keeper.sh` builds
+  `sdterm-keeper` for Linux x86_64 and aarch64 (static, no cgo) and the Mac (arm64 and x86_64,
+  signed with the app). The Mac app carries the Mac keeper for its own shells and all four for
+  hosts, gzipped; the iOS app carries the four.
+- **Generated files** are committed, as in SiliconDesk: the protobuf code for Go and Swift from
+  `proto/` (buf). The xcframework and the Xcode project are not.
+- **Tests.** `cd core && go vet ./... && go test -race ./...`; `cd client/sdTermKit && swift test`;
+  `scripts/check.sh` runs both, and CI runs the Go side on every push.
+- **The model and views are one Swift module** (`TerminalKit`), so SiliconDesk's `internal` types —
+  `TerminalViewCore`, `TerminalTheme`, `TerminalFind` — stay internal; what the app needs (a pane
+  view, the model, settings) is made public deliberately, as the engine's interface.
+- **Identifiers.** The bundle id is `ai.calidalab.sdterm`, after SiliconDesk's
+  `ai.calidalab.silicondesk`.
+
+### 8.1 Licences
+
+**Only permissive licences, so sdTerm and its engine can be sold** (Kennt, 2026-10-23). A GPL or
+AGPL library anywhere in the app would bind the whole of it to that licence, and one slips in
+easily — SnowChat's client is AGPL.
+
+- **Allowed:** MIT, BSD (2- and 3-clause), Apache 2.0, ISC, zlib, and public domain. Fonts under the
+  SIL Open Font License 1.1, which binds only the font itself: it may ship inside a paid app, whole
+  and unmodified, and may not be sold on its own.
+- **Not allowed:** GPL, LGPL and AGPL of any version, SSPL, the Commons Clause and other
+  no-selling terms, and anything without a licence. Anything else (MPL, EPL, CC-BY-SA) only with
+  Kennt's yes, written down here.
+- **Checked at every build, not once.** `scripts/check-licences.sh` reads every Go module the
+  modules require (`go list -m all`, each module's licence file) and every pin in the Swift
+  packages' `Package.resolved`, and fails on one that is not on the allowed list or not known to
+  it; `scripts/check.sh` and CI run it. Adding a dependency means adding its licence to the list, in
+  the same commit.
+- **Code is not taken from GPL terminals.** kitty and iTerm2 are GPL: sdTerm may follow their
+  *behaviour* (protocols, the way shell integration is injected), as SiliconDesk does and says in
+  its notes, but copies none of their code. VS Code and Ghostty are MIT; their code could be taken
+  with its notice, though none is today.
+
+Checked on 2026-10-23, for what §3 to §7 name:
+
+| Component | Licence |
+|---|---|
+| Go standard library and toolchain runtime | BSD-3-Clause |
+| `golang.org/x/crypto` (with `ssh`, `ssh/agent`, `ssh/knownhosts`), `x/sys`, `x/text` | BSD-3-Clause |
+| `google.golang.org/protobuf` | BSD-3-Clause |
+| `github.com/creack/pty` | MIT |
+| `github.com/pkg/sftp` and its `github.com/kr/fs` | BSD-2-Clause, BSD-3-Clause |
+| `github.com/BurntSushi/toml` (only if sdterm's TOML files are imported) | MIT |
+| `apple/swift-protobuf` | Apache 2.0 |
+| Sparkle 2 (Mac updates) | MIT; inside it bsdiff (BSD-2-Clause), sais-lite (MIT), orlp/ed25519 (zlib) |
+| D2Coding | SIL OFL 1.1 (font) |
+| SiliconDesk's code taken (§7) | Kennt's own: all 72 commits touching it are his, with no co-author or sign-off trailers from anyone else, so he may license it as he likes; its shell scripts follow kitty's injection technique, in code of their own |
+
+### 8.2 Distribution
+
+- **The Mac app is notarized and updates itself with Sparkle 2** (Kennt, 2026-10-23), as
+  SiliconScope does: an EdDSA-signed appcast, its `SUFeedURL` and `SUPublicEDKey` in Info.plist.
+  sdTerm's repository is private, so its GitHub releases are not public: the appcast and the disk
+  images are served from calidalab.ai, behind Cloudflare like the other sites. The CloudKit
+  entitlement needs a Developer ID provisioning profile in the app (§6.7).
+- **The iPad and iPhone app** goes through TestFlight, then the App Store.
+- **When:** M6, and only when Kennt calls it.
+
+## 9. Milestones
+
+Each is done when what it names works on a real device, and its tests pass.
+
+| | What | Done when |
+|---|---|---|
+| **M0** | The skeleton: the repository as in §8, the engine and the app layer as separate modules and packages (§3.2); the engine's emulator, termhost, `Link` and local keeper, with `Docs/KEEPER.md`; the xcframework; the model and views copied into `TerminalKit`; the licence check (§8.1); a Mac window with one local shell | zsh runs in it, Korean input composes, the window survives quitting the app and comes back with its screen; frame cost measured (§3.1) |
+| **M1** | The Mac terminal: tabs, splits, menus and keys, Settings, find, links, drops, paste history, scroll bar, shell integration, attention and notifications, coming back after a restart | Kennt works in it in place of sdterm for a day |
+| **M2** | SSH in SDCore: host book (with `~/.ssh/config`), login chain, host keys, jumps, plain shells | The GPU box, the NAS and a host with an RSA key and a one-time code all open from the Mac |
+| **M3** | Keepers on hosts: install, start, attach, list, take-over, `Info`, shell integration, Claude Code's resume after a reboot | A Claude Code session on the box survives Wi-Fi off and on, the Mac sleeping, and the app being replaced by a new build |
+| **M4** | The iPad: scenes, tab strip, splits, key row, hardware keyboard, device key with Face ID, background and return; iCloud sync (§6.7) | On the iPad Pro M5, the box's keeper opened from the Mac carries on, and a host added on the Mac is there |
+| **M5** | The iPhone: one pane at a time, the switcher, the scrolling key row, find, text size | Claude Code is usable on an iPhone held upright |
+| **M6** | Distribution: the Mac's notarized build and its updates (§8.2); TestFlight for iOS | When Kennt calls it |
+| **M7** | The file manager for hosts, from sdfile (§5.6) | Kennt sorts ComfyUI's outputs on the box from the iPad, and drags one to Photos |
+
+## 10. Open questions
+
+For Kennt. Settled on 2026-10-23: SSH in Go (§3.1), syncing through iCloud (§6.7), the system's
+tabs on the Mac (§6.1), Sparkle (§8.2), the engine's independence (§3.2) and permissive licences
+only (§8.1); SFTP in the terminal first and a file manager from sdfile in M7 (§5.5, §5.6).
+
+1. **mosh's UDP transport.** Out of scope: keepers already keep shells across lost connections,
+   and mosh would need its server on every host. Noted because Blink and Termius users ask for it.
+
+## 11. Sources
+
+- SiliconDesk, at `28a42e2`: `Docs/apps/sdterm.md` (sdterm's decisions and their evidence),
+  `Docs/SDTERM-2.md` (its second stage), `spec/PROTOCOL.md` §7 (terminals, frames, pacing,
+  keepers, shell integration), the code named in §7.
+- swift-nio-ssh 0.15.0, `Sources/NIOSSH/User Authentication/UserAuthenticationMethod.swift`: the
+  authentication methods it offers (`none`, `password`, `publicKey`).
+- Build checks of 2026-10-23 (Go 1.27.2, Xcode 27.0, macOS 27.0): SiliconDesk's `internal/term` and
+  `golang.org/x/crypto/ssh` v0.58.0 as C archives for `ios/arm64`, the iOS Simulator and
+  `darwin/arm64` + `darwin/amd64`, joined into one xcframework and run on the Mac.
+
+[sdterm2]: ../../SiliconDesk/Docs/SDTERM-2.md
+[sdfile]: ../../SiliconDesk/Docs/apps/sdfile.md
