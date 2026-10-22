@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  @file        sdTerm.entitlements
+  @description The Mac app's entitlements: none. It is not sandboxed (its shells reach the user's files) and runs
+               under the hardened runtime, which the Go runtime in SDCore needs no exception from.
+  @author      Kennt Kim
+  @company     Calida Lab
+  @created     2026-10-23
+  @lastUpdated 2026-10-23
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict/>
+</plist>

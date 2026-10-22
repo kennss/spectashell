@@ -1,0 +1,320 @@
+//
+//  @file        TerminalRenderTests.swift
+//  @description The terminal view's drawing and input: glyphs land on their cells (a Hangul syllable centred on its
+//               two cells; only glyphs wider than their cells shrunk), backgrounds fill exactly their cells, the block
+//               cursor is drawn; text a trigger matched is marked yellow; the input-method protocol (NSTextInputClient on macOS, UITextInput on iPadOS) sends
+//               composed Korean text exactly once (commit by insertText, by unmarkText, and before a Control key), never
+//               the marked text; and Shift-Return is sent as Return with Shift.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-14
+//  @lastUpdated 2026-10-23
+//
+//  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalRenderTests.swift on 2026-10-23.
+//
+//  Set TERMINALKIT_RENDER_OUT to a directory to get terminal-<platform>.png for a look.
+//
+
+import CoreGraphics
+import Foundation
+import ImageIO
+import Testing
+import UniformTypeIdentifiers
+@testable import TerminalKit
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+private func run(_ text: String, style: UInt32 = 0, wide: Bool = false) -> TKTerminalRun {
+    TKTerminalRun.with { $0.text = text; $0.style = style; $0.wide = wide }
+}
+
+@MainActor
+private func sampleTerminal() throws -> TerminalModel {
+    let m = TerminalModel(id: TerminalID(1))
+    try m.apply(TKTerminalFrame.with {
+        $0.seq = 1
+        $0.startOver = true
+        $0.columns = 12
+        $0.rows = 3
+        $0.styles = [TKTerminalStyle.with { $0.background = TKTerminalColor.with { $0.rgb = 0xFF0000 } }]
+        $0.changedRows = [
+            TKTerminalRow.with { $0.index = 0; $0.line.runs = [run("A"), run("한", wide: true), run("B")] },
+            TKTerminalRow.with { $0.index = 1; $0.line.runs = [run("  "), run("   ", style: 1)] },
+        ]
+        $0.cursor = TKTerminalCursor.with { $0.column = 6; $0.row = 2 }
+    })
+    return m
+}
+
+/// Draws the terminal into an RGBA bitmap at scale 2; returns the pixels and the view's geometry.
+@MainActor
+private func draw(_ model: TerminalModel) -> (pixels: [UInt8], width: Int, height: Int, core: TerminalViewCore) {
+    let core = TerminalViewCore(fontSize: 13, scale: 2)
+    core.theme = .light
+    let size = CGSize(width: 2 * core.inset + 12 * core.renderer.cellWidth,
+                      height: 2 * core.inset + 3 * core.renderer.cellHeight)
+    core.setBounds(size)
+    core.bind(model)
+    core.focused = true
+    let w = Int(size.width * 2), h = Int(size.height * 2)
+    var pixels = [UInt8](repeating: 0, count: w * h * 4)
+    pixels.withUnsafeMutableBytes { buffer in
+        let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        // Flipped, like the views: origin top-left.
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: 2, y: -2)
+        core.draw(in: ctx, dirty: CGRect(origin: .zero, size: size))
+        if let dir = ProcessInfo.processInfo.environment["TERMINALKIT_RENDER_OUT"], let image = ctx.makeImage() {
+            #if os(macOS)
+            let name = "terminal-macos.png"
+            #else
+            let name = "terminal-ios.png"
+            #endif
+            let url = URL(fileURLWithPath: dir).appendingPathComponent(name) as CFURL
+            if let dest = CGImageDestinationCreateWithURL(url, UTType.png.identifier as CFString, 1, nil) {
+                CGImageDestinationAddImage(dest, image, nil)
+                CGImageDestinationFinalize(dest)
+            }
+        }
+    }
+    return (pixels, w, h, core)
+}
+
+/// Pixel (x, y) in points, top-left origin.
+private func pixel(_ p: (pixels: [UInt8], width: Int, height: Int, core: TerminalViewCore), _ x: CGFloat, _ y: CGFloat)
+    -> (r: Int, g: Int, b: Int) {
+    let px = Int(x * 2), py = Int(y * 2)
+    let i = (py * p.width + px) * 4
+    return (Int(p.pixels[i]), Int(p.pixels[i + 1]), Int(p.pixels[i + 2]))
+}
+
+/// The horizontal extent (points) of dark ink within a row, between two x positions.
+@MainActor private func ink(_ p: (pixels: [UInt8], width: Int, height: Int, core: TerminalViewCore), row: Int,
+                 from x0: CGFloat, to x1: CGFloat) -> (min: CGFloat, max: CGFloat)? {
+    let core = p.core
+    let top = core.inset + CGFloat(row) * core.renderer.cellHeight
+    var lo: CGFloat?, hi: CGFloat?
+    var x = x0
+    while x < x1 {
+        var y = top
+        while y < top + core.renderer.cellHeight {
+            let c = pixel(p, x, y)
+            if c.r + c.g + c.b < 300 {
+                lo = min(lo ?? x, x)
+                hi = max(hi ?? x, x)
+            }
+            y += 0.5
+        }
+        x += 0.5
+    }
+    guard let lo, let hi else { return nil }
+    return (lo, hi)
+}
+
+@MainActor @Test func glyphsBackgroundsAndCursorLandOnTheirCells() throws {
+    let p = draw(try sampleTerminal())
+    let cw = p.core.renderer.cellWidth, ch = p.core.renderer.cellHeight, inset = p.core.inset
+    func cellX(_ c: Int) -> CGFloat { inset + CGFloat(c) * cw }
+
+    // "A" in cell 0, "한" centred on cells 1-2, "B" in cell 3.
+    let a = try #require(ink(p, row: 0, from: cellX(0), to: cellX(1)))
+    let han = try #require(ink(p, row: 0, from: cellX(1), to: cellX(3)))
+    let b = try #require(ink(p, row: 0, from: cellX(3), to: cellX(4)))
+    #expect(a.min >= cellX(0) && a.max < cellX(1))
+    #expect(b.min >= cellX(3) && b.max < cellX(4))
+    let hanCentre = (han.min + han.max) / 2, cellsCentre = cellX(2)
+    #expect(abs(hanCentre - cellsCentre) < 1.5, "Hangul centre \(hanCentre) vs cells centre \(cellsCentre)")
+    #expect(han.max - han.min > cw, "a wide glyph should be wider than one cell")
+    #expect(han.min > cellX(1) && han.max < cellX(3))
+
+    // Red background exactly on cells 2-4 of row 1.
+    let rowMid = inset + ch * 1.5
+    #expect(pixel(p, cellX(2) + 1, rowMid) == (255, 0, 0))
+    #expect(pixel(p, cellX(4) + cw - 1, rowMid) == (255, 0, 0))
+    #expect(pixel(p, cellX(1) + cw - 1, rowMid) == (255, 255, 255))
+    #expect(pixel(p, cellX(5) + 1, rowMid) == (255, 255, 255))
+
+    // Focused block cursor on cell 6 of row 2: drawn in the foreground colour.
+    let cursor = pixel(p, cellX(6) + cw / 2, inset + ch * 2.5)
+    #expect(cursor.r < 60 && cursor.g < 60 && cursor.b < 60)
+}
+
+@Test func onlyGlyphsWiderThanTheirCellsAreShrunk() {
+    // Apple SD Gothic Neo's 한 at 13 points in SF Mono's 8.5-point cells: drawn as it is.
+    #expect(TerminalRenderer.wideScale(widest: 11.245, span: 17) == 1)
+    // Apple Color Emoji's 19-point glyph: shrunk evenly to fit.
+    let emoji = TerminalRenderer.wideScale(widest: 19, span: 17)
+    #expect(abs(19 * emoji - 17 * TerminalRenderer.wideFillLimit) < 0.0001)
+}
+
+#if os(macOS)
+@MainActor @Test func shiftReturnIsSentWithShift() throws {
+    let view = TerminalNSView(fontSize: 13)
+    var sent: [TKTerminalInput.OneOf_Kind] = []
+    view.core.send = { sent.append($0) }
+    view.core.bind(try sampleTerminal())
+    sent.removeAll()
+    let shiftReturn = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift,
+                                                    timestamp: 0, windowNumber: 0, context: nil, characters: "\r",
+                                                    charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+    view.keyDown(with: shiftReturn)
+    #expect(sent == [.key(TKTerminalKey.with { $0.code = .enter; $0.modifiers = 1 })])
+}
+
+@MainActor @Test func koreanCompositionIsSentOnceAndOnlyWhenCommitted() throws {
+    let view = TerminalNSView(fontSize: 13)
+    var sent: [TKTerminalInput.OneOf_Kind] = []
+    view.core.send = { sent.append($0) }
+    view.core.bind(try sampleTerminal())
+    sent.removeAll()
+
+    // 한: composing never sends; insertText commits once.
+    for step in ["ㅎ", "하", "한"] {
+        view.setMarkedText(step, selectedRange: NSRange(location: step.utf16.count, length: 0),
+                           replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+    #expect(sent.isEmpty && view.hasMarkedText() && view.markedRange() == NSRange(location: 0, length: 1))
+    view.insertText("한", replacementRange: NSRange(location: NSNotFound, length: 0))
+    #expect(sent == [.text("한")] && !view.hasMarkedText())
+
+    // Return while composing: the input method commits, then passes Return on.
+    sent.removeAll()
+    view.setMarkedText("글", selectedRange: NSRange(location: 1, length: 0),
+                       replacementRange: NSRange(location: NSNotFound, length: 0))
+    view.insertText("글", replacementRange: NSRange(location: NSNotFound, length: 0))
+    view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+    #expect(sent == [.text("글"), .key(TKTerminalKey.with { $0.code = .enter })])
+
+    // unmarkText accepts what is composed.
+    sent.removeAll()
+    view.setMarkedText("말", selectedRange: NSRange(location: 1, length: 0),
+                       replacementRange: NSRange(location: NSNotFound, length: 0))
+    view.unmarkText()
+    #expect(sent == [.text("말")])
+
+    // Control-C while composing: what is composed goes first, then the interrupt.
+    sent.removeAll()
+    view.setMarkedText("ㅋ", selectedRange: NSRange(location: 1, length: 0),
+                       replacementRange: NSRange(location: NSNotFound, length: 0))
+    let ctrlC = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0,
+                                              windowNumber: 0, context: nil, characters: "\u{3}",
+                                              charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8))
+    view.keyDown(with: ctrlC)
+    #expect(sent == [.text("ㅋ"), .key(TKTerminalKey.with { $0.code = .character; $0.modifiers = 4; $0.text = "c" })])
+
+    // Arrow keys and Option-Left.
+    sent.removeAll()
+    let left = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.option, .function],
+                                             timestamp: 0, windowNumber: 0, context: nil,
+                                             characters: String(UnicodeScalar(NSLeftArrowFunctionKey)!),
+                                             charactersIgnoringModifiers: String(UnicodeScalar(NSLeftArrowFunctionKey)!),
+                                             isARepeat: false, keyCode: 123))
+    view.keyDown(with: left)
+    #expect(sent == [.key(TKTerminalKey.with { $0.code = .character; $0.modifiers = 2; $0.text = "b" })])
+}
+#endif
+
+#if os(iOS)
+@MainActor @Test func koreanCompositionIsSentOnceAndOnlyWhenCommittedOnIPad() throws {
+    let view = TerminalUIView(fontSize: 14)
+    var sent: [TKTerminalInput.OneOf_Kind] = []
+    view.core.send = { sent.append($0) }
+    view.core.bind(try sampleTerminal())
+    sent.removeAll()
+
+    for step in ["ㅎ", "하", "한"] {
+        view.setMarkedText(step, selectedRange: NSRange(location: step.utf16.count, length: 0))
+    }
+    #expect(sent.isEmpty && view.markedTextRange != nil)
+    view.insertText("한") // the input method's final text replaces the marked text
+    #expect(sent == [.text("한")] && view.markedTextRange == nil)
+
+    sent.removeAll()
+    view.setMarkedText("글", selectedRange: NSRange(location: 1, length: 0))
+    view.unmarkText()
+    #expect(sent == [.text("글")])
+
+    // Delete while composing is the input method's; with nothing composed it is Backspace.
+    sent.removeAll()
+    view.setMarkedText("ㄱ", selectedRange: NSRange(location: 1, length: 0))
+    view.deleteBackward()
+    #expect(sent.isEmpty)
+    view.deleteBackward()
+    #expect(sent == [.key(TKTerminalKey.with { $0.code = .backspace })])
+
+    // A line break from the software keyboard is Return.
+    sent.removeAll()
+    view.insertText("ls\n")
+    #expect(sent == [.text("ls"), .key(TKTerminalKey.with { $0.code = .enter })])
+}
+#endif
+
+/// Hangul under each font (Docs/SDTERM-2.md §5.1): SF Mono borrows Apple SD Gothic Neo, whose syllables leave gaps in
+/// their two cells; D2Coding's fill them. Measured as the share of the Hangul cells' width that holds ink. Set
+/// TERMINALKIT_RENDER_OUT to get terminal-font-sf-mono.png and terminal-font-d2coding.png.
+@MainActor @Test func d2CodingHangulFillsItsCells() throws {
+    func inkShare(_ font: TerminalFontChoice) throws -> CGFloat {
+        let m = TerminalModel(id: TerminalID(1))
+        try m.apply(TKTerminalFrame.with {
+            $0.seq = 1
+            $0.startOver = true
+            $0.columns = 16
+            $0.rows = 1
+            $0.changedRows = [TKTerminalRow.with { $0.index = 0; $0.line.runs = [run("한글자간한글", wide: true), run("abcd")] }]
+            $0.cursor = TKTerminalCursor.with { $0.hidden = true }
+        })
+        let core = TerminalViewCore(fontSize: 13, scale: 2)
+        core.setFont(size: 13, scale: 2, font: font)
+        core.theme = .light
+        let size = CGSize(width: 2 * core.inset + 16 * core.renderer.cellWidth, height: 2 * core.inset + core.renderer.cellHeight)
+        core.setBounds(size)
+        core.bind(m)
+        let w = Int(size.width * 2), h = Int(size.height * 2)
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        pixels.withUnsafeMutableBytes { buffer in
+            let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.translateBy(x: 0, y: CGFloat(h))
+            ctx.scaleBy(x: 2, y: -2)
+            core.draw(in: ctx, dirty: CGRect(origin: .zero, size: size))
+            if let dir = ProcessInfo.processInfo.environment["TERMINALKIT_RENDER_OUT"], let image = ctx.makeImage(),
+               let dest = CGImageDestinationCreateWithURL(
+                   URL(fileURLWithPath: dir).appendingPathComponent("terminal-font-\(font.rawValue).png") as CFURL,
+                   UTType.png.identifier as CFString, 1, nil) {
+                CGImageDestinationAddImage(dest, image, nil)
+                CGImageDestinationFinalize(dest)
+            }
+        }
+        // Columns of device pixels with ink, over the six Hangul syllables' twelve cells.
+        let x0 = Int(core.inset * 2), x1 = Int((core.inset + 12 * core.renderer.cellWidth) * 2)
+        var inked = 0
+        for x in x0..<x1 where (0..<h).contains(where: { y in pixels[(y * w + x) * 4] < 128 }) { inked += 1 }
+        return CGFloat(inked) / CGFloat(x1 - x0)
+    }
+    let sfMono = try inkShare(.sfMono), d2Coding = try inkShare(.d2Coding)
+    #expect(d2Coding > sfMono + 0.1, "D2Coding \(d2Coding), SF Mono \(sfMono)")
+}
+
+@MainActor @Test func textATriggerMatchedIsMarked() throws {
+    let m = TerminalModel(id: TerminalID(1))
+    try m.apply(TKTerminalFrame.with {
+        $0.seq = 1
+        $0.startOver = true
+        $0.columns = 12
+        $0.rows = 3
+        $0.styles = [TKTerminalStyle.with { $0.flags = UInt32(TKTerminalStyleFlag.highlight.rawValue) }]
+        $0.changedRows = [TKTerminalRow.with { $0.index = 0; $0.line.runs = [run("ab "), run("OOM", style: 1)] }]
+    })
+    let p = draw(m)
+    let cell = p.core.renderer.cellWidth, top = p.core.inset + 1
+    let marked = pixel(p, p.core.inset + 4.1 * cell, top)  // in "OOM", between glyphs' ink
+    let plain = pixel(p, p.core.inset + 1.1 * cell, top)
+    #expect(marked.r > 200 && marked.g > 180 && marked.b < 170, "marked \(marked)")
+    #expect(plain.r > 240 && plain.g > 240 && plain.b > 240, "plain \(plain)")
+}

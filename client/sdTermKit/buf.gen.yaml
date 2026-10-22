@@ -1,0 +1,34 @@
+# buf.gen.yaml
+# Author: Kennt Kim
+# Created: 2026-10-23 · Last updated: 2026-10-23
+#
+# Purpose: generates the Swift code of the app layer's messages (core/proto) into
+# Sources/SDCoreBridge/Generated. Run scripts/gen-swift.sh, which builds the plugin and runs this
+# from the repository root; the output is committed.
+#
+# Notes:
+# - A local protoc-gen-swift (scripts/protoc-gen-swift.sh): core.proto imports the engine's
+#   terminal.proto, whose Swift types are TerminalKit's (module-mappings.asciipb), and only a local
+#   plugin can read that file.
+# - swift_prefix "SC" gives types like SCAppToCore and SCCoreToApp; the engine's are TK.
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: swift_prefix
+      path: sdterm
+      value: SC
+    - file_option: swift_prefix
+      path: terminal
+      value: TK
+plugins:
+  - local: .build/tools/protoc-gen-swift-1.39.0
+    out: client/sdTermKit/Sources/SDCoreBridge/Generated
+    opt:
+      - Visibility=Public
+      - FileNaming=DropPath
+      - ProtoPathModuleMappings=client/sdTermKit/module-mappings.asciipb
+inputs:
+  - directory: .
+    paths:
+      - core/proto/sdterm

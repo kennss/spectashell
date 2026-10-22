@@ -1,0 +1,25 @@
+# buf.gen.yaml
+# Author: Kennt Kim
+# Created: 2026-10-23 · Last updated: 2026-10-23
+#
+# Purpose: generates the Swift code of the engine's messages (../../engine/proto) into
+# Sources/TerminalKit/Generated. Run `buf generate` from this directory; the output is committed.
+#
+# Notes:
+# - The plugin version is pinned to the swift-protobuf version in Package.swift; bump both
+#   together (SiliconDesk's arrangement).
+# - swift_prefix "TK" gives types like TKTerminalFrame instead of Terminal_V1_TerminalFrame.
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: swift_prefix
+      value: TK
+plugins:
+  - remote: buf.build/apple/swift:v1.39.0
+    out: Sources/TerminalKit/Generated
+    opt:
+      - Visibility=Public
+      - FileNaming=DropPath
+inputs:
+  - directory: ../../engine/proto

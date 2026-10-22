@@ -1,0 +1,13 @@
+# sdTerm
+
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-23
+
+A terminal for the Mac, the iPad and the iPhone, made from SiliconDesk's sdterm. On the Mac it opens
+local shells; anywhere it reaches any machine over SSH; and on a machine where it may put its small
+keeper, a shell outlives a dropped connection, a sleeping device and the app being quit or updated.
+
+- The design, and the decisions behind it: [Docs/DESIGN.md](Docs/DESIGN.md)
+- The keeper protocol: [Docs/KEEPER.md](Docs/KEEPER.md)
+- Working on it — layout, building, testing, conventions: [AGENTS.md](AGENTS.md)
+
+Calida Lab. All rights reserved.

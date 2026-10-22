@@ -118,7 +118,11 @@ of an SSH implementation's cryptography is the debt this project must not take o
 lets the views and the model come over nearly unchanged. They are copied into the engine's own
 `terminal.proto`, in a package of its own (§3.2), not referenced as SiliconDesk's
 `silicondesk.protocol.v1`, and the Swift types lose SiliconDesk's `SD` prefix. Encoding a frame of
-changed rows and decoding it again costs little next to drawing it; M0 measures it (§9). Because
+changed rows and decoding it again costs little next to drawing it. *Evidence (M0, 2026-10-23, an
+M1 Max):* the worst frame short of history — 200 × 60 cells, every row changed, a new colour every
+8 characters, 23 KB — took 0.33 ms to build and encode in Go (`frame_bench_test.go`) and 0.41 ms to
+decode and apply in Swift, release build (`FrameCostTests`): under 1 ms of the 16 ms between
+frames. Because
 SDCore and the app are built together into one binary, the messages between them are not a frozen
 protocol: they change in one commit, both sides at once. Only the keeper protocol is frozen (§5.3),
 because keepers outlive builds.
@@ -160,6 +164,9 @@ copy, with nothing to untangle either way.
 - **The engine's messages are the engine's.** `terminal.proto` lives under the engine, in its own
   package; `core.proto` (connecting, questions, the host book) is the app layer's and imports it,
   never the reverse.
+- **The engine's own name is sdterm** — the terminal it was in SiliconDesk. Its shell integration
+  keeps sdterm's names (the scripts, `SDTERM_*` variables, OSC 133's `sdterm_started` option): they
+  are the terminal's, and hosts where SiliconDesk installed the scripts already send them.
 - **Nothing in the engine is named after SiliconDesk or sdTerm's app.** No `SD` prefixes, no
   `silicondesk` paths or identifiers, no `TERM_PROGRAM` baked in: what a host program should be
   told is given to the engine by its user. Only the header notes name the SiliconDesk file a piece
@@ -234,13 +241,16 @@ not cause to the handler installed before it (Go's `os/signal`, "Go programs tha
   Apple's crash reports are written by another process from Mach exceptions, and are unaffected.
   Any native signal handler the app ever needs is installed before SDCore starts, with
   `SA_ONSTACK`, as the Go documentation requires.
-- **A Go panic is caught and written down before the app ends.** Every goroutine the message
-  layer starts recovers a panic, writes its message and the goroutine's stack to the app's log
-  (`os_log`), and then ends the app, so a crash report is never only `runtime.raise`. Go's
-  symbols are kept in the archive (no `-s -w`), so Xcode's dSYM names Go frames.
+- **A Go crash is written down, and read at the next start.** SDCore hands the Go runtime a file
+  for its fatal reports (`runtime/debug.SetCrashOutput`, `Start.crash_file`): any goroutine's
+  unrecovered panic or fatal error, the engine's included, is written there with every goroutine's
+  stack before the app ends, and the next start returns it in `Ready.previous_crash` for the app's
+  log. *Turned down:* recovering in each goroutine the message layer starts — it would miss the
+  engine's own goroutines (a terminal's reader and writer, the pacers' timers). Go's symbols are
+  kept in the archive (no `-s -w`), so Xcode's dSYM names Go frames.
 - *To check in M0*, on the Mac and the iOS Simulator: a deliberate panic and a deliberate nil
-  dereference in a test build each leave a crash report whose Go frames are named, and a log entry
-  with the stack.
+  dereference in a test build each leave a crash report whose Go frames are named, and the
+  runtime's report in the next start's log.
 
 ## 5. Connections
 
@@ -653,8 +663,10 @@ sdTerm/
 │   ├── sdTermKit/             the app layer's package: SDCoreBridge, Identity, Sync
 │   ├── sdTerm/                the app: Mac and iOS targets
 │   └── project.yml            XcodeGen; the Xcode project is generated, never committed
+├── buf.yaml                   the protobuf workspace: the engine's module and the app layer's
 └── scripts/                   build-core.sh (the xcframework), build-keeper.sh, check.sh,
-                               check-licences.sh
+                               check-licences.py, gen-swift.sh, protoc-gen-swift.sh,
+                               take-from-silicondesk.py
 ```
 
 The engine is a Go module and a Swift package of its own, with their own `go.mod` and
@@ -689,7 +701,7 @@ easily — SnowChat's client is AGPL.
 - **Not allowed:** GPL, LGPL and AGPL of any version, SSPL, the Commons Clause and other
   no-selling terms, and anything without a licence. Anything else (MPL, EPL, CC-BY-SA) only with
   Kennt's yes, written down here.
-- **Checked at every build, not once.** `scripts/check-licences.sh` reads every Go module the
+- **Checked at every build, not once.** `scripts/check-licences.py` reads every Go module the
   modules require (`go list -m all`, each module's licence file) and every pin in the Swift
   packages' `Package.resolved`, and fails on one that is not on the allowed list or not known to
   it; `scripts/check.sh` and CI run it. Adding a dependency means adding its licence to the list, in
@@ -724,26 +736,76 @@ Checked on 2026-10-23, for what §3 to §7 name:
 - **The iPad and iPhone app** goes through TestFlight, then the App Store.
 - **When:** M6, and only when Kennt calls it.
 
+### 8.3 Price
+
+**The Mac app is free; the iPad and iPhone app is $24 once per major version, after a 14-day
+trial** (Kennt, 2026-10-23).
+
+- **Why the Mac is free.** The Mac has good free terminals — Ghostty (MIT), iTerm2, Terminal — and
+  sdTerm's difference shows most when a shell started on the Mac carries on on the iPhone. A free
+  Mac app is the way in to that. It also removes everything a paid Mac app needed: licence keys
+  and a service to sign them, checking App Store purchases on the Mac, guideline 3.1.3(b)'s
+  multiplatform exception, and a Mac trial. The Mac app has every feature, no licence and no
+  trial.
+- **The iPad and iPhone**: a free download with one non-consumable purchase, $24, which opens both
+  (universal purchase). *Turned down:* $2 a month and $15 a year beside it. Twelve months cost as
+  much as owning it and a year and a half of the yearly price does too, so nearly everyone who does
+  the sum buys it outright; and a subscription is hard to justify for an app with no server of its
+  own and no cost per user — the complaint Termius's subscription draws.
+- **It is bought per major version, and never called "lifetime".** $24 buys sdTerm 1 for good,
+  with every 1.x update; a later sdTerm 2 is offered to sdTerm 1's buyers at half price. So the
+  store text says exactly that from the first day — "sdTerm 1: yours to keep, with all 1.x updates;
+  sdTerm 2 at 50% off for owners" — and never "lifetime" or "forever", which a paid 2.0 would
+  break. The App Store has no paid upgrades: sdTerm 2 would be a second non-consumable in the same
+  app, with an upgrade product at half its price that the app offers only to those who own sdTerm
+  1, and what sdTerm 1 unlocked stays unlocked for its owners after 2.0 ships. The details wait for
+  a 2.0.- **The trial** is App Store guideline 3.1.1's form for apps without subscriptions: a
+  non-consumable at price 0 named "14-day Trial", and before it starts the app says how long it
+  lasts, what stops when it ends and what the purchase costs, in so many words: "Try everything
+  for 14 days. When the trial ends, the shells already running keep working; opening a new shell
+  or connection needs sdTerm 1 ($24)."
+- **The trial's start and "now" are both guarded against the device's clock.** Its start is the
+  trial transaction's purchase date, signed by the App Store, so deleting and reinstalling the app
+  does not start it again: one trial per Apple ID. But a signed start alone does not stop a clock
+  set back, since the days left are counted to "now". "Now" is therefore the latest of the
+  device's clock, the newest signing date of any App Store record the app has (each transaction
+  and `AppTransaction` carries one), and the latest time the app has already seen, kept in the
+  Keychain, so setting the clock back never gives days back.
+- **When the trial ends, nothing that runs is taken away.** Panes already open, and shells kept in
+  keepers — on the Mac reached from the iPhone, on hosts — stay usable: seen, typed into, closed,
+  attached again after a relaunch. What needs the purchase is opening a new shell or a new
+  connection. A training run or a Claude Code session left overnight is never locked out by a
+  date. During the trial nothing nags: the days left are shown in Settings, and the purchase is
+  offered when a new shell is asked for after the end.
+- **StoreKit 2 on the device, and nothing else**: `Transaction.currentEntitlements` and its
+  updates, verified by StoreKit. No receipt server, no account, no iCloud record — the Mac has
+  nothing to unlock. It is the app layer's, not the engine's (§3.2).
+- **Family Sharing is on for the purchase** (recommended; Kennt to confirm before M6, since the
+  App Store does not let it be turned off once on). A family with several iPads gets it on each —
+  Kennt's son's included — and at this price the good will is worth more than the sales.
+- Apple keeps 15% under its Small Business Program, so $24 on the App Store is about $20.40.
+
 ## 9. Milestones
 
 Each is done when what it names works on a real device, and its tests pass.
 
 | | What | Done when |
 |---|---|---|
-| **M0** | The skeleton: the repository as in §8, the engine and the app layer as separate modules and packages (§3.2); the engine's emulator, termhost, `Link` and local keeper, with `Docs/KEEPER.md`; the xcframework; the model and views copied into `TerminalKit`; the licence check (§8.1); a Mac window with one local shell | zsh runs in it, Korean input composes, the window survives quitting the app and comes back with its screen; frame cost measured (§3.1); a Go panic and a nil dereference leave named Go frames and a logged stack (§4.4) |
+| **M0** | The skeleton: the repository as in §8, the engine and the app layer as separate modules and packages (§3.2); the engine's emulator, termhost, `Link` and local keeper, with `Docs/KEEPER.md`; the xcframework; the model and views copied into `TerminalKit`; the licence check (§8.1); a Mac window with one local shell | zsh runs in it, Korean input composes, the window survives quitting the app and comes back with its screen; frame cost measured (§3.1); a Go panic and a nil dereference leave named Go frames and the runtime's report (§4.4) |
 | **M1** | The Mac terminal: tabs, splits, menus and keys, Settings, find, links, drops, paste history, scroll bar, shell integration, attention and notifications, coming back after a restart | Kennt works in it in place of sdterm for a day; `ssh` to the NAS on the LAN works from a local shell, and still after an update (§5.2) |
 | **M2** | SSH in SDCore: host book (with `~/.ssh/config`), login chain, host keys, jumps, plain shells | The GPU box, the NAS and a host with an RSA key and a one-time code all open from the Mac |
 | **M3** | Keepers on hosts: install, start, attach, list, take-over, `Info`, shell integration, Claude Code's resume after a reboot | A Claude Code session on the box survives Wi-Fi off and on, the Mac sleeping, and the app being replaced by a new build |
 | **M4** | The iPad: scenes, tab strip, splits, key row, hardware keyboard, device key with Face ID, background and return; iCloud sync (§6.7) | On the iPad Pro M5, the box's keeper opened from the Mac carries on, and a host added on the Mac is there; a keeper's pane is back within 3 seconds of returning to the app (§5.4) |
 | **M5** | The iPhone: one pane at a time, the switcher, the scrolling key row, find, text size | Claude Code is usable on an iPhone held upright |
-| **M6** | Distribution: the Mac's notarized build and its updates (§8.2); TestFlight for iOS | When Kennt calls it |
+| **M6** | Distribution: the Mac's notarized build and its updates (§8.2); TestFlight for iOS; the purchase and the trial (§8.3) | When Kennt calls it |
 | **M7** | The file manager for hosts, from sdfile (§5.6) | Kennt sorts ComfyUI's outputs on the box from the iPad, and drags one to Photos |
 
 ## 10. Open questions
 
 For Kennt. Settled on 2026-10-23: SSH in Go (§3.1), syncing through iCloud (§6.7), the system's
 tabs on the Mac (§6.1), Sparkle (§8.2), the engine's independence (§3.2) and permissive licences
-only (§8.1); SFTP in the terminal first and a file manager from sdfile in M7 (§5.5, §5.6).
+only (§8.1); SFTP in the terminal first and a file manager from sdfile in M7 (§5.5, §5.6); the
+Mac free and iOS $24 per major version after a 14-day trial (§8.3).
 
 1. **SiliconDesk's keepers and sdTerm's on the same box.** On a box running SiliconDesk, its
    keepers (`/tmp/silicondesk-<uid>/keepers`) and sdTerm's (`/tmp/sdterm-<uid>/keepers`) speak the
@@ -758,6 +820,8 @@ only (§8.1); SFTP in the terminal first and a file manager from sdfile in M7 (�
    taken over, not that the shell ended. Then one place for keepers serves both.
 2. **mosh's UDP transport.** Out of scope: keepers already keep shells across lost connections,
    and mosh would need its server on every host. Noted because Blink and Termius users ask for it.
+3. **Family Sharing of the $24 purchase** (§8.3). *Recommended: on.* Once on it cannot be turned
+   off, so Kennt says yes before M6.
 
 ## 11. Sources
 

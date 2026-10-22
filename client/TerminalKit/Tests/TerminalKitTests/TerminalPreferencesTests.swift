@@ -1,0 +1,123 @@
+//
+//  @file        TerminalPreferencesTests.swift
+//  @description The device's terminal settings: font sizes step by 1 point up to 16 and by 2 above, within their range,
+//               and a stored size out of range is brought back into it; Option acting as Meta sends the character with
+//               Alt (Shift applied) — the key's own character, whatever the input source (a Korean one would make B ㅠ)
+//               — Option otherwise leaves the key to the input method, and Option-Left moves by word either way, with
+//               the numeric-pad flag a real arrow key carries; the bell offers what the device can do. The font: D2Coding
+//               by default on a device with Korean among its languages, SF Mono elsewhere; the choice kept as text; the bundled D2Coding loaded
+//               with its bold, an italic made by slanting; its Hangul exactly two cells wide; a missing font falling
+//               back to SF Mono.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-15
+//  @lastUpdated 2026-10-23
+//
+//  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalPreferencesTests.swift on 2026-10-23.
+//
+
+#if os(macOS)
+import AppKit
+#endif
+import CoreText
+import Testing
+@testable import TerminalKit
+
+@Test func theBellIsWhatTheDeviceOffers() {
+    #expect(TerminalBell.resolved(nil) == TerminalBell.default && TerminalBell.resolved("odd") == TerminalBell.default)
+    #expect(TerminalBell.resolved("off") == .off && TerminalBell.resolved("flash") == .flash)
+    #if os(macOS)
+    #expect(TerminalBell.default == .sound && TerminalBell.resolved("sound") == .sound)
+    #endif
+}
+
+@Test func terminalFontSizesStepAndStayInRange() {
+    #expect(TerminalPreferences.bigger(13) == 14 && TerminalPreferences.bigger(16) == 18)
+    #expect(TerminalPreferences.smaller(18) == 16 && TerminalPreferences.smaller(13) == 12)
+    #expect(TerminalPreferences.bigger(36) == nil && TerminalPreferences.smaller(9) == nil)
+    #expect(TerminalPreferences.clamped(4) == 9 && TerminalPreferences.clamped(80) == 36)
+    #expect(TerminalPreferences.clamped(.nan) == TerminalPreferences.defaultFontSize)
+}
+
+#if os(macOS)
+@MainActor @Test func optionActsAsMetaOnlyWhenSetTo() throws {
+    let view = TerminalNSView(fontSize: 13)
+    var sent: [TKTerminalKey] = []
+    view.core.send = { kind in if case .key(let key) = kind { sent.append(key) } }
+    func press(_ characters: String, _ plain: String, keyCode: UInt16, _ flags: NSEvent.ModifierFlags) throws {
+        let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                                  windowNumber: 0, context: nil, characters: characters,
+                                                  charactersIgnoringModifiers: plain, isARepeat: false,
+                                                  keyCode: keyCode))
+        view.keyDown(with: event)
+    }
+    let alt = UInt32(TKTerminalModifier.alt.rawValue)
+
+    // Off (the default): Option-B is the input method's (∫); nothing goes to the program as a key.
+    try press("∫", "b", keyCode: 11, .option)
+    #expect(sent.isEmpty)
+    // Option-Left still moves a word — a real arrow key carries the numeric-pad flag too.
+    try press("\u{F702}", "\u{F702}", keyCode: 123, [.option, .function, .numericPad])
+    #expect(sent.last?.text == "b" && sent.last?.modifiers == alt)
+
+    // On: Option-B is ESC b, and Shift stays on the character.
+    sent = []
+    view.core.optionAsMeta = true
+    try press("∫", "b", keyCode: 11, .option)
+    #expect(sent.count == 1 && sent[0].code == .character && sent[0].text == "b" && sent[0].modifiers == alt)
+    try press("ı", "B", keyCode: 11, [.option, .shift])
+    #expect(sent.count == 2 && sent[1].text == "B" && sent[1].modifiers == alt)
+}
+#endif
+
+@Test func theTerminalFontFollowsTheDevicesLanguage() {
+    #expect(TerminalFontChoice.automatic(languages: ["ko-KR", "en-US"]) == .d2Coding)
+    #expect(TerminalFontChoice.automatic(languages: ["ko"]) == .d2Coding)
+    #expect(TerminalFontChoice.automatic(languages: ["en-KR", "ko-KR"]) == .d2Coding)  // Kennt's Mac: Korean second
+    #expect(TerminalFontChoice.automatic(languages: ["en-US", "id-ID"]) == .sfMono)
+    #expect(TerminalFontChoice.automatic(languages: ["kok"]) == .sfMono)  // Konkani is not Korean
+    #expect(TerminalFontChoice.automatic(languages: []) == .sfMono)
+    for choice in [TerminalFontChoice.sfMono, .d2Coding, .installed(postScriptName: "Menlo-Regular"), .file(name: "a b.ttf")] {
+        #expect(TerminalFontChoice(rawValue: choice.rawValue) == choice)
+    }
+}
+
+@Test func d2CodingIsBundledWithItsBoldAndFillsTwoCellsWithHangul() throws {
+    let faces = TerminalFonts.faces(.d2Coding, size: 13)
+    #expect(faces.count == 4)
+    #expect((CTFontCopyFamilyName(faces[0]) as String) == "D2Coding")
+    #expect(CTFontGetSymbolicTraits(faces[1]).contains(.traitBold))
+    // No italic in D2Coding: the upright face slanted.
+    #expect(CTFontGetMatrix(faces[2]).c > 0)
+    #expect(try String(contentsOf: #require(TerminalFonts.d2CodingLicenseURL), encoding: .utf8)
+        .contains("SIL Open Font License"))
+
+    let renderer = TerminalRenderer(fontSize: 13, scale: 2, font: .d2Coding)
+    var chars: [UniChar] = Array("한".utf16)
+    var glyph = CGGlyph(0)
+    #expect(CTFontGetGlyphsForCharacters(faces[0], &chars, &glyph, 1))  // the font's own Hangul, no fallback
+    var advance = CGSize.zero
+    CTFontGetAdvancesForGlyphs(faces[0], .horizontal, &glyph, &advance, 1)
+    #expect(abs(advance.width - 2 * renderer.cellWidth) < 0.01)  // 13 pt Hangul on two 6.5 pt cells
+}
+
+@Test func aMissingFontFallsBackToSFMono() {
+    let sfMono = CTFontCopyPostScriptName(TerminalFonts.faces(.sfMono, size: 13)[0]) as String
+    #expect(CTFontCopyPostScriptName(TerminalFonts.faces(.installed(postScriptName: "No-Such-Font"), size: 13)[0])
+        as String == sfMono)
+    #expect(CTFontCopyPostScriptName(TerminalFonts.faces(.file(name: "gone.ttf"), size: 13)[0]) as String == sfMono)
+    #expect(!TerminalFonts.isAvailable(.file(name: "gone.ttf")) && TerminalFonts.isAvailable(.d2Coding))
+}
+
+/// The iPad's key row (TerminalKeyRow.swift): the defaults until a choice is stored, the keys always in palette order,
+/// a row with no keys kept as such, and the menu buttons told from the keys.
+@Test func theKeyRowKeepsThePalettesOrder() {
+    #expect(TerminalRowKey.resolved(nil) == TerminalRowKey.defaults && TerminalRowKey.resolved("") == TerminalRowKey.defaults)
+    #expect(TerminalRowKey.defaults.prefix(7).map(\.rawValue) == ["esc", "tab", "ctrl", "up", "down", "left", "right"])
+    let stored = TerminalRowKey.stored([.snippets, .pipe, .escape])
+    #expect(TerminalRowKey.resolved(stored) == [.escape, .pipe, .snippets])
+    #expect(TerminalRowKey.resolved(TerminalRowKey.stored([])) == [])
+    #expect(TerminalRowKey.resolved("esc,bogus,^C") == [.escape, .controlC])
+    #expect(TerminalRowKey.snippets.opensMenu && TerminalRowKey.hosts.opensMenu && !TerminalRowKey.escape.opensMenu)
+    #expect(TerminalRowKey.up.repeats && !TerminalRowKey.tab.repeats)
+}

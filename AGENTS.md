@@ -44,8 +44,47 @@ Decided with Kennt on 2026-10-23, after the direction:
 
 The design is [Docs/DESIGN.md](Docs/DESIGN.md); read the section for the part you change.
 
-The repository has no code yet. The directory table, the build and test commands and the generated
-files are written here with the first code that needs them.
+| Directory | What | Language |
+|---|---|---|
+| `engine/` | The terminal engine (DESIGN.md §3.2): the emulator (`term`), a terminal on a link with its frames and pacing (`termhost`), the keeper (`keeper`, its protocol in `Docs/KEEPER.md`), shell integration (`shellinteg`); its messages in `proto/terminal/v1` | Go |
+| `core/` | The app layer's Go: SDCore's message layer (`internal/bus`), its C interface (`cmd/sdcore`), the keeper program (`cmd/sdterm-keeper`); its messages in `proto/sdterm/core/v1` | Go |
+| `client/TerminalKit/` | The engine's Swift side: the terminal model and views, renderer, fonts, themes, find, links, key row | Swift 6 |
+| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages) | Swift 6 |
+| `client/sdTerm/` | The app: Mac and iOS targets (XcodeGen, `client/project.yml`) | Swift 6 |
+| `scripts/` | Builds (`build-core.sh`, `build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
+| `Docs/` | The design (`DESIGN.md`), the keeper protocol (`KEEPER.md`) | Markdown |
+
+## Build and test
+
+Run the checks of every part you touched, and say which ones you ran. `scripts/check.sh` runs them
+all but the Swift ones; `--client` adds those (a Mac with Xcode).
+
+```sh
+# Go (1.26+): the engine and the app layer
+cd engine && go vet ./... && go test -race ./...
+cd core && go vet ./... && go test -race ./...
+
+# Swift: Xcode's toolchain, through xcrun — a `swift` found first on PATH (swiftly's) may not
+# match the SDK
+scripts/build-core.sh                       # SDCore.xcframework, needed by sdTermKit
+cd client/TerminalKit && xcrun swift test
+cd client/sdTermKit && xcrun swift test
+
+# The app
+cd client && xcodegen generate && xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-macOS build
+```
+
+## Generated files
+
+Generated files are committed, except build products (SDCore.xcframework, the keeper binary) and
+the Xcode project. Never edit them by hand; change the source and regenerate.
+
+| Generated | From | Command |
+|---|---|---|
+| `engine/gen/` | `engine/proto/` | `cd engine && go generate ./gen` (needs [buf](https://buf.build)) |
+| `core/gen/` | `core/proto/` (imports the engine's) | `cd core && go generate ./gen` |
+| `client/TerminalKit/Sources/TerminalKit/Generated/`, `client/sdTermKit/Sources/SDCoreBridge/Generated/` | `engine/proto/`, `core/proto/` | `scripts/gen-swift.sh` |
+| `client/sdTerm.xcodeproj` (not committed) | `client/project.yml` | `cd client && xcodegen generate` |
 
 ## Conventions
 
@@ -95,7 +134,7 @@ files are written here with the first code that needs them.
 - **Permissive licences only.** Every dependency is MIT, BSD, Apache 2.0, ISC, zlib or public
   domain (fonts: SIL OFL 1.1); never GPL, LGPL, AGPL, SSPL or no-selling terms, and nothing
   without a licence. Adding one adds its licence to the list in DESIGN.md §8.1 in the same commit,
-  and `scripts/check-licences.sh` must pass. Code from GPL projects (kitty, iTerm2) is never copied;
+  and `scripts/check-licences.py` must pass. Code from GPL projects (kitty, iTerm2) is never copied;
   their behaviour may be followed.
 - **Security.** sdTerm runs no network service of its own: a host is reached over the user's SSH
   login, and a keeper's socket stays private to the user (0700). Nothing secret is written to disk

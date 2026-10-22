@@ -1,0 +1,11 @@
+# module-mappings.asciipb
+# Author: Kennt Kim
+# Created: 2026-10-23 · Last updated: 2026-10-23
+#
+# Purpose: tells protoc-gen-swift which Swift module holds the Swift types of the protobuf files
+# core.proto imports (ProtoPathModuleMappings), so the generated code imports TerminalKit instead
+# of expecting the engine's messages in its own module.
+mapping {
+  module_name: "TerminalKit"
+  proto_file_path: "terminal/v1/terminal.proto"
+}
