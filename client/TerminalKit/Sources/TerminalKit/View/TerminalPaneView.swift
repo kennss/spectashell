@@ -87,6 +87,10 @@ public struct TerminalHooks {
     /// The items of the key row's Snippets and Hosts buttons (TerminalRowKey.snippets, .hosts), read when they open.
     public var snippets: @MainActor () -> [TerminalMenuItem]
     public var hosts: @MainActor () -> [TerminalMenuItem]
+    /// Opens the engine's user's own view when the key row's Snippets button is pressed, instead of the menu of
+    /// `snippets` (the iPhone's snippets sheet); nil: the menu. Read when the row is built, so whether it is set must
+    /// stay the same for the pane's life.
+    public var openSnippets: (@MainActor () -> Void)?
     /// Whether a key is one of the app's own shortcuts, by its Latin character (by position, whatever the input
     /// source) and the modifiers held. The iPad's and iPhone's view passes such a key on to the app's key commands
     /// instead of sending it to the program; on the Mac the menu bar takes key equivalents first anyway.
@@ -103,6 +107,7 @@ public struct TerminalHooks {
                     = { _, _, answer in answer(nil) },
                 snippets: @escaping @MainActor () -> [TerminalMenuItem] = { [] },
                 hosts: @escaping @MainActor () -> [TerminalMenuItem] = { [] },
+                openSnippets: (@MainActor () -> Void)? = nil,
                 isAppShortcut: @escaping @MainActor (_ key: String, _ modifiers: EventModifiers) -> Bool
                     = { _, _ in false },
                 drop: TerminalDropHandler? = nil) {
@@ -113,6 +118,7 @@ public struct TerminalHooks {
         self.askPaths = askPaths
         self.snippets = snippets
         self.hosts = hosts
+        self.openSnippets = openSnippets
         self.isAppShortcut = isAppShortcut
         self.drop = drop
     }
@@ -200,6 +206,10 @@ private func configure(_ core: TerminalViewCore, model: TerminalModel?, settings
         case .hosts: hooks.hosts()
         default: []
         }
+    }
+    core.rowOpens = { key in
+        guard key == .snippets, let open = hooks.openSnippets else { return nil }
+        return open
     }
     core.isAppShortcut = { hooks.isAppShortcut($0, $1) }
     core.send = { [weak core] kind in

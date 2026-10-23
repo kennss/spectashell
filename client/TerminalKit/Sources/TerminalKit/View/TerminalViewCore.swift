@@ -85,6 +85,9 @@ final class TerminalViewCore {
     var focusChanged: (Bool) -> Void = { _ in }
     /// The items of the key row's menu buttons, Snippets and Hosts (TerminalKeyRow.swift); the engine's user's.
     var rowMenu: @MainActor (TerminalRowKey) -> [TerminalMenuItem] = { _ in [] }
+    /// What a menu button of the key row does instead of opening its menu, when the engine's user gives it a view of its
+    /// own (TerminalHooks.openSnippets); nil: the menu.
+    var rowOpens: @MainActor (TerminalRowKey) -> (@MainActor () -> Void)? = { _ in nil }
     /// Whether a key is one of the app's own shortcuts, by its Latin character and the modifiers held: the iPad's and
     /// iPhone's view passes it on to the app's key commands instead of sending it to the program (sdterm's snippets
     /// are Control-Option-1 … 9, keys a terminal would otherwise take).

@@ -13,7 +13,8 @@
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalPreferences.swift on 2026-10-23.
 //
 //  Font sizes are points, within `fontSizes`; Bigger and Smaller step by 1 point up to 16 and by 2 above, as type sizes
-//  usually go. The default is 13 on a Mac and 14 on an iPad.
+//  usually go. The default is 13 on a Mac and 14 on an iPad; on an iPhone it is `phoneFontSize`, which the engine's user
+//  picks (the device's idiom is the main actor's to read, and these values are read anywhere).
 //
 //  Option as Meta: off by default, as in macOS Terminal, so Option types the keyboard's other characters (é, ©, …).
 //  On, Option with a character key sends it with Alt, which the emulator turns into ESC and the character (Emacs,
@@ -48,6 +49,10 @@ public enum TerminalPreferences {
         14
         #endif
     }
+
+    /// The default on an iPhone (design ROUND3.md §9: 12 pt, chosen on an iPhone 13 held upright in M5): smaller than the
+    /// iPad's, so a phone held upright still shows a usable width.
+    public static let phoneFontSize: Double = 12
 
     public static let fontSizes: ClosedRange<Double> = 9...36
 

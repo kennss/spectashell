@@ -7,14 +7,15 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-20
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalKeyRow.swift on 2026-10-23.
 //  Changed: the Snippets and Hosts buttons show the items the engine's user gives (TerminalViewCore.rowMenu), not the
 //  menus of a SiliconDesk window; the keys and whether the row shows with a hardware keyboard come with the settings
 //  (TerminalSettings, TerminalUIView.setKeyRow) instead of being read from UserDefaults; the row scrolls sideways when
 //  its keys do not fit (Docs/DESIGN.md §6.4: eleven keys do not fit across a phone held upright), and a row with no
-//  keys is not shown.
+//  keys is not shown. The Snippets button opens the engine's user's own view instead of a menu when it gives one
+//  (TerminalHooks.openSnippets: the iPhone's snippets sheet, design ROUND3.md §3.3).
 //
 //  The keys are kept in palette order whatever order they were chosen in, so the row always reads the same way. The
 //  default adds | ~ / and Snippets to the row the iPad had (esc, tab, ctrl, the four arrows).
@@ -32,7 +33,8 @@
 //  or Page Down held repeats, as a hardware key does. The row follows a change of the setting at once.
 //
 //  Scrolling: the keys fill the row's width when they fit, and keep their own widths and scroll sideways when they do
-//  not. While the row can scroll, a press waits a moment (the scroll view's delay) so a drag across the keys scrolls
+//  not. An edge with more keys beyond it fades out (`fade`), so the key cut there reads as more to scroll to, not as a
+//  row drawn too wide (Kennt, iPhone 13, 2026-10-24). While the row can scroll, a press waits a moment (the scroll view's delay) so a drag across the keys scrolls
 //  instead of pressing one; while it cannot, keys answer at once.
 //
 
@@ -186,31 +188,42 @@ import UIKit
 }
 
 /// The row itself: a button per key the setting holds, rebuilt when it changes, in a scroll view.
-final class TerminalKeyRowBar: UIInputView {
+final class TerminalKeyRowBar: UIInputView, UIScrollViewDelegate {
     /// A key was pressed; a repeating key held calls `repeatStart` with what to repeat, and `repeatEnd` when let go.
     private let onKey: (TerminalRowKey) -> Void
     private let repeatStart: (TerminalRowKey) -> Void
     private let repeatEnd: () -> Void
     /// The items of a menu button's menu (Snippets, Hosts), read when it opens.
     private let menu: @MainActor (TerminalRowKey) -> [TerminalMenuItem]
+    /// What a menu button does instead of its menu, when the engine's user has a view of its own for it.
+    private let opens: @MainActor (TerminalRowKey) -> (@MainActor () -> Void)?
     private let scroll = TerminalKeyRowScrollView()
     private let stack = UIStackView()
+    /// The scroll view's mask: an edge with keys beyond it fades over `fadeWidth` points.
+    private let fade = CAGradientLayer()
+    private static let fadeWidth: CGFloat = 28
     private var buttons: [TerminalRowKey: UIButton] = [:]
     private var shown: [TerminalRowKey] = []
     private var latched: Set<TerminalRowKey> = []
 
     init(keys: [TerminalRowKey], onKey: @escaping (TerminalRowKey) -> Void,
          repeatStart: @escaping (TerminalRowKey) -> Void, repeatEnd: @escaping () -> Void,
-         menu: @escaping @MainActor (TerminalRowKey) -> [TerminalMenuItem]) {
+         menu: @escaping @MainActor (TerminalRowKey) -> [TerminalMenuItem],
+         opens: @escaping @MainActor (TerminalRowKey) -> (@MainActor () -> Void)? = { _ in nil }) {
         self.onKey = onKey
         self.repeatStart = repeatStart
         self.repeatEnd = repeatEnd
         self.menu = menu
+        self.opens = opens
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 44), inputViewStyle: .keyboard)
         allowsSelfSizing = true
         scroll.showsHorizontalScrollIndicator = false
         scroll.alwaysBounceHorizontal = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.delegate = self
+        fade.startPoint = CGPoint(x: 0, y: 0.5)
+        fade.endPoint = CGPoint(x: 1, y: 0.5)
+        scroll.layer.mask = fade
         addSubview(scroll)
         stack.axis = .horizontal
         stack.spacing = 6
@@ -242,8 +255,31 @@ final class TerminalKeyRowBar: UIInputView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        // The keys laid out first, so the content's width is known for what follows.
+        scroll.layoutIfNeeded()
         // A press waits to tell a tap from a drag only while there is something to scroll.
         scroll.delaysContentTouches = scroll.contentSize.width > scroll.bounds.width + 0.5
+        updateFade()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { updateFade() }
+
+    /// Fades the edges with keys beyond them; an edge at the end of the keys stays sharp.
+    private func updateFade() {
+        let width = scroll.bounds.width
+        guard width > 0 else { return }
+        let more = scroll.contentSize.width - width
+        let before = scroll.contentOffset.x > 0.5
+        let after = more > 0.5 && scroll.contentOffset.x < more - 0.5
+        let edge = min(Self.fadeWidth / width, 0.5)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // In the scroll view's own coordinates, which move with its offset.
+        fade.frame = scroll.bounds
+        fade.colors = [before ? UIColor.clear : UIColor.black, .black, .black, after ? UIColor.clear : UIColor.black]
+            .map(\.cgColor)
+        fade.locations = [0, NSNumber(value: Double(edge)), NSNumber(value: Double(1 - edge)), 1]
+        CATransaction.commit()
     }
 
     /// Shows `keys` (the settings' choice), rebuilding the row when they changed.
@@ -255,7 +291,12 @@ final class TerminalKeyRowBar: UIInputView {
         for key in shown {
             let button = UIButton(configuration: configuration(key, latched: latched.contains(key)))
             button.accessibilityLabel = key.name
-            if key.opensMenu {
+            button.accessibilityIdentifier = "keyrow.\(key.rawValue)"
+            if key.opensMenu, let open = opens(key) {
+                // The engine's user's own view (the iPhone's snippets sheet) instead of a menu, named as what it opens.
+                button.accessibilityLabel = key.title
+                button.addAction(UIAction { _ in open() }, for: .primaryActionTriggered)
+            } else if key.opensMenu {
                 // The engine's user's items, read when the menu opens.
                 button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
                     MainActor.assumeIsolated {

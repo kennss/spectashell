@@ -272,7 +272,8 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
                 onKey: { [weak self] key in self?.rowKey(key) },
                 repeatStart: { [weak self] key in self?.startRepeating { [weak self] in self?.rowKey(key) } },
                 repeatEnd: { [weak self] in self?.stopRepeating() },
-                menu: { [weak self] key in self?.core.rowMenu(key) ?? [] })
+                menu: { [weak self] key in self?.core.rowMenu(key) ?? [] },
+                opens: { [weak self] key in self?.core.rowOpens(key) })
         }
         return accessory
     }
