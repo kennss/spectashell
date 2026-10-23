@@ -49,7 +49,7 @@ The design is [Docs/DESIGN.md](Docs/DESIGN.md); read the section for the part yo
 | `engine/` | The terminal engine (DESIGN.md §3.2): the emulator (`term`), a terminal on a link with its frames and pacing (`termhost`), the keeper (`keeper`, its protocol in `Docs/KEEPER.md`), shell integration (`shellinteg`); its messages in `proto/terminal/v1` | Go |
 | `core/` | The app layer's Go: SDCore's message layer (`internal/bus`), its C interface (`cmd/sdcore`), the keeper program (`cmd/sdterm-keeper`); its messages in `proto/sdterm/core/v1` | Go |
 | `client/TerminalKit/` | The engine's Swift side: the terminal model and views, renderer, fonts, themes, find, links, key row | Swift 6 |
-| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages) | Swift 6 |
+| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Sync` (iCloud, DESIGN.md §6.7) | Swift 6 |
 | `client/sdTerm/` | The app: Mac and iOS targets (XcodeGen, `client/project.yml`) | Swift 6 |
 | `scripts/` | Builds (`build-core.sh`, `build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
 | `Docs/` | The design (`DESIGN.md`), the keeper protocol (`KEEPER.md`) | Markdown |

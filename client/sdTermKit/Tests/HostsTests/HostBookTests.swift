@@ -1,8 +1,9 @@
 //
 //  @file        HostBookTests.swift
 //  @description The app's hosts (HostBook.swift): what a host is called and where it goes, with ssh's defaults left
-//               out; a host saved before a field existed read with it empty; adding, changing and removing; and the
-//               book surviving its file, private to the user.
+//               out; a host saved before a field existed read with it empty, and a choice saved before choices were
+//               dated; adding, changing and removing; changes from another device in their order and with their dates;
+//               and the book surviving its file, private to the user.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -29,6 +30,39 @@ struct HostBookTests {
         let book = try JSONDecoder().decode(HostBook.self, from: Data(json.utf8))
         #expect(book.hosts.count == 1 && book.hosts[0].address == "box" && book.hosts[0].port == 0
                 && book.hosts[0].jump.isEmpty && !book.hosts[0].forwardAgent)
+        #expect(book.hosts[0].created == Date(timeIntervalSince1970: 0) && book.hosts[0].modified == book.hosts[0].created)
+        let choices = #"{"keepShells":{"gpu":true,"nas":false}}"#
+        let older = try JSONDecoder().decode(HostBook.self, from: Data(choices.utf8))
+        #expect(older.keepsShells(on: "gpu") == true && older.keepsShells(on: "nas") == false)
+        #expect(older.keepShells["gpu"]?.modified == Date(timeIntervalSince1970: 0))
+    }
+
+    /// Hosts are in the order they were created on any device; a change here is dated now and stays in its place; one
+    /// from another device keeps its dates.
+    @Test func changesFromAnotherDeviceKeepTheirOrderAndDates() {
+        let day = Date(timeIntervalSince1970: 1_700_000_000)  // 2023: before any "now" the test runs at
+        var book = HostBook()
+        let a = SavedHost(address: "a", created: day, modified: day)
+        let c = SavedHost(address: "c", created: day + 20, modified: day + 20)
+        book.receive(a)
+        book.receive(c)
+        let b = SavedHost(address: "b", created: day + 10, modified: day + 10)
+        book.receive(b)
+        #expect(book.hosts.map(\.address) == ["a", "b", "c"])
+        #expect(book[b.id]?.modified == day + 10)
+
+        var changed = a
+        changed.label = "Box A"
+        book.add(changed)
+        #expect(book.hosts.map(\.address) == ["a", "b", "c"] && book[a.id]?.label == "Box A")
+        #expect(book[a.id]!.modified > day + 3600 && book[a.id]?.created == day)
+        book.update(c.id) { $0.port = 2222 }
+        #expect(book[c.id]!.modified > day + 3600)
+
+        book.receiveKeepsShells(KeepChoice(keep: true, modified: day), on: "gpu")
+        #expect(book.keepsShells(on: "gpu") == true && book.keepShells["gpu"]?.modified == day)
+        book.receiveKeepsShells(nil, on: "gpu")
+        #expect(book.keepsShells(on: "gpu") == nil)
     }
 
     @Test func theBookChangesAndSurvivesItsFile() throws {

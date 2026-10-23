@@ -7,14 +7,16 @@
 # @lastUpdated 2026-10-23
 #
 # The Mac app (sdTerm-macOS) is distributed directly — Developer ID, notarized, not sandboxed — because its local
-# shells must reach the user's own files (Docs/DESIGN.md §1.1). The iPad and iPhone target comes with M4.
+# shells must reach the user's own files (Docs/DESIGN.md §1.1). The iPad and iPhone app (sdTerm-iOS) goes through the
+# App Store and TestFlight; it runs no local shells, so it carries no keeper of its own, only the keepers for hosts.
 #
 # SDCore.xcframework (scripts/build-core.sh) must exist before Xcode resolves the packages, since sdTermKit names it
 # as a binary target: generating the project builds it (postGenCommand), and every build runs the script again in
 # the SDCore aggregate target, which the app depends on — it returns at once when the Go sources have not changed.
 #
-# Info.plist is generated from `info.properties` below at every `xcodegen generate` (so it is not committed); the
-# entitlements file is written by hand.
+# Info.plist and the entitlements files are generated from `info.properties` and `entitlements.properties` below at
+# every `xcodegen generate` (so they are not committed): a file written by hand at `entitlements.path` is overwritten
+# with the properties given here — with none, an empty one, which took iCloud out of both apps on 2026-10-23.
 #
 # The "Bundle sdterm-keeper" phase builds the keeper for the Mac (scripts/build-keeper.sh) into Contents/Helpers and
 # signs it with the app's identity and the hardened runtime, before Xcode signs the app around it. The new keeper is
@@ -74,6 +76,8 @@ targets:
         product: Identity
       - package: sdTermKit
         product: Hosts
+      - package: sdTermKit
+        product: Sync
     info:
       path: sdTerm/macOS/Info.plist
       properties:
@@ -90,6 +94,16 @@ targets:
           computer you connect to with ssh.
     entitlements:
       path: sdTerm/macOS/sdTerm.entitlements
+      # Not sandboxed (its shells reach the user's files), under the hardened runtime, which the Go runtime in SDCore
+      # needs no exception from. iCloud (CloudKit) syncs the host book and trusted host keys (DESIGN.md §6.7), and
+      # push is how CloudKit says another device changed them; outside the Mac App Store both need a provisioning
+      # profile, Developer ID's for the distributed build. The Mac's push key is com.apple.developer.aps-environment.
+      properties:
+        com.apple.developer.aps-environment: development
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.ai.calidalab.sdterm
+        com.apple.developer.icloud-services:
+          - CloudKit
     settings:
       base:
         PRODUCT_NAME: sdTerm
@@ -119,6 +133,79 @@ targets:
           cp -R "$DERIVED_FILE_DIR/keeper/hosts" "$resources/keepers"
           cp "$DERIVED_FILE_DIR/keeper/sdterm-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"
         basedOnDependencyAnalysis: false
+  sdTerm-iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: sdTerm/Shared
+      - path: sdTerm/iOS
+    dependencies:
+      - target: SDCore
+        link: false
+      - package: TerminalKit
+      - package: sdTermKit
+        product: SDCoreBridge
+      - package: sdTermKit
+        product: Layout
+      - package: sdTermKit
+        product: Identity
+      - package: sdTermKit
+        product: Hosts
+      - package: sdTermKit
+        product: Sync
+    info:
+      path: sdTerm/iOS/Info.plist
+      properties:
+        CFBundleName: sdTerm
+        CFBundleDisplayName: sdTerm
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.developer-tools
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSFaceIDUsageDescription: sdTerm asks for Face ID before this device's key logs in to a host.
+        NSLocalNetworkUsageDescription: >-
+          sdTerm connects to machines on your network that you choose, such as a NAS or a computer you reach with ssh.
+        # Another device's change to the synced hosts arrives as a silent push: without this background mode iOS
+        # never wakes the app for one, even with aps-environment (SpectaBooks' sync, 2026-09).
+        UIBackgroundModes: [remote-notification]
+    entitlements:
+      path: sdTerm/iOS/sdTerm.entitlements
+      # iCloud and push, as on the Mac. Automatic signing takes aps-environment from the profile (development for
+      # Xcode builds, production for TestFlight and the App Store), whatever is written here (SpectaBooks, 2026-09-17).
+      properties:
+        aps-environment: development
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.ai.calidalab.sdterm
+        com.apple.developer.icloud-services:
+          - CloudKit
+    settings:
+      base:
+        PRODUCT_NAME: sdTerm
+        PRODUCT_BUNDLE_IDENTIFIER: ai.calidalab.sdterm
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_IDENTITY: "Apple Development"
+    postCompileScripts:
+      - name: Bundle the keepers for hosts
+        script: |
+          set -e
+          "$SRCROOT/../scripts/build-keeper.sh" "$DERIVED_FILE_DIR/keeper" "$MARKETING_VERSION+$CURRENT_PROJECT_VERSION"
+          # Data the core sends to a host; never run on the device.
+          resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          rm -rf "$resources/keepers"
+          cp -R "$DERIVED_FILE_DIR/keeper/hosts" "$resources/keepers"
+        basedOnDependencyAnalysis: false
   sdTermTests:
     type: bundle.unit-test
     platform: macOS
@@ -133,6 +220,10 @@ targets:
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/sdTerm.app/Contents/MacOS/sdTerm
         BUNDLE_LOADER: $(TEST_HOST)
 schemes:
+  sdTerm-iOS:
+    build:
+      targets:
+        sdTerm-iOS: all
   sdTerm-macOS:
     build:
       targets:

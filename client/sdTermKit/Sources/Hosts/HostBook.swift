@@ -20,6 +20,11 @@
 //  per host — for the app's hosts and for any other, such as ~/.ssh/config's — under the host as the app connects to
 //  it ([user@]host[:port]).
 //
+//  Syncing (§6.7): each host and each choice carries when it was last changed (`modified`), so that of two devices
+//  changing one host the later change wins; a change made here stamps it (`add`, `setKeepsShells`), one from another
+//  device keeps its own (`receive`). Hosts are in the order they were created (`created`), the same on every device.
+//  A book saved before these were kept reads them as the start of 1970, its order kept.
+//
 
 import Foundation
 
@@ -37,9 +42,13 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     public var jump: String
     /// Forward the SSH agent: the host's root could log in anywhere with the user's keys while connected (§5.2).
     public var forwardAgent: Bool
+    /// When it was added, on whichever device: the book's order.
+    public var created: Date
+    /// When it was last changed, on whichever device: of two changes, the later wins (§6.7).
+    public var modified: Date
 
     public init(id: UUID = UUID(), label: String = "", address: String = "", user: String = "", port: Int = 0,
-                jump: String = "", forwardAgent: Bool = false) {
+                jump: String = "", forwardAgent: Bool = false, created: Date = .now, modified: Date = .now) {
         self.id = id
         self.label = label
         self.address = address
@@ -47,9 +56,11 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         self.port = port
         self.jump = jump
         self.forwardAgent = forwardAgent
+        self.created = created
+        self.modified = modified
     }
 
-    private enum CodingKeys: String, CodingKey { case id, label, address, user, port, jump, forwardAgent }
+    private enum CodingKeys: String, CodingKey { case id, label, address, user, port, jump, forwardAgent, created, modified }
 
     /// A field added later is read as empty from a book saved before it.
     public init(from decoder: Decoder) throws {
@@ -61,6 +72,8 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         port = try f.decodeIfPresent(Int.self, forKey: .port) ?? 0
         jump = try f.decodeIfPresent(String.self, forKey: .jump) ?? ""
         forwardAgent = try f.decodeIfPresent(Bool.self, forKey: .forwardAgent) ?? false
+        created = try f.decodeIfPresent(Date.self, forKey: .created) ?? Date(timeIntervalSince1970: 0)
+        modified = try f.decodeIfPresent(Date.self, forKey: .modified) ?? Date(timeIntervalSince1970: 0)
     }
 
     /// Whether it can be connected to: an address, and a port in range.
@@ -86,13 +99,38 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// The hosts, in the order the user added them, and for each host connected to whether its shells are kept there.
+/// The user's choice of keeping shells running on a host, and when it was made.
+public struct KeepChoice: Codable, Hashable, Sendable {
+    public var keep: Bool
+    public var modified: Date
+
+    public init(keep: Bool, modified: Date = .now) {
+        self.keep = keep
+        self.modified = modified
+    }
+
+    private enum CodingKeys: String, CodingKey { case keep, modified }
+
+    /// A book saved before choices were dated kept a bare true or false.
+    public init(from decoder: Decoder) throws {
+        if let bare = try? decoder.singleValueContainer().decode(Bool.self) {
+            keep = bare
+            modified = Date(timeIntervalSince1970: 0)
+        } else {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            keep = try c.decode(Bool.self, forKey: .keep)
+            modified = try c.decodeIfPresent(Date.self, forKey: .modified) ?? Date(timeIntervalSince1970: 0)
+        }
+    }
+}
+
+/// The hosts, in the order they were added, and for each host connected to whether its shells are kept there.
 public struct HostBook: Codable, Equatable, Sendable {
     public private(set) var hosts: [SavedHost]
     /// Keep shells running on the host (a keeper there), by host as the app connects to it; absent: not asked yet.
-    public private(set) var keepShells: [String: Bool]
+    public private(set) var keepShells: [String: KeepChoice]
 
-    public init(hosts: [SavedHost] = [], keepShells: [String: Bool] = [:]) {
+    public init(hosts: [SavedHost] = [], keepShells: [String: KeepChoice] = [:]) {
         self.hosts = hosts
         self.keepShells = keepShells
     }
@@ -102,30 +140,49 @@ public struct HostBook: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         hosts = try c.decodeIfPresent([SavedHost].self, forKey: .hosts) ?? []
-        keepShells = try c.decodeIfPresent([String: Bool].self, forKey: .keepShells) ?? [:]
+        keepShells = try c.decodeIfPresent([String: KeepChoice].self, forKey: .keepShells) ?? [:]
     }
 
     /// Whether to keep shells running on `host` ([user@]host[:port]); nil: the user has not said.
-    public func keepsShells(on host: String) -> Bool? { keepShells[host] }
+    public func keepsShells(on host: String) -> Bool? { keepShells[host]?.keep }
 
+    /// The user's choice, made now.
     public mutating func setKeepsShells(_ keep: Bool, on host: String) {
-        keepShells[host] = keep
+        keepShells[host] = KeepChoice(keep: keep)
+    }
+
+    /// Another device's choice, as it was made there; nil: it was taken back there.
+    public mutating func receiveKeepsShells(_ choice: KeepChoice?, on host: String) {
+        keepShells[host] = choice
     }
 
     public subscript(id: UUID) -> SavedHost? {
         hosts.first { $0.id == id }
     }
 
-    /// Adds a host at the end.
+    /// Adds a host, or puts a changed one in its place, changed now.
     public mutating func add(_ host: SavedHost) {
-        hosts.removeAll { $0.id == host.id }
-        hosts.append(host)
+        var host = host
+        host.modified = .now
+        receive(host)
     }
 
-    /// Changes one host; nothing when there is none with that id.
+    /// Adds or changes a host as another device did, keeping its dates: a new one goes after every host created
+    /// before it.
+    public mutating func receive(_ host: SavedHost) {
+        if let index = hosts.firstIndex(where: { $0.id == host.id }) {
+            hosts[index] = host
+            return
+        }
+        let index = hosts.lastIndex { $0.created <= host.created }.map { $0 + 1 } ?? 0
+        hosts.insert(host, at: index)
+    }
+
+    /// Changes one host, now; nothing when there is none with that id.
     public mutating func update(_ id: UUID, _ change: (inout SavedHost) -> Void) {
         guard let index = hosts.firstIndex(where: { $0.id == id }) else { return }
         change(&hosts[index])
+        hosts[index].modified = .now
     }
 
     public mutating func remove(_ id: UUID) {

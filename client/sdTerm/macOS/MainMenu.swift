@@ -71,6 +71,7 @@ enum MainMenu {
         menu.addItem(item("Split Left and Right", #selector(TerminalWindowController.splitLeftAndRight(_:)), "d"))
         menu.addItem(item("Split Top and Bottom", #selector(TerminalWindowController.splitTopAndBottom(_:)), "d",
                           [.command, .shift]))
+        menu.addItem(item("Rename Tab…", #selector(TerminalWindowController.renameTab(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(item("Close Pane", #selector(TerminalWindowController.closePaneInUse(_:)), "w"))
         menu.addItem(item("Close Tab", #selector(NSWindow.performClose(_:)), "w", [.command, .option]))

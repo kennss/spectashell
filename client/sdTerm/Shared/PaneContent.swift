@@ -22,6 +22,7 @@ import AppKit
 
 struct PaneContent: View {
     @Environment(TerminalSettingsStore.self) private var store
+    @Environment(\.openURL) private var openURL
     let handle: TerminalHandle
     let session: TerminalSession
     let find: TerminalFind
@@ -97,7 +98,9 @@ struct PaneContent: View {
             askPaths: { [handle] directory, paths, answer in
                 answer(PrintedPaths.resolve(paths, in: directory, fallback: handle.directory))
             },
-            drop: TerminalDropHandler(types: [.fileURL]) { [session, handle] providers in
+            // A pane on a host takes no drop yet: a Mac's path means nothing there, and uploading the file to the
+            // host comes with SFTP (Docs/DESIGN.md §5.5).
+            drop: handle.isRemote ? nil : TerminalDropHandler(types: [.fileURL]) { [session, handle] providers in
                 typeDroppedFiles(providers, into: handle, session: session)
             })
     }
@@ -128,14 +131,12 @@ struct PaneContent: View {
     }
 
     private func open(_ url: URL) {
-        #if os(macOS)
-        NSWorkspace.shared.open(url)
-        #endif
+        openURL(url)
     }
 }
 
-/// A pane's status line (sdterm's, SDTERM-2.md §6): what runs in it, then each port it listens on as a link to
-/// http://localhost:<port>.
+/// A pane's status line (sdterm's, SDTERM-2.md §6): what runs in it, then each port it listens on — on this Mac a link
+/// to http://localhost:<port>; on a host only its number, since localhost here is not the host.
 private struct StatusLine: View {
     let handle: TerminalHandle
     let open: (URL) -> Void
@@ -148,11 +149,20 @@ private struct StatusLine: View {
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
             ForEach(handle.info.ports, id: \.port) { port in
-                Button(":" + String(port.port)) {
-                    if let url = URL(string: "http://localhost:\(port.port)") { open(url) }
+                if handle.isRemote {
+                    // The host's port, not this device's: localhost here is another machine. Opening it needs the
+                    // port carried over SSH, which is not there yet.
+                    Text(":" + String(port.port))
+                        .foregroundStyle(.secondary)
+                        .help(port.process.isEmpty ? "Listens on \(handle.hostLabel)"
+                              : "\(port.process) listens on \(handle.hostLabel)")
+                } else {
+                    Button(":" + String(port.port)) {
+                        if let url = URL(string: "http://localhost:\(port.port)") { open(url) }
+                    }
+                    .linkButton()
+                    .help(port.process.isEmpty ? "Open in the browser" : "\(port.process) — open in the browser")
                 }
-                .buttonStyle(.link)
-                .help(port.process.isEmpty ? "Open in the browser" : "\(port.process) — open in the browser")
             }
         }
         .font(.caption)

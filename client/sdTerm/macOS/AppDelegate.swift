@@ -16,6 +16,10 @@
 //  Connections are checked (TerminalSession.checkConnections) when the app becomes active, the Mac wakes and the network
 //  path changes, so a dead one is found in seconds and its shells in keepers come back (DESIGN.md §5.4).
 //
+//  The host book and the trusted host keys sync through iCloud (AppSync, DESIGN.md §6.7): another device's change
+//  arrives as a remote notification, which the app registers for when the build is signed with iCloud; and the app
+//  asks iCloud whenever it becomes active, pushes being best effort.
+//
 //  Colours: the pane draws the Automatic scheme as Basic Light or Dark with the system's appearance (TerminalKit's
 //  TerminalTheme), so the core is told those colours at start and again whenever the appearance changes — what a
 //  program's colour query answers must be what is on the screen; so is a scheme chosen in Settings.
@@ -45,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let network = NWPathMonitor()
     private lazy var connectModel = ConnectModel(
         store: HostBookStore(url: AppFolders.support.appendingPathComponent("hosts.json")))
+    private lazy var sync = AppSync(connect: connectModel, session: session, folder: AppFolders.support,
+                                    allowed: !AppDelegate.isTestHost)
 
     static func main() {
         let app = NSApplication.shared
@@ -79,6 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             connectModel.configHosts = hosts.hosts
             connectModel.configError = hosts.error
         }
+        // Before the core starts: its first list of trusted keys goes to the sync.
+        if sync.cloud != nil { NSApp.registerForRemoteNotifications() }
         session.start()
         sendColors()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
@@ -129,6 +137,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard !AppDelegate.isTestHost else { return }
         windows.keyPaneSeen(by: attention)
         session.checkConnections()
+        sync.cameForward()
+    }
+
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        sync.receivedPush(userInfo)
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        // Then another device's changes arrive only when the app becomes active or launches.
+        NSLog("sdTerm: no remote notifications for iCloud sync: %@", String(describing: error))
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -159,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func showSettings(_ sender: Any?) {
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: settings)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: settings, sync: sync)))
             window.title = "Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
@@ -173,14 +191,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func newConnection(_ sender: Any?) {
         session.listHosts()
         if connectWindow == nil {
-            let view = ConnectView(model: connectModel) { [unowned self] destination in
+            let front = { NSApp.orderedWindows.first { $0.tabbingIdentifier == "sdTerm.terminal" } }
+            let view = ConnectView(model: connectModel, connect: { [unowned self] destination in
                 connectWindow?.close()
                 var destination = destination
                 destination.keeper = keepsShells(on: destination)
-                windows.openHost(destination, besides: NSApp.orderedWindows.first { $0.tabbingIdentifier == "sdTerm.terminal" })
-            } cancel: { [unowned self] in
+                windows.openHost(destination, besides: front())
+            }, cancel: { [unowned self] in
                 connectWindow?.close()
-            }
+            }, session: session, openKept: { [unowned self] destination, kept, boot in
+                connectWindow?.close()
+                windows.adoptHost(destination, kept, hostBoot: boot, besides: front())
+            })
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "New Connection"
             window.styleMask = [.titled, .closable, .resizable]

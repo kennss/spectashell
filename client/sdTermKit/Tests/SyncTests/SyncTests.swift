@@ -1,0 +1,179 @@
+//
+//  @file        SyncTests.swift
+//  @description What syncs and how it is weighed (SyncedItem.swift, SyncLedger.swift), without CloudKit's servers:
+//               each kind written to its record and read back under the same name on every device; what is sent; a
+//               record from another device taken, or this device's later change kept; deletions both ways; a read of
+//               the whole zone catching up on a missed change and a deletion while leaving alone what changed during
+//               it; and the ledger surviving its file, private to the user.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-23
+//  @lastUpdated 2026-10-23
+//
+//  Records "from the server" carry a change tag, which only CloudKit's server sets: `serverRecord` writes one into a
+//  record's system fields as CKRecord archives them (under "ETag", read back as recordChangeTag).
+//
+
+import CloudKit
+import Foundation
+import Testing
+@testable import Hosts
+@testable import Sync
+
+/// Writes `tag` as the change tag of the records it archives.
+private final class TaggingArchiver: NSKeyedArchiver {
+    var tag = ""
+
+    override func encode(_ object: Any?, forKey key: String) {
+        super.encode(key == "ETag" ? tag as NSString : object, forKey: key)
+    }
+}
+
+/// `item`'s record as the server would send it, at change tag `tag`.
+private func serverRecord(_ item: SyncedItem, tag: String) -> CKRecord {
+    let archiver = TaggingArchiver(requiringSecureCoding: true)
+    archiver.tag = tag
+    item.record(on: nil).encodeSystemFields(with: archiver)
+    archiver.finishEncoding()
+    return item.record(on: SyncedItem.record(systemFields: archiver.encodedData))
+}
+
+private let day = Date(timeIntervalSince1970: 1_700_000_000)   // 2023: before any "now" the tests run at
+
+private func host(_ address: String, modified: Date = day, id: UUID = UUID()) -> SavedHost {
+    SavedHost(id: id, label: "L", address: address, user: "me", port: 2222, jump: "gate", forwardAgent: true,
+              created: day, modified: modified)
+}
+
+struct SyncTests {
+    @Test func eachKindIsItsRecordAndBackUnderOneName() {
+        let items: [SyncedItem] = [
+            .host(host("nas")),
+            .keepShells(host: "me@[fe80::1]:2222", choice: KeepChoice(keep: true, modified: day)),
+            .hostKey(TrustedKey(host: "[nas]:2222", key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA")),
+        ]
+        for item in items {
+            let record = serverRecord(item, tag: "t1")
+            #expect(SyncedItem(record) == item)
+            #expect(record.recordID.zoneID == SyncedItem.zoneID && record.recordID.recordName == item.name)
+            #expect(item.name.utf8.count <= 255 && item.name.allSatisfy(\.isASCII))
+        }
+        // The same key, or choice, is the same record on every device.
+        #expect(items[2].name == SyncedItem.hostKey(TrustedKey(host: "[nas]:2222",
+                                                               key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA")).name)
+        #expect(items[2].name != SyncedItem.hostKey(TrustedKey(host: "nas", key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA")).name)
+        // A kind this build does not know, or a record under another item's name, is not taken.
+        #expect(SyncedItem(CKRecord(recordType: "Snippet", recordID: CKRecord.ID(recordName: "snippet-1",
+                                                                                 zoneID: SyncedItem.zoneID))) == nil)
+        let misnamed = items[1].record(on: CKRecord(recordType: "KeepShells",
+                                                     recordID: CKRecord.ID(recordName: "keep-x", zoneID: SyncedItem.zoneID)))
+        #expect(SyncedItem(misnamed) == nil)
+    }
+
+    @Test func whatDiffersFromTheLedgerIsSent() {
+        var ledger = SyncLedger()
+        let a = SyncedItem.host(host("a")), b = SyncedItem.host(host("b"))
+        var out = ledger.outgoing([a, b])
+        #expect(out.saves == [a.name, b.name] && out.deletes.isEmpty)
+        ledger.saved(serverRecord(a, tag: "1"), item: a)
+        ledger.saved(serverRecord(b, tag: "1"), item: b)
+        #expect(ledger.outgoing([a, b]) == ([], []))
+        guard case .host(var changed) = a else { return }
+        changed.label = "A"
+        out = ledger.outgoing([.host(changed)])
+        #expect(out.saves == [a.name] && out.deletes == [b.name])
+        // A record goes on the server's copy, carrying its change tag.
+        #expect(ledger.base(a.name)?.recordChangeTag == "1" && ledger.base("host-none") == nil)
+    }
+
+    @Test func ofTwoChangesTheLaterWins() {
+        let id = UUID()
+        let synced = SyncedItem.host(host("box", modified: day, id: id))
+        let there = SyncedItem.host(host("box-there", modified: day + 60, id: id))
+        let hereEarlier = SyncedItem.host(host("box-here", modified: day + 30, id: id))
+        let hereLater = SyncedItem.host(host("box-here", modified: day + 90, id: id))
+        var ledger = SyncLedger()
+        ledger.saved(serverRecord(synced, tag: "1"), item: synced)
+
+        // Not changed here: taken.
+        var copy = ledger
+        #expect(copy.receive(serverRecord(there, tag: "2"), current: synced) == .take(there))
+        #expect(copy.outgoing([there]) == ([], []))
+        // Changed here, earlier: theirs is taken.
+        copy = ledger
+        #expect(copy.receive(serverRecord(there, tag: "2"), current: hereEarlier) == .take(there))
+        // Changed here, later: ours stays, and goes again on their change tag.
+        copy = ledger
+        #expect(copy.receive(serverRecord(there, tag: "2"), current: hereLater) == .keepLocal)
+        #expect(copy.outgoing([hereLater]).saves == [synced.name] && copy.base(synced.name)?.recordChangeTag == "2")
+        // Removed here: the deletion still goes.
+        copy = ledger
+        #expect(copy.receive(serverRecord(there, tag: "2"), current: nil) == .keepLocal)
+        #expect(copy.outgoing([]).deletes == [synced.name])
+        // The same on both: nothing to do. A record never seen: taken.
+        copy = ledger
+        #expect(copy.receive(serverRecord(there, tag: "2"), current: there) == .nothing)
+        let key = SyncedItem.hostKey(TrustedKey(host: "nas", key: "ssh-ed25519 AAAA"))
+        #expect(copy.receive(serverRecord(key, tag: "1"), current: nil) == .take(key))
+    }
+
+    @Test func aDeletionThereRemovesUnlessChangedHere() {
+        let id = UUID()
+        let synced = SyncedItem.host(host("box", id: id))
+        let changed = SyncedItem.host(host("box-2", modified: day + 60, id: id))
+        var ledger = SyncLedger()
+        ledger.saved(serverRecord(synced, tag: "1"), item: synced)
+        var copy = ledger
+        #expect(copy.receiveDeletion(synced.name, current: synced) == .remove(synced))
+        #expect(copy.outgoing([]) == ([], []))
+        copy = ledger
+        #expect(copy.receiveDeletion(synced.name, current: changed) == .keepLocal)
+        #expect(copy.outgoing([changed]).saves == [synced.name] && copy.base(synced.name) == nil)   // sent as new
+        copy = ledger
+        #expect(copy.receiveDeletion(synced.name, current: nil) == .nothing)
+    }
+
+    @Test func readingTheZoneCatchesUpButLeavesWhatChangedDuringIt() {
+        let a = SyncedItem.host(host("a")), b = SyncedItem.host(host("b")), c = SyncedItem.host(host("c"))
+        let key = SyncedItem.hostKey(TrustedKey(host: "nas", key: "ssh-ed25519 AAAA"))
+        guard case .host(var a2) = a, case .host(var c2) = c else { return }
+        a2.label = "changed there"
+        a2.modified = day + 60
+        c2.label = "changed here, during the read"
+        c2.modified = day + 120
+        var ledger = SyncLedger()
+        for item in [a, b, c] { ledger.saved(serverRecord(item, tag: "1"), item: item) }
+        let current: [String: SyncedItem] = [a.name: a, b.name: b, c.name: .host(c2)]
+        let before = ledger.changeTags
+        // While the read is under way, this device saves c.
+        ledger.saved(serverRecord(.host(c2), tag: "2"), item: .host(c2))
+        // The read saw: a changed there, b deleted there, c before this device's save, and a key new there.
+        let read = [serverRecord(.host(a2), tag: "2"), serverRecord(c, tag: "1"), serverRecord(key, tag: "1")]
+        let (incoming, deletions) = ledger.catchUp(read, before: before, current: { current[$0] })
+        #expect(incoming == [.take(.host(a2)), .take(key)])
+        #expect(deletions == [.remove(b)])
+        #expect(ledger.entries[c.name]?.changeTag == "2" && ledger.entries[b.name] == nil)
+        // Read again with nothing new: nothing.
+        let again = ledger.changeTags
+        let quiet = ledger.catchUp([serverRecord(.host(a2), tag: "2"), serverRecord(.host(c2), tag: "2"),
+                                    serverRecord(key, tag: "1")], before: again, current: { _ in nil })
+        #expect(quiet.incoming.isEmpty && quiet.deletions.isEmpty)
+    }
+
+    @Test func theLedgerSurvivesItsFile() throws {
+        var ledger = SyncLedger()
+        let item = SyncedItem.keepShells(host: "gpu", choice: KeepChoice(keep: true, modified: day))
+        ledger.saved(serverRecord(item, tag: "9"), item: item)
+        ledger.engineState = Data([1, 2, 3])
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sync-\(UUID().uuidString).plist")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = SyncLedgerStore(url: url)
+        #expect(store.load().entries.isEmpty)
+        try store.save(ledger)
+        let loaded = store.load()
+        #expect(loaded.entries[item.name]?.item == item && loaded.entries[item.name]?.changeTag == "9")
+        #expect(loaded.engineState == Data([1, 2, 3]))
+        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+    }
+}

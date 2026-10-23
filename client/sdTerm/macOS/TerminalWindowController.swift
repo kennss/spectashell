@@ -30,28 +30,6 @@ import Observation
 import SwiftUI
 import TerminalKit
 
-/// One tab's panes, which the window draws.
-@MainActor @Observable
-final class TabModel {
-    var tree: PaneTree<UInt64>
-    /// The pane in use: it holds the keyboard when the tab is in front.
-    var focus: UInt64
-    /// Each pane's focus request (PaneContent.focusRequest): raised to give it the keyboard.
-    var focusRequests: [UInt64: Int] = [:]
-
-    init(tree: PaneTree<UInt64>, focus: UInt64) {
-        self.tree = tree
-        self.focus = focus
-        self.focusRequests[focus] = 1
-    }
-
-    /// Gives pane `id` the keyboard.
-    func requestFocus(_ id: UInt64) {
-        focus = id
-        focusRequests[id, default: 0] += 1
-    }
-}
-
 @MainActor
 final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     let tab: TabModel
@@ -196,13 +174,11 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         windows.changed()
     }
 
-    /// Keeps the window's title the pane in use's program's (OSC 0/2), else its folder's name.
+    /// Keeps the window's title the tab's: the user's name for it, else its pane in use's (TabModel.title).
     private func followTitle() {
         guard let handle = focused else { return }
         withObservationTracking {
-            var title = handle.title.isEmpty ? (handle.directory as NSString).lastPathComponent : handle.title
-            if title.isEmpty { title = handle.hostLabel }
-            window?.title = title.isEmpty ? "sdTerm" : title
+            window?.title = tab.title(focused: handle)
             _ = handle.keeperID // a shell's keeper becomes known after it opens, and the layout names it
         } onChange: { [weak self] in
             DispatchQueue.main.async {
@@ -242,6 +218,28 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     @objc func splitTopAndBottom(_ sender: Any?) { split(along: .vertical) }
 
     @objc func closePaneInUse(_ sender: Any?) { closePane(tab.focus) }
+
+    /// Rename Tab…: the user's name for this tab, kept whatever runs in it; an empty one names it after its pane again.
+    @objc func renameTab(_ sender: Any?) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Rename Tab"
+        alert.informativeText = "Leave it empty to name the tab after what runs in it."
+        let field = NSTextField(string: tab.name)
+        field.placeholderString = TabModel.automaticTitle(focused)
+        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            MainActor.assumeIsolated {
+                guard response == .alertFirstButtonReturn, let self else { return }
+                self.tab.name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                self.changed()
+            }
+        }
+    }
 
     /// Closes every tab of this window (Close Window); the window's close button closes one.
     @objc func closeWindowGroup(_ sender: Any?) {

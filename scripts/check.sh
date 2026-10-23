@@ -6,7 +6,8 @@
 # Purpose: runs every check of the repository (AGENTS.md): the protobuf files (buf lint), the
 # generated code being up to date, the engine's and the core's Go (vet, tests with the race
 # detector), the engine's independence (Docs/DESIGN.md §3.2) and the licences (§8.1); with
-# --client, the Swift packages' tests too (a Mac with Xcode).
+# --client, the Swift packages' tests, the Mac app's tests and a build of the iPad and iPhone app
+# (a Mac with Xcode).
 #
 # Usage: scripts/check.sh [--client]
 
@@ -64,5 +65,8 @@ if [ "${1:-}" = "--client" ]; then
 	(cd client/sdTermKit && SDTERM_TEST_KEEPER="$here/.build/test-keeper/sdterm-keeper" xcrun swift test)
 	(cd client && xcodegen generate >/dev/null && xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-macOS \
 		-destination 'platform=macOS' -derivedDataPath ../.build/xcode test -quiet)
+	echo "== the iPad and iPhone app builds"
+	(cd client && xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-iOS -destination 'generic/platform=iOS' \
+		-derivedDataPath ../.build/xcode-ios build -quiet)
 fi
 echo "check.sh: all passed"

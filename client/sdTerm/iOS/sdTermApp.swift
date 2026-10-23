@@ -1,0 +1,106 @@
+//
+//  @file        sdTermApp.swift
+//  @description The iPad and iPhone app (Docs/DESIGN.md §6.4): windows as scenes, each a WindowView, sharing one
+//               AppModel; and the commands a hardware keyboard reaches — New Tab, New Connection, the splits, closing a
+//               pane or a tab, moving between tabs, Go to Next Waiting.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-23
+//  @lastUpdated 2026-10-23
+//
+//  PushDelegate is the app's UIKit delegate for one thing: remote notifications, by which CloudKit says another device
+//  changed what syncs (AppSync). A SwiftUI app receives none without a delegate (SpectaBooks measured it, 2026-09-17).
+//
+//  The keys are the Mac's (MainMenu.swift; sdterm.md §2.3). The terminal's own commands — Find, prompts, copy and paste
+//  — are the terminal view's (TerminalKit), which takes them while it has the keyboard.
+//
+
+import SwiftUI
+import TerminalKit
+import UIKit
+
+@main
+struct SDTermApp: App {
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var pushDelegate
+    @State private var app = AppModel()
+
+    var body: some Scene {
+        WindowGroup {
+            WindowView()
+                .environment(app)
+                .environment(app.settings)
+        }
+        .commands { TerminalCommands(app: app) }
+    }
+}
+
+private struct TerminalCommands: Commands {
+    let app: AppModel
+    @FocusedValue(\.window) private var window
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("New Tab") {
+                guard let window else { return }
+                if !window.newTabOnSameHost() {
+                    NotificationCenter.default.post(name: .sdTermNewConnection, object: window.id)
+                }
+            }
+            .keyboardShortcut("t")
+            Button("New Connection…") {
+                if let window { NotificationCenter.default.post(name: .sdTermNewConnection, object: window.id) }
+            }
+            .keyboardShortcut("k", modifiers: [.command, .shift])
+        }
+        CommandMenu("Shell") {
+            Button("Split Left and Right") { window?.split(along: .horizontal) }
+                .keyboardShortcut("d")
+            Button("Split Top and Bottom") { window?.split(along: .vertical) }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+            Button("Rename Tab…") { window?.renaming = window?.currentTab }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+            Divider()
+            Button("Close Pane") { window?.closePaneInUse() }
+                .keyboardShortcut("w")
+            Button("Close Tab") { if let window { window.closeTab(at: window.selected) } }
+                .keyboardShortcut("w", modifiers: [.command, .option])
+            Divider()
+            Button("Select Previous Tab") { window?.selectNextTab(-1) }
+                .keyboardShortcut("[", modifiers: [.command, .shift])
+            Button("Select Next Tab") { window?.selectNextTab(1) }
+                .keyboardShortcut("]", modifiers: [.command, .shift])
+            Divider()
+            Button("Go to Next Waiting") { app.attention.goToNextWaiting() }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+        }
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") {
+                if let window { NotificationCenter.default.post(name: .sdTermSettings, object: window.id) }
+            }
+            .keyboardShortcut(",")
+        }
+    }
+}
+
+/// Registers for remote notifications once the app has launched — not in AppModel, which SwiftUI may make before
+/// UIApplication exists — and hands them to the sync (AppModel sets onPush).
+final class PushDelegate: NSObject, UIApplicationDelegate {
+    @MainActor static var onPush: (([AnyHashable: Any]) -> Void)?
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        if AppSync.isEntitled { application.registerForRemoteNotifications() }
+        return true
+    }
+
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any])
+        async -> UIBackgroundFetchResult {
+        await MainActor.run { Self.onPush?(userInfo) }
+        return .newData
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        // Then another device's changes arrive only when a window becomes active or the app launches.
+        NSLog("sdTerm: no remote notifications for iCloud sync: %@", String(describing: error))
+    }
+}

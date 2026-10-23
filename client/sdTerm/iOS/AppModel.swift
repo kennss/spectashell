@@ -1,0 +1,137 @@
+//
+//  @file        AppModel.swift
+//  @description The iPad and iPhone app's state shared by its windows (Docs/DESIGN.md §6.1, §6.4): the terminal session
+//               and its core, the settings, attention, the host book, what connections ask, the windows by id, and the
+//               saved layout they come back from.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-23
+//  @lastUpdated 2026-10-23
+//
+//  One core serves every window: a pane moved between windows, or two windows on one host, share its connections.
+//
+//  Windows are scenes, which iPadOS brings back by itself after a relaunch; each keeps its id in its scene storage
+//  (WindowView), and asks for its content by that id here (window(_:)), which rebuilds it from the saved layout. The
+//  layout is saved `saveDelay` after the last change, with every window's tabs and panes, and right away when the app
+//  leaves the front.
+//
+//  Connections are checked (TerminalSession.checkConnections) when a window becomes active and when the network path
+//  changes: a suspended app's connections can look alive for minutes after they died, and a keeper's pane must be back
+//  within 3 seconds of returning (DESIGN.md §5.4).
+//
+//  The host book and the trusted host keys sync through iCloud (AppSync, §6.7): another device's change arrives as a
+//  remote notification (PushDelegate, sdTermApp.swift), and iCloud is asked whenever a window becomes active.
+//
+
+import Foundation
+import Hosts
+import Layout
+import Network
+import Observation
+import SDCoreBridge
+import SwiftUI
+import TerminalKit
+
+@MainActor @Observable
+final class AppModel {
+    @ObservationIgnored let session = TerminalSession()
+    let settings = TerminalSettingsStore()
+    @ObservationIgnored let attention = Attention()
+    let connect: ConnectModel
+    let sync: AppSync
+    let questions = QuestionCenter()
+    /// Open windows, by id.
+    private(set) var windows: [String: WindowModel] = [:]
+    /// The window last brought to the front: what a question with no pane of its own is asked in.
+    var activeWindow = ""
+    @ObservationIgnored private let store: LayoutStore
+    @ObservationIgnored private var saved: SavedLayout
+    @ObservationIgnored private var pendingSave: DispatchWorkItem?
+    @ObservationIgnored private let network = NWPathMonitor()
+    private let saveDelay: TimeInterval = 0.3
+
+    init() {
+        let support = AppFolders.support
+        connect = ConnectModel(store: HostBookStore(url: support.appendingPathComponent("hosts.json")))
+        sync = AppSync(connect: connect, session: session, folder: support)
+        store = LayoutStore(url: support.appendingPathComponent("layout.json"))
+        saved = store.load()
+        attention.isInView = { [unowned self] handle in
+            guard let window = windows[activeWindow] else { return false }
+            return window.currentTab?.tab.focus == handle.id && window.currentTab?.handles[handle.id] === handle
+        }
+        attention.show = { [unowned self] handle in
+            windows.values.first { $0.holds(handle) }?.show(handle)
+        }
+        attention.handles = { [unowned self] in windows.values.flatMap(\.allHandles) }
+        attention.commandNotice = { [unowned self] in settings.commandNotice }
+        session.attention = attention
+        session.onQuestion = { [unowned self] question, handle in questions.ask(question, for: handle) }
+        session.onQuestionWithdrawn = { [unowned self] id in questions.withdraw(id) }
+        session.onFinished = { [unowned self] handle in
+            windows.values.first { $0.holds(handle) }?.closePane(handle.id)
+        }
+        questions.answer = { [unowned self] id, fill in session.answer(id, fill) }
+        PushDelegate.onPush = { [unowned self] userInfo in sync.receivedPush(userInfo) }
+        // After the sync is made: the core's first list of trusted keys goes to it.
+        session.start()
+        network.pathUpdateHandler = { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.session.checkConnections() } }
+        }
+        network.start(queue: .global(qos: .utility))
+    }
+
+    /// The window `id`, rebuilt from the saved layout the first time it is asked for.
+    func window(_ id: String) -> WindowModel {
+        if let window = windows[id] { return window }
+        let window = WindowModel(id: id, app: self)
+        windows[id] = window
+        if let savedWindow = saved.windows.first(where: { $0.id == id }) {
+            window.restore(savedWindow)
+        }
+        return window
+    }
+
+    /// A window's scene was closed for good: its shells are let go (their keepers keep them), and it is forgotten.
+    func discard(_ id: String) {
+        guard let window = windows.removeValue(forKey: id) else { return }
+        for handle in window.allHandles { session.close(handle) }
+        saved.windows.removeAll { $0.id == id }
+        changed()
+    }
+
+    func becameActive(_ id: String) {
+        activeWindow = id
+        session.checkConnections()
+        sync.cameForward()
+        if let handle = windows[id]?.focused { attention.seen(handle) }
+    }
+
+    // MARK: Saving
+
+    /// Something a window holds changed: the layout is saved once changes stop for `saveDelay`.
+    func changed() {
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.save() } }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + saveDelay, execute: work)
+    }
+
+    func saveNow() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        save()
+    }
+
+    private func save() {
+        // Windows not open now (their scenes are in the background) keep what was saved for them.
+        var layout = SavedLayout(windows: saved.windows.filter { windows[$0.id] == nil })
+        layout.windows += windows.values.compactMap { $0.saved() }
+        saved = layout
+        do {
+            try store.save(layout)
+        } catch {
+            NSLog("sdTerm: the layout could not be saved: %@", String(describing: error))
+        }
+    }
+}

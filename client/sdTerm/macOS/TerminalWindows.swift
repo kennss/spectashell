@@ -94,18 +94,6 @@ final class TerminalWindows {
         attention.seen(handle)
     }
 
-    /// Where a saved pane's shell on a host connects: in its keeper there.
-    static func destination(_ saved: SavedDestination) -> SCDestination {
-        SCDestination.with {
-            $0.host = saved.host
-            $0.user = saved.user
-            $0.port = UInt32(max(saved.port, 0))
-            $0.jump = saved.jump
-            $0.forwardAgent = saved.forwardAgent
-            $0.keeper = true
-        }
-    }
-
     // MARK: Opening
 
     /// A window for a new local shell in `directory` (nil: home), as a tab beside `window` when given.
@@ -119,6 +107,15 @@ final class TerminalWindows {
     /// A window for a shell on a host, as a tab beside `window` when given.
     func openHost(_ destination: SCDestination, besides window: NSWindow? = nil) {
         let handle = session.openHost(destination)
+        let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
+        show(controller, besides: window)
+        changed()
+    }
+
+    /// A window attached to a shell kept on a host, taking it over from whoever holds it, as a tab beside `window`.
+    func adoptHost(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String, besides window: NSWindow?) {
+        let handle = session.openHost(destination, adopt: kept.keeperID, hostBoot: hostBoot)
+        handle.savedDirectory = kept.workingDirectory
         let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
         show(controller, besides: window)
         changed()
@@ -141,10 +138,7 @@ final class TerminalWindows {
                 var back: [String: UInt64] = [:]
                 var handles: [UInt64: TerminalHandle] = [:]
                 for pane in tab.root.tree?.leaves ?? [] {
-                    if let host = pane.host {
-                        let handle = session.openHost(Self.destination(host), adopt: pane.keeper, hostBoot: pane.hostBoot)
-                        handle.savedDirectory = pane.directory
-                        handle.savedResume = pane.resume
+                    if pane.host != nil, let handle = session.reopen(pane) {
                         back[pane.keeper] = handle.id
                         handles[handle.id] = handle
                     } else if waiting.contains(pane.keeper) {
@@ -156,6 +150,7 @@ final class TerminalWindows {
                 }
                 guard let restored = tab.restore(back) else { continue }
                 let controller = add(tree: restored.tree, focus: restored.focus, handles: handles)
+                controller.tab.name = restored.name
                 guard let new = controller.window else { continue }
                 if let first {
                     first.addTabbedWindow(new, ordered: .above)
@@ -232,6 +227,7 @@ final class TerminalWindows {
             }
             guard let restored = tab.restore(back) else { continue }
             let controller = add(tree: restored.tree, focus: restored.focus, handles: handles)
+            controller.tab.name = restored.name
             guard let new = controller.window else { continue }
             if let first {
                 first.addTabbedWindow(new, ordered: .above)
@@ -329,21 +325,9 @@ final class TerminalWindows {
     /// A tab as saved: each pane named by its shell's keeper — a pane on a host with its host — with its folder; panes
     /// whose keeper is not known yet, or that have none, are left out.
     private func savedTab(_ controller: TerminalWindowController) -> SavedTab? {
-        let tree = controller.tab.tree.compactMap { id -> SavedPane? in
-            guard let handle = controller.handle(id), !handle.keeperID.isEmpty else { return nil }
-            var directory = handle.directory.isEmpty ? handle.info.directory : handle.directory
-            var resume = handle.info.resume
-            if directory.isEmpty { directory = handle.savedDirectory }
-            if resume.isEmpty { resume = handle.savedResume }
-            guard let destination = handle.destination else {
-                return SavedPane(keeper: handle.keeperID, directory: directory, resume: resume)
-            }
-            guard destination.keeper else { return nil }
-            return SavedPane(keeper: handle.keeperID, host: SavedDestination(destination), hostBoot: handle.hostBoot,
-                             directory: directory, resume: resume)
-        }
+        let tree = controller.tab.tree.compactMap { id in controller.handle(id).flatMap(SavedPane.init) }
         guard let tree else { return nil }
         let focus = controller.focused?.keeperID ?? ""
-        return SavedTab(root: SavedPane(tree), focus: focus)
+        return SavedTab(root: SavedPane(tree), focus: focus, name: controller.tab.name)
     }
 }

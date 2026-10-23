@@ -1,7 +1,8 @@
 //
 //  @file        SettingsView.swift
 //  @description The Settings window (Mac) and screen (iPad, iPhone): the terminal's text, colours, keyboard, bell,
-//               scroll bar and shell integration (Docs/DESIGN.md §6.3), in the platform's own form.
+//               scroll bar and shell integration (Docs/DESIGN.md §6.3), and syncing through iCloud (§6.7), in the
+//               platform's own form.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -13,11 +14,13 @@
 //  asks to be shown with the font. Drawn here with the platform's controls instead of Motif's.
 //
 
+import Sync
 import SwiftUI
 import TerminalKit
 
 struct SettingsView: View {
     @Bindable var store: TerminalSettingsStore
+    var sync: AppSync?
     @Environment(\.colorScheme) private var appearance
     @State private var showsLicence = false
 
@@ -34,7 +37,7 @@ struct SettingsView: View {
                             in: TerminalPreferences.fontSizes, step: 1)
                 }
                 Button("D2Coding Licence…") { showsLicence = true }
-                    .buttonStyle(.link)
+                    .linkButton()
             }
             Section("Colours") {
                 Picker("Scheme", selection: $store.colorScheme) {
@@ -71,6 +74,7 @@ struct SettingsView: View {
                 Text("New shells mark their prompts and commands, so you can move between prompts, copy a command's "
                      + "output and hear when a long one ends. Your shell's own files are not changed.")
             }
+            if let sync { SyncSection(sync: sync) }
         }
         .formStyle(.grouped)
         .frame(minWidth: 460)
@@ -87,6 +91,42 @@ struct SettingsView: View {
         #endif
         if !out.contains(store.font) { out.append(store.font) }
         return out
+    }
+}
+
+/// Syncing through iCloud: the switch, how it stands, and Sync Now.
+private struct SyncSection: View {
+    @Bindable var sync: AppSync
+
+    var body: some View {
+        Section {
+            if let cloud = sync.cloud {
+                Toggle("Sync Through iCloud", isOn: $sync.isEnabled)
+                if sync.isEnabled {
+                    LabeledContent("Status", value: status(cloud))
+                    Button("Sync Now") { cloud.syncNow() }
+                        .disabled(cloud.phase == .off || cloud.phase == .noAccount)
+                }
+            } else {
+                Text("This build of sdTerm is not signed for iCloud.").foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("iCloud")
+        } footer: {
+            Text("Your hosts and the host keys you trust follow you to your other devices. This device's own key and "
+                 + "your passwords never leave it.")
+        }
+    }
+
+    private func status(_ cloud: CloudSync) -> String {
+        switch cloud.phase {
+        case .off: "Off"
+        case .noAccount: "Not signed in to iCloud"
+        case .working: "Syncing…"
+        case .upToDate:
+            cloud.lastSynced.map { "Up to date, \($0.formatted(date: .omitted, time: .shortened))" } ?? "Up to date"
+        case .problem(let sentence): sentence
+        }
     }
 }
 

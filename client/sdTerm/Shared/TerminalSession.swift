@@ -169,6 +169,12 @@ final class TerminalSession {
     var onQuestionWithdrawn: ((UInt64) -> Void)?
     /// The host book of ~/.ssh/config, after listHosts().
     var onHosts: ((SCHosts) -> Void)?
+    /// Every key in sdTerm's known_hosts (DESIGN.md §6.7): after the core is ready, after the user trusted a key, and
+    /// as the answer to the request numbered `request` (trustHostKeys, forgetHostKey; 0: none).
+    var onTrustedHostKeys: ((_ keys: [SCTrustedHostKey], _ request: UInt64) -> Void)?
+    /// Answers awaited for lists of a host's kept shells, by request.
+    private var keptRequests: [UInt64: (SCKeptOnHost) -> Void] = [:]
+    private var nextRequest: UInt64 = 1
     /// This device's key, from the Keychain; signing with it asks the owner.
     private let identityStore = KeychainIdentityStore(comment: TerminalSession.deviceKeyComment)
 
@@ -194,7 +200,7 @@ final class TerminalSession {
             $0.keepersOverride = "SDTERM_RUNTIME_DIR"
             $0.integrationDir = support.appendingPathComponent("shell-integration").path
             $0.preferredLanguages = Locale.preferredLanguages
-            $0.build = "\(version)+\(build)"
+            $0.build = Self.keeperBuild ?? "\(version)+\(build)"
             $0.crashFile = support.appendingPathComponent("core-crash.log").path
             #if os(macOS)
             $0.sshDir = (NSHomeDirectory() as NSString).appendingPathComponent(".ssh")
@@ -212,6 +218,15 @@ final class TerminalSession {
                 Self.log.error("the device key could not be loaded: \(String(describing: error), privacy: .public)")
             }
         })
+    }
+
+    /// The keepers' build id (scripts/build-keeper.sh writes it beside the keepers for hosts): the app's version and a
+    /// hash of the keeper's sources, so a host is given a changed keeper even when the version is the same.
+    static var keeperBuild: String? {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("keepers/build"),
+              let id = try? String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+              !id.isEmpty else { return nil }
+        return id
     }
 
     /// The comment on this device's key in a host's authorized_keys: "sdTerm on <this device's name>".
@@ -276,6 +291,19 @@ final class TerminalSession {
         return handle
     }
 
+    /// Lists the shells kept on the host `destination` goes to, without taking any over.
+    func listKept(_ destination: SCDestination, _ answer: @escaping (SCKeptOnHost) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        keptRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.listKept = SCListKept.with {
+                $0.requestID = id
+                $0.destination = destination
+            }
+        })
+    }
+
     /// Asks the core to check every connection now (DESIGN.md §5.4).
     func checkConnections() {
         core.send(SCAppToCore.with { $0.checkConnections = SCCheckConnections() })
@@ -312,9 +340,27 @@ final class TerminalSession {
         core.send(SCAppToCore.with { $0.listHosts = SCListHosts() })
     }
 
-    /// Forgets the key trusted for a host (as known_hosts names it).
-    func forgetHostKey(_ host: String) {
-        core.send(SCAppToCore.with { $0.forgetHostKey = SCForgetHostKey.with { $0.host = host } })
+    /// Forgets the keys trusted for a host (as known_hosts names it), or only `key` ("ssh-ed25519 AAAA…"); the keys
+    /// left come to onTrustedHostKeys, answering `request`.
+    func forgetHostKey(_ host: String, key: String = "", request: UInt64 = 0) {
+        core.send(SCAppToCore.with {
+            $0.forgetHostKey = SCForgetHostKey.with {
+                $0.host = host
+                $0.key = key
+                $0.requestID = request
+            }
+        })
+    }
+
+    /// Trusts host keys another device trusted, without asking (DESIGN.md §6.7); the keys then come to
+    /// onTrustedHostKeys, answering `request`.
+    func trustHostKeys(_ keys: [SCTrustedHostKey], request: UInt64) {
+        core.send(SCAppToCore.with {
+            $0.trustHostKeys = SCTrustHostKeys.with {
+                $0.keys = keys
+                $0.requestID = request
+            }
+        })
     }
 
     /// Signs with the device key for a connection: the owner is asked, then the key signs with that answer.
@@ -413,6 +459,8 @@ final class TerminalSession {
         case .lost(let lost):
             terminals[lost.terminalID]?.state = lost.reconnecting ? .reconnecting
                 : .lost(takenOver: lost.takenOver, reason: lost.reason)
+        case .keptOnHost(let kept):
+            keptRequests.removeValue(forKey: kept.requestID)?(kept)
         case .keeperGone(let gone):
             terminals[gone.terminalID]?.gone = gone.hostRestarted ? .hostRestarted : .ended
         case .clipboard(let clipboard):
@@ -434,6 +482,8 @@ final class TerminalSession {
             onHosts?(hosts)
         case .hostKeyChanged(let changed):
             terminals[changed.terminalID]?.hostKeyChanged = changed
+        case .trustedHostKeys(let trusted):
+            onTrustedHostKeys?(trusted.keys, trusted.requestID)
         case .log(let log):
             switch log.level {
             case .fault: Self.log.fault("\(log.message, privacy: .public)")

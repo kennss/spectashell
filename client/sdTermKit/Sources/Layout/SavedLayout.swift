@@ -139,14 +139,30 @@ public struct SavedTab: Codable, Equatable, Sendable {
     public var root: SavedPane
     /// The keeper of the pane that held the keyboard.
     public var focus: String
+    /// The name the user gave the tab (Rename Tab…); empty: it is named after its pane in use.
+    public var name: String
 
-    public init(root: SavedPane, focus: String) {
+    public init(root: SavedPane, focus: String, name: String = "") {
         self.root = root
         self.focus = focus
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey { case root, focus, name }
+
+    /// A tab saved before tabs had names reads with none.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        root = try c.decode(SavedPane.self, forKey: .root)
+        focus = try c.decode(String.self, forKey: .focus)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
     }
 }
 
 public struct SavedWindow: Codable, Equatable, Sendable {
+    /// The window's own name, for a platform that brings windows back itself and asks for each one's content (the
+    /// iPad's scenes); empty on the Mac, which rebuilds its windows from the list.
+    public var id: String
     public var tabs: [SavedTab]
     /// The index of the tab in front.
     public var selected: Int
@@ -156,7 +172,8 @@ public struct SavedWindow: Codable, Equatable, Sendable {
     /// restart took, kept until the user says whether to open it again.
     public var boot: String
 
-    public init(tabs: [SavedTab], selected: Int, frame: [Double]? = nil, boot: String = "") {
+    public init(id: String = "", tabs: [SavedTab], selected: Int, frame: [Double]? = nil, boot: String = "") {
+        self.id = id
         self.tabs = tabs
         self.selected = selected
         self.frame = frame
@@ -164,11 +181,12 @@ public struct SavedWindow: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case tabs, selected, frame, boot
+        case id, tabs, selected, frame, boot
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
         tabs = try c.decode([SavedTab].self, forKey: .tabs)
         selected = try c.decodeIfPresent(Int.self, forKey: .selected) ?? 0
         frame = try c.decodeIfPresent([Double].self, forKey: .frame)
@@ -205,6 +223,8 @@ public struct SavedLayout: Codable, Equatable, Sendable {
 public struct RestoredTab<Leaf: Hashable & Sendable>: Sendable {
     public var tree: PaneTree<Leaf>
     public var focus: Leaf
+    /// The user's name for the tab; empty for none.
+    public var name: String
 }
 
 extension SavedTab {
@@ -212,7 +232,7 @@ extension SavedTab {
     public func restore<Leaf: Hashable & Sendable>(_ back: [String: Leaf]) -> RestoredTab<Leaf>? {
         guard let tree = root.tree?.compactMap({ back[$0.keeper] }) else { return nil }
         let focus = back[self.focus].flatMap { tree.contains($0) ? $0 : nil } ?? tree.first
-        return RestoredTab(tree: tree, focus: focus)
+        return RestoredTab(tree: tree, focus: focus, name: name)
     }
 }
 

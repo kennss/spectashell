@@ -383,7 +383,7 @@ own small `main`:
 |---|---|
 | `sdterm-keeper start` | Reads a keeper configuration on standard input, starts a keeper (`keeper.Start`), prints its id and exits; the keeper runs on in a session of its own |
 | `sdterm-keeper attach <id>` | Copies standard input and output to that keeper's socket, unchanged; the keeper protocol travels through it |
-| `sdterm-keeper list` | Prints each keeper's description without connecting to it |
+| `sdterm-keeper list` | Prints each keeper's description without connecting to it, with the program in front of its shell read at that moment (`program`, 2026-10-23: two shells in one folder looked the same in Running Shells…) |
 | `sdterm-keeper version` | Prints the build, for the installer |
 | `sdterm-keeper keep` | The keeper itself, started by `start` |
 
@@ -567,6 +567,12 @@ quit. The model is the app's, in Swift, since the platform's windows and tabs ho
 - **Keyboard focus** is the platform's: each pane is a real view in a real window, so the
   `KeyboardRelay` SiliconDesk needed for its shared window is not taken; a pane that becomes the
   one in use is made first responder.
+- **A tab can be named** (Rename Tab…, Shift-Command-R; on the iPad also the tab's and the title's
+  menus), as cmux names its tabs (Kennt, 2026-10-23). A tab is named after its pane in use — the
+  title its program set, else its folder, else its host — until the user names it; the name then
+  stays whatever runs in it, until it is cleared. It is the tab's, saved with the layout
+  (`SavedTab.name`), and stays on the device: a shell taken over on another device is named there
+  by what runs in it. The Mac's system tabs offer no rename of their own, so it is a menu command.
 
 ### 6.2 Menus and keys
 
@@ -653,6 +659,50 @@ its machine is offered to be reopened (§5.1, §5.3).
   Apple's capability table lists for Developer ID apps; the same profile lets the Mac use the
   data-protection keychain, which SiliconDesk's Mac app could not without one
   (`DeviceIdentity.swift`). To be confirmed with a signed build in M4.
+
+*Built in M4 (2026-10-23)*: sdTermKit's `Sync` (`SyncedItem.swift`, `SyncLedger.swift`,
+`CloudSync.swift`) and the app's `AppSync.swift`. Snippets and triggers do not exist yet; each will
+be one more kind of record. Verified the same day between the Mac and the iPad Pro (2nd
+generation), development environment: the iPad's hosts, choices and trusted keys reached the Mac
+at its launch by the read of the whole zone; a host added on the Mac appeared on the iPad, and its
+deletion followed.
+
+- **One zone, `sdTerm`, one record per thing, named the same on every device.** A host is
+  `host-<uuid>`; a choice of keeping shells on a host and a trusted key are `keep-` and `key-` and a
+  SHA-256 of what they are about, since `[nas]:2222` or a key cannot be a record's name. A key's name
+  is made from its host and key together, so a key trusted on two devices is one record, never
+  changed, only added or deleted.
+- **A ledger, not a list of changes.** The device keeps what iCloud last held (each record's item
+  and system fields, `sync.plist`, 0600); whatever differs from it is sent. An edit made while sync
+  was off, a key the core trusted, a send cut short by a crash: all are found by the same comparison,
+  and nothing is sent twice.
+- **Of two devices' changes to one host, the later wins** (`modified`, set where the user made the
+  change). A deletion here wins over a change there; a deletion there wins unless this device
+  changed the host since it last synced. Two hosts added at once on two devices are both kept, in
+  the order they were created (`created`).
+- **The whole zone is read at launch, at Sync Now, and on coming forward after 5 minutes.**
+  `CKSyncEngine.fetchChanges()` does nothing unless a push told the engine its database moved:
+  SpectaKool's Mac, closed while its iPad sent, never fetched in four launches (2026-10-08, "no
+  zone IDs needing to be fetched"). sdTerm's zone is a few dozen small records, so reading it and
+  weighing each against the ledger is cheap, and a record saved or heard of while the read was under
+  way is left out. Pushes are registered for (the Mac's delegate, iOS's `PushDelegate`) and fetched
+  as they come.
+- **The trusted keys stay the core's file.** The core sends its list after Ready, after the user
+  trusts a key, and as the answer to the app's TrustHostKeys and ForgetHostKey, each answer naming
+  its request. A key from another device counts as trusted from the moment the app sends it until
+  the core's answer to that request: a list the core read before it would otherwise look like the
+  key forgotten here, and its record would be deleted everywhere. The lists go out in the order they
+  were read (`keysMu`). Nothing syncs before the core's first list, which an empty one would read as
+  every key forgotten.
+- **No iCloud without the container in the signature.** `CKContainer(identifier:)` raises
+  otherwise, and a build can lack it unnoticed: the first builds with iCloud were signed with the
+  wildcard profile and no entitlements, on the Mac and the iPad alike (2026-10-23), because
+  XcodeGen writes each entitlements file from `entitlements.properties` in `project.yml` and had
+  overwritten the hand-written files with empty ones. The entitlements are in `project.yml` now,
+  and with them `xcodebuild -allowProvisioningUpdates` made each app its own profile with the
+  container. `AppSync.isEntitled` reads the running app's entitlements on the Mac and the embedded
+  profile on the iPad and iPhone (a build from the App Store or TestFlight has none and always has
+  the container); Settings says when a build is not signed for iCloud.
 
 ## 7. What comes from SiliconDesk
 
@@ -871,7 +921,7 @@ Each is done when what it names works on a real device, and its tests pass.
 | **M1** | The Mac terminal: tabs, splits, menus and keys, Settings, find, links, drops, paste history, scroll bar, shell integration, attention and notifications, coming back after a restart | Kennt works in it in place of sdterm for a day; `ssh` to the NAS on the LAN works from a local shell, and still after an update (§5.2) |
 | **M2** | SSH in SDCore: host book (with `~/.ssh/config`), login chain, host keys, jumps, plain shells | The GPU box, the NAS and a host with an RSA key and a one-time code all open from the Mac |
 | **M3** | Keepers on hosts: install, start, attach, list, take-over, `Info`, shell integration, Claude Code's resume after a reboot | A Claude Code session on the box survives Wi-Fi off and on, the Mac sleeping, and the app being replaced by a new build |
-| **M4** | The iPad: scenes, tab strip, splits, key row, hardware keyboard, device key with Face ID, background and return; iCloud sync (§6.7) | On the iPad Pro M5, the box's keeper opened from the Mac carries on, and a host added on the Mac is there; a keeper's pane is back within 3 seconds of returning to the app (§5.4) |
+| **M4** | The iPad: scenes, tab strip, splits, key row, hardware keyboard, device key with Face ID, background and return; iCloud sync (§6.7) | On the iPad Pro (2nd generation; Kennt, 2026-10-23: sdTerm is tested there, the iPad Pro M5 runs SiliconDesk's UI tests), the box's keeper opened from the Mac carries on, and a host added on the Mac is there; a keeper's pane is back within 3 seconds of returning to the app (§5.4) |
 | **M5** | The iPhone: one pane at a time, the switcher, the scrolling key row, find, text size | Claude Code is usable on an iPhone held upright |
 | **M6** | Distribution: the Mac's notarized build and its updates (§8.2); TestFlight for iOS; the purchase and the trial (§8.3) | When Kennt calls it |
 | **M7** | The file manager for hosts, from sdfile (§5.6) | Kennt sorts ComfyUI's outputs on the box from the iPad, and drags one to Photos |

@@ -8,8 +8,9 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-23
 //
-//  The app's hosts are kept in Application Support/sdTerm/hosts.json (Hosts' HostBookStore) until iCloud keeps them
-//  (DESIGN.md §6.7, M4). ~/.ssh/config is the Mac's file: read through SDCore, never written.
+//  The app's hosts are kept in Application Support/sdTerm/hosts.json (Hosts' HostBookStore) and sync through iCloud
+//  (DESIGN.md §6.7, AppSync): a change made here is told to `onChange`; one from another device comes to `receive`.
+//  ~/.ssh/config is the Mac's file: read through SDCore, never written, never synced.
 //
 //  Whether a host's shells are kept running there (a keeper, §5.3) is asked the first time the host is connected to
 //  (keepShells) and kept in the book; a row's menu changes it.
@@ -18,6 +19,7 @@
 import Hosts
 import SDCoreBridge
 import SwiftUI
+import TerminalKit
 
 /// The hosts New Connection shows, and the app's book.
 @MainActor @Observable
@@ -25,6 +27,8 @@ final class ConnectModel {
     var configHosts: [SCConfigHost] = []
     var configError = ""
     private(set) var book: HostBook
+    /// The user changed the book here (not another device): for the sync to send.
+    @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored private let store: HostBookStore
 
     init(store: HostBookStore) {
@@ -35,10 +39,20 @@ final class ConnectModel {
     func save(_ host: SavedHost) {
         book.add(host)
         persist()
+        onChange?()
     }
 
     func remove(_ id: UUID) {
         book.remove(id)
+        persist()
+        onChange?()
+    }
+
+    /// Hosts and choices another device added, changed or removed.
+    func receive(hosts: [SavedHost], removing removedHosts: [UUID], choices: [String: KeepChoice?]) {
+        for host in hosts { book.receive(host) }
+        for id in removedHosts { book.remove(id) }
+        for (host, choice) in choices { book.receiveKeepsShells(choice, on: host) }
         persist()
     }
 
@@ -50,10 +64,11 @@ final class ConnectModel {
     func setKeepsShells(_ keep: Bool, _ destination: SCDestination) {
         book.setKeepsShells(keep, on: Self.key(destination))
         persist()
+        onChange?()
     }
 
     /// A host as the choice is kept under: [user@]host[:port].
-    static func key(_ d: SCDestination) -> String {
+    nonisolated static func key(_ d: SCDestination) -> String {
         var s = d.user.isEmpty ? d.host : "\(d.user)@\(d.host)"
         if d.port != 0 && d.port != 22 { s += ":\(d.port)" }
         return s
@@ -67,10 +82,27 @@ final class ConnectModel {
         }
     }
 
-    /// Where `text` goes: "[user@]host[:port]" or a name from ~/.ssh/config; nil when it names nothing.
+    /// Whether a host needs its user given: on the iPad and iPhone, where there is no ~/.ssh/config to name it and the
+    /// app's own user ("mobile") is no one's on a host.
+    nonisolated static var needsUser: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }
+
+    /// Where `text` goes: "[user@]host[:port]" or a name from ~/.ssh/config; nil when it names nothing (or, where a
+    /// user is needed, names no user).
     static func destination(_ text: String) -> SCDestination? {
-        let text = text.trimmingCharacters(in: .whitespaces)
+        var text = text.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty, !text.contains(" ") else { return nil }
+        var user = ""
+        if let at = text.lastIndex(of: "@") {
+            user = String(text[..<at])
+            text = String(text[text.index(after: at)...])
+        }
+        if needsUser && user.isEmpty { return nil }
         var host = text
         var port: UInt32 = 0
         // A port after the last colon, unless the host is an IPv6 address (more than one colon, or in brackets).
@@ -83,7 +115,7 @@ final class ConnectModel {
             if let p = UInt32(text[text.index(after: close)...].dropFirst()), (1...65_535).contains(p) { port = p }
         }
         guard !host.isEmpty else { return nil }
-        return SCDestination.with { $0.host = host; $0.port = port }
+        return SCDestination.with { $0.host = host; $0.user = user; $0.port = port }
     }
 
     static func destination(_ host: SavedHost) -> SCDestination {
@@ -101,6 +133,10 @@ struct ConnectView: View {
     @Bindable var model: ConnectModel
     let connect: (SCDestination) -> Void
     let cancel: () -> Void
+    /// Lists a host's running shells and opens one (KeptShellsView); nil: not offered.
+    var session: TerminalSession?
+    var openKept: (SCDestination, TKKeptTerminal, String) -> Void = { _, _, _ in }
+    @State private var listing: SCDestination?
     @State private var text = ""
     @State private var editing: SavedHost?
     @State private var selection: String?
@@ -118,6 +154,7 @@ struct ConnectView: View {
                             .contextMenu {
                                 Button("Edit…") { editing = host }
                                 keepToggle(ConnectModel.destination(host))
+                                runningShells(ConnectModel.destination(host))
                                 Button("Remove", role: .destructive) { model.remove(host.id) }
                             }
                     }
@@ -130,7 +167,10 @@ struct ConnectView: View {
                         ForEach(model.configHosts, id: \.alias) { host in
                             row(host.alias, configDetail(host)).tag("config:" + host.alias)
                                 .contextMenu {
-                                    if let destination = ConnectModel.destination(host.alias) { keepToggle(destination) }
+                                    if let destination = ConnectModel.destination(host.alias) {
+                                        keepToggle(destination)
+                                        runningShells(destination)
+                                    }
                                 }
                         }
                     }
@@ -153,7 +193,8 @@ struct ConnectView: View {
                     Image(systemName: "plus")
                 }
                 .help("Add a host")
-                TextField("user@host, or a name from ~/.ssh/config", text: $text)
+                TextField(ConnectModel.needsUser ? "user@host" : "user@host, or a name from ~/.ssh/config", text: $text)
+                    .plainEntry()
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(connectToText)
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
@@ -164,13 +205,33 @@ struct ConnectView: View {
             .padding(12)
         }
         .frame(minWidth: 460, minHeight: 340)
+        .sheet(item: Binding(get: { listing.map(ListedHost.init) }, set: { listing = $0?.destination })) { listed in
+            if let session {
+                NavigationStack {
+                    KeptShellsView(destination: listed.destination, session: session) { destination, kept, boot in
+                        listing = nil
+                        openKept(destination, kept, boot)
+                    } done: {
+                        listing = nil
+                    }
+                    .navigationTitle("Shells on \(ConnectModel.key(listed.destination))")
+                }
+            }
+        }
         .sheet(item: $editing) { host in
-            HostEditor(host: host) { saved in
+            HostEditor(host: host, isNew: model.book[host.id] == nil) { saved in
                 model.save(saved)
                 editing = nil
             } cancel: {
                 editing = nil
             }
+        }
+    }
+
+    /// Running Shells…: the shells kept on a host whose shells are kept.
+    @ViewBuilder private func runningShells(_ destination: SCDestination) -> some View {
+        if session != nil && model.keepsShells(destination) == true {
+            Button("Running Shells…") { listing = destination }
         }
     }
 
@@ -219,6 +280,12 @@ struct ConnectView: View {
     }
 }
 
+/// A host whose running shells are listed, as a sheet's item.
+private struct ListedHost: Identifiable {
+    let destination: SCDestination
+    var id: String { ConnectModel.key(destination) }
+}
+
 extension SavedHost {
     /// " via gate" for a host reached through others.
     var jumpNote: String { jump.isEmpty ? "" : " via \(jump)" }
@@ -227,30 +294,91 @@ extension SavedHost {
 /// Adding or changing one of the app's hosts.
 private struct HostEditor: View {
     @State var host: SavedHost
+    let isNew: Bool
     let save: (SavedHost) -> Void
     let cancel: () -> Void
 
     var body: some View {
-        Form {
-            TextField("Name", text: $host.label, prompt: Text("Optional"))
-            TextField("Address", text: $host.address, prompt: Text("Host name, address, or ~/.ssh/config name"))
-            TextField("User", text: $host.user, prompt: Text("Default: ~/.ssh/config's or yours"))
-            TextField("Port", value: $host.port, format: .number.grouping(.never), prompt: Text("22"))
-            TextField("Through", text: $host.jump, prompt: Text("Jump hosts: [user@]host[:port],…"))
-            Toggle("Forward the SSH agent", isOn: $host.forwardAgent)
-            if host.forwardAgent {
-                Text("While connected, anyone with root on this host can log in to other hosts with your keys.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        NavigationStack {
+            Form {
+                Section {
+                    row("Name") { TextField("Name", text: $host.label, prompt: Text("Optional")) }
+                    row("Address") {
+                        TextField("Address", text: $host.address,
+                                  prompt: Text(ConnectModel.needsUser ? "Host name or address"
+                                               : "Host name, address, or ~/.ssh/config name"))
+                            .plainEntry()
+                    }
+                    row("User") {
+                        TextField("User", text: $host.user,
+                                  prompt: Text(ConnectModel.needsUser ? "Your user name there" : "Optional"))
+                            .plainEntry()
+                    }
+                    row("Port") {
+                        TextField("Port", text: portText, prompt: Text("22"))
+                            .plainEntry()
+                            #if os(iOS)
+                            .keyboardType(.numberPad)
+                            #endif
+                    }
+                }
+                Section {
+                    row("Through") {
+                        TextField("Through", text: $host.jump, prompt: Text("Optional")).plainEntry()
+                    }
+                } footer: {
+                    Text("Hosts to go through on the way, as ssh's ProxyJump takes them: [user@]host[:port], …")
+                }
+                Section {
+                    Toggle("Forward the SSH agent", isOn: $host.forwardAgent)
+                } footer: {
+                    if host.forwardAgent {
+                        Text("While connected, anyone with root on this host can log in to other hosts with your keys.")
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(isNew ? "New Host" : "Edit Host")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save(host) }.disabled(!canSave)
+                }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 420)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { save(host) }.disabled(!host.isComplete)
-            }
-        }
+        #if os(macOS)
+        .frame(width: 460, height: 440)
+        #endif
+    }
+
+    /// A field with its name beside it, once, on every platform: the iPad's form shows a text field's title nowhere and
+    /// the Mac's shows it beside the field, so the row names it and the field's own title is hidden (2026-10-23: the
+    /// Mac showed "Name Name").
+    private func row<Field: View>(_ name: String, @ViewBuilder _ field: () -> Field) -> some View {
+        LabeledContent(name) { field().labelsHidden().multilineTextAlignment(.trailing) }
+    }
+
+    /// The port as typed: empty for the default (22, or ~/.ssh/config's), and only digits kept.
+    private var portText: Binding<String> {
+        Binding(get: { host.port == 0 ? "" : String(host.port) },
+                set: { host.port = Int(String($0.filter(\.isNumber).prefix(5))) ?? 0 })
+    }
+
+    private var canSave: Bool {
+        host.isComplete && (!ConnectModel.needsUser || !host.user.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+}
+
+extension View {
+    /// A field for a name, an address or a number: no capitals, corrections or smart punctuation.
+    @ViewBuilder func plainEntry() -> some View {
+        #if os(iOS)
+        textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.none)
+        #else
+        autocorrectionDisabled()
+        #endif
     }
 }

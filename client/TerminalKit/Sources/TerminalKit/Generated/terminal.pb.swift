@@ -721,6 +721,11 @@ public nonisolated struct TKKeptTerminal: Sendable {
   /// TerminalOpen.restoration_id of the terminal (empty when it had none).
   public var restorationID: String = String()
 
+  /// The program in front of the terminal when it was listed, as its command line ("btop"); the
+  /// shell's name at its prompt. Empty when it ended, could not be read, or the lister does not
+  /// read it (an older keeper program on a host).
+  public var program: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1881,7 +1886,7 @@ nonisolated extension TKTerminalTriggered: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".KeptTerminal"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1894,6 +1899,7 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 3: try { try decoder.decodeSingularStringField(value: &self.workingDirectory) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.exited) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.restorationID) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.program) }()
       default: break
       }
     }
@@ -1915,6 +1921,9 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.restorationID.isEmpty {
       try visitor.visitSingularStringField(value: self.restorationID, fieldNumber: 5)
     }
+    if !self.program.isEmpty {
+      try visitor.visitSingularStringField(value: self.program, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1924,6 +1933,7 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.workingDirectory != rhs.workingDirectory {return false}
     if lhs.exited != rhs.exited {return false}
     if lhs.restorationID != rhs.restorationID {return false}
+    if lhs.program != rhs.program {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

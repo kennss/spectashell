@@ -4,7 +4,7 @@
 //               after the pane in use, inside its split when the axis matches; a closed pane's split dissolves and its
 //               share goes to its neighbours; the pane before a closed one takes the keyboard; a dragged divider keeps
 //               its place; a saved layout comes back without the shells that are gone, its splits and tabs folding
-//               away, and survives the file.
+//               away, a tab with the name the user gave it, and survives the file.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -85,7 +85,7 @@ struct SavedLayoutTests {
             leaf("a"),
             .split(axis: .vertical, children: [leaf("b"), leaf("c")], fractions: [0.6, 0.4]),
         ], fractions: [0.3, 0.7])
-        let tab = SavedTab(root: SavedPane(tree), focus: "c")
+        let tab = SavedTab(root: SavedPane(tree), focus: "c", name: "Build server")
         let gone = SavedTab(root: SavedPane(leaf("x")), focus: "x")
         let window = SavedWindow(tabs: [tab, gone], selected: 0, frame: [10, 20, 700, 400], boot: "boot-1")
         let layout = SavedLayout(windows: [window])
@@ -100,7 +100,7 @@ struct SavedLayoutTests {
         let back = ["a": 1, "b": 2]
         let restored = tab.restore(back)
         #expect(restored?.tree == .split(axis: .horizontal, children: [.leaf(1), .leaf(2)], fractions: [0.3, 0.7]))
-        #expect(restored?.focus == 1)
+        #expect(restored?.focus == 1 && restored?.name == "Build server")
         #expect(gone.restore(back) == nil)
         // With "c" back, the focus is where it was.
         #expect(tab.restore(["a": 1, "b": 2, "c": 3])?.focus == 3)
@@ -115,6 +115,9 @@ struct SavedLayoutTests {
         let data = try JSONEncoder().encode(window)
         let back = try JSONDecoder().decode(SavedWindow.self, from: data)
         #expect(back == window && back.panes.first?.host?.jump == "gate" && back.panes.first?.hostBoot == "boot-a")
+        // A tab saved before tabs had names reads with none.
+        let unnamed = try JSONDecoder().decode(SavedTab.self, from: Data(#"{"root":{"keeper":"k"},"focus":"k"}"#.utf8))
+        #expect(unnamed.name.isEmpty)
         // A pane saved before hosts existed reads as this Mac's.
         let old = try JSONDecoder().decode(SavedPane.self, from: Data(#"{"keeper":"k"}"#.utf8))
         #expect(old.host == nil && old.hostBoot.isEmpty)
@@ -126,7 +129,7 @@ struct SavedLayoutTests {
         let store = LayoutStore(url: url)
         #expect(store.load() == SavedLayout())
         let tree = PaneTree<SavedPane>.split(axis: .vertical, children: [leaf("a"), leaf("b")], fractions: [0.25, 0.75])
-        let layout = SavedLayout(windows: [SavedWindow(tabs: [SavedTab(root: SavedPane(tree), focus: "b")],
+        let layout = SavedLayout(windows: [SavedWindow(tabs: [SavedTab(root: SavedPane(tree), focus: "b", name: "Logs")],
                                                        selected: 0, frame: [1, 2, 3, 4], boot: "boot-2")])
         try store.save(layout)
         #expect(store.load() == layout)
