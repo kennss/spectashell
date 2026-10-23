@@ -14,6 +14,9 @@
 //  keeper that no saved window names — the app was quit before its layout was saved — gets a window of its own, so no
 //  shell is left without one.
 //
+//  A shell on a host is not saved: nothing on the host keeps it (until a keeper does, M3), so like a local shell that
+//  is gone its pane folds away at the next launch.
+//
 //  Saving waits `saveDelay` after the last change, so a divider being dragged is written once it stops; the app
 //  saves at once when it quits.
 //
@@ -26,6 +29,7 @@
 
 import AppKit
 import Layout
+import SDCoreBridge
 import TerminalKit
 
 @MainActor
@@ -54,6 +58,12 @@ final class TerminalWindows {
     /// Every pane of every window.
     var allHandles: [TerminalHandle] {
         controllers.flatMap { controller in controller.tab.tree.leaves.compactMap { controller.handle($0) } }
+    }
+
+    /// The window of the pane `handle`, for a question its connection asks.
+    func window(of handle: TerminalHandle?) -> NSWindow? {
+        guard let handle else { return nil }
+        return controller(of: handle)?.window
     }
 
     private func controller(of handle: TerminalHandle) -> TerminalWindowController? {
@@ -87,6 +97,14 @@ final class TerminalWindows {
     /// A window for a new local shell in `directory` (nil: home), as a tab beside `window` when given.
     func openNew(directory: String? = nil, besides window: NSWindow? = nil) {
         let handle = session.openLocal(directory: directory)
+        let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
+        show(controller, besides: window)
+        changed()
+    }
+
+    /// A window for a shell on a host, as a tab beside `window` when given.
+    func openHost(_ destination: SCDestination, besides window: NSWindow? = nil) {
+        let handle = session.openHost(destination)
         let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
         show(controller, besides: window)
         changed()

@@ -1,8 +1,9 @@
 //
 //  @file        TerminalSession.swift
-//  @description The app's terminals and the core under them: starts SDCore, opens and closes terminals on it, feeds
-//               each terminal's frames to its model and acknowledges them, and keeps what the core says about each one
-//               (title, folder, how it ended) where its window can show it (Docs/DESIGN.md §3, §4.2).
+//  @description The app's terminals and the core under them: starts SDCore, opens and closes terminals on it — local
+//               shells and shells on hosts — feeds each terminal's frames to its model and acknowledges them, keeps
+//               what the core says about each one (title, folder, how it ended) where its window can show it, and
+//               passes on what a connection asks of the user (Docs/DESIGN.md §3, §4.2, §5.2).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -13,10 +14,16 @@
 //  applied, which paces the next ones (engine/termhost/pacer.go).
 //
 //  A terminal is named by an id this session chooses, never reused while the app runs. Local terminals are opened
-//  persistent: their programs outlive the app in their keepers, and stop() leaves them there (DESIGN.md §5.1).
+//  persistent: their programs outlive the app in their keepers, and stop() leaves them there (DESIGN.md §5.1). A shell
+//  on a host has no keeper (until M3): it ends with its connection, and its pane offers Reconnect.
+//
+//  Questions: a connection's questions go to `onQuestion` for the window to show, except the device key's signature,
+//  which is answered here — the owner is asked (Face ID, DeviceOwner) and the key signs (DESIGN.md §4.3). The device
+//  key's public half goes to the core at start; loading it asks nothing.
 //
 
 import Foundation
+import Identity
 import Observation
 import os
 import SDCoreBridge
@@ -53,6 +60,21 @@ final class TerminalHandle: Identifiable {
     var attention = PaneAttention()
     /// What runs in the shell, as its keeper last read it.
     var info = TKTerminalInfo()
+    /// Where a shell on a host connects; nil for a local shell.
+    let destination: SCDestination?
+    /// The host presented a key other than the one trusted for it (the connection was refused).
+    var hostKeyChanged: SCHostKeyChanged?
+
+    /// Whether the shell is on a host.
+    var isRemote: Bool { destination != nil }
+
+    /// The host as the user names it ("nas", "me@10.0.0.2:2222").
+    var hostLabel: String {
+        guard let destination else { return "" }
+        var s = destination.user.isEmpty ? destination.host : "\(destination.user)@\(destination.host)"
+        if destination.port != 0 && destination.port != 22 { s += ":\(destination.port)" }
+        return s
+    }
 
     /// The status line (sdterm's): the program in front, its folder (home as ~), its branch.
     var summary: String {
@@ -72,8 +94,9 @@ final class TerminalHandle: Identifiable {
         return path
     }
 
-    init(id: UInt64) {
+    init(id: UInt64, destination: SCDestination? = nil) {
         self.id = id
+        self.destination = destination
         self.model = TerminalModel(id: TerminalID(id))
     }
 
@@ -85,10 +108,11 @@ final class TerminalHandle: Identifiable {
         case .exited(let code, let signal):
             return signal.isEmpty ? "Process exited with code \(code)" : "Process ended by \(signal)"
         case .lost(let takenOver, let reason):
+            if isRemote { return "The connection to \(hostLabel) ended" + (reason.isEmpty ? "." : ": \(reason)") }
             return takenOver ? "Another device took this shell over. It still runs there."
                 : "The connection to this shell's keeper ended" + (reason.isEmpty ? "." : ": \(reason)")
         case .failed(let reason):
-            return "Could not start the shell: \(reason)"
+            return isRemote ? "Could not connect to \(hostLabel): \(reason)" : "Could not start the shell: \(reason)"
         }
     }
 }
@@ -116,6 +140,15 @@ final class TerminalSession {
     var attention: Attention?
     /// Called when a terminal's program exited normally (status 0): its window closes (sdterm.md §1).
     var onFinished: ((TerminalHandle) -> Void)?
+    /// A connection asks the user something (a host key, a password, a code, putting the device key on a host); the
+    /// handle is the terminal connecting. Answered with answer(_:_:).
+    var onQuestion: ((SCQuestion, TerminalHandle?) -> Void)?
+    /// A question is no longer asked: its connection stopped.
+    var onQuestionWithdrawn: ((UInt64) -> Void)?
+    /// The host book of ~/.ssh/config, after listHosts().
+    var onHosts: ((SCHosts) -> Void)?
+    /// This device's key, from the Keychain; signing with it asks the owner.
+    private let identityStore = KeychainIdentityStore(comment: TerminalSession.deviceKeyComment)
 
     init() {
         core = Core { [weak self] message in
@@ -141,7 +174,28 @@ final class TerminalSession {
             $0.preferredLanguages = Locale.preferredLanguages
             $0.build = "\(version)+\(build)"
             $0.crashFile = support.appendingPathComponent("core-crash.log").path
+            #if os(macOS)
+            $0.sshDir = (NSHomeDirectory() as NSString).appendingPathComponent(".ssh")
+            #endif
+            $0.knownHosts = support.appendingPathComponent("known_hosts").path
+            do {
+                let identity = try identityStore.loadOrCreate()
+                $0.deviceKey = identity.authorizedKeysLine
+                $0.retiredDeviceKeys = identity.retired
+            } catch {
+                Self.log.error("the device key could not be loaded: \(String(describing: error), privacy: .public)")
+            }
         })
+    }
+
+    /// The comment on this device's key in a host's authorized_keys: "sdTerm on <this device's name>".
+    static var deviceKeyComment: String {
+        #if os(macOS)
+        let name = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+        #else
+        let name = UIDevice.current.name
+        #endif
+        return "sdTerm on " + name.replacingOccurrences(of: " ", with: "-")
     }
 
     /// Lets go of every terminal; their programs stay in their keepers.
@@ -171,11 +225,63 @@ final class TerminalSession {
         return handle
     }
 
-    /// Attaches again to the keeper of a terminal whose link was lost, as a new terminal.
+    /// Opens a terminal on a host: its shell over SSH (DESIGN.md §5.2).
+    func openHost(_ destination: SCDestination) -> TerminalHandle {
+        let handle = TerminalHandle(id: nextID, destination: destination)
+        nextID += 1
+        terminals[handle.id] = handle
+        core.send(SCAppToCore.with {
+            $0.openHost = SCOpenHost.with { open in
+                open.terminal = TKTerminalOpen.with { $0.terminalID = handle.id }
+                open.destination = destination
+            }
+        })
+        return handle
+    }
+
+    /// Attaches again to the keeper of a terminal whose link was lost — or, for a shell on a host, connects again —
+    /// as a new terminal.
     func reattach(_ handle: TerminalHandle) -> TerminalHandle? {
+        if let destination = handle.destination {
+            close(handle)
+            forget(handle)
+            return openHost(destination)
+        }
         guard !handle.keeperID.isEmpty else { return nil }
         forget(handle)
         return openLocal(adopt: handle.keeperID)
+    }
+
+    /// Answers a connection's question.
+    func answer(_ id: UInt64, _ fill: (inout SCAnswer) -> Void) {
+        var answer = SCAnswer.with { $0.id = id }
+        fill(&answer)
+        core.send(SCAppToCore.with { $0.answer = answer })
+    }
+
+    /// Reads the host book of ~/.ssh/config again; it comes to onHosts.
+    func listHosts() {
+        core.send(SCAppToCore.with { $0.listHosts = SCListHosts() })
+    }
+
+    /// Forgets the key trusted for a host (as known_hosts names it).
+    func forgetHostKey(_ host: String) {
+        core.send(SCAppToCore.with { $0.forgetHostKey = SCForgetHostKey.with { $0.host = host } })
+    }
+
+    /// Signs with the device key for a connection: the owner is asked, then the key signs with that answer.
+    private func sign(_ question: SCQuestion) {
+        let store = identityStore
+        Task { @MainActor in
+            do {
+                let context = try await DeviceOwner.ask(reason: "connect to \(question.host)")
+                let signature = try store.loadOrCreate(authenticationContext: context).sign(question.sign.data)
+                answer(question.id) { $0.signature = signature }
+            } catch {
+                Self.log.info("not signed for \(question.host, privacy: .public): \(String(describing: error), privacy: .public)")
+                answer(question.id) { $0.cancel = true }
+            }
+        }
     }
 
     /// Types `text` into the terminal at its shell's first prompt, without running it — when shell integration reports
@@ -259,6 +365,18 @@ final class TerminalSession {
             #else
             UIPasteboard.general.string = clipboard.text
             #endif
+        case .question(let question):
+            if case .sign = question.kind {
+                sign(question)
+            } else {
+                onQuestion?(question, terminals[question.terminalID])
+            }
+        case .questionWithdrawn(let withdrawn):
+            onQuestionWithdrawn?(withdrawn.id)
+        case .hosts(let hosts):
+            onHosts?(hosts)
+        case .hostKeyChanged(let changed):
+            terminals[changed.terminalID]?.hostKeyChanged = changed
         case .log(let log):
             switch log.level {
             case .fault: Self.log.fault("\(log.message, privacy: .public)")

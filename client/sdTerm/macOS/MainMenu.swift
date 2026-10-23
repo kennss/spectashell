@@ -67,6 +67,7 @@ enum MainMenu {
         let menu = NSMenu(title: "Shell")
         menu.addItem(item("New Window", #selector(AppDelegate.newWindow(_:)), "n"))
         menu.addItem(item("New Tab", #selector(NSResponder.newWindowForTab(_:)), "t"))
+        menu.addItem(item("New Connection…", #selector(AppDelegate.newConnection(_:)), "k", [.command, .shift]))
         menu.addItem(item("Split Left and Right", #selector(TerminalWindowController.splitLeftAndRight(_:)), "d"))
         menu.addItem(item("Split Top and Bottom", #selector(TerminalWindowController.splitTopAndBottom(_:)), "d",
                           [.command, .shift]))

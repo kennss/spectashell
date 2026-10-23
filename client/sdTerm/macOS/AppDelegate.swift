@@ -2,7 +2,8 @@
 //  @file        AppDelegate.swift
 //  @description The Mac app: starts the terminal session, opens a window for each shell left in its keeper (or a new
 //               shell when there is none), builds the menu bar, tells the core the colours the terminals are drawn in,
-//               and leaves every shell to its keeper when the app quits (Docs/DESIGN.md §5.1, §6).
+//               shows New Connection and what connections ask, and leaves every shell to its keeper when the app quits
+//               (Docs/DESIGN.md §5.1, §5.2, §6).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -18,7 +19,9 @@
 //
 
 import AppKit
+import Hosts
 import Observation
+import SDCoreBridge
 import SwiftUI
 import TerminalKit
 
@@ -33,6 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var appearanceObservation: NSKeyValueObservation?
     private var settingsWindow: NSWindow?
     private let attention = Attention()
+    private let questions = HostQuestions()
+    private var connectWindow: NSWindow?
+    private lazy var connectModel = ConnectModel(
+        store: HostBookStore(url: AppFolders.support.appendingPathComponent("hosts.json")))
 
     static func main() {
         let app = NSApplication.shared
@@ -59,6 +66,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         attention.commandNotice = { [unowned self] in settings.commandNotice }
         session.attention = attention
         windows.attention = attention
+        questions.window = { [unowned self] in windows.window(of: $0) }
+        questions.answer = { [unowned self] id, fill in session.answer(id, fill) }
+        session.onQuestion = { [unowned self] question, handle in questions.ask(question, for: handle) }
+        session.onQuestionWithdrawn = { [unowned self] id in questions.withdraw(id) }
+        session.onHosts = { [unowned self] hosts in
+            connectModel.configHosts = hosts.hosts
+            connectModel.configError = hosts.error
+        }
         session.start()
         sendColors()
         appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -138,6 +153,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             settingsWindow = window
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// New Connection: the hosts to connect to, and a field for any other; the shell opens in a new tab.
+    @objc func newConnection(_ sender: Any?) {
+        session.listHosts()
+        if connectWindow == nil {
+            let view = ConnectView(model: connectModel) { [unowned self] destination in
+                connectWindow?.close()
+                windows.openHost(destination, besides: NSApp.orderedWindows.first { $0.tabbingIdentifier == "sdTerm.terminal" })
+            } cancel: { [unowned self] in
+                connectWindow?.close()
+            }
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = "New Connection"
+            window.styleMask = [.titled, .closable, .resizable]
+            window.isReleasedWhenClosed = false
+            window.setContentSize(NSSize(width: 520, height: 400))
+            window.center()
+            connectWindow = window
+        }
+        connectWindow?.makeKeyAndOrderFront(nil)
     }
 
     @objc func goToNextWaiting(_ sender: Any?) { attention.goToNextWaiting() }

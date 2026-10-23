@@ -2,7 +2,8 @@
 //  @file        PaneContent.swift
 //  @description What a window shows for one terminal: the engine's pane (TerminalKit's TerminalPaneView), wired to the
 //               session, and under it, once the terminal ended, a line saying why — with Take Back for a shell another
-//               device took over (sdterm.md §1, Docs/DESIGN.md §5.3).
+//               device took over, Reconnect for a shell on a host, and Forget Old Key for a host whose key changed
+//               (sdterm.md §1, Docs/DESIGN.md §5.2, §5.3).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -28,8 +29,10 @@ struct PaneContent: View {
     var focusRequest = 1
     /// The pane took the keyboard (true) or gave it up.
     var focusChanged: @MainActor (Bool) -> Void = { _ in }
-    /// Attaches again to a shell another device took over.
+    /// Attaches again to a shell another device took over, or connects again to a host.
     let takeBack: () -> Void
+    /// Forgets the key trusted for a host whose key changed, then connects again.
+    var forgetHostKey: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,7 +54,12 @@ struct PaneContent: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                     Spacer(minLength: 0)
-                    if case .lost(takenOver: true, _) = handle.state {
+                    if handle.isRemote {
+                        if handle.hostKeyChanged != nil {
+                            Button("Forget Old Key…", action: forgetHostKey)
+                        }
+                        Button("Reconnect", action: takeBack)
+                    } else if case .lost(takenOver: true, _) = handle.state {
                         Button("Take Back", action: takeBack)
                     }
                 }

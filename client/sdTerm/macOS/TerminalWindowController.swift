@@ -12,7 +12,8 @@
 //  beside it.
 //
 //  sdterm's rules (sdterm.md §2.3), with the tree's own in Layout's PaneTree: New Tab and a split start in the folder of
-//  the pane in use (its shell's last OSC 7); a split goes beside that pane; the pane that closes gives the keyboard to
+//  the pane in use (its shell's last OSC 7) — or, from a shell on a host, on the same host, over the same connection
+//  (Docs/DESIGN.md §5.2); a split goes beside that pane; the pane that closes gives the keyboard to
 //  the one before it; a shell that exits with 0 closes its pane, the tab with its last pane; any other end keeps the
 //  pane, with a line saying why. The window is titled after the pane in use.
 //
@@ -102,9 +103,13 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
 
     func handle(_ id: UInt64) -> TerminalHandle? { handles[id] }
 
-    /// A new shell beside the pane in use, in its folder.
+    /// A new shell beside the pane in use: in its folder, or on its host.
     func split(along axis: SplitAxis) {
-        let new = session.openLocal(directory: focused.flatMap { $0.directory.isEmpty ? nil : $0.directory })
+        let new = if let destination = focused?.destination {
+            session.openHost(destination)
+        } else {
+            session.openLocal(directory: focused.flatMap { $0.directory.isEmpty ? nil : $0.directory })
+        }
         handles[new.id] = new
         tab.tree = tab.tree.splitting(tab.focus, with: new.id, along: axis)
         tab.requestFocus(new.id)
@@ -141,7 +146,26 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         changed()
     }
 
-    /// Attaches pane `id` again to its shell, which another device took over.
+    /// Forgets the key trusted for the host of pane `id`, which presented another, after the user agrees; then
+    /// connects again, so the new key is asked about.
+    func forgetHostKey(_ id: UInt64) {
+        guard let handle = handles[id], let changed = handle.hostKeyChanged, let window else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "Forget the key trusted for \(handle.hostLabel)?"
+        alert.informativeText = "\(handle.hostLabel) presented a different key:\n\(changed.fingerprint)\n\ninstead of the one "
+            + "trusted:\n\(changed.trustedFingerprint)\n\nForget the old key only if you know why it changed — the host "
+            + "was reinstalled, say. Someone between you and the host would present a different key too."
+        alert.addButton(withTitle: "Forget and Reconnect")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            self.session.forgetHostKey(changed.host)
+            self.takeBack(id)
+        }
+    }
+
+    /// Attaches pane `id` again to its shell, which another device took over — or connects again to its host.
     func takeBack(_ id: UInt64) {
         guard let old = handles[id], let fresh = session.reattach(old) else { return }
         handles[id] = nil
@@ -161,7 +185,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private func followTitle() {
         guard let handle = focused else { return }
         withObservationTracking {
-            let title = handle.title.isEmpty ? (handle.directory as NSString).lastPathComponent : handle.title
+            var title = handle.title.isEmpty ? (handle.directory as NSString).lastPathComponent : handle.title
+            if title.isEmpty { title = handle.hostLabel }
             window?.title = title.isEmpty ? "sdTerm" : title
             _ = handle.keeperID // a shell's keeper becomes known after it opens, and the layout names it
         } onChange: { [weak self] in
@@ -210,8 +235,13 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// New Tab, and the tab bar's +: a new shell in the folder of the pane in use, in a tab beside this one.
+    /// New Tab, and the tab bar's +: a new shell in the folder of the pane in use — or on its host — in a tab beside
+    /// this one.
     override func newWindowForTab(_ sender: Any?) {
+        if let destination = focused?.destination {
+            windows.openHost(destination, besides: window)
+            return
+        }
         let directory = focused.flatMap { $0.directory.isEmpty ? nil : $0.directory }
         windows.openNew(directory: directory, besides: window)
     }
@@ -246,7 +276,8 @@ private struct TabContent: View {
                 PaneContent(handle: handle, session: controller.session, find: controller.find,
                             focusRequest: tab.focusRequests[id] ?? 0,
                             focusChanged: { took in if took { controller.paneTookKeyboard(id) } },
-                            takeBack: { controller.takeBack(id) })
+                            takeBack: { controller.takeBack(id) },
+                            forgetHostKey: { controller.forgetHostKey(id) })
             }
         }
     }

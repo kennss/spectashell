@@ -353,6 +353,25 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
 - **Shell integration** cannot be injected into a plain SSH shell. Hosts menu ▸ Install Shell
   Integration copies the scripts and adds one line to the shell's startup file, after saying
   exactly what it will change and asking, as sdterm's does (`hosts.go`).
+- **The terminals on one host share its connection** (`sshc.Pool`, M2, 2026-10-23). A split or a
+  new tab from a pane on a host opens another shell on that host, over the same connection, so a
+  second pane asks for no password or code; panes that open while the connection is still being
+  made wait for its one login. The connection ends with its last terminal, and one that died is
+  dropped at once, so the next pane connects anew.
+- **Questions are messages** (§4.2): a host key, a password, a passphrase, a host's prompt and
+  putting the device key on a host are `Question`s the app shows as sheets on the pane's window;
+  closing the pane withdraws them. A key file's passphrase and the device key's Face ID are asked
+  only for a key the host takes: x/crypto asks the host before it signs. *Cost:* x/crypto stops the
+  login at a signer's error, so Cancel on a passphrase stops the connection rather than moving on
+  to the next key, which OpenSSH would.
+- **Not saved in the layout.** Nothing on the host keeps a plain shell, so, like a local shell that
+  is gone, its pane folds away at the next launch; a lost connection leaves the pane with Reconnect.
+  Panes on hosts come back with keepers (§5.3, M3).
+- *Found on real hosts (2026-10-23):* x/crypto's `knownhosts` check takes `host:port` and itself
+  finds a port-22 host's line by its bare name; given the bare name, every host on port 22 failed
+  with "missing port in address". The test server listens on other ports, so only the real NAS and
+  GPU box showed it; `TestAHostOnPort22IsFoundUnderItsName` now covers it. Both hosts' sshd refused
+  `TERM_PROGRAM` (`AcceptEnv` is `LANG LC_*` by default), as expected; `LANG` and the size arrived.
 
 ### 5.3 The keeper on a host
 

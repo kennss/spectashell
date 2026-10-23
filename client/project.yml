@@ -69,6 +69,10 @@ targets:
         product: SDCoreBridge
       - package: sdTermKit
         product: Layout
+      - package: sdTermKit
+        product: Identity
+      - package: sdTermKit
+        product: Hosts
     info:
       path: sdTerm/macOS/Info.plist
       properties:
