@@ -21,7 +21,8 @@
 //   keeper, which describes the terminal with them to whoever lists it later.
 // - Bells are one event per piece of output, however many it held (SiliconDesk's PROTOCOL.md
 //   §7.2): a bell sets a flag that the next change turns into one event.
-// - Terminals on hosts, and the questions their connections ask, are hosts.go's.
+// - Terminals on hosts, and the questions their connections ask, are hosts.go's; files on hosts
+//   are files.go's.
 // - A crash in Go code is written to Start.crash_file by the runtime (debug.SetCrashOutput), and
 //   the next start hands it to the app (DESIGN.md §4.4).
 
@@ -91,6 +92,12 @@ type Core struct {
 	// Terminals on hosts, by id, while open; and each connection's keeper (installed, the boot).
 	remotes     map[uint64]*remote
 	hostKeepers map[*sshc.Client]*hostKeeper
+	// Files on hosts (files.go): where each terminal on a host connects, by terminal (plain shells
+	// and keepers alike), each connection's files, and the transfers running, by id.
+	hostOf    map[uint64]*cpb.Destination
+	fileHosts map[*sshc.Client]*fileHost
+	hostNames map[*sshc.Client]*hostName
+	transfers map[uint64]context.CancelFunc
 }
 
 // terminal is one terminal the app opened.
@@ -109,7 +116,10 @@ func New(out func([]byte)) *Core {
 	c := &Core{out: out, queue: make(chan []byte, queueLength), tasks: make(chan func(), queueLength), done: make(chan struct{}),
 		terminals: map[uint64]*terminal{}, opening: map[uint64][]*cpb.AppToCore{}, usedIDs: map[uint64]bool{},
 		environment: os.Environ(), connecting: map[uint64]*connecting{}, questions: map[uint64]chan *cpb.Answer{},
-		remotes: map[uint64]*remote{}, hostKeepers: map[*sshc.Client]*hostKeeper{}}
+		remotes: map[uint64]*remote{}, hostKeepers: map[*sshc.Client]*hostKeeper{},
+		hostOf: map[uint64]*cpb.Destination{}, fileHosts: map[*sshc.Client]*fileHost{},
+		hostNames: map[*sshc.Client]*hostName{},
+		transfers: map[uint64]context.CancelFunc{}}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	go c.dispatch()
 	return c
@@ -247,6 +257,14 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		go c.onListKept(k.ListKept)
 	case *cpb.AppToCore_TrustHostKeys:
 		c.onTrustHostKeys(k.TrustHostKeys)
+	case *cpb.AppToCore_Upload:
+		c.onUpload(k.Upload)
+	case *cpb.AppToCore_Download:
+		c.onDownload(k.Download)
+	case *cpb.AppToCore_CancelTransfer:
+		c.onCancelTransfer(k.CancelTransfer)
+	case *cpb.AppToCore_FindRemotePaths:
+		go c.onFindRemotePaths(k.FindRemotePaths)
 	}
 }
 
@@ -441,6 +459,8 @@ type attachment struct {
 	restorationID      string
 	// A terminal on a host (hosts.go): a lost link to its keeper connects again by itself.
 	remote *remote
+	// For a terminal on a host, the host's name (hostNameOf); empty: this machine's.
+	hostname string
 }
 
 // attach runs terminal id on a.link and starts sending its frames. A terminal attached before
@@ -471,6 +491,7 @@ func (c *Core) attach(id uint64, a attachment) {
 	cfg := termhost.Config{
 		Colors:   colors,
 		Name:     start.GetAppName(),
+		Hostname: a.hostname,
 		OnChange: changed,
 		OnExit: func(code int, signal string) {
 			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Exited{Exited: &pb.TerminalExited{
@@ -590,6 +611,7 @@ func (c *Core) release(id uint64, hangup bool) {
 	delete(c.terminals, id)
 	rm := c.remotes[id]
 	delete(c.remotes, id)
+	delete(c.hostOf, id)
 	if rm != nil {
 		rm.closed = true
 	}

@@ -5,8 +5,8 @@
 // Purpose: an SSH server in the test process (x/crypto's server side) for tests of the SSH client
 // (sshc) and of the core's terminals on hosts (bus) to connect to: host keys of the test's choosing, logins by key, password, keyboard-interactive code,
 // a key and then a code (partial success), or none; shells on real pseudo-terminals with their size
-// and environment recorded; commands (exec) run by sh with a home of the test's; and direct-tcpip,
-// for a jump through it.
+// and environment recorded; commands (exec) run by sh with a home of the test's; SFTP when asked
+// (pkg/sftp's server, from the home); and direct-tcpip, for a jump through it.
 //
 // Notes:
 // - For tests only: it runs what it is asked on this machine, with no sandbox.
@@ -30,6 +30,7 @@ import (
 	"testing"
 
 	"github.com/creack/pty"
+	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -44,6 +45,7 @@ type Server struct {
 	KeyThenCode bool   // a key, then the code (two factors)
 	None        bool   // no login at all
 	Jumps       bool   // direct-tcpip allowed
+	SFTP        bool   // the sftp subsystem served
 	Home        string
 	// Env is added to what shells and commands start with (PATH, SDTERM_RUNTIME_DIR).
 	Env []string
@@ -338,6 +340,23 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
 			req.Reply(true, nil)
 			go func() {
 				exit(cmd)
+				ch.Close()
+			}()
+		case "subsystem":
+			var sub struct{ Name string }
+			ssh.Unmarshal(req.Payload, &sub)
+			if sub.Name != "sftp" || !s.SFTP {
+				req.Reply(false, nil)
+				continue
+			}
+			server, err := sftp.NewServer(ch, sftp.WithServerWorkingDirectory(s.Home))
+			if err != nil {
+				req.Reply(false, nil)
+				continue
+			}
+			req.Reply(true, nil)
+			go func() {
+				server.Serve()
 				ch.Close()
 			}()
 		case "signal":

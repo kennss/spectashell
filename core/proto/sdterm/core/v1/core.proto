@@ -62,7 +62,51 @@ message AppToCore {
     // Trust host keys another device trusted (DESIGN.md §6.7): each is added to sdTerm's
     // known_hosts unless it is there already, without asking; answered with TrustedHostKeys.
     TrustHostKeys trust_host_keys = 17;
+    // Upload a file of this device into the user's Downloads on a terminal's host (DESIGN.md
+    // §5.5); its progress and its end come as Transfer.
+    Upload upload = 18;
+    // Download a file of a terminal's host to this device; its progress and its end come as
+    // Transfer.
+    Download download = 19;
+    // Stop a transfer; Transfer with STATE_CANCELLED follows, unless it ended first.
+    CancelTransfer cancel_transfer = 20;
+    // Which printed paths name files on a terminal's host; answered with RemotePaths. Asked over
+    // the terminal's connection only: it never connects.
+    FindRemotePaths find_remote_paths = 21;
   }
+}
+
+message Upload {
+  // Chosen by the app, unique while it runs: names the transfer's Transfer messages.
+  uint64 transfer_id = 1;
+  // The terminal whose host the file goes to.
+  uint64 terminal_id = 2;
+  // The file on this device, which the core reads, and the name it takes on the host (" 2" and
+  // so on added when it is taken there).
+  string local_path = 3;
+  string name = 4;
+}
+
+message Download {
+  uint64 transfer_id = 1;
+  uint64 terminal_id = 2;
+  // The file on the host, and where on this device it is written (replaced when it is there).
+  string remote_path = 3;
+  string local_path = 4;
+}
+
+message CancelTransfer {
+  uint64 transfer_id = 1;
+}
+
+message FindRemotePaths {
+  // Names the answer (RemotePaths.request_id).
+  uint64 request_id = 1;
+  uint64 terminal_id = 2;
+  // The folder the paths were printed in (a prompt's), else the terminal's; relative paths are
+  // read from it.
+  string directory = 3;
+  repeated string paths = 4;
 }
 
 // What the core needs to run.
@@ -223,7 +267,36 @@ message CoreToApp {
     // Every key in sdTerm's known_hosts, for the app to sync (DESIGN.md §6.7): after Ready, after
     // the user trusted a key, and as the answer to TrustHostKeys and ForgetHostKey.
     TrustedHostKeys trusted_host_keys = 15;
+    // A transfer's progress, sent at most every quarter of a second, and its end.
+    Transfer transfer = 16;
+    // The answer to FindRemotePaths.
+    RemotePaths remote_paths = 17;
   }
+}
+
+message Transfer {
+  uint64 transfer_id = 1;
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_RUNNING = 1;
+    STATE_DONE = 2;
+    STATE_FAILED = 3;
+    STATE_CANCELLED = 4;
+  }
+  State state = 2;
+  // Bytes moved so far, of the file's size (0: not known yet).
+  int64 done_bytes = 3;
+  int64 total_bytes = 4;
+  // An upload's path on the host, once it is done.
+  string remote_path = 5;
+  // Why it failed.
+  string error = 6;
+}
+
+message RemotePaths {
+  uint64 request_id = 1;
+  // For each path asked, in order, the absolute path it names on the host, or "" for nothing.
+  repeated string paths = 2;
 }
 
 message TrustedHostKeys {

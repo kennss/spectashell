@@ -116,6 +116,7 @@ func (c *Core) onOpenHost(o *cpb.OpenHost) {
 		ctx, cancel := context.WithCancel(c.ctx)
 		conn = &connecting{cancel: cancel}
 		c.connecting[id] = conn
+		c.hostOf[id] = o.GetDestination()
 		go c.connect(ctx, id, conn, start, open, o.GetDestination(), hostBoot)
 	}
 	c.mu.Unlock()
@@ -202,7 +203,8 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 		finish(ctx.Err())
 		return
 	}
-	c.attach(id, attachment{link: shell, info: termhost.LinkInfo{Columns: cols, Rows: rows}, triggers: triggers})
+	c.attach(id, attachment{link: shell, info: termhost.LinkInfo{Columns: cols, Rows: rows}, triggers: triggers,
+		hostname: c.hostNameOf(client)})
 	finish(nil)
 }
 
@@ -285,6 +287,7 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 	}
 	rm.keeperID, rm.hostBoot = keeperID, hk.boot
 	return attachment{keeperID: keeperID, hostBoot: hk.boot, link: conn, info: termhost.KeeperInfo(conn),
+		hostname: c.hostNameOf(client),
 		triggers: rm.triggers, restorationID: rm.open.GetRestorationId(), remote: rm}, nil
 }
 
@@ -773,4 +776,43 @@ func (a *asker) SignWithDeviceKey(ctx context.Context, host string, data []byte)
 		return nil, err
 	}
 	return answer.GetSignature(), nil
+}
+
+// hostName is a connection's host's name, read once.
+type hostName struct {
+	once sync.Once
+	name string
+}
+
+// hostNameOf is the name client's host gives itself (`uname -n`, which is what the shells'
+// integration reports in OSC 7: bash's $HOSTNAME, zsh's $HOST, fish's $hostname), for its
+// terminals' emulators to tell the host's own folders from those of a host reached from it
+// (termhost.Config.Hostname). Without it, every folder a shell on the host reported was another
+// machine's, and its prompts carried none, so no path printed there was ever looked up
+// (2026-10-23). "" when it cannot be read: then the folders count as another host's, as before.
+func (c *Core) hostNameOf(client *sshc.Client) string {
+	c.mu.Lock()
+	hn := c.hostNames[client]
+	if hn == nil {
+		hn = &hostName{}
+		c.hostNames[client] = hn
+		go func() {
+			<-client.Done()
+			c.mu.Lock()
+			delete(c.hostNames, client)
+			c.mu.Unlock()
+		}()
+	}
+	c.mu.Unlock()
+	hn.once.Do(func() {
+		s, err := client.NewSession()
+		if err != nil {
+			return
+		}
+		defer s.Close()
+		if out, err := s.Output("uname -n"); err == nil {
+			hn.name = strings.TrimSpace(string(out))
+		}
+	})
+	return hn.name
 }

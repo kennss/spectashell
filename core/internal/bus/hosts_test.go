@@ -238,3 +238,28 @@ func TestTrustedHostKeysGoToTheAppAndComeFromIt(t *testing.T) {
 		t.Fatalf("after forgetting nothing: %v %d", got, request)
 	}
 }
+
+// A folder a shell on a host reports (OSC 7) under the host's own name is its working directory,
+// so its prompts carry it and printed paths are looked up there; the host's name is read from the
+// host, not taken from this machine (2026-10-23: no path on a host was ever underlined).
+func TestAHostsOwnFolderIsTheTerminals(t *testing.T) {
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "uname"), []byte("#!/bin/sh\necho box-host\n"), 0o755)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"PATH=" + bin + ":/usr/bin:/bin"}}).Start(t)
+	wall := (&sshtest.Server{Password: "pw"}).Start(t)
+	a := newApp(t)
+	a.startWithSSH(box, wall)
+	a.send(openHost(1, "box"))
+	a.answer(a.question(1, "the host key question").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password question").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	a.answer(a.question(3, "the device key question").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
+	a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 })
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: `printf '\033]7;file://elsewhere/far\007\033]7;file://box-host/srv/proj\007'` + "\n"}}}})
+	ev := a.find("the working directory", func(m *cpb.CoreToApp) bool {
+		return m.GetEvent().GetTerminalId() == 1 && m.GetEvent().GetWorkingDirectory() != ""
+	})
+	if got := ev.GetEvent().GetWorkingDirectory(); got != "/srv/proj" {
+		t.Fatalf("working directory %q, want the host's own /srv/proj (not elsewhere's /far)", got)
+	}
+}
