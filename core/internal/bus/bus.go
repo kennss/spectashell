@@ -84,6 +84,7 @@ type Core struct {
 	// Connections to hosts (hosts.go).
 	pool         sshc.Pool
 	hostKeys     *sshc.KnownHosts
+	keysMu       sync.Mutex // orders the TrustedHostKeys sent (sendTrustedKeys)
 	connecting   map[uint64]*connecting
 	questions    map[uint64]chan *cpb.Answer
 	nextQuestion uint64
@@ -242,6 +243,10 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		c.onForgetHostKey(k.ForgetHostKey)
 	case *cpb.AppToCore_CheckConnections:
 		go c.checkConnections()
+	case *cpb.AppToCore_ListKept:
+		go c.onListKept(k.ListKept)
+	case *cpb.AppToCore_TrustHostKeys:
+		c.onTrustHostKeys(k.TrustHostKeys)
 	}
 }
 
@@ -333,6 +338,9 @@ func (c *Core) onStart(s *cpb.Start) {
 	c.localErr = ready.LocalUnavailable
 	c.mu.Unlock()
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Ready{Ready: ready}})
+	if s.GetKnownHosts() != "" {
+		c.sendTrustedKeys(c.knownHosts(s), 0)
+	}
 }
 
 // takePreviousCrash returns the previous run's crash report and clears it.

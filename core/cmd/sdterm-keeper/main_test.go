@@ -113,8 +113,9 @@ func TestStartListAttach(t *testing.T) {
 	if err := json.Unmarshal(out, &listed); err != nil {
 		t.Fatal(err)
 	}
+	// Program is what runs in the shell, read as it is listed: the shell itself at its prompt.
 	if listed.Boot == "" || len(listed.Keepers) != 1 || listed.Keepers[0].KeeperID != started.KeeperID ||
-		listed.Keepers[0].Build != "test-build" || !listed.Keepers[0].Meta.Persist {
+		listed.Keepers[0].Build != "test-build" || !listed.Keepers[0].Meta.Persist || listed.Keepers[0].Program != "sh" {
 		t.Fatalf("list = %+v", listed)
 	}
 

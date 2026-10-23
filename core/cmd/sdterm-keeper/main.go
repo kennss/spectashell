@@ -40,6 +40,7 @@ import (
 
 	"github.com/kennss/sdTerm/core/internal/hostkeeper"
 	"github.com/kennss/sdTerm/engine/keeper"
+	"github.com/kennss/sdTerm/engine/paneinfo"
 	"github.com/kennss/sdTerm/engine/termhost"
 )
 
@@ -160,12 +161,22 @@ func attach(id string, in io.Reader, out io.Writer) error {
 }
 
 func list() ListAnswer {
-	answer := ListAnswer{Boot: bootID(), Keepers: []keeper.Description{}}
+	answer := ListAnswer{Boot: bootID(), Keepers: []hostkeeper.Listed{}}
 	dir, err := place.Dir()
 	if err != nil {
 		answer.Error = err.Error()
 		return answer
 	}
-	answer.Keepers = append(answer.Keepers, keeper.List(dir)...)
+	reader := paneinfo.NewReader()
+	for _, d := range keeper.List(dir) {
+		listed := hostkeeper.Listed{Description: d}
+		if !d.Exited {
+			// What runs there now, so the user can tell two shells in one folder apart.
+			if info, err := reader.Read(d.PID, d.Meta.Directory); err == nil {
+				listed.Program = info.Program
+			}
+		}
+		answer.Keepers = append(answer.Keepers, listed)
+	}
 	return answer
 }

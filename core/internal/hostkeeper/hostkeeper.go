@@ -57,10 +57,19 @@ type StartAnswer struct {
 // ListAnswer is what `sdterm-keeper list` prints.
 type ListAnswer struct {
 	// Boot changes with every restart of the host.
-	Boot    string               `json:"boot"`
-	Keepers []keeper.Description `json:"keepers"`
+	Boot    string   `json:"boot"`
+	Keepers []Listed `json:"keepers"`
 	// Error says why the keepers' folder cannot be used.
 	Error string `json:"error,omitempty"`
+}
+
+// Listed is one keeper as list prints it: its description, and what runs in its shell now.
+type Listed struct {
+	keeper.Description
+	// Program is the program in front of the keeper's terminal now, as its command line ("btop");
+	// the shell's name at its prompt; empty when it ended or could not be read, and from a keeper
+	// program before 2026-10-23. Read when listed, not kept: a shell no client holds changes too.
+	Program string `json:"program,omitempty"`
 }
 
 // Runner opens exec channels on a host: an SSH connection.

@@ -5,7 +5,8 @@
 // Purpose: terminals on hosts driven as the app drives them (hosts.go), against the test SSH server
 // (sshtest): a host from ~/.ssh/config opened, its key asked about, its password asked, the device
 // key put on it with the user's yes; a second terminal on the host asking nothing; a terminal
-// closed at its password prompt going away with its question withdrawn; and the host book listed.
+// closed at its password prompt going away with its question withdrawn; the host book listed; and
+// the trusted host keys sent to the app as they change, and taken from it (DESIGN.md §6.7).
 
 //go:build unix
 
@@ -165,5 +166,75 @@ func TestATerminalOnAHost(t *testing.T) {
 	hosts := a.find("Hosts", func(m *cpb.CoreToApp) bool { return m.GetHosts() != nil }).GetHosts()
 	if len(hosts.GetHosts()) != 2 || hosts.GetHosts()[0].GetAlias() != "box" || hosts.GetHosts()[0].GetUser() != "u" {
 		t.Fatalf("Hosts = %v", hosts)
+	}
+}
+
+// trustedKeys waits for the n-th TrustedHostKeys (from 1) and returns its keys as "host key" lines,
+// and the request it answers.
+func (a *app) trustedKeys(n int) ([]string, uint64) {
+	a.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		a.mu.Lock()
+		seen := 0
+		for _, m := range a.messages {
+			if k := m.GetTrustedHostKeys(); k != nil {
+				if seen++; seen == n {
+					a.mu.Unlock()
+					var out []string
+					for _, key := range k.GetKeys() {
+						out = append(out, key.GetHost()+" "+key.GetKey())
+					}
+					return out, k.GetRequestId()
+				}
+			}
+		}
+		a.mu.Unlock()
+		if time.Now().After(deadline) {
+			a.t.Fatalf("timed out waiting for TrustedHostKeys %d", n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestTrustedHostKeysGoToTheAppAndComeFromIt(t *testing.T) {
+	box := (&sshtest.Server{Password: "pw"}).Start(t)
+	wall := (&sshtest.Server{Password: "pw"}).Start(t)
+	a := newApp(t)
+	a.startWithSSH(box, wall)
+	if got, request := a.trustedKeys(1); len(got) != 0 || request != 0 {
+		t.Fatalf("after Ready: %v %d", got, request)
+	}
+	// The user trusts box's key: the app is told.
+	a.send(openHost(1, "box"))
+	a.answer(a.question(1, "the host key question").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	boxLine := fmt.Sprintf("[127.0.0.1]:%d %s", box.Port(), authorizedKey(box.HostKeys[0].PublicKey()))
+	if got, request := a.trustedKeys(2); len(got) != 1 || got[0] != boxLine || request != 0 {
+		t.Fatalf("after trusting box: %v %d, want %q", got, request, boxLine)
+	}
+	// Another device trusted wall's: it is added, and wall is opened without the question.
+	wallKey := &cpb.TrustedHostKey{Host: fmt.Sprintf("[127.0.0.1]:%d", wall.Port()),
+		Key: authorizedKey(wall.HostKeys[0].PublicKey())}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_TrustHostKeys{TrustHostKeys: &cpb.TrustHostKeys{
+		Keys: []*cpb.TrustedHostKey{wallKey}, RequestId: 7}}})
+	if got, request := a.trustedKeys(3); len(got) != 2 || got[1] != wallKey.Host+" "+wallKey.Key || request != 7 {
+		t.Fatalf("after trusting wall's from another device: %v %d", got, request)
+	}
+	asked := a.countQuestions()
+	a.send(openHost(2, "wall"))
+	if q := a.question(asked+1, "wall's password question"); q.GetSecret() == nil {
+		t.Fatalf("wall asked %v, want its password", q)
+	}
+	// Forgotten on another device: one key goes, box's stays.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ForgetHostKey{ForgetHostKey: &cpb.ForgetHostKey{
+		Host: wallKey.Host, Key: wallKey.Key, RequestId: 8}}})
+	if got, request := a.trustedKeys(4); len(got) != 1 || got[0] != boxLine || request != 8 {
+		t.Fatalf("after forgetting wall's key: %v %d", got, request)
+	}
+	// A request that changes nothing is answered too.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ForgetHostKey{ForgetHostKey: &cpb.ForgetHostKey{
+		Host: wallKey.Host, RequestId: 9}}})
+	if got, request := a.trustedKeys(5); len(got) != 1 || request != 9 {
+		t.Fatalf("after forgetting nothing: %v %d", got, request)
 	}
 }

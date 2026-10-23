@@ -13,13 +13,18 @@
 #   <out-dir>/hosts/sdterm-keeper-<goos>-<goarch>.gz
 #                                  linux-amd64, linux-arm64, darwin-arm64, darwin-amd64; the app
 #                                  carries them as resources (keepers/), for the core to install
+#   <out-dir>/hosts/build          the keepers' build id, which the app gives the core (Start.build)
 #
 # Notes:
 # - Built with cgo, with Xcode's clang and the macOS SDK: on the Mac the keeper reads what runs in
 #   its shell through libproc (engine/paneinfo), which only C reaches. The Linux keepers for hosts
 #   are built without cgo, static; paneinfo reads /proc there. The Mac hosts' are the same two
 #   cgo binaries as the universal one, apart: a host is sent only its own machine's.
-# - <build> is recorded in the binary (main.build) and in each keeper's description.
+# - The keepers' build id is <build>, a dot, and the hash below: it names the folder a host's keeper
+#   is installed in (~/.local/share/sdterm/<id>), so a keeper whose sources changed is a new build
+#   there even when the app's version did not change. With <build> alone (2026-10-23: "0.1.0+1"),
+#   a host kept the keeper first installed, whatever was built after. The id is recorded in the
+#   binary (main.build) and in each keeper's description.
 # - Skipped when <out-dir> already holds a binary of the same build and sources (the hash of this
 #   script, both go.mod and go.sum, and every non-test .go file of engine/ and core/).
 # - A binary built here for a Mac host is signed ad hoc by the linker, which an arm64 Mac requires
@@ -37,8 +42,9 @@ command -v go >/dev/null || { echo "error: build-keeper.sh: Go is required (http
 
 hash=$( (echo "$build"; cat scripts/build-keeper.sh engine/go.mod engine/go.sum core/go.mod core/go.sum
 	find engine core -name '*.go' ! -name '*_test.go' | LC_ALL=C sort | xargs cat) | shasum -a 256 | cut -c1-16)
+id="$build.$hash"
 if [ -f "$out/sdterm-keeper.hash" ] && [ "$(cat "$out/sdterm-keeper.hash")" = "$hash" ] && [ -x "$out/sdterm-keeper" ] \
-	&& [ -f "$out/hosts/sdterm-keeper-linux-amd64.gz" ]; then
+	&& [ -f "$out/hosts/sdterm-keeper-linux-amd64.gz" ] && [ -f "$out/hosts/build" ]; then
 	exit 0
 fi
 
@@ -49,11 +55,11 @@ clang=$(xcrun --sdk macosx -f clang)
 for arch in arm64 amd64; do
 	flags="-arch $([ $arch = amd64 ] && echo x86_64 || echo arm64) -mmacosx-version-min=15.0"
 	(cd core && env CGO_ENABLED=1 GOOS=darwin GOARCH=$arch CC="$clang -isysroot $sysroot $flags" \
-		go build -trimpath -ldflags "-X main.build=$build" -o "$work/sdterm-keeper-$arch" ./cmd/sdterm-keeper)
+		go build -trimpath -ldflags "-X main.build=$id" -o "$work/sdterm-keeper-$arch" ./cmd/sdterm-keeper)
 done
 for arch in amd64 arm64; do
 	(cd core && env CGO_ENABLED=0 GOOS=linux GOARCH=$arch \
-		go build -trimpath -ldflags "-s -w -X main.build=$build" -o "$work/sdterm-keeper-linux-$arch" ./cmd/sdterm-keeper)
+		go build -trimpath -ldflags "-s -w -X main.build=$id" -o "$work/sdterm-keeper-linux-$arch" ./cmd/sdterm-keeper)
 done
 mkdir -p "$out/hosts"
 lipo -create "$work/sdterm-keeper-arm64" "$work/sdterm-keeper-amd64" -output "$out/sdterm-keeper"
@@ -64,5 +70,6 @@ for target in linux-amd64 linux-arm64 darwin-arm64 darwin-amd64; do
 	esac
 	gzip -9 -n -c "$src" > "$out/hosts/sdterm-keeper-$target.gz"
 done
+echo "$id" > "$out/hosts/build"
 echo "$hash" > "$out/sdterm-keeper.hash"
-echo "build-keeper.sh: built $out/sdterm-keeper ($build)"
+echo "build-keeper.sh: built $out/sdterm-keeper ($id)"

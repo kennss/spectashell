@@ -49,12 +49,19 @@ message AppToCore {
     Answer answer = 12;
     // Read the host book from ~/.ssh/config again; answered with Hosts.
     ListHosts list_hosts = 13;
-    // Forget the key trusted for a host, so the next connection asks about the key it presents.
+    // Forget the key trusted for a host, so the next connection asks about the key it presents;
+    // answered with TrustedHostKeys.
     ForgetHostKey forget_host_key = 14;
     // The app came back to the front, the Mac woke, or the network changed: every connection is
     // asked at once whether it still answers, and one that does not is closed — its terminals in
     // keepers then connect again (DESIGN.md §5.4).
     CheckConnections check_connections = 15;
+    // List the shells kept on a host (its keepers), without taking any over; answered with
+    // KeptOnHost. Questions it asks have no terminal (Question.terminal_id 0).
+    ListKept list_kept = 16;
+    // Trust host keys another device trusted (DESIGN.md §6.7): each is added to sdTerm's
+    // known_hosts unless it is there already, without asking; answered with TrustedHostKeys.
+    TrustHostKeys trust_host_keys = 17;
   }
 }
 
@@ -76,7 +83,8 @@ message Start {
   // The user's preferred languages, most preferred first (BCP 47: "en-KR", "ko-KR"), for the LANG
   // a local shell gets — an app started from the Finder has none.
   repeated string preferred_languages = 7;
-  // The build of the keeper program, recorded in each keeper's description.
+  // The keepers' build id (scripts/build-keeper.sh: the app's version and a hash of the keeper's
+  // sources), recorded in each keeper's description; on a host, the folder its keeper is in.
   string build = 8;
   // A file the Go runtime writes a fatal error's report to (runtime/debug.SetCrashOutput), so a
   // crash in Go is never only a signal in the system's report (DESIGN.md §4.4). The previous run's
@@ -131,6 +139,12 @@ message OpenHost {
 
 message CheckConnections {}
 
+message ListKept {
+  // Names the answer (KeptOnHost.request_id).
+  uint64 request_id = 1;
+  Destination destination = 2;
+}
+
 message Answer {
   // The Question's id.
   uint64 id = 1;
@@ -151,6 +165,24 @@ message ListHosts {}
 message ForgetHostKey {
   // As known_hosts names it: the host, or "[host]:port" for a port other than 22.
   string host = 1;
+  // Only this key (TrustedHostKey.key); empty: every key trusted for the host.
+  string key = 2;
+  // Names the answer (TrustedHostKeys.request_id).
+  uint64 request_id = 3;
+}
+
+message TrustHostKeys {
+  repeated TrustedHostKey keys = 1;
+  // Names the answer (TrustedHostKeys.request_id).
+  uint64 request_id = 2;
+}
+
+// A host key sdTerm trusts: one line of its known_hosts.
+message TrustedHostKey {
+  // As known_hosts names it (ForgetHostKey.host).
+  string host = 1;
+  // As authorized_keys writes it, without a comment: "ssh-ed25519 AAAA…".
+  string key = 2;
 }
 
 message Detach {
@@ -186,7 +218,30 @@ message CoreToApp {
     HostKeyChanged host_key_changed = 12;
     // The keeper a terminal was to attach to on a host is gone; open_failed follows.
     KeeperGone keeper_gone = 13;
+    // The shells kept on a host, after ListKept.
+    KeptOnHost kept_on_host = 14;
+    // Every key in sdTerm's known_hosts, for the app to sync (DESIGN.md §6.7): after Ready, after
+    // the user trusted a key, and as the answer to TrustHostKeys and ForgetHostKey.
+    TrustedHostKeys trusted_host_keys = 15;
   }
+}
+
+message TrustedHostKeys {
+  repeated TrustedHostKey keys = 1;
+  // The TrustHostKeys or ForgetHostKey this answers, which the keys reflect; 0: sent after Ready or
+  // after the user trusted a key. The app tells by it which of its requests the keys include.
+  uint64 request_id = 2;
+}
+
+message KeptOnHost {
+  uint64 request_id = 1;
+  // The host's boot now (Opened.host_boot).
+  string host_boot = 2;
+  // Its keepers, oldest first: whoever holds one now (another device, another pane) loses it to an
+  // OpenHost that adopts it.
+  repeated terminal.v1.KeptTerminal kept = 3;
+  // Why the host could not be listed; empty when it was.
+  string error = 4;
 }
 
 message KeeperGone {

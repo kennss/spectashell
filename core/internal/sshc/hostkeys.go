@@ -16,11 +16,16 @@
 //   host whose Ed25519 key is trusted and which picks its ECDSA key would look changed, so the
 //   handshake asks for the algorithms of the keys already trusted (algorithms), as OpenSSH does.
 // - Writes take mu, so two connections trusting keys at once both land.
+// - sdTerm's file syncs between the user's devices (Docs/DESIGN.md §6.7): Trusted lists it, Trust
+//   adds what another device trusted, Forget takes one key or all of a host's, and OnChange says
+//   when the user trusted a key on a connection — the one change the caller did not ask for. The
+//   user's own files never sync.
 
 package sshc
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -41,8 +46,24 @@ import (
 type KnownHosts struct {
 	// Own is sdTerm's file; empty: keys are trusted for this connection only.
 	Own string
+	// OnChange, if set, is called after a connection added a key the user trusted to Own (never
+	// under mu); Trust and Forget, which a caller asks for, do not call it.
+	OnChange func()
 
 	mu sync.Mutex
+}
+
+// TrustedKey is one line of sdTerm's file: a host, as known_hosts names it, and its key.
+type TrustedKey struct {
+	Host string
+	Key  ssh.PublicKey
+}
+
+// changed tells OnChange.
+func (k *KnownHosts) changed() {
+	if k.OnChange != nil {
+		k.OnChange()
+	}
 }
 
 // HostKeyChangedError is a host that presented a key other than the one trusted for it.
@@ -155,53 +176,106 @@ var probeKey = func() ssh.PublicKey {
 	return k
 }()
 
-// add appends a trusted key to sdTerm's file.
+// add appends a key the user trusted to sdTerm's file, and tells OnChange.
 func (k *KnownHosts) add(host string, key ssh.PublicKey) error {
-	if k.Own == "" {
-		return nil
-	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(k.Own), 0o700); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(k.Own, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(f, knownhosts.Line([]string{host}, key))
-	if cerr := f.Close(); err == nil {
-		err = cerr
+	added, err := k.trust([]TrustedKey{{Host: host, Key: key}})
+	if added {
+		k.changed()
 	}
 	return err
 }
 
-// Forget removes the keys trusted for host (as known_hosts names it) from sdTerm's file. The
-// user's own files are not touched: a key trusted there is forgotten with `ssh-keygen -R`.
-func (k *KnownHosts) Forget(host string) error {
+// Trusted lists sdTerm's file, in its order. Lines it cannot read as a plain host and key (a
+// comment, a marker, a hashed name — sdTerm writes none) are left out.
+func (k *KnownHosts) Trusted() ([]TrustedKey, error) {
+	if k.Own == "" {
+		return nil, nil
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	lines, err := k.lines()
+	if err != nil {
+		return nil, err
+	}
+	var out []TrustedKey
+	for _, line := range lines {
+		if t, ok := parseLine(line); ok {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// Trust appends to sdTerm's file each key it does not hold yet for its host.
+func (k *KnownHosts) Trust(keys []TrustedKey) error {
+	_, err := k.trust(keys)
+	return err
+}
+
+// trust is Trust, saying whether a key was added.
+func (k *KnownHosts) trust(keys []TrustedKey) (bool, error) {
+	if k.Own == "" || len(keys) == 0 {
+		return false, nil
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	lines, err := k.lines()
+	if err != nil {
+		return false, err
+	}
+	have := map[string]bool{}
+	for _, line := range lines {
+		if t, ok := parseLine(line); ok {
+			have[t.id()] = true
+		}
+	}
+	var text strings.Builder
+	for _, t := range keys {
+		if t.Host == "" || t.Key == nil || have[t.id()] {
+			continue
+		}
+		have[t.id()] = true
+		text.WriteString(knownhosts.Line([]string{t.Host}, t.Key) + "\n")
+	}
+	if text.Len() == 0 {
+		return false, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(k.Own), 0o700); err != nil {
+		return false, err
+	}
+	f, err := os.OpenFile(k.Own, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return false, err
+	}
+	_, err = f.WriteString(text.String())
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err == nil, err
+}
+
+// Forget removes from sdTerm's file the key trusted for host (as known_hosts names it), or, with
+// key nil, every key trusted for it. The user's own files are not touched: a key trusted there is
+// forgotten with `ssh-keygen -R`.
+func (k *KnownHosts) Forget(host string, key ssh.PublicKey) error {
 	if k.Own == "" {
 		return nil
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	f, err := os.Open(k.Own)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
+	lines, err := k.lines()
+	if err != nil || lines == nil {
 		return err
 	}
 	var kept []string
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := scanner.Text()
-		if !names(line, host) {
-			kept = append(kept, line)
+	for _, line := range lines {
+		if names(line, host) && (key == nil || lineKeyIs(line, key)) {
+			continue
 		}
+		kept = append(kept, line)
 	}
-	f.Close()
-	if err := scanner.Err(); err != nil {
-		return err
+	if len(kept) == len(lines) {
+		return nil
 	}
 	text := strings.Join(kept, "\n")
 	if text != "" {
@@ -212,6 +286,44 @@ func (k *KnownHosts) Forget(host string) error {
 		return err
 	}
 	return os.Rename(tmp, k.Own)
+}
+
+// lines reads sdTerm's file, under mu; nil when there is none.
+func (k *KnownHosts) lines() ([]string, error) {
+	f, err := os.Open(k.Own)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var lines []string
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		lines = append(lines, scanner.Text())
+	}
+	return lines, scanner.Err()
+}
+
+// id names a trusted key by its host and key, to tell two lines apart.
+func (t TrustedKey) id() string {
+	return t.Host + " " + string(t.Key.Marshal())
+}
+
+// parseLine reads a line of one plain host and its key.
+func parseLine(line string) (TrustedKey, bool) {
+	marker, hosts, key, _, _, err := ssh.ParseKnownHosts([]byte(line))
+	if err != nil || marker != "" || len(hosts) != 1 || strings.HasPrefix(hosts[0], "|") {
+		return TrustedKey{}, false
+	}
+	return TrustedKey{Host: hosts[0], Key: key}, true
+}
+
+// lineKeyIs says whether a known_hosts line holds key.
+func lineKeyIs(line string, key ssh.PublicKey) bool {
+	_, _, k, _, _, err := ssh.ParseKnownHosts([]byte(line))
+	return err == nil && bytes.Equal(k.Marshal(), key.Marshal())
 }
 
 // names says whether a known_hosts line is for host: its first field (after a marker) lists it.

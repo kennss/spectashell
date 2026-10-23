@@ -43,6 +43,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -440,6 +441,57 @@ func (silent) SignWithDeviceKey(context.Context, string, []byte) ([]byte, error)
 	return nil, sshc.ErrCancelled
 }
 
+// onListKept lists the shells kept on a host and answers with KeptOnHost.
+func (c *Core) onListKept(l *cpb.ListKept) {
+	answer := &cpb.KeptOnHost{RequestId: l.GetRequestId()}
+	defer func() { c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_KeptOnHost{KeptOnHost: answer}}) }()
+	c.mu.Lock()
+	start := c.start
+	c.mu.Unlock()
+	if start == nil {
+		answer.Error = "the core was not started"
+		return
+	}
+	d := l.GetDestination()
+	hops, err := sshc.Route(sshc.Destination{Host: d.GetHost(), User: d.GetUser(), Port: int(d.GetPort()),
+		Jump: d.GetJump()}, c.routeEnv(start))
+	if err != nil {
+		answer.Error = err.Error()
+		return
+	}
+	asker := &asker{c: c}
+	dialer := c.dialer(start)
+	client, release, err := c.pool.Get(c.ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
+		client, err := dialer.Dial(ctx, hops, asker)
+		if err == nil {
+			c.offerDeviceKey(ctx, asker, client, start)
+		}
+		return client, err
+	})
+	if err != nil {
+		answer.Error = openFailure(err)
+		return
+	}
+	defer release()
+	hk := c.hostKeeper(client, start)
+	if hk.err != nil {
+		answer.Error = hk.err.Error()
+		return
+	}
+	listed, err := hostkeeper.List(client, hk.build)
+	if err != nil {
+		answer.Error = err.Error()
+		return
+	}
+	answer.HostBoot = listed.Boot
+	sort.Slice(listed.Keepers, func(i, j int) bool { return listed.Keepers[i].Started < listed.Keepers[j].Started })
+	for _, k := range listed.Keepers {
+		answer.Kept = append(answer.Kept, &pb.KeptTerminal{KeeperId: k.KeeperID, Title: k.Meta.Title,
+			WorkingDirectory: k.Meta.Directory, Exited: k.Exited, RestorationId: k.Meta.RestorationID,
+			Program: k.Program})
+	}
+}
+
 // checkConnections closes the connections that do not answer at once, then has every terminal
 // waiting to connect again try now.
 func (c *Core) checkConnections() {
@@ -516,14 +568,65 @@ func (c *Core) dialer(start *cpb.Start) *sshc.Dialer {
 	return d
 }
 
-// knownHosts is the one KnownHosts for start's file, so its writes take one lock.
+// knownHosts is the one KnownHosts for start's file, so its writes take one lock; each change to
+// it is sent to the app (TrustedHostKeys).
 func (c *Core) knownHosts(start *cpb.Start) *sshc.KnownHosts {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.hostKeys == nil || c.hostKeys.Own != start.GetKnownHosts() {
-		c.hostKeys = &sshc.KnownHosts{Own: start.GetKnownHosts()}
+		kh := &sshc.KnownHosts{Own: start.GetKnownHosts()}
+		kh.OnChange = func() { c.sendTrustedKeys(kh, 0) }
+		c.hostKeys = kh
 	}
 	return c.hostKeys
+}
+
+// sendTrustedKeys sends every key of kh's file (TrustedHostKeys), answering request (0: none).
+// keysMu keeps the lists going out in the order they were read, so a later one never shows the file
+// older than an earlier one did — a connection's trusted key and an answer can be sent at once.
+func (c *Core) sendTrustedKeys(kh *sshc.KnownHosts, request uint64) {
+	c.keysMu.Lock()
+	defer c.keysMu.Unlock()
+	trusted, err := kh.Trusted()
+	if err != nil {
+		// Sending a part would read, to the app, as the rest forgotten.
+		c.log(cpb.Log_LEVEL_ERROR, "reading the trusted host keys: "+err.Error())
+		return
+	}
+	msg := &cpb.TrustedHostKeys{RequestId: request}
+	for _, t := range trusted {
+		msg.Keys = append(msg.Keys, &cpb.TrustedHostKey{Host: t.Host, Key: authorizedKey(t.Key)})
+	}
+	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_TrustedHostKeys{TrustedHostKeys: msg}})
+}
+
+// authorizedKey writes key as authorized_keys does, without a comment or newline.
+func authorizedKey(key ssh.PublicKey) string {
+	return strings.TrimSuffix(string(ssh.MarshalAuthorizedKey(key)), "\n")
+}
+
+// onTrustHostKeys adds the keys another device trusted to sdTerm's file, and answers with them all.
+func (c *Core) onTrustHostKeys(t *cpb.TrustHostKeys) {
+	c.mu.Lock()
+	start := c.start
+	c.mu.Unlock()
+	if start == nil {
+		return
+	}
+	var keys []sshc.TrustedKey
+	for _, k := range t.GetKeys() {
+		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(k.GetKey()))
+		if err != nil || k.GetHost() == "" {
+			c.log(cpb.Log_LEVEL_ERROR, "a host key to trust could not be read, for "+k.GetHost())
+			continue
+		}
+		keys = append(keys, sshc.TrustedKey{Host: k.GetHost(), Key: key})
+	}
+	kh := c.knownHosts(start)
+	if err := kh.Trust(keys); err != nil {
+		c.log(cpb.Log_LEVEL_ERROR, "trusting host keys: "+err.Error())
+	}
+	c.sendTrustedKeys(kh, t.GetRequestId())
 }
 
 // routeEnv is what a route is resolved with: the book and keys of Start.ssh_dir, the app's
@@ -576,7 +679,8 @@ func (c *Core) onListHosts() {
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Hosts{Hosts: hosts}})
 }
 
-// onForgetHostKey forgets the keys sdTerm trusts for a host.
+// onForgetHostKey forgets a key sdTerm trusts for a host, or all of them, and answers with the
+// keys left.
 func (c *Core) onForgetHostKey(f *cpb.ForgetHostKey) {
 	c.mu.Lock()
 	start := c.start
@@ -584,7 +688,19 @@ func (c *Core) onForgetHostKey(f *cpb.ForgetHostKey) {
 	if start == nil {
 		return
 	}
-	if err := c.knownHosts(start).Forget(f.GetHost()); err != nil {
+	kh := c.knownHosts(start)
+	// Answered whatever happens, so the app does not wait for its request.
+	defer c.sendTrustedKeys(kh, f.GetRequestId())
+	var key ssh.PublicKey
+	if f.GetKey() != "" {
+		k, _, _, _, err := ssh.ParseAuthorizedKey([]byte(f.GetKey()))
+		if err != nil {
+			c.log(cpb.Log_LEVEL_ERROR, "a host key to forget could not be read, for "+f.GetHost())
+			return
+		}
+		key = k
+	}
+	if err := kh.Forget(f.GetHost(), key); err != nil {
 		c.log(cpb.Log_LEVEL_ERROR, "forgetting the key of "+f.GetHost()+": "+err.Error())
 	}
 }

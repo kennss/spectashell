@@ -7,7 +7,8 @@
 // the key the host takes, an RSA key signing with rsa-sha2; a one-time code after a key; a password
 // login, the device key put on the host, and the next login by the device key alone; a jump; a
 // shell's size, environment, echo and exit; two terminals sharing one connection and one login;
-// and a dropped connection losing its shell, not ending it. Also Route, from a book.
+// and a dropped connection losing its shell, not ending it. Also Route, from a book; and sdTerm's
+// known_hosts as it syncs: listed, added to, one key forgotten, and a key the user trusted told.
 
 //go:build unix
 
@@ -130,7 +131,7 @@ func TestAHostKeyIsAskedOnceAndAChangedOneRefused(t *testing.T) {
 	if !errors.As(err, &changed) || changed.Host != hopTo(s, "u").KnownHostsName || changed.TrustedFile != kh.Own {
 		t.Fatalf("err = %v, want the changed key refused", err)
 	}
-	if err := kh.Forget(changed.Host); err != nil {
+	if err := kh.Forget(changed.Host, nil); err != nil {
 		t.Fatal(err)
 	}
 	p.mu.Lock()
@@ -142,6 +143,71 @@ func TestAHostKeyIsAskedOnceAndAChangedOneRefused(t *testing.T) {
 	c.Close()
 	if got := strings.Join(p.questions(), ","); got != "hostkey,password" {
 		t.Fatalf("after forgetting, asked %s", got)
+	}
+}
+
+// What syncs between devices (Docs/DESIGN.md §6.7): sdTerm's file is listed; keys from another
+// device are added once, without asking, and a key added there is trusted here; one key is
+// forgotten and the host's other stays. OnChange tells only of a key the user trusted on a
+// connection: the caller of Trust and Forget knows of their changes.
+func TestTrustedKeysAreListedAddedAndForgottenOneByOne(t *testing.T) {
+	s := (&sshtest.Server{Password: "pw"}).Start(t)
+	changes := 0
+	kh := &KnownHosts{Own: filepath.Join(t.TempDir(), "known_hosts"), OnChange: func() { changes++ }}
+	if got, err := kh.Trusted(); err != nil || len(got) != 0 {
+		t.Fatalf("no file: %v %v", got, err)
+	}
+	hop := hopTo(s, "u")
+	hostKey := s.HostKeys[0].PublicKey()
+	other := sshtest.NewHostKey(t).PublicKey()
+	synced := []TrustedKey{{Host: hop.KnownHostsName, Key: hostKey}, {Host: "[nas]:2222", Key: other}}
+	if err := kh.Trust(synced); err != nil {
+		t.Fatal(err)
+	}
+	if err := kh.Trust(synced); err != nil { // the same keys again: nothing changes
+		t.Fatal(err)
+	}
+	got, err := kh.Trusted()
+	if err != nil || len(got) != 2 || got[0].Host != hop.KnownHostsName || got[1].Host != "[nas]:2222" ||
+		string(got[1].Key.Marshal()) != string(other.Marshal()) {
+		t.Fatalf("trusted = %v, %v", got, err)
+	}
+	// A key trusted on another device is trusted here: nothing is asked.
+	p := &prompter{secrets: map[string]string{"password": "pw"}}
+	c, err := (&Dialer{KnownHosts: kh}).Dial(ctx(t), []Hop{hop}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if q := strings.Join(p.questions(), ","); q != "password" {
+		t.Fatalf("asked %s", q)
+	}
+	// One of a host's two keys forgotten: the other stays.
+	if err := kh.Trust([]TrustedKey{{Host: "[nas]:2222", Key: hostKey}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := kh.Forget("[nas]:2222", other); err != nil {
+		t.Fatal(err)
+	}
+	if err := kh.Forget("[nas]:2222", other); err != nil { // gone already: nothing changes
+		t.Fatal(err)
+	}
+	got, _ = kh.Trusted()
+	if len(got) != 2 || got[1].Host != "[nas]:2222" || string(got[1].Key.Marshal()) != string(hostKey.Marshal()) {
+		t.Fatalf("after forgetting one key: %v", got)
+	}
+	if changes != 0 {
+		t.Fatalf("told %d changes of Trust and Forget", changes)
+	}
+	// The user trusts another host's key on a connection: that is told.
+	other2 := (&sshtest.Server{Password: "pw"}).Start(t)
+	p = &prompter{trust: true, secrets: map[string]string{"password": "pw"}}
+	if c, err = (&Dialer{KnownHosts: kh}).Dial(ctx(t), []Hop{hopTo(other2, "u")}, p); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if got, _ = kh.Trusted(); changes != 1 || len(got) != 3 {
+		t.Fatalf("after trusting a key on a connection: %d changes, %d keys", changes, len(got))
 	}
 }
 

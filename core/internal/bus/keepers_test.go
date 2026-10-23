@@ -5,8 +5,9 @@
 // Purpose: terminals in keepers on hosts (hosts.go, Docs/DESIGN.md §5.3), driven as the app drives
 // them against the test SSH server, whose commands run on this machine: the keeper is put on the
 // host and a shell started in it; the network drops and the terminal connects again by itself,
-// its screen back from the keeper; Close hangs the keeper up; and a keeper to adopt that is gone
-// is reported, with the host's restart.
+// its screen back from the keeper; the host's kept shells are listed, and another terminal adopting
+// one takes it over from the first, as another device does; Close hangs the keeper up; and a keeper
+// to adopt that is gone is reported, with the host's restart.
 
 //go:build unix
 
@@ -89,9 +90,29 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 		Kind: &pb.TerminalInput_Text{Text: "echo after-$((3*3))\n"}}}})
 	a.waitScreen(1, "after-9")
 
-	// Close hangs the keeper up.
+	// The host's kept shells, listed without taking any over.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListKept{ListKept: &cpb.ListKept{RequestId: 9,
+		Destination: &cpb.Destination{Host: "box"}}}})
+	kept := a.find("KeptOnHost", func(m *cpb.CoreToApp) bool { return m.GetKeptOnHost().GetRequestId() == 9 }).GetKeptOnHost()
+	if kept.GetError() != "" || len(kept.GetKept()) != 1 || kept.GetKept()[0].GetKeeperId() != opened.GetKeeperId() ||
+		kept.GetKept()[0].GetRestorationId() != "pane-1" || kept.GetHostBoot() != opened.GetHostBoot() {
+		t.Fatalf("KeptOnHost = %v", kept)
+	}
+	// Another device adopts it: the first terminal is taken over, the shell carries on in the second.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 5, Adopt: opened.GetKeeperId()},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}, HostBoot: opened.GetHostBoot()}}})
+	a.find("Opened 5", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 5 })
+	a.find("terminal 1 taken over", func(m *cpb.CoreToApp) bool {
+		return m.GetLost().GetTerminalId() == 1 && m.GetLost().GetTakenOver() && !m.GetLost().GetReconnecting()
+	})
+	a.waitScreen(5, "after-9")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Close{Close: &pb.TerminalClose{TerminalId: 1}}})
-	a.find("Closed", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == 1 })
+	a.find("Closed 1", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == 1 })
+
+	// Close hangs the keeper up.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Close{Close: &pb.TerminalClose{TerminalId: 5}}})
+	a.find("Closed 5", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == 5 })
 	deadline := time.Now().Add(5 * time.Second)
 	for len(keeper.List(runtimeDir)) != 0 {
 		if time.Now().After(deadline) {
