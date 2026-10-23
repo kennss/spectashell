@@ -159,6 +159,10 @@ func TestALocalShellOutlivesTheCoreAndComesBack(t *testing.T) {
 		Kind: &pb.TerminalInput_Text{Text: "printf '\\033]0;my-title\\007'; echo \"term=$TERM program=$TERM_PROGRAM lang=$LANG\"\n"}}}})
 	first.waitScreen(1, "term=xterm-256color program=sdTerm lang=en_US.UTF-8")
 	opened := first.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
+	first.find("what runs in the shell", func(m *cpb.CoreToApp) bool {
+		info := m.GetEvent().GetInfo()
+		return info != nil && info.GetProgram() != "" && info.GetProgramPid() != 0
+	})
 	if len(opened.GetKeeperId()) != 16 {
 		t.Fatalf("Opened = %v, want the keeper's 16-character id", opened)
 	}
@@ -243,5 +247,37 @@ func TestShellEnvironment(t *testing.T) {
 	// A locale the app already has is kept.
 	if env := shellEnv([]string{"LC_ALL=fr_FR.UTF-8"}, []string{"ko-KR"}); !slices.Equal(env, []string{"LC_ALL=fr_FR.UTF-8"}) {
 		t.Fatalf("shellEnv with a locale = %q", env)
+	}
+}
+
+// A program that printed once and waits (a server) shows what it printed after every attach, not
+// only the first.
+func TestAQuietProgramsScreenComesBackEveryTime(t *testing.T) {
+	base, err := os.MkdirTemp("/tmp", "sdb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(base) })
+	keepers := filepath.Join(base, "k")
+	t.Setenv("SDTERM_TEST_KEEPERS", keepers)
+	t.Setenv("SDTERM_KEEPER_HELPER", "1")
+	first := newApp(t)
+	first.start(keepers, "")
+	first.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 1, Argv: []string{"/bin/sh", "-c", "echo serving-once; sleep 60"}, Persist: true, Columns: 69, Rows: 31}}})
+	first.waitScreen(1, "serving-once")
+	first.core.Stop()
+	for round := 2; round <= 3; round++ {
+		next := newApp(t)
+		ready := next.start(keepers, "")
+		if len(ready.GetKept()) != 1 {
+			t.Fatalf("round %d: kept = %v", round, ready.GetKept())
+		}
+		id := uint64(round * 10)
+		next.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+			TerminalId: id, Adopt: ready.GetKept()[0].GetKeeperId()}}})
+		next.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Resize{Resize: &pb.TerminalResize{TerminalId: id, Columns: 70, Rows: 33}}})
+		next.waitScreen(id, "serving-once")
+		next.core.Stop()
 	}
 }

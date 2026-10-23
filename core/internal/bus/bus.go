@@ -450,6 +450,15 @@ func (c *Core) attach(id uint64, keeperID string, link termhost.Link, info termh
 		OnCommandFinished: func(cf term.CommandFinished) {
 			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_CommandFinished{CommandFinished: commandMessage(cf)}})
 		},
+		OnInfo: func(i keeper.Info) {
+			// The shell is back in front: whatever said it was working or waiting has ended
+			// (SiliconDesk's checkForegrounds).
+			// A stored pacer means a set host (see changed above).
+			if i.ProgramPID != 0 && i.ProgramPID == info.PID && t.pacer.Load() != nil {
+				t.host.EndActive()
+			}
+			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Info{Info: infoMessage(i)}})
+		},
 		Triggers: triggers,
 		OnTriggered: func(h term.Triggered) {
 			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Triggered{Triggered: &pb.TerminalTriggered{

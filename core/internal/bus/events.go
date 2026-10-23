@@ -16,6 +16,7 @@ import (
 	"regexp"
 
 	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	"github.com/kennss/sdTerm/engine/keeper"
 	"github.com/kennss/sdTerm/engine/term"
 )
 
@@ -53,6 +54,16 @@ func compileTriggers(in []*pb.TerminalTrigger) ([]term.Trigger, error) {
 		out = append(out, term.Trigger{ID: tr.GetId(), Pattern: re, Highlight: tr.GetHighlight(), Notify: tr.GetNotify()})
 	}
 	return out, nil
+}
+
+// infoMessage is what runs in a shell, as the app hears it.
+func infoMessage(i keeper.Info) *pb.TerminalInfo {
+	m := &pb.TerminalInfo{Program: i.Program, Directory: i.Directory, Branch: i.Branch, Remote: i.Remote,
+		ProgramPid: uint32(max(i.ProgramPID, 0)), Resume: i.Resume}
+	for _, p := range i.Ports {
+		m.Ports = append(m.Ports, &pb.TerminalPort{Port: uint32(p.Port), Everywhere: p.Everywhere, Process: p.Process})
+	}
+	return m
 }
 
 // colorsOf turns the views' colours into the emulator's.
