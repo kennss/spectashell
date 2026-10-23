@@ -13,6 +13,10 @@
 //  user's own keys stay where they are. The hosts a key is on are those sdTerm put it on since it began recording
 //  (KeyRecords); a host the key reached before that is not listed.
 //
+//  On the iPhone (a compact width) the page is pushed from Settings: the navigation bar holds its title, and the card
+//  becomes an inset grouped list — the key and its details, Copy and Share Public Key, the hosts it is on one per
+//  row, then the earlier keys.
+//
 
 import Hosts
 import Identity
@@ -27,13 +31,32 @@ struct KeysView: View {
     let connect: ConnectModel
     @State private var folder: SCSSHFolder?
     @State private var copied = false
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    private static let subtitle = "This device's key is made here and never leaves it."
+    private static let note = "A host learns this key after one password login; \(AppName.shown) then offers to add "
+        + "it to the host's authorized_keys."
 
     var body: some View {
+        page.task { session.readSSHFolder { folder = $0 } }
+    }
+
+    @ViewBuilder private var page: some View {
+        #if os(iOS)
+        if sizeClass == .compact { compact } else { regular }
+        #else
+        regular
+        #endif
+    }
+
+    private var regular: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Keys").font(.system(size: 22, weight: .bold))
-                    Text("This device's key is made here and never leaves it.").font(.system(size: 12.5))
+                    Text(Self.subtitle).font(.system(size: 12.5))
                         .foregroundStyle(SD.sub)
                 }
                 if let identity {
@@ -51,49 +74,58 @@ struct KeysView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(SD.bg)
-        .task { session.readSSHFolder { folder = $0 } }
     }
 
     // MARK: This device's key
 
     private func deviceCard(_ identity: DeviceIdentity) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(SD.tintSoft).frame(width: 44, height: 44)
-                    .overlay(Text("⚷").font(.system(size: 20, weight: .bold)).foregroundStyle(SD.tint))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(identity.comment.isEmpty ? TerminalSession.deviceName : identity.comment)
-                        .font(.system(size: 16, weight: .semibold))
-                    Text(kindText(identity)).font(.system(size: 12.5)).foregroundStyle(SD.sub)
-                }
-                Spacer(minLength: 8)
-                Text("This device").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(SD.tint)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Capsule().fill(SD.tintSoft))
-            }
+            deviceHeader(identity)
             VStack(alignment: .leading, spacing: 8) {
                 detail("Fingerprint", identity.fingerprint, mono: true)
-                detail("Made", identity.made.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "Not known")
+                detail("Made", madeText(identity))
                 detail("On hosts", hostsText(records.hosts(of: identity.keyBlob)))
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(SD.field))
             HStack(spacing: 10) {
-                Button(copied ? "Copied" : "Copy Public Key") {
-                    Clipboard.copy(identity.authorizedKeysLine)
-                    copied = true
-                }
-                .buttonStyle(.sdPrimary)
+                Button(copied ? "Copied" : "Copy Public Key") { copy(identity) }
+                    .buttonStyle(.sdPrimary)
                 ShareLink(item: identity.authorizedKeysLine) { Text("Share Public Key") }
                     .buttonStyle(.sdSecondary)
             }
-            Text("A host learns this key after one password login; \(AppName.shown) then offers to add it to the host's "
-                 + "authorized_keys.")
+            Text(Self.note)
                 .font(.system(size: 12)).foregroundStyle(SD.faint)
         }
         .padding(.horizontal, 18).padding(.vertical, 16)
         .sdCard(radius: 14)
+    }
+
+    /// The key's tile, its name and kind, and the "This device" tag.
+    private func deviceHeader(_ identity: DeviceIdentity) -> some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(SD.tintSoft).frame(width: 44, height: 44)
+                .overlay(Text("⚷").font(.system(size: 20, weight: .bold)).foregroundStyle(SD.tint))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(identity.comment.isEmpty ? TerminalSession.deviceName : identity.comment)
+                    .font(.system(size: 16, weight: .semibold))
+                Text(kindText(identity)).font(.system(size: 12.5)).foregroundStyle(SD.sub)
+            }
+            Spacer(minLength: 8)
+            Text("This device").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(SD.tint)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(Capsule().fill(SD.tintSoft))
+        }
+    }
+
+    private func copy(_ identity: DeviceIdentity) {
+        Clipboard.copy(identity.authorizedKeysLine)
+        copied = true
+    }
+
+    private func madeText(_ identity: DeviceIdentity) -> String {
+        identity.made.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "Not known"
     }
 
     private func kindText(_ identity: DeviceIdentity) -> String {
@@ -114,8 +146,19 @@ struct KeysView: View {
     /// The hosts by the names the user gave them.
     private func hostsText(_ hosts: [KeyPlacement]) -> String {
         guard !hosts.isEmpty else { return "None yet" }
-        return hosts.map { place in place.hostID.flatMap { connect.book[$0]?.title } ?? place.host }
-            .joined(separator: ", ")
+        return hosts.map(hostName).joined(separator: ", ")
+    }
+
+    private func hostName(_ place: KeyPlacement) -> String {
+        place.hostID.flatMap { connect.book[$0]?.title } ?? place.host
+    }
+
+    private func replacedText(_ identity: DeviceIdentity, _ blob: String) -> String {
+        identity.replaced[blob].map { "Replaced " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "Replaced"
+    }
+
+    private func removalText(_ removal: (removed: Int, of: Int)) -> String {
+        "removed from \(removal.removed) of \(removal.of) host\(removal.of == 1 ? "" : "s")"
     }
 
     // MARK: Earlier keys
@@ -137,11 +180,10 @@ struct KeysView: View {
                             }
                             Spacer(minLength: 10)
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text(identity.replaced[blob].map { "Replaced " + $0.formatted(date: .abbreviated, time: .omitted) }
-                                     ?? "Replaced")
+                                Text(replacedText(identity, blob))
                                     .font(.system(size: 12)).foregroundStyle(SD.sub)
                                 if removal.of > 0 {
-                                    Text("removed from \(removal.removed) of \(removal.of) host\(removal.of == 1 ? "" : "s")")
+                                    Text(removalText(removal))
                                         .font(.system(size: 12)).foregroundStyle(SD.faint)
                                 }
                             }
@@ -153,6 +195,106 @@ struct KeysView: View {
             }
         }
     }
+
+    // MARK: Compact (iPhone)
+
+    #if os(iOS)
+    private var compact: some View {
+        List {
+            if let identity {
+                Section {
+                    deviceHeader(identity).padding(.vertical, 4).listRowBackground(SD.card)
+                    compactDetail("Fingerprint", identity.fingerprint, mono: true)
+                    compactDetail("Made", madeText(identity))
+                } header: {
+                    Text(Self.subtitle).font(.system(size: 13)).foregroundStyle(SD.sub).textCase(nil)
+                }
+                Section {
+                    Button(copied ? "Copied" : "Copy Public Key") { copy(identity) }
+                        .foregroundStyle(SD.tint).listRowBackground(SD.card)
+                    ShareLink(item: identity.authorizedKeysLine) { Text("Share Public Key") }
+                        .foregroundStyle(SD.tint).listRowBackground(SD.card)
+                } footer: {
+                    Text(Self.note).font(.system(size: 12.5)).foregroundStyle(SD.faint)
+                }
+                onHosts(identity)
+                compactEarlier(identity)
+            } else {
+                Section {
+                    Text("This device's key could not be loaded.").font(.system(size: 15)).foregroundStyle(SD.red)
+                        .listRowBackground(SD.card)
+                } header: {
+                    Text(Self.subtitle).font(.system(size: 13)).foregroundStyle(SD.sub).textCase(nil)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listRowSeparatorTint(SD.sep)
+        .scrollContentBackground(.hidden)
+        .background(SD.bg)
+        .navigationTitle("Keys")
+        .navigationBarTitleDisplayMode(.large)
+    }
+
+    /// A labelled value, whole: the fingerprint wraps rather than being cut.
+    private func compactDetail(_ key: String, _ value: String, mono: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(key).font(.system(size: 12.5)).foregroundStyle(SD.sub)
+            Text(value).font(mono ? .system(size: 13, design: .monospaced) : .system(size: 15))
+                .foregroundStyle(SD.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 2)
+        .listRowBackground(SD.card)
+    }
+
+    /// The regular layout's "On hosts", one host per row: the name the user gave it, and the connection it was put on
+    /// through when that says more.
+    private func onHosts(_ identity: DeviceIdentity) -> some View {
+        let hosts = records.hosts(of: identity.keyBlob)
+        return Section {
+            if hosts.isEmpty {
+                Text("None yet").font(.system(size: 15)).foregroundStyle(SD.faint).listRowBackground(SD.card)
+            }
+            ForEach(hosts, id: \.self) { place in
+                let name = hostName(place)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.system(size: 15.5)).lineLimit(1)
+                    Text(((name == place.host ? [] : [place.host])
+                          + ["added " + place.added.formatted(date: .abbreviated, time: .omitted)])
+                         .joined(separator: " · "))
+                        .font(.system(size: 12.5)).foregroundStyle(SD.sub).lineLimit(1).truncationMode(.middle)
+                }
+                .padding(.vertical, 2)
+                .listRowBackground(SD.card)
+            }
+        } header: {
+            SectionHeading(title: "On hosts", note: hosts.isEmpty ? "" : "\(hosts.count)").textCase(nil)
+        }
+    }
+
+    @ViewBuilder private func compactEarlier(_ identity: DeviceIdentity) -> some View {
+        if !identity.retired.isEmpty {
+            Section {
+                ForEach(Array(identity.retired.reversed().enumerated()), id: \.offset) { _, blob in
+                    let line = KeyText.line(blob: blob)
+                    let removal = records.removal(of: blob)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(KeyText.algorithm(line)).font(.system(size: 15.5, weight: .medium))
+                        Text(KeyText.fingerprint(line)).font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(SD.sub).lineLimit(1).truncationMode(.middle)
+                        Text(removal.of > 0 ? "\(replacedText(identity, blob)) · \(removalText(removal))"
+                             : replacedText(identity, blob))
+                            .font(.system(size: 12.5)).foregroundStyle(SD.faint).lineLimit(2)
+                    }
+                    .padding(.vertical, 2)
+                    .listRowBackground(SD.card)
+                }
+            } header: {
+                SectionHeading(title: "Earlier keys of this device", note: "kept for reference").textCase(nil)
+            }
+        }
+    }
+    #endif
 
     // MARK: The user's own keys (Mac)
 

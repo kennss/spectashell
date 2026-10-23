@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Tabs stay the system's window tabs (DESIGN.md §6.1, decided again 2026-10-23): each window — a terminal tab or the
 //  Hosts tab — carries its own sidebar, collapsed or not as the user left it there, and its own toolbar. The sidebar uses
@@ -223,7 +223,8 @@ enum TabTitle {
         let out = NSMutableAttributedString()
         if let letter {
             let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
-                let dark = NSAppearance.current?.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                // The appearance the image is drawn in now (a tab redraws it on a change of appearance).
+                let dark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
                 let (bg, fg) = tileColours(colour, dark: dark)
                 bg.setFill()
                 NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()

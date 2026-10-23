@@ -1,6 +1,6 @@
 //
 //  @file        WindowView.swift
-//  @description An iPad window (Docs/DESIGN.md §6.1, §6.4; design README §1, §3, ROUND3.md §1.4, §3): the sidebar, the
+//  @description An iPad window, and the iPhone's through PhoneWindow (Docs/DESIGN.md §6.1, §6.4; design README §1, §3, ROUND3.md §1.4, §3): the sidebar, the
 //               tab strip — the sidebar's page first (Hosts or Snippets), always there, then the terminal tabs with
 //               their host's tile and status dot — and the tab in front: that page, or the tab's panes with the
 //               right-hand panel beside them in landscape; the terminal's ⋯ menu; the key row's snippets; and sdTerm's
@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Send to Host uploads files picked from Files or photos from the library into the user's Downloads on the host of
 //  the pane in use, and types their paths there, as a drop does (HostFiles.swift, DESIGN.md §5.5) — on an iPad a
@@ -16,8 +16,10 @@
 //  the host, Claude Code among them, can read.
 //
 //  The sidebar is the system's split view: beside the content in landscape, over it in portrait (README §1). Its
-//  toggle sits first in the tab strip, as the navigation bar is hidden. A compact width (the iPhone, M5) shows the
-//  content alone for now.
+//  toggles are sdTerm's, as the navigation bar is hidden: at the right of the sidebar's header, and first in the tab strip
+//  while it is closed; a window remembers it closed (its scene storage). The iPhone, and an iPad window of compact width
+//  (beside another app, or in Slide Over), take the iPhone's layout instead (PhoneWindow.swift): a tab bar, and one pane
+//  at a time. An iPhone keeps it in landscape too, where the largest are of regular width.
 //
 //  The window's id lives in its scene storage, so iPadOS's own restoration of the scene brings its tabs back
 //  (AppModel.window). The keys of the window's commands are TerminalCommands', through the focused window.
@@ -33,6 +35,7 @@ import TerminalKit
 
 struct WindowView: View {
     @Environment(AppModel.self) private var app
+    @Environment(TerminalSettingsStore.self) private var settings
     @Environment(\.scenePhase) private var phase
     @SceneStorage("sdTerm.window") private var windowID = ""
     @State private var model: WindowModel?
@@ -46,6 +49,8 @@ struct WindowView: View {
                 Color.clear
             }
         }
+        // The app's light or dark (Settings ▸ Colours), for the window and every sheet shown from it.
+        .preferredColorScheme(settings.appearance.colorScheme)
         .onAppear {
             if windowID.isEmpty { windowID = UUID().uuidString }
             model = app.window(windowID)
@@ -64,8 +69,12 @@ private struct WindowContent: View {
     @Environment(AppModel.self) private var app
     @Environment(TerminalSettingsStore.self) private var settings
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The window's appearance, after the app's choice: the colours the core answers programs with follow it.
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var model: WindowModel
     @State private var columns = NavigationSplitViewVisibility.all
+    /// The sidebar was closed with its toggle: remembered per window (README §1), so the window comes back that way.
+    @SceneStorage("sdTerm.sidebarClosed") private var sidebarClosed = false
     /// The window is wider than tall: the iPad in landscape, or a wide window beside another app.
     @State private var isLandscape = false
     @State private var showsSettings = false
@@ -81,8 +90,10 @@ private struct WindowContent: View {
 
     var body: some View {
         Group {
-            if sizeClass == .compact {
-                detail
+            if usesPhoneLayout {
+                PhoneWindow(model: model, actions: PhoneWindowActions(connect: connect, openRunning: openRunning,
+                                                                      newTab: newTab, pane: pane),
+                            menu: { terminalMenu })
             } else {
                 NavigationSplitView(columnVisibility: $columns) {
                     sidebar.toolbar(.hidden, for: .navigationBar)
@@ -93,10 +104,16 @@ private struct WindowContent: View {
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscape = $0 }
-        .sheet(item: $dialog, onDismiss: dialogDismissed) { content in
+        .onAppear { if sidebarClosed { columns = .detailOnly } }
+        // A program asking the terminal's colours (OSC 10, 11) is told the ones the panes draw with, as on the Mac.
+        .onChange(of: TerminalColorsKey(scheme: settings.colorScheme, dark: colorScheme == .dark), initial: true) {
+            _, key in app.session.setColors(key.scheme.reported(dark: key.dark))
+        }
+        // A dialog swiped away cancels its own question (SDDialog), not whichever is shown by then.
+        .sheet(item: $dialog) { content in
             SDDialog(content: content, dismiss: { dialog = nil })
                 .presentationSizing(.fitted)
-                .presentationDetents(sizeClass == .compact ? [.medium, .large] : [.large])
+                .presentationDetents(usesPhoneLayout ? [.medium, .large] : [.large])
                 .presentationBackground(SD.sheetCard)
         }
         .sheet(isPresented: $showsSettings) {
@@ -131,10 +148,18 @@ private struct WindowContent: View {
             rename(tab)
         }
         .onReceive(NotificationCenter.default.publisher(for: .sdTermNewConnection)) { note in
-            if note.object as? String == model.id { model.showsHosts = true }
+            if note.object as? String == model.id { model.showPage(.hosts) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .sdTermSettings)) { note in
-            if note.object as? String == model.id { showsSettings = true }
+            guard note.object as? String == model.id else { return }
+            if usesPhoneLayout {
+                // The iPhone's Settings is a tab of its own.
+                model.showsHosts = true
+                model.phoneTab = .settings
+                model.settingsPath = []
+            } else {
+                showsSettings = true
+            }
         }
     }
 
@@ -146,17 +171,17 @@ private struct WindowContent: View {
                    forwardCount: app.forwards.runningCount,
                    selection: model.hostsInFront ? model.page : nil, sync: app.sync,
                    open: { destination in
-                       model.page = destination.page
-                       model.showsHosts = true
+                       model.showPage(destination)
                        if UIDevice.current.orientation.isPortrait { columns = .detailOnly }
                    },
-                   openSettings: { showsSettings = true })
+                   openSettings: { showsSettings = true },
+                   collapse: { setSidebar(open: false) })
     }
 
     private var detail: some View {
         VStack(spacing: 0) {
-            TabStrip(model: model, app: app, sidebarHidden: columns == .detailOnly || sizeClass == .compact,
-                     toggleSidebar: { columns = columns == .detailOnly ? .all : .detailOnly },
+            TabStrip(model: model, app: app, sidebarHidden: columns == .detailOnly,
+                     toggleSidebar: { setSidebar(open: columns == .detailOnly) },
                      showsPanelToggle: showsPanel,
                      rename: rename, newTab: newTab, menu: { terminalMenu })
             if model.hostsInFront {
@@ -202,20 +227,35 @@ private struct WindowContent: View {
         sizeClass == .regular && isLandscape
     }
 
+    /// Opens or closes the sidebar with its toggles (the sidebar's header, the tab strip), and remembers it.
+    private func setSidebar(open: Bool) {
+        columns = open ? .all : .detailOnly
+        sidebarClosed = !open
+    }
+
+    /// The iPhone's layout: on an iPhone, and in a window of compact width.
+    private var usesPhoneLayout: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact
+    }
+
     private func panes(_ tab: WindowTab) -> some View {
         PaneSplitView(tree: tab.tab.tree, resize: { model.resize(tab, at: $0, to: $1) }) { id in
-            if let handle = tab.handles[id] {
-                PaneContent(handle: handle, session: app.session, find: tab.find,
-                            focusRequest: tab.tab.focusRequests[id] ?? 0,
-                            focusChanged: { took in if took { model.paneTookKeyboard(id, in: tab) } },
-                            takeBack: { model.takeBack(id) },
-                            forgetHostKey: { forgetKey(id) },
-                            reopen: { model.reopen(id) },
-                            hostName: model.hostName(of: handle),
-                            forwardPort: { port in forward(port, of: handle) },
-                            snippetMenu: { snippetMenu(for: handle) })
-            }
+            if let handle = tab.handles[id] { pane(handle, of: tab) }
         }
+    }
+
+    /// A terminal of a tab, wired to the window: the iPad's split view and the iPhone's single pane draw the same.
+    private func pane(_ handle: TerminalHandle, of tab: WindowTab) -> PaneContent {
+        let id = handle.id
+        return PaneContent(handle: handle, session: app.session, find: tab.find,
+                           focusRequest: tab.tab.focusRequests[id] ?? 0,
+                           focusChanged: { took in if took { model.paneTookKeyboard(id, in: tab) } },
+                           takeBack: { model.takeBack(id) },
+                           forgetHostKey: { forgetKey(id) },
+                           reopen: { model.reopen(id) },
+                           hostName: model.hostName(of: handle),
+                           forwardPort: { port in forward(port, of: handle) },
+                           snippetMenu: { snippetMenu(for: handle) })
     }
 
     /// The terminal's ⋯ menu (ROUND3.md §1.4).
@@ -225,7 +265,7 @@ private struct WindowContent: View {
             Button("Send File to Host…", systemImage: "doc") { send { pickingFiles = true } }.disabled(!canSend)
             Button("Send Photo to Host…", systemImage: "photo") { send { pickingPhotos = true } }.disabled(!canSend)
             Divider()
-            if sizeClass != .compact {
+            if !usesPhoneLayout {
                 Button("Split Left and Right", systemImage: "rectangle.split.2x1") { model.split(along: .horizontal) }
                     .disabled(model.focused?.destination == nil)
                 Button("Split Top and Bottom", systemImage: "rectangle.split.1x2") { model.split(along: .vertical) }
@@ -244,8 +284,7 @@ private struct WindowContent: View {
         guard var destination = handle.destination else { return }
         destination.keeper = false
         app.forwards.start(destination, remotePort: Int(port.port), process: port.process)
-        model.page = .forwarding
-        model.showsHosts = true
+        model.showPage(.forwarding)
     }
 
     /// The key row's { } menu: the snippets for the pane's host, each run in it; then Edit Snippets….
@@ -255,10 +294,7 @@ private struct WindowContent: View {
             TerminalMenuItem(snippet.title) { app.session.send(snippet, to: handle, run: true) }
         }
         if !items.isEmpty { items.append(TerminalMenuItem.divider) }
-        items.append(TerminalMenuItem("Edit Snippets…") {
-            model.page = .snippets
-            model.showsHosts = true
-        })
+        items.append(TerminalMenuItem("Edit Snippets…") { model.showPage(.snippets) })
         return items
     }
 
@@ -297,7 +333,7 @@ private struct WindowContent: View {
     /// "+": a new tab on the host of the pane in use, else Hosts.
     private func newTab() {
         if !model.hostsInFront, model.newTabOnSameHost() { return }
-        model.showsHosts = true
+        model.showPage(.hosts)
     }
 
     private func rename(_ tab: WindowTab) {
@@ -333,13 +369,6 @@ private struct WindowContent: View {
         guard let content = app.questions.dialog(tile: tile(app.questions.asker?.destination)) else { return }
         dialogQuestion = question.id
         dialog = content
-    }
-
-    /// A dialog closed without a button (swiped away): a question is cancelled.
-    private func dialogDismissed() {
-        guard let id = dialogQuestion else { return }
-        dialogQuestion = nil
-        if app.questions.current?.id == id { app.questions.dialog(tile: ("", .gray))?.cancel() }
     }
 
     private var questionIsMine: Bool {
@@ -403,10 +432,10 @@ private struct TabStrip<Menu: View>: View {
                     .accessibilityIdentifier("tab.page")
                     ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
                         pill(selected: !model.hostsInFront && index == model.selected, maxWidth: 210) {
-                            let (letter, colour) = tile(tab)
+                            let (letter, colour) = model.tile(of: tab)
                             HostTile(letter: letter, colour: colour, size: 18, radius: 5)
                             Text(model.title(of: tab)).lineLimit(1)
-                            StatusDot(colour: dot(tab), size: 7)
+                            TabMarkView(marks: model.marks(of: tab))
                         }
                         .onTapGesture { model.selectTab(index) }
                         .accessibilityElement(children: .combine)
@@ -463,19 +492,6 @@ private struct TabStrip<Menu: View>: View {
             .contentShape(Rectangle())
     }
 
-    private func tile(_ tab: WindowTab) -> (String, TileColour) {
-        guard let destination = tab.focused?.destination else { return ("?", .gray) }
-        if let host = app.connect.savedHost(destination) { return (host.shownKind.letter(for: host.title), host.shownColour) }
-        let kind = HostKind(system: tab.focused?.hostSystem ?? "") ?? .other
-        return (kind.letter(for: destination.host), kind.colour)
-    }
-
-    private func dot(_ tab: WindowTab) -> Color {
-        let panes = Array(tab.handles.values)
-        if panes.contains(where: { $0.attention.waiting }) { return SD.amber }
-        if panes.contains(where: { !$0.keeperID.isEmpty && $0.state == .running }) { return SD.tint }
-        return SD.faint
-    }
 }
 
 extension Notification.Name {
@@ -487,4 +503,10 @@ extension Notification.Name {
 extension FocusedValues {
     /// The window in front, for the keyboard's commands.
     @Entry var window: WindowModel?
+}
+
+/// What the colours the core answers with depend on: the scheme, and whether the window is dark.
+private struct TerminalColorsKey: Equatable {
+    let scheme: TerminalColorScheme
+    let dark: Bool
 }

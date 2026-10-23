@@ -1,0 +1,363 @@
+//
+//  @file        PhoneHostsView.swift
+//  @description The iPhone's Hosts tab (design README §6, ROUND3.md §1.2, §2, §12): a large title with Edit and "+",
+//               the search, then inset lists — Running (at most four rows, the rest one tap away), Groups, and the
+//               hosts, each of which connects when tapped and has the host's menu on a long press.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-23
+//  @lastUpdated 2026-10-23
+//
+//  The iPad's Hosts view (HostsView) laid out as a phone's lists: the same models, the same editors and dialogs, the
+//  same quick connection (a "user@host" typed in the search is offered as a row). A group opens as a page of its own.
+//  Edit and a swipe remove a host, after the same confirmation as the iPad's menu.
+//
+
+import Hosts
+import SDCoreBridge
+import SwiftUI
+import TerminalKit
+
+struct PhoneHostsView: View {
+    @Bindable var connect: ConnectModel
+    let running: RunningShells
+    let session: TerminalSession
+    let actions: HostsActions
+    @State private var search = ""
+    @State private var editing: HostEditorItem?
+    @State private var editingGroup: GroupEditorItem?
+    @State private var listing: PhoneListing?
+    @State private var removing: SavedHost?
+
+    /// The Running rows shown before "All Running Shells" (ROUND3.md §1.2: at most four).
+    static let runningRows = 4
+
+    var body: some View {
+        Group {
+            if connect.book.hosts.isEmpty && running.shells.isEmpty && search.isEmpty {
+                ScrollView { PhoneNoHosts(newHost: newHost) }
+            } else {
+                list
+            }
+        }
+        .background(SD.bg)
+        .navigationTitle("Hosts")
+        .navigationBarTitleDisplayMode(.large)
+        .searchable(text: $search, prompt: "Search hosts, or type user@host")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { EditButton() }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: newHost) { Image(systemName: "plus") }
+                    .accessibilityLabel("New Host")
+            }
+        }
+        .navigationDestination(for: PhoneGroupPage.self) { page in
+            PhoneGroupView(connect: connect, groupID: page.id, row: hostRow, edit: { editingGroup = $0 })
+        }
+        .navigationDestination(for: PhoneRunningPage.self) { _ in
+            List {
+                ForEach(running.shells) { shell in runningRow(shell) }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(SD.bg)
+            .navigationTitle("Running")
+        }
+        .onAppear { running.shown() }
+        .onDisappear { running.hidden() }
+        .sheet(item: $editing) { item in
+            HostEditorSheet(model: connect, host: item.host, isNew: item.isNew, done: { editing = nil })
+        }
+        .sheet(item: $editingGroup) { item in
+            GroupEditorSheet(model: connect, group: item.group, isNew: item.isNew, done: { editingGroup = nil })
+        }
+        .sheet(item: $listing) { item in
+            let saved = connect.savedHost(item.destination)
+            KeptShellsView(destination: item.destination, session: session, hostName: saved?.title ?? item.destination.host,
+                           tile: saved.map { ($0.shownKind.letter(for: $0.title), $0.shownColour) }
+                               ?? ("$", HostKind.other.colour),
+                           open: { destination, kept, boot in
+                listing = nil
+                actions.openRunning(RunningShell(id: kept.keeperID, name: kept.program, host: "", folder: "",
+                                                 state: .running(since: nil), preview: [], handle: nil,
+                                                 destination: destination, kept: kept, hostBoot: boot,
+                                                 kind: .other, colour: .gray))
+            }, done: { listing = nil })
+        }
+        .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
+            get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("Remove Host", role: .destructive) { if let host = removing { connect.remove(host.id) } }
+        } message: {
+            Text("It is removed on all your devices. Shells running there keep running.")
+        }
+    }
+
+    private var list: some View {
+        List {
+            if let quick = quickConnect {
+                Section {
+                    Button { actions.connect(quick) } label: {
+                        HStack(spacing: 12) {
+                            HostTile(letter: ">", colour: .hue(160))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Connect to \(ConnectModel.key(quick))").font(.system(size: 16, weight: .medium))
+                                Text("Or add it as a host to keep it").font(.system(size: 12.5)).foregroundStyle(SD.sub)
+                            }
+                        }
+                    }
+                    .foregroundStyle(SD.text)
+                    Button("Add as Host…") {
+                        editing = HostEditorItem(host: SavedHost(address: quick.host, user: quick.user,
+                                                                 port: Int(quick.port)), isNew: true)
+                    }
+                }
+                .listRowBackground(SD.card)
+            }
+            if search.isEmpty { runningSection }
+            if search.isEmpty && !connect.book.groups.isEmpty { groupsSection }
+            Section("Hosts") {
+                if filteredHosts.isEmpty {
+                    Text(search.isEmpty ? "Hosts you add are kept here, and on your other devices." : "No host matches.")
+                        .font(.system(size: 14)).foregroundStyle(SD.sub)
+                        .listRowBackground(SD.card)
+                } else {
+                    ForEach(filteredHosts) { host in hostRow(host) }
+                        .onDelete { offsets in removing = offsets.first.map { filteredHosts[$0] } }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+    }
+
+    // MARK: Running
+
+    @ViewBuilder private var runningSection: some View {
+        let shells = running.shells
+        Section("Running") {
+            if shells.isEmpty {
+                HStack(spacing: 12) {
+                    HostTile(letter: "$_", colour: .hue(160), size: 36, radius: 10)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("No shells running").font(.system(size: 15, weight: .semibold))
+                        Text("Shells you open on a host that keeps them show here, and stay here after you leave.")
+                            .font(.system(size: 12.5)).foregroundStyle(SD.sub)
+                    }
+                }
+                .padding(.vertical, 4)
+                .listRowBackground(SD.card)
+            } else {
+                ForEach(shells.prefix(Self.runningRows)) { shell in runningRow(shell) }
+                if shells.count > Self.runningRows {
+                    NavigationLink(value: PhoneRunningPage()) {
+                        Text("All \(shells.count) Running Shells").foregroundStyle(SD.tint)
+                    }
+                    .listRowBackground(SD.card)
+                }
+            }
+        }
+    }
+
+    /// A running shell (README §6): its dot, what runs, host and folder, and its state; a waiting one in amber.
+    private func runningRow(_ shell: RunningShell) -> some View {
+        let waiting = shell.state == .waiting
+        return Button { actions.openRunning(shell) } label: {
+            HStack(spacing: 11) {
+                StatusDot(colour: shell.dotColour, size: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shell.name).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(Array(shell.detailLines.enumerated()), id: \.offset) { _, line in
+                            Text(line).lineLimit(1)
+                        }
+                    }
+                    .font(.system(size: 12, design: .monospaced)).foregroundStyle(SD.sub)
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 0)
+                Text(shell.stateText).font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(waiting ? SD.amber : SD.sub).lineLimit(1).fixedSize()
+            }
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(SD.text)
+        // A waiting shell's row is amber (README §6).
+        .listRowBackground(waiting ? SD.amberSoft : SD.card)
+        .accessibilityIdentifier("running.\(shell.name)")
+    }
+
+    // MARK: Groups
+
+    private var groupsSection: some View {
+        Section {
+            ForEach(connect.book.groups) { group in
+                NavigationLink(value: PhoneGroupPage(id: group.id)) {
+                    HStack(spacing: 12) {
+                        GroupTile(colour: group.colour, size: 36)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(group.name).font(.system(size: 16, weight: .medium)).lineLimit(1)
+                            Text(group.note(count: connect.book.hosts(in: group.id).count))
+                                .font(.system(size: 12.5)).foregroundStyle(SD.sub).lineLimit(1)
+                        }
+                    }
+                }
+                .listRowBackground(SD.card)
+            }
+        } header: {
+            HStack {
+                Text("Groups")
+                Spacer()
+                Button("New Group") { editingGroup = GroupEditorItem(group: HostGroup(name: ""), isNew: true) }
+                    .font(.system(size: 13, weight: .medium)).textCase(nil)
+            }
+        }
+    }
+
+    // MARK: Hosts
+
+    private var filteredHosts: [SavedHost] {
+        let text = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !text.isEmpty else { return connect.book.hosts }
+        return connect.book.hosts.filter {
+            $0.title.lowercased().contains(text) || $0.address.lowercased().contains(text)
+                || $0.user.lowercased().contains(text)
+        }
+    }
+
+    /// The search text as a host to connect to, when it names one that is not in the book.
+    private var quickConnect: SCDestination? {
+        let text = search.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, filteredHosts.isEmpty else { return nil }
+        return ConnectModel.destination(text)
+    }
+
+    /// A host (README §6): its 36 pt tile with the keeper badge, its name, what it is or how many shells it keeps, and
+    /// a chevron; tapped, it connects; the host's menu on a long press, Edit and Remove on a swipe.
+    private func hostRow(_ host: SavedHost) -> some View {
+        let destination = connect.destination(host)
+        let keeps = connect.keepsShells(destination) == true
+        let shells = running.shells.filter { $0.destination.map(ConnectModel.key) == ConnectModel.key(destination) }.count
+        return Button { actions.connect(destination) } label: {
+            HStack(spacing: 12) {
+                HostTile(host: host, keeps: keeps)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(host.title).font(.system(size: 16)).lineLimit(1)
+                    Text(shells > 0 ? (shells == 1 ? "1 shell kept" : "\(shells) shells kept") : subtitle(host))
+                        .font(.system(size: 12.5)).foregroundStyle(shells > 0 ? SD.tint : SD.sub).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(SD.faint)
+            }
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(SD.text)
+        .listRowBackground(SD.card)
+        .accessibilityIdentifier("host.\(host.title)")
+        .swipeActions(edge: .trailing) {
+            Button("Remove", role: .destructive) { removing = host }
+            Button("Edit") { editing = HostEditorItem(host: host, isNew: false) }.tint(SD.sub)
+        }
+        .contextMenu {
+            Button("Connect", systemImage: "terminal") { actions.connect(destination) }
+            if keeps { Button("Running Shells…", systemImage: "list.bullet") { listing = PhoneListing(destination: destination) } }
+            Toggle("Keep Shells Running", isOn: Binding(get: { keeps }, set: { connect.setKeepsShells($0, destination) }))
+            Divider()
+            Button("Edit…", systemImage: "pencil") { editing = HostEditorItem(host: host, isNew: false) }
+            Button("Copy SSH Command", systemImage: "doc.on.doc") { Clipboard.copy(HostsView.sshCommand(destination)) }
+            Divider()
+            Button("Remove", systemImage: "trash", role: .destructive) { removing = host }
+        }
+    }
+
+    /// What a host is: its user, then its jump or its address when it has a name of its own (HostsView's subtitle).
+    private func subtitle(_ host: SavedHost) -> String {
+        var parts: [String] = []
+        let user = host.user.trimmingCharacters(in: .whitespaces)
+        if !user.isEmpty { parts.append(user) }
+        let jump = connect.book.jump(for: host)
+        if !jump.isEmpty {
+            parts.append("via " + jump)
+        } else if !host.label.trimmingCharacters(in: .whitespaces).isEmpty {
+            var address = host.address
+            if host.port != 0 && host.port != 22 { address += ":\(host.port)" }
+            parts.append(address)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func newHost() {
+        editing = HostEditorItem(host: SavedHost(), isNew: true)
+    }
+}
+
+/// A group's page: its hosts, and Edit Group….
+private struct PhoneGroupView<Row: View>: View {
+    @Bindable var connect: ConnectModel
+    let groupID: UUID
+    let row: (SavedHost) -> Row
+    let edit: (GroupEditorItem) -> Void
+
+    var body: some View {
+        if let group = connect.book.group(groupID) {
+            let hosts = connect.book.hosts(in: group.id)
+            List {
+                Section {
+                    ForEach(hosts) { host in row(host) }
+                } footer: {
+                    Text(hosts.isEmpty ? "Choose this group in a host's editor to put the host here."
+                         : group.note(count: hosts.count))
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(SD.bg)
+            .navigationTitle(group.name)
+            .toolbar {
+                Button("Edit") { edit(GroupEditorItem(group: group, isNew: false)) }
+            }
+        } else {
+            // The group was removed (here or on another device) while its page showed.
+            Text("This group was removed.").foregroundStyle(SD.sub)
+        }
+    }
+}
+
+private extension HostGroup {
+    /// "3 hosts", or "3 · via bastion" for a group reached through a jump host (as the iPad's group card says).
+    func note(count: Int) -> String {
+        let hosts = count == 1 ? "1 host" : "\(count) hosts"
+        let trimmed = jump.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? hosts : "\(count) · via \(trimmed)"
+    }
+}
+
+/// No host yet (ROUND3.md §12.1).
+private struct PhoneNoHosts: View {
+    let newHost: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HostTile(letter: "$_", colour: .hue(160), size: 64, radius: 18)
+            Text("Add your first host").font(.system(size: 22, weight: .bold))
+            Text("\(AppName.shown) opens shells on your servers, NAS and routers over SSH. Where it may keep them, shells "
+                 + "keep running when you leave and come back with their screen.")
+                .font(.system(size: 15)).foregroundStyle(SD.sub).multilineTextAlignment(.center)
+            Button(action: newHost) { Label("New Host", systemImage: "plus") }
+                .buttonStyle(SDButtonStyle(kind: .primary, height: 44))
+            Text("Hosts you add on your other devices arrive here through iCloud.")
+                .font(.system(size: 12.5)).foregroundStyle(SD.faint).multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 48)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// The pages the Hosts tab pushes.
+private struct PhoneGroupPage: Hashable { let id: UUID }
+private struct PhoneRunningPage: Hashable {}
+
+private struct PhoneListing: Identifiable {
+    let destination: SCDestination
+    var id: String { ConnectModel.key(destination) }
+}

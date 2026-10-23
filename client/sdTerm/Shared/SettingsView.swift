@@ -4,11 +4,11 @@
 //               the colour schemes as swatches, the keyboard (the key row on the iPad and iPhone), the bell and scroll
 //               bar, the shell's integration and when a long command's end is told, the triggers, and syncing through
 //               iCloud — in the platform's own forms: the Mac's Settings window in tabs (MacSettings), a form sheet on
-//               the iPad.
+//               the iPad, the Settings tab on the iPhone (after its Connections, PhoneWindow.swift).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Written after the logic of SiliconDesk's Terminal Options (client/SiliconDesk/Desktop/StyleManager.swift, its
 //  Terminal section): the fonts offered — SF Mono, D2Coding, the Mac's installed monospaced fonts — the text size in
@@ -51,17 +51,28 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
 }
 
-/// The settings of `panes`, as one grouped form.
-struct SettingsView: View {
+/// The settings of `panes`, as one grouped form, after `leading` (the iPhone's Connections, ROUND3.md §9).
+struct SettingsView<Leading: View>: View {
     @Bindable var store: TerminalSettingsStore
     var sync: AppSync?
     let triggers: TriggersModel
     var panes: [SettingsPane] = SettingsPane.allCases
+    @ViewBuilder var leading: () -> Leading
     @State private var showsLicence = false
     @State private var triggerEditing: TriggerEditorItem?
 
+    init(store: TerminalSettingsStore, sync: AppSync?, triggers: TriggersModel,
+         panes: [SettingsPane] = SettingsPane.allCases, @ViewBuilder leading: @escaping () -> Leading) {
+        self.store = store
+        self.sync = sync
+        self.triggers = triggers
+        self.panes = panes
+        self.leading = leading
+    }
+
     var body: some View {
         Form {
+            leading()
             ForEach(panes) { pane in
                 switch pane {
                 case .text: textSection
@@ -119,11 +130,19 @@ struct SettingsView: View {
         } header: {
             Text("Text")
         } footer: {
-            HStack(spacing: 4) {
-                Text("D2Coding is the default when Korean is one of this device's languages. SIL Open Font License 1.1.")
-                Button("Licence…") { showsLicence = true }.linkButton()
-            }
+            // Beside the text in the Mac's wide form; under it on iOS, where beside it squeezed the text into a narrow
+            // column on an iPhone.
+            #if os(macOS)
+            HStack(spacing: 4) { fontNote }
+            #else
+            VStack(alignment: .leading, spacing: 4) { fontNote }
+            #endif
         }
+    }
+
+    @ViewBuilder private var fontNote: some View {
+        Text("D2Coding is the default when Korean is one of this device's languages. SIL Open Font License 1.1.")
+        Button("Licence…") { showsLicence = true }.linkButton()
     }
 
     /// SF Mono, D2Coding, and the Mac's installed monospaced fonts (on the iPad and iPhone, the fonts added from Files).
@@ -190,6 +209,11 @@ private struct SchemeSwatches: View {
 
     var body: some View {
         Section {
+            Picker("Appearance", selection: $store.appearance) {
+                ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("settings.appearance")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                 ForEach(TerminalColorScheme.allCases) { scheme in swatch(scheme) }
             }
@@ -197,7 +221,8 @@ private struct SchemeSwatches: View {
         } header: {
             Text("Colours")
         } footer: {
-            Text("Automatic follows the system's light and dark appearance.")
+            Text("Appearance makes \(AppName.shown) light or dark, or follows the system. The terminal's Automatic scheme "
+                 + "follows it; the others keep their own colours.")
         }
     }
 
@@ -500,5 +525,13 @@ private struct LicenceView: View {
 
     private var licence: String {
         TerminalFonts.d2CodingLicenseURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
+}
+
+extension SettingsView where Leading == EmptyView {
+    /// The settings alone (the Mac's tabs, the iPad's sheet).
+    init(store: TerminalSettingsStore, sync: AppSync?, triggers: TriggersModel,
+         panes: [SettingsPane] = SettingsPane.allCases) {
+        self.init(store: store, sync: sync, triggers: triggers, panes: panes) { EmptyView() }
     }
 }

@@ -89,9 +89,7 @@ private struct TerminalCommands: Commands {
             }
             if !shown.isEmpty { Divider() }
             Button("Edit Snippets…") {
-                guard let window else { return }
-                window.page = .snippets
-                window.showsHosts = true
+                window?.showPage(.snippets)
             }
         }
         CommandGroup(replacing: .appSettings) {

@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  At launch the windows saved last time come back from the shells still in their keepers (TerminalWindows.restore).
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
@@ -87,12 +87,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         session.onFinished = { [weak self] handle in self?.windows.finished(handle) }
         followShellIntegration()
+        followAppearance()
         attention.isInView = { [unowned self] in windows.isInView($0) }
         attention.show = { [unowned self] in windows.show($0) }
         attention.handles = { [unowned self] in windows.allHandles }
         attention.commandNotice = { [unowned self] in settings.commandNotice }
         session.attention = attention
         windows.attention = attention
+        attention.followBadge()
         questions.window = { [unowned self] in windows.window(of: $0) }
         questions.tile = { [unowned self] handle in
             guard let destination = handle?.destination else { return ("M", .gray) }
@@ -153,6 +155,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         }
         windows.restore(kept: kept)
+    }
+
+    /// Keeps the app's appearance the user's choice (Settings ▸ Colours): nil follows the system. The panes, and the
+    /// colours the core is told (sendColors, which watches the effective appearance), follow it.
+    private func followAppearance() {
+        withObservationTracking {
+            switch settings.appearance {
+            case .system: NSApp.appearance = nil
+            case .light: NSApp.appearance = NSAppearance(named: .aqua)
+            case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+            }
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.followAppearance() } }
+        }
     }
 
     /// Tells the core the colours the panes draw with, now and whenever the scheme or the appearance changes.
@@ -291,7 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         switch menuItem.action {
         case #selector(makeTextBigger(_:)): settings.canMakeBigger
         case #selector(makeTextSmaller(_:)): settings.canMakeSmaller
-        case #selector(makeTextActualSize(_:)): settings.fontSize != TerminalPreferences.defaultFontSize
+        case #selector(makeTextActualSize(_:)): settings.fontSize != TerminalSettingsStore.defaultFontSize
         case #selector(goToNextWaiting(_:)): attention.anyWaiting
         case #selector(toggleStatusLine(_:)):
             {

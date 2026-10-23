@@ -6,14 +6,20 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Moved out of the Mac's TerminalWindowController.swift on 2026-10-23, so the iPad's windows hold their tabs alike.
 //
-//  A tab is named after its pane in use — the title its program set (OSC 0/2), else its folder's name, else its host as
-//  the user named it (a saved host's name: "GPU Box", not "stan@100.88.12.4") —
-//  unless the user named it (Rename Tab…, as cmux renames a tab; Kennt, 2026-10-23): then it keeps that name whatever
-//  runs in it, until the user clears it. The name is the tab's, saved with the layout; it stays on this device.
+//  A tab is named after its pane in use: a pane on a host by the host as the user named it (a saved host's name: "GPU
+//  Box", not "stan@100.88.12.4"); a local shell by the title its program set (OSC 0/2), else its folder's name. What a
+//  program on a host calls itself ("kennt@kennt-Ubuntu: ~", "Claude Code") is said beside the name, not as it: cut to
+//  fit a tab or the iPhone's header, it said little, and the host not at all (Kennt, 2026-10-24). The user's own name
+//  (Rename Tab…, as cmux renames a tab; Kennt, 2026-10-23) comes before both, whatever runs in it, until it is cleared.
+//  The name is the tab's, saved with the layout; it stays on this device.
+//
+//  Tabs on one host share its name, so where several do, each says what runs in it ("GPU Box · claude"), and where that
+//  is the same too, its folder ("GPU Box · bash · app") (`titles`; Kennt, 2026-10-24): on the iPad among a window's
+//  tabs, on the Mac among the app's, as a tab can be dragged to any window.
 //
 
 import Foundation
@@ -53,9 +59,54 @@ final class TabModel {
     /// host's or as it was connected to.
     static func automaticTitle(_ focused: TerminalHandle?, hostName: String) -> String {
         guard let handle = focused else { return AppName.shown }
-        var title = handle.title.isEmpty ? (handle.directory as NSString).lastPathComponent : handle.title
-        if title.isEmpty { title = hostName.isEmpty ? handle.hostLabel : hostName }
+        if handle.isRemote {
+            let host = hostName.isEmpty ? handle.hostLabel : hostName
+            return host.isEmpty ? AppName.shown : host
+        }
+        let title = handle.title.isEmpty ? (handle.directory as NSString).lastPathComponent : handle.title
         return title.isEmpty ? AppName.shown : title
+    }
+
+    /// The titles of `tabs`, in order, automatic ones on a host shared by several made unique: by what runs in each,
+    /// then by its folder's last name. A name the user gave stays as given.
+    static func titles(_ tabs: [(tab: TabModel, focused: TerminalHandle?, hostName: String)]) -> [String] {
+        var titles = tabs.map { $0.tab.title(focused: $0.focused, hostName: $0.hostName) }
+        let extras: [(TerminalHandle) -> String] = [
+            { $0.info.program.isEmpty ? $0.title : $0.info.program },
+            { handle in
+                let folder = handle.info.directory.isEmpty ? handle.directory : handle.info.directory
+                return folder.isEmpty ? "" : (handle.tilde(folder) as NSString).lastPathComponent
+            },
+        ]
+        for extra in extras {
+            let named = titles.indices.filter { tabs[$0].tab.name.isEmpty && tabs[$0].focused?.isRemote == true }
+            for (_, same) in Dictionary(grouping: named, by: { titles[$0] }) where same.count > 1 {
+                for index in same {
+                    guard let handle = tabs[index].focused else { continue }
+                    let more = extra(handle)
+                    if !more.isEmpty { titles[index] += " · " + more }
+                }
+            }
+        }
+        return titles
+    }
+
+    /// What is said beside the name (the iPhone's header), without what the name says already: on a host, the host
+    /// when the user named the tab, then what the program calls itself; on this device, that title when the user
+    /// named the tab; then the folder, unless the program's title says it ("kennt@kennt-Ubuntu: ~").
+    func detail(focused: TerminalHandle?, hostName: String, folder: String) -> String {
+        guard let handle = focused else { return "" }
+        let renamed = !name.isEmpty
+        let program = handle.title.isEmpty ? handle.info.program : handle.title
+        var parts: [String] = []
+        if handle.isRemote {
+            if renamed { parts.append(hostName.isEmpty ? handle.hostLabel : hostName) }
+            parts.append(program)
+        } else if renamed {
+            parts.append(program)
+        }
+        if !folder.isEmpty && !program.contains(folder) { parts.append(folder) }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

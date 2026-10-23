@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  One core serves every window: a pane moved between windows, or two windows on one host, share its connections.
 //
@@ -82,6 +82,7 @@ final class AppModel {
         attention.handles = { [unowned self] in windows.values.flatMap(\.allHandles) }
         attention.commandNotice = { [unowned self] in settings.commandNotice }
         session.attention = attention
+        attention.followBadge()
         session.onQuestion = { [unowned self] question, handle in questions.ask(question, for: handle) }
         session.onQuestionWithdrawn = { [unowned self] id in questions.withdraw(id) }
         session.onFinished = { [unowned self] handle in

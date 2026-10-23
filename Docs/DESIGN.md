@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-23
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-24
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -768,13 +768,33 @@ quit. The model is the app's, in Swift, since the platform's windows and tabs ho
 - **The iPhone shows one pane at a time.** A tab with splits shows the pane in use, with a control
   to move to the others; tabs are chosen from a switcher. A split made on the iPad and opened on
   the iPhone keeps its panes.
+- **The iPhone's window is the iPad's window shown another way** (built 2026-10-23, M5;
+  `PhoneWindow.swift`): a tab bar of Hosts, Snippets and Settings, whose Connections section holds
+  Keys, Known Hosts, Port Forwarding and History (design ROUND3.md §9); the terminal drawn over it,
+  one pane at a time, with a strip of pane chips and a sideways swipe between them; the tab
+  switcher of ROUND3.md §11. Its tabs, panes and dialogs are `WindowModel`'s and `WindowView`'s,
+  so nothing about a shell differs between the two layouts, and a page is opened with
+  `WindowModel.showPage`, which sets the iPad's sidebar page and the iPhone's tab together. The
+  terminal is drawn over the tabs rather than presented: a dialog `WindowView` presents (a password,
+  a host key) then still comes up over it.
+- **The iPhone's layout is also an iPad window's of compact width** (beside another app, or in
+  Slide Over), as the system's own apps do; an iPhone keeps it in landscape, where the largest are of
+  regular width. The library pages take their compact form there: an inset list under the
+  navigation bar's large title, search and actions, with the design's swipe actions.
 - **Keyboard focus** is the platform's: each pane is a real view in a real window, so the
   `KeyboardRelay` SiliconDesk needed for its shared window is not taken; a pane that becomes the
   one in use is made first responder.
 - **A tab can be named** (Rename Tab…, Shift-Command-R; on the iPad also the tab's and the title's
-  menus), as cmux names its tabs (Kennt, 2026-10-23). A tab is named after its pane in use — the
-  title its program set, else its folder, else its host — until the user names it; the name then
-  stays whatever runs in it, until it is cleared. It is the tab's, saved with the layout
+  menus), as cmux names its tabs (Kennt, 2026-10-23). A tab is named after its pane in use — a
+  pane on a host by the host's name, a local shell by the title its program set, else its folder —
+  until the user names it; the name then stays whatever runs in it, until it is cleared. **What a
+  program on a host calls itself is said beside the name, not as it** (Kennt, 2026-10-24): bash's
+  "kennt@kennt-Ubuntu: ~" cut to fit the iPhone's header said little and named no host, so the
+  header reads "GPU Box" over "kennt@kennt-Ubuntu: ~", and Claude Code's tab "GPU Box" over
+  "Claude Code · ~". **Tabs that share a host say what runs in each** ("GPU Box · claude"), and
+  where that is the same too, their folder ("GPU Box · bash · app") (Kennt, 2026-10-24: three
+  "MacBook pro" tabs could not be told apart): among a window's tabs on the iPad, among all the
+  app's on the Mac, where a tab can be dragged to any window (`TabModel.titles`). It is the tab's, saved with the layout
   (`SavedTab.name`), and stays on the device: a shell taken over on another device is named there
   by what runs in it. The Mac's system tabs offer no rename of their own, so it is a menu command.
 
@@ -800,6 +820,14 @@ command ends, triggers, snippets. Snippets and triggers keep sdterm's fields (na
 hosts; pattern, highlight, notify) and are edited in the app, since an iPhone has no text file to
 open.
 
+**The app has an appearance of its own: Automatic, Light or Dark** (Kennt, 2026-10-24), at the top of
+Colours, on each device. The colour schemes colour the terminal only, so a user looking for dark
+mode chose Basic Dark and got a dark terminal in a light app. The windows and their sheets take the
+choice (`preferredColorScheme` on iOS, `NSApp.appearance` on the Mac), and the terminal's Automatic
+scheme follows it; the colours a program is told when it asks (OSC 10, 11) follow it too, on the
+iPad and iPhone as on the Mac. On the iPad, Settings opens from a gear in the sidebar's header as
+well as from the device row, which did not look like a button.
+
 ### 6.4 The iPad and iPhone
 
 - **The key row** is sdterm's (`TerminalKeyRow.swift`): Escape, Tab, Control, arrows and the rest,
@@ -807,8 +835,14 @@ open.
   scrolls sideways, since eleven keys do not fit across a phone held upright.
 - **Find** uses the system's find interface (`UIFindInteraction`) on the iPhone, where sdterm's bar
   is too wide.
-- **Text size** starts at 14 points on the iPad, as in sdterm, and smaller on the iPhone, so a
-  phone held upright still shows a usable width; to be chosen on a device in M5.
+- **Text size** starts at 14 points on the iPad, as in sdterm, and at 12 on the iPhone, so a
+  phone held upright still shows a usable width (design ROUND3.md §9;
+  `TerminalPreferences.phoneFontSize`, picked by the app, since the device's idiom is the main
+  actor's to read).
+- **The key row's { } opens a sheet of snippets on the iPhone** (ROUND3.md §3.3), not the iPad's
+  menu: a menu shows a snippet's name but not its text, and the iPhone has no side panel to show it
+  in. The engine offers it as a hook (`TerminalHooks.openSnippets`), so it knows nothing of
+  snippets.
 - **Selection** is sdterm's long press and drag; handles are a later improvement.
 
 ### 6.5 Attention and notifications
@@ -819,6 +853,16 @@ Waiting jumps to it; a command that ran longer than the setting says "Finished �
 burst of notifications is one. A notification for a pane not in front, or while sdTerm is not the
 front app, goes to the system's notification centre; on the iPad and iPhone only while the app
 still runs (§5.4).
+
+**A tab shows what its programs are doing, as cmux and sdterm show it** (Kennt, 2026-10-24: "cmux's
+features are all missing"; `TabMarks.swift`, sdterm's `tabMarks`): an amber dot while a pane of it
+waits, else its progress ("40%", OSC 7501's or OSC 9;4's), and a spinner while a program in it
+works — Claude Code thinking, a run busy with no measure — beside the dot. The marks are on the
+iPad's tabs, the Mac's tab accessory, the iPhone's pane chips and switcher; a Mac window whose pane
+waits says so in its title ("● GPU Box"), for the Window menu and Mission Control. The app's badge
+is the count of panes waiting — the Dock's on the Mac, the icon's on the iPad and iPhone, and the
+iPhone's Hosts tab. Until then the status reached the app and rang the pane, but a working agent
+and a run's progress showed nowhere.
 
 ### 6.6 Coming back
 

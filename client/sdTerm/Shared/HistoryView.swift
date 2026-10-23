@@ -13,6 +13,10 @@
 //  Again sends the command to the pane in use as the snippets do (one paste, then Return) and brings that pane to the
 //  front; with no pane in use it is off.
 //
+//  On the iPhone (a compact width) the page is pushed from Settings: the navigation bar holds its title, search and
+//  Clear History…; the filter chips head an inset grouped list of the days; tapping a command offers Run Again and
+//  Copy in an action sheet, and a long press the same in its menu.
+//
 
 import SwiftUI
 
@@ -26,13 +30,40 @@ struct HistoryView: View {
     @State private var filter = Filter.all
     @State private var selected: UUID?
     @State private var clearing = false
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The command whose actions the action sheet offers.
+    @State private var chosen: CommandRecord?
+    #endif
 
     enum Filter: Hashable {
         case all, failed
         case host(String)
     }
 
+    private static let subtitle = "Commands run in every shell, from shell integration"
+
     var body: some View {
+        page
+            .confirmationDialog("Clear History?", isPresented: $clearing, titleVisibility: .visible) {
+                Button("Clear History", role: .destructive) {
+                    history.clear()
+                    selected = nil
+                }
+            } message: {
+                Text("Every command recorded on this device is forgotten. Other devices keep their own.")
+            }
+    }
+
+    @ViewBuilder private var page: some View {
+        #if os(iOS)
+        if sizeClass == .compact { compact } else { regular }
+        #else
+        regular
+        #endif
+    }
+
+    private var regular: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 12)
             chips.padding(.horizontal, 24).padding(.bottom, 12)
@@ -44,21 +75,13 @@ struct HistoryView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(SD.bg)
-        .confirmationDialog("Clear History?", isPresented: $clearing, titleVisibility: .visible) {
-            Button("Clear History", role: .destructive) {
-                history.clear()
-                selected = nil
-            }
-        } message: {
-            Text("Every command recorded on this device is forgotten. Other devices keep their own.")
-        }
     }
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("History").font(.system(size: 22, weight: .bold))
-                Text("Commands run in every shell, from shell integration").font(.system(size: 12.5)).foregroundStyle(SD.sub)
+                Text(Self.subtitle).font(.system(size: 12.5)).foregroundStyle(SD.sub)
             }
             Spacer(minLength: 12)
             if showsHeaderSearch {
@@ -180,10 +203,7 @@ struct HistoryView: View {
             .accessibilityIdentifier("history.\(record.command)")
             if open {
                 HStack(spacing: 8) {
-                    Button("Run Again") {
-                        guard let pane = paneInUse() else { return }
-                        runAgain(record.command, pane)
-                    }
+                    Button("Run Again") { run(record) }
                     .buttonStyle(SDButtonStyle(kind: .primary, height: 28))
                     .disabled(paneInUse() == nil)
                     .help(paneInUse() == nil ? "Open a shell to run it in" : "Run it in the pane in use")
@@ -197,6 +217,12 @@ struct HistoryView: View {
         .background(open ? SD.sel : .clear)
     }
 
+    /// Runs the command again in the pane in use, if there still is one.
+    private func run(_ record: CommandRecord) {
+        guard let pane = paneInUse() else { return }
+        runAgain(record.command, pane)
+    }
+
     static func duration(_ ms: UInt64) -> String {
         switch ms {
         case ..<1000: return "\(ms) ms"
@@ -205,6 +231,108 @@ struct HistoryView: View {
         default: return "\(ms / 3_600_000) h \(ms % 3_600_000 / 60_000) m"
         }
     }
+
+    // MARK: Compact (iPhone)
+
+    #if os(iOS)
+    private var compact: some View {
+        Group {
+            if history.records.isEmpty {
+                empty
+            } else {
+                compactList
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(SD.bg)
+        .navigationTitle("History")
+        .navigationBarTitleDisplayMode(.large)
+        .searchable(text: $search, prompt: "Search commands")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(role: .destructive) { clearing = true } label: {
+                    Label("Clear History…", systemImage: "trash")
+                }
+                .disabled(history.records.isEmpty)
+            }
+        }
+    }
+
+    private var compactList: some View {
+        List {
+            // The chips head the list, so they scroll away with it; with nothing shown the section says so.
+            Section {
+                if shown.isEmpty {
+                    Text("No command matches.").font(.system(size: 15)).foregroundStyle(SD.faint)
+                        .listRowBackground(SD.card)
+                }
+            } header: {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(Self.subtitle).font(.system(size: 13)).foregroundStyle(SD.sub)
+                    chips
+                }
+                .textCase(nil)
+                .padding(.bottom, 4)
+            }
+            ForEach(days, id: \.day) { day in
+                Section {
+                    ForEach(day.records) { record in
+                        compactRow(record)
+                    }
+                } header: {
+                    SectionHeading(title: dayTitle(day.day)).textCase(nil)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listRowSeparatorTint(SD.sep)
+        .confirmationDialog(chosen?.command ?? "",
+                            isPresented: Binding { chosen != nil } set: { if !$0 { chosen = nil } },
+                            titleVisibility: .visible, presenting: chosen) { record in
+            // Without a pane in use Run Again has nowhere to go, so it is left out and the message says why.
+            if paneInUse() != nil { Button("Run Again") { run(record) } }
+            Button("Copy") { Clipboard.copy(record.command) }
+        } message: { _ in
+            if paneInUse() == nil { Text("Open a shell to run it in.") }
+        }
+    }
+
+    /// A command: its mark, the command on up to two lines, and where, how long and when under it.
+    private func compactRow(_ record: CommandRecord) -> some View {
+        let place = [record.host, record.folder].filter { !$0.isEmpty }.joined(separator: " · ")
+        return Button { chosen = record } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(record.failed ? "✗" : "✓").font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(record.failed ? SD.red : SD.tint).frame(width: 14)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(record.command).font(.system(size: 15, design: .monospaced)).foregroundStyle(SD.text)
+                        .lineLimit(2).truncationMode(.tail)
+                    // Where it ran gives way to how long and when, which stay whole.
+                    HStack(spacing: 0) {
+                        if !place.isEmpty {
+                            Text(place).lineLimit(1).truncationMode(.middle)
+                            Text(" · ")
+                        }
+                        Text([record.durationMs.map(Self.duration),
+                              record.finished.formatted(date: .omitted, time: .shortened)].compactMap { $0 }
+                            .joined(separator: " · "))
+                            .lineLimit(1).layoutPriority(1)
+                    }
+                    .font(.system(size: 12.5)).foregroundStyle(SD.sub)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("history.\(record.command)")
+        .listRowBackground(SD.card)
+        .contextMenu {
+            Button("Run Again", systemImage: "arrow.clockwise") { run(record) }.disabled(paneInUse() == nil)
+            Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(record.command) }
+        }
+    }
+    #endif
 
     private var empty: some View {
         VStack(spacing: 12) {

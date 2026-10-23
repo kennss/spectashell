@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Windows are AppKit's, not SwiftUI's WindowGroup: they give sdTerm the first responder, tabbing and restoration
 //  directly (DESIGN.md §6.1). Every window shares one tabbing identifier, so New Tab and the tab bar's + put a new shell
@@ -46,8 +46,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private unowned let windows: TerminalWindows
     /// Told when a pane is looked at.
     weak var attention: Attention?
-    /// The mark on this window's tab: a dot while a pane wants the user, a smaller one while a program works.
-    private let mark = NSImageView()
+    /// The marks on this window's tab (TabMarks): the dot, the progress, the spinner while a program works.
+    private let mark = NSHostingView(rootView: TabMarkView(marks: TabMarks()))
     let context: MacContext
     private var toolbarDelegate: WindowToolbar?
 
@@ -152,7 +152,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         }
         MacDialog.show(Dialogs.keyChanged(changed) { [weak window] in
             // The first sheet closes before its action runs, so the second can take its place.
-            DispatchQueue.main.async { MainActor.assumeIsolated { MacDialog.show(confirm, on: window) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { _ = MacDialog.show(confirm, on: window) } }
         }, on: window)
     }
 
@@ -187,13 +187,17 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         windows.changed()
     }
 
-    /// Keeps the window's title the tab's — the user's name for it, else its pane in use's (TabModel.title) — with the
-    /// host's tile on the tab, and the subtitle saying where the pane in use runs.
+    /// The title again, when another tab came or went (TerminalWindows.refreshTitles).
+    func refreshTitle() { followTitle() }
+
+    /// Keeps the window's title the tab's — the user's name for it, else its pane in use's, unique among the app's tabs
+    /// (TerminalWindows.title) — with the host's tile on the tab, and the subtitle saying where the pane in use runs.
     private func followTitle() {
         guard let handle = focused else { return }
         withObservationTracking {
-            let title = tab.title(focused: handle, hostName: hostName(of: handle))
-            window?.title = title
+            let title = windows.title(of: self)
+            let waiting = TabMarks.of(tab.tree.leaves.compactMap { handles[$0] }).waiting
+            window?.title = waiting ? "● " + title : title
             let (letter, colour) = tile(of: handle)
             window?.tab.attributedTitle = TabTitle.attributed(title, letter: letter, colour: colour)
             window?.subtitle = subtitle(of: handle)
@@ -235,19 +239,14 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         return place
     }
 
-    /// Keeps the tab's status dot (ROUND3.md §1.1, 7 pt): amber while a pane waits for the user (DESIGN.md §6.5), tint
-    /// while a shell runs in a keeper, faint for an idle local shell.
+    /// Keeps the tab's marks (TabMarks, DESIGN.md §6.5): the amber dot while a pane waits for the user, else its
+    /// progress, a spinner while a program works, and with none of them round 3's dot (ROUND3.md §1.1) — tint while a
+    /// shell runs in a keeper, faint for an idle local shell. A window whose pane waits says so in its title too
+    /// (followTitle), for the Window menu and Mission Control, where the tab is not seen.
     private func followMarks() {
         withObservationTracking {
             let panes = tab.tree.leaves.compactMap { handles[$0] }
-            let waiting = panes.contains { $0.attention.waiting }
-            let kept = panes.contains { !$0.keeperID.isEmpty && $0.state == .running }
-            let colour: SDToken = waiting ? SDToken(dark: SD.amberDark, light: SD.amberLight)
-                : kept ? SDToken(dark: SD.tintDark, light: SD.tintLight)
-                : SDToken(dark: SDRGB(0x6e737c), light: SDRGB(0x8e8e93))
-            let image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: waiting ? "Waiting" : "Running")
-            mark.image = image?.withSymbolConfiguration(.init(pointSize: 7, weight: .regular))
-            mark.contentTintColor = colour.platform
+            mark.rootView = TabMarkView(marks: TabMarks.of(panes))
             mark.isHidden = panes.isEmpty
         } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.followMarks() } }

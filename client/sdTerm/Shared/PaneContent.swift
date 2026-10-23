@@ -45,6 +45,8 @@ struct PaneContent: View {
     var forwardPort: (TKTerminalPort) -> Void = { _ in }
     /// The key row's { } menu (the snippets for the pane's host), made when it opens.
     var snippetMenu: @MainActor () -> [TerminalMenuItem] = { [] }
+    /// The key row's { } opens this instead of the menu (the iPhone's snippets sheet); nil: the menu.
+    var openSnippets: (@MainActor () -> Void)?
     /// A host's file downloaded to be shown.
     @State private var preview: URL?
 
@@ -117,6 +119,7 @@ struct PaneContent: View {
                                         paths: paths, answer: answer)
             },
             snippets: snippetMenu,
+            openSnippets: openSnippets,
             // Control-Option-1 … 9 run the snippets (the app's Snippets menu), not the program's keys.
             isAppShortcut: { key, modifiers in
                 modifiers == [.control, .option] && key.count == 1 && "123456789".contains(key)

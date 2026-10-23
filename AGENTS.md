@@ -1,6 +1,6 @@
 # AGENTS.md — working on sdTerm
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-23
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-24
 
 Instructions for coding agents (and people) changing this repository. Read this first, then the
 document for the part you touch. [`CLAUDE.md`](CLAUDE.md) only points here.
@@ -83,9 +83,11 @@ cd client/sdTermKit && xcrun swift test
 # The app, and its tests (the app is their host; it opens nothing of the user's then)
 cd client && xcodegen generate && xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-macOS test
 
-# A walk through the iPad's screens on a real device, on that device's own data (it makes one
-# snippet and deletes it; it cancels what restored tabs ask at launch): only when asked, and only on
-# the older iPad Pro, never the M5, which SiliconDesk's UI tests use. Its pictures are attachments:
+# Walks through the screens on a real device, on that device's own data (they make one snippet or
+# trigger and delete it; they cancel what restored tabs ask at launch): only when asked. The iPad's
+# (PhaseTwoWalkthrough, PhaseThreeWalkthrough) on the iPad Pro M5 (Kennt, 2026-10-23) once no
+# SiliconDesk UI test runs there; the iPhone's (PhoneWalkthrough) on the iPhone, unlocked, with
+# Face ID for the device key. Their pictures are attachments:
 # `xcrun xcresulttool export attachments --path <result> --output-path <folder>`
 cd client && TEST_RUNNER_SDTERM_WALKTHROUGH=1 xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-iOS \
   -destination 'id=<the iPad>' -allowProvisioningUpdates -resultBundlePath <result> test

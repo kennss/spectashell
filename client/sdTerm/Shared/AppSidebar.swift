@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  A row is shown only once its screen exists (DESIGN.md §6): Hosts, Running, Port Forwarding, Snippets, Keys, Known
 //  Hosts and History now; SFTP comes with the file manager (M7). The trial card waits for the purchase (§8.3) and is never on
@@ -59,12 +59,33 @@ struct AppSidebar: View {
     let sync: AppSync?
     let open: (SidebarDestination) -> Void
     let openSettings: () -> Void
+    /// Collapses the sidebar (the iPad's header toggle, README §1); nil: the platform's own (the Mac's toolbar).
+    var collapse: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             #if os(iOS)
-            Text(AppName.shown).font(.system(size: 20, weight: .bold)).tracking(-0.2)
-                .padding(.horizontal, 12).frame(height: 52, alignment: .leading)
+            HStack(spacing: 8) {
+                Text(AppName.shown).font(.system(size: 20, weight: .bold)).tracking(-0.2)
+                Spacer(minLength: 0)
+                Button(action: openSettings) {
+                    Image(systemName: "gearshape").font(.system(size: 17)).foregroundStyle(SD.tint)
+                        .frame(width: 32, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
+                .accessibilityIdentifier("sidebar.settings")
+                if let collapse {
+                    Button(action: collapse) {
+                        Image(systemName: "sidebar.left").font(.system(size: 17)).foregroundStyle(SD.tint)
+                            .frame(width: 32, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Hide Sidebar")
+                    .accessibilityIdentifier("sidebar.collapse")
+                }
+            }
+            .padding(.horizontal, 12).frame(height: 52)
             #endif
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {

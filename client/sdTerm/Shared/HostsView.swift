@@ -490,13 +490,13 @@ struct RunningCard: View {
                     .overlay(alignment: .bottom) { Rectangle().fill(SD.sep).frame(height: 1) }
                 }
                 HStack(spacing: 9) {
-                    StatusDot(colour: dot)
+                    StatusDot(colour: shell.dotColour)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(shell.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                         // The host and the time stay whole; a folder that does not fit gives way to its last
                         // name, then goes. Cut short in place, it showed only "…" (2026-10-23).
                         ViewThatFits(in: .horizontal) {
-                            ForEach(Array(detailLines.enumerated()), id: \.offset) { _, line in
+                            ForEach(Array(shell.detailLines.enumerated()), id: \.offset) { _, line in
                                 Text(line).lineLimit(1)
                             }
                         }
@@ -506,7 +506,8 @@ struct RunningCard: View {
                     // "3 h 50 m" short beside empty space (2026-10-23).
                     .layoutPriority(1)
                     Spacer(minLength: 0)
-                    Text(stateText).font(.system(size: 12, weight: .semibold)).foregroundStyle(waiting ? SD.amber : SD.sub)
+                    Text(shell.stateText).font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(waiting ? SD.amber : SD.sub)
                         .lineLimit(1).fixedSize()
                 }
                 .padding(.horizontal, 12)
@@ -518,9 +519,12 @@ struct RunningCard: View {
         }
         .buttonStyle(.plain)
     }
+}
 
-    private var dot: Color {
-        switch shell.state {
+/// How a running shell is described, on a Running card and in the iPhone's Running list.
+extension RunningShell {
+    var dotColour: Color {
+        switch state {
         case .waiting: SD.amber
         case .ended: SD.faint
         default: SD.tint
@@ -528,29 +532,30 @@ struct RunningCard: View {
     }
 
     /// The detail line, longest first: host, folder and time; then the folder's last name only; then no folder.
-    private var detailLines: [String] {
-        let line = { (folder: String?) in ([shell.host] + [folder, duration].compactMap { $0 }).joined(separator: " · ") }
-        guard !shell.folder.isEmpty else { return [line(nil)] }
-        let last = (shell.folder as NSString).lastPathComponent
-        var lines = [line(shell.folder)]
-        if last != shell.folder, !last.isEmpty { lines.append(line("…/" + last)) }
+    var detailLines: [String] {
+        let line = { (folder: String?) in ([host] + [folder, duration].compactMap { $0 }).joined(separator: " · ") }
+        guard !folder.isEmpty else { return [line(nil)] }
+        let last = (folder as NSString).lastPathComponent
+        var lines = [line(folder)]
+        if last != folder, !last.isEmpty { lines.append(line("…/" + last)) }
         lines.append(line(nil))
         return lines
     }
 
     /// How long a shell elsewhere has run (one open here shows it on the right instead).
     private var duration: String? {
-        guard !shell.isOpenHere else { return nil }
-        switch shell.state {
+        guard !isOpenHere else { return nil }
+        switch state {
         case .running(let since?), .atPrompt(let since?): return durationText(since: since)
         default: return nil
         }
     }
 
-    private var stateText: String {
-        switch shell.state {
+    /// The state on the right: "Waiting", how long it has run here, "on Mac", "at prompt", "ended · exit 0".
+    var stateText: String {
+        switch state {
         case .waiting: return "Waiting"
-        case .running(let since): return shell.isOpenHere ? since.map { durationText(since: $0) } ?? "" : ""
+        case .running(let since): return isOpenHere ? since.map { durationText(since: $0) } ?? "" : ""
         case .heldElsewhere(let device): return "on \(device)"
         case .atPrompt: return "at prompt"
         case .ended(let code, let signal): return signal.isEmpty ? "ended · exit \(code)" : "ended · \(signal)"

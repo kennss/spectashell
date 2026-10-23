@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  A key equivalent is matched against the items a menu holds when the key is pressed, so the items are kept current
 //  rather than made when the menu opens: they are made again when the snippets change, another window comes to the
@@ -36,8 +36,10 @@ final class SnippetsMenu: NSObject {
         super.init()
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) {
             [weak self] note in
-            let controller = (note.object as? NSWindow)?.windowController as? TerminalWindowController
+            // Read on the main queue, where the observer runs (queue: .main).
+            let window = note.object as? NSWindow
             MainActor.assumeIsolated {
+                let controller = window?.windowController as? TerminalWindowController
                 // Another window in front (the Hosts tab, Settings): no pane, so nothing to send to.
                 guard let self else { return }
                 self.front = controller

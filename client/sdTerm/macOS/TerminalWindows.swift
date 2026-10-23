@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  A saved window is a tab group: its tabs in the group's order, the one in front, and the group's frame. A saved pane
 //  is named by its shell's keeper; on the next launch each pane whose keeper is still there is attached to it again,
@@ -293,6 +293,8 @@ final class TerminalWindows {
                                                   settings: settings, windows: self, context: context)
         controller.attention = attention
         controllers.append(controller)
+        refreshTitles()
+        attention?.refreshBadge()
         return controller
     }
 
@@ -318,7 +320,25 @@ final class TerminalWindows {
 
     func closed(_ controller: TerminalWindowController) {
         controllers.removeAll { $0 === controller }
+        refreshTitles()
+        attention?.refreshBadge()
         changed()
+    }
+
+    /// A tab's title among all the app's terminal tabs: unique where several share a host (TabModel.titles), as a tab
+    /// can be dragged to any window.
+    func title(of controller: TerminalWindowController) -> String {
+        let tabs = controllers.map { ($0.tab, $0.focused, $0.focused.map($0.hostName(of:)) ?? "") }
+        guard let index = controllers.firstIndex(where: { $0 === controller }) else {
+            return controller.tab.title(focused: controller.focused,
+                                        hostName: controller.focused.map(controller.hostName(of:)) ?? "")
+        }
+        return TabModel.titles(tabs)[index]
+    }
+
+    /// A tab came or went: the others' titles may need to say more, or less.
+    private func refreshTitles() {
+        for controller in controllers { controller.refreshTitle() }
     }
 
     // MARK: Saving

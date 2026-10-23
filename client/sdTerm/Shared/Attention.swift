@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/attention.go, whose rules it keeps:
 //  - A bell is only a mark: the pane is unread while the user is not looking at it; nothing is posted (the pane already
@@ -26,10 +26,15 @@
 //    not known (it began before an attach, so it ran long): "python train.py" / "Finished — 2 h 13 min".
 //  A notification is posted to the system only when its pane is not in view; the system shows it as a banner even
 //  while sdTerm is in front, when the pane is in another window or tab.
+//  - The app's badge is the count of panes waiting (SiliconDesk's SetBadge, cmux's unread count): the Dock's on the
+//    Mac, the icon's on the iPad and iPhone (`followBadge`).
 //
 
 import Foundation
 import Observation
+#if os(macOS)
+import AppKit
+#endif
 import TerminalKit
 import UserNotifications
 
@@ -175,6 +180,42 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 
     var anyWaiting: Bool { handles().contains { $0.attention.waiting } }
 
+    // MARK: Badge
+
+    /// Which `followBadge` chain is current: a refresh starts a new one, and the old one stops at its next change.
+    private var badgeChain = 0
+    private var badgeShown = -1
+
+    /// Keeps the app's badge the count of panes waiting, as their attention changes. Call `refreshBadge` when panes
+    /// come or go where that is not observed (the Mac's windows).
+    func followBadge() {
+        badgeChain += 1
+        follow(chain: badgeChain)
+    }
+
+    func refreshBadge() { followBadge() }
+
+    private func follow(chain: Int) {
+        guard chain == badgeChain else { return }
+        withObservationTracking {
+            let count = handles().filter { $0.attention.waiting }.count
+            if count != badgeShown {
+                badgeShown = count
+                Self.setBadge(count)
+            }
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.follow(chain: chain) } }
+        }
+    }
+
+    private static func setBadge(_ count: Int) {
+        #if os(macOS)
+        NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
+        #else
+        Task { try? await UNUserNotificationCenter.current().setBadgeCount(count) }
+        #endif
+    }
+
     // MARK: Notes
 
     static func statusNote(_ status: TKTerminalStatus) -> (String, String) {
@@ -267,7 +308,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         Task { @MainActor in
             let center = UNUserNotificationCenter.current()
             if authorized == nil {
-                authorized = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+                authorized = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
             }
             if authorized == true { try? await center.add(request) }
         }

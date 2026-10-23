@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  The engine reads no UserDefaults (TerminalKit's TerminalPaneView takes its settings); the keys are its conventions,
 //  so the app and the engine name each setting the same way. Settings stay on the device: fonts and sizes differ by
@@ -15,10 +15,20 @@
 //  `shellIntegration` and `commandNotice` are the app's own: whether new local shells start with shell integration, and
 //  after how long a command's end is announced (sdterm's Options ▸ Shell Integration, Notify When a Command Ends).
 //
+//  `appearance` is the app's light or dark, or the system's (Settings ▸ Colours): the windows and sheets take it, and the
+//  terminal's Automatic scheme follows it, since that scheme follows the view's appearance (TerminalKit's TerminalTheme).
+//
+//  The text size starts at the device's default (`defaultFontSize`): the engine's for the Mac and the iPad, and its
+//  smaller iPhone size on an iPhone, so a phone held upright shows a usable width (DESIGN.md §6.4).
+//
 
 import Foundation
 import Observation
+import SwiftUI
 import TerminalKit
+#if os(iOS)
+import UIKit
+#endif
 
 @MainActor @Observable
 final class TerminalSettingsStore {
@@ -49,11 +59,13 @@ final class TerminalSettingsStore {
     var keyRowWithKeyboard: Bool {
         didSet { defaults.set(keyRowWithKeyboard, forKey: TerminalPreferences.keyRowWithKeyboardKey) }
     }
+    /// The app's light or dark, or the system's.
+    var appearance: AppAppearance { didSet { defaults.set(appearance.rawValue, forKey: AppAppearance.key) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let size = defaults.object(forKey: TerminalPreferences.fontSizeKey) as? Double
-        fontSize = TerminalPreferences.clamped(size ?? TerminalPreferences.defaultFontSize)
+        fontSize = TerminalPreferences.clamped(size ?? Self.defaultFontSize)
         font = defaults.string(forKey: TerminalPreferences.fontKey).map(TerminalFontChoice.init(rawValue:)) ?? .automatic
         colorScheme = defaults.string(forKey: TerminalPreferences.colorSchemeKey)
             .flatMap(TerminalColorScheme.init(rawValue:)) ?? .automatic
@@ -65,6 +77,7 @@ final class TerminalSettingsStore {
         showStatusLine = defaults.object(forKey: Self.statusLineKey) as? Bool ?? true
         keyRow = TerminalRowKey.resolved(defaults.string(forKey: TerminalPreferences.keyRowKey))
         keyRowWithKeyboard = defaults.bool(forKey: TerminalPreferences.keyRowWithKeyboardKey)
+        appearance = defaults.string(forKey: AppAppearance.key).flatMap(AppAppearance.init(rawValue:)) ?? .system
     }
 
     /// What the panes draw with.
@@ -87,6 +100,40 @@ final class TerminalSettingsStore {
     }
 
     func actualSize() {
-        fontSize = TerminalPreferences.defaultFontSize
+        fontSize = Self.defaultFontSize
+    }
+
+    /// This device's default text size: the iPhone's own, else the engine's (the Mac's, the iPad's).
+    static var defaultFontSize: Double {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone { return TerminalPreferences.phoneFontSize }
+        #endif
+        return TerminalPreferences.defaultFontSize
+    }
+}
+
+/// The app's appearance: the system's light or dark, or one of them always (Settings ▸ Colours ▸ Appearance).
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    static let key = "app.appearance"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: "Automatic"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+
+    /// What a window is told to be; nil: the system's.
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
     }
 }

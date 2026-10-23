@@ -6,12 +6,18 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Its layout follows the device: on the Mac a 470 pt card, its buttons in a row at the right with the default
 //  rightmost; on the iPad a 450 pt card; on the iPhone a bottom sheet whose buttons stack full width, default first.
 //  The details block shows every value whole, wrapping anywhere, so a fingerprint is never cut. A dialog with a field
 //  hands what was typed to the button chosen.
+//
+//  A dialog that goes without a button — swiped down, or replaced by the next one — runs its own `cancel`, which answers
+//  its own question. The window once cancelled "the question shown" when a sheet's dismissal ended instead; but on a
+//  fast host the next question (Add Key, after the password) was shown before the password's sheet had finished
+//  going, and its late dismissal answered Add Key with no: the key was never added, and the dialog's Add Key then
+//  answered a question that had ended (2026-10-24, the M5 iPad and the iPhone).
 //
 
 import SwiftUI
@@ -71,6 +77,8 @@ struct SDDialog: View {
     let dismiss: () -> Void
     @State private var text: String
     @FocusState private var fieldFocused: Bool
+    /// A button or Escape answered it; going without one cancels it.
+    @State private var answered = false
 
     init(content: DialogContent, dismiss: @escaping () -> Void) {
         self.content = content
@@ -110,7 +118,12 @@ struct SDDialog: View {
         .frame(width: isPhone ? nil : Self.cardWidth)
         .background(SD.sheetCard)
         .onAppear { fieldFocused = content.field != nil }
-        .onExitCommandIfMac { content.cancel(); dismiss() }
+        .onDisappear { if !answered { content.cancel() } }
+        .onExitCommandIfMac {
+            answered = true
+            content.cancel()
+            dismiss()
+        }
     }
 
     #if os(macOS)
@@ -219,6 +232,7 @@ struct SDDialog: View {
 
     private func choose(_ action: DialogContent.Action?) {
         guard let action else { return }
+        answered = true
         dismiss()
         action.run(text)
     }

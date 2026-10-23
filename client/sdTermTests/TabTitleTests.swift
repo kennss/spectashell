@@ -1,0 +1,67 @@
+//
+//  @file        TabTitleTests.swift
+//  @description How tabs are named (TabModel, Docs/DESIGN.md §6.1): a pane on a host by the host's name, a local shell
+//               by its program's title; tabs on one host told apart by what runs in each, then by its folder; the
+//               user's own name kept as given; and what the iPhone's header says beside the name.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-24
+//  @lastUpdated 2026-10-24
+//
+//  Three "MacBook pro" tabs on the iPad and two "GPU Box" ones could not be told apart (Kennt, 2026-10-24).
+//
+
+import Foundation
+import Layout
+import SDCoreBridge
+import Testing
+@testable import sdTerm
+
+@MainActor
+struct TabTitleTests {
+    private static let box = SCDestination.with { $0.host = "100.88.12.4"; $0.user = "stan" }
+
+    /// A tab whose one pane runs `program` in `folder` on `destination` (nil: this device), titled `title` by it.
+    private func tab(_ id: UInt64, on destination: SCDestination? = box, program: String = "bash", folder: String = "",
+                     title: String = "stan@gpu: ~", named: String = "")
+        -> (tab: TabModel, focused: TerminalHandle?, hostName: String) {
+        let handle = TerminalHandle(id: id, destination: destination)
+        handle.title = title
+        handle.info.program = program
+        handle.info.directory = folder
+        handle.hostHome = "/home/stan"
+        let model = TabModel(tree: .leaf(id), focus: id)
+        model.name = named
+        return (model, handle, destination == nil ? "" : "GPU Box")
+    }
+
+    @Test func aPaneOnAHostIsNamedAfterTheHostAndALocalOneAfterItsProgram() {
+        let titles = TabModel.titles([tab(1), tab(2, on: nil, title: "vim notes.md")])
+        #expect(titles == ["GPU Box", "vim notes.md"])
+    }
+
+    @Test func tabsOnOneHostSayWhatRunsInThem() {
+        let titles = TabModel.titles([tab(1, program: "claude"), tab(2, program: "bash"), tab(3, program: "top")])
+        #expect(titles == ["GPU Box · claude", "GPU Box · bash", "GPU Box · top"])
+    }
+
+    @Test func tabsRunningTheSameThereSayTheirFolder() {
+        let titles = TabModel.titles([tab(1, folder: "/home/stan/app"), tab(2, folder: "/home/stan/web"),
+                                      tab(3, program: "claude")])
+        #expect(titles == ["GPU Box · bash · app", "GPU Box · bash · web", "GPU Box · claude"])
+    }
+
+    @Test func aNameTheUserGaveStaysAsGiven() {
+        let titles = TabModel.titles([tab(1, named: "logs"), tab(2), tab(3)])
+        #expect(titles == ["logs", "GPU Box · bash", "GPU Box · bash"])
+    }
+
+    @Test func theHeaderSaysWhatTheNameDoesNot() {
+        let shell = tab(1, folder: "/home/stan", title: "stan@gpu: ~")
+        #expect(shell.tab.detail(focused: shell.focused, hostName: "GPU Box", folder: "~") == "stan@gpu: ~")
+        let claude = tab(2, program: "claude", title: "Claude Code")
+        #expect(claude.tab.detail(focused: claude.focused, hostName: "GPU Box", folder: "~/app") == "Claude Code · ~/app")
+        let named = tab(3, title: "Claude Code", named: "agent")
+        #expect(named.tab.detail(focused: named.focused, hostName: "GPU Box", folder: "~") == "GPU Box · Claude Code · ~")
+    }
+}

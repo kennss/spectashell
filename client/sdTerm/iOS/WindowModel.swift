@@ -1,12 +1,13 @@
 //
 //  @file        WindowModel.swift
-//  @description One iPad window (a scene): its tabs, each a tree of panes, the tab in front, and what the window's
-//               commands do — a new tab or split on the host of the pane in use, closing a pane or a tab, taking a shell
-//               back, reconnecting, reopening after a host restarted (Docs/DESIGN.md §6.1, §6.4).
+//  @description One iPad or iPhone window (a scene): its tabs, each a tree of panes, the tab in front, the page shown
+//               (the sidebar's on the iPad; on the iPhone its tab bar's, and the page pushed in Settings), and what the
+//               window's commands do — a new tab or split on the host of the pane in use, closing a pane or a tab,
+//               taking a shell back, reconnecting, reopening after a host restarted (Docs/DESIGN.md §6.1, §6.4).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  The rules are the Mac's (TerminalWindowController), on a window of the app's own since iPadOS has no window tabs: a
 //  split goes beside the pane in use and opens on its host, over the same connection; the pane that closes gives the
@@ -15,8 +16,14 @@
 //  The iPad has no local shells: every pane is on a host. A tab with no pane yet does not exist — New Tab with no pane
 //  in use asks where to connect (WindowView).
 //
+//  The iPhone shows the same window another way (PhoneWindow.swift): a tab bar of Hosts, Snippets and Settings, whose
+//  Settings pushes Keys, Known Hosts, Port Forwarding and History; the terminal over it, one pane at a time. A page is
+//  always shown with `showPage`, which sets both ways at once, so what opens a page (a port forwarded, Edit Snippets…)
+//  lands on the right screen whichever layout the window has.
+//
 
 import Foundation
+import Hosts
 import Layout
 import Observation
 import SDCoreBridge
@@ -55,6 +62,10 @@ final class WindowModel {
     /// The terminal's right-hand panel is open (landscape), and its segment.
     var panelOpen = false
     var panelSegment = SidePanelSegment.snippets
+    /// The iPhone's tab bar: its tab in front, the pages pushed in its Settings tab, and the tab switcher.
+    var phoneTab = PhoneTab.hosts
+    var settingsPath: [SidebarDestination] = []
+    var showsSwitcher = false
 
     /// Whether the window shows Hosts rather than a terminal tab.
     var hostsInFront: Bool { showsHosts || tabs.isEmpty }
@@ -78,7 +89,15 @@ final class WindowModel {
 
     /// A tab's title: the user's name for it, else its pane in use's (TabModel.title).
     func title(of tab: WindowTab) -> String {
-        tab.tab.title(focused: tab.focused, hostName: hostName(of: tab.focused))
+        guard let index = tabs.firstIndex(where: { $0 === tab }) else {
+            return tab.tab.title(focused: tab.focused, hostName: hostName(of: tab.focused))
+        }
+        return titles[index]
+    }
+
+    /// Every tab's title, those on a host shared by several made unique (TabModel.titles).
+    var titles: [String] {
+        TabModel.titles(tabs.map { ($0.tab, $0.focused, hostName(of: $0.focused)) })
     }
 
     /// The host of a pane as the user names it: a saved host's name, else as it was connected to.
@@ -86,6 +105,18 @@ final class WindowModel {
         guard let handle else { return "" }
         return handle.destination.flatMap { app.connect.savedHost($0)?.title } ?? handle.hostLabel
     }
+
+    /// A tab's host tile: its pane in use's saved host, else the kind its system tells.
+    func tile(of tab: WindowTab) -> (String, TileColour) {
+        guard let destination = tab.focused?.destination else { return ("?", .gray) }
+        if let host = app.connect.savedHost(destination) { return (host.shownKind.letter(for: host.title), host.shownColour) }
+        let kind = HostKind(system: tab.focused?.hostSystem ?? "") ?? .other
+        return (kind.letter(for: destination.host), kind.colour)
+    }
+
+    /// A tab's marks: waiting, progress, working (TabMarks).
+    func marks(of tab: WindowTab) -> TabMarks { TabMarks.of(Array(tab.handles.values)) }
+    func isWaiting(_ tab: WindowTab) -> Bool { marks(of: tab).waiting }
 
     /// The tab Rename Tab… asks a name for (WindowView shows the question); nil: none is asked.
     var renaming: WindowTab?
@@ -99,6 +130,16 @@ final class WindowModel {
     func rename(_ tab: WindowTab, to name: String) {
         tab.tab.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         app.changed()
+    }
+
+    /// Shows a page with Hosts in front: on the iPad, the sidebar's page; on the iPhone, its tab, with a page of
+    /// Settings' Connections pushed there.
+    func showPage(_ destination: SidebarDestination) {
+        page = destination.page
+        showsHosts = true
+        showsSwitcher = false
+        phoneTab = PhoneTab(destination)
+        settingsPath = phoneTab == .settings ? [destination.page] : []
     }
 
     // MARK: Opening and closing
@@ -268,5 +309,28 @@ final class WindowModel {
         }
         guard !saved.isEmpty else { return nil }
         return SavedWindow(id: id, tabs: saved, selected: min(selected, saved.count - 1))
+    }
+}
+
+/// The iPhone's tab bar (design README §6, ROUND3.md §9): Hosts (Running is its section), Snippets, and Settings, whose
+/// Connections section holds Keys, Known Hosts, Port Forwarding and History. SFTP joins with the file manager (M7).
+enum PhoneTab: Hashable {
+    case hosts, snippets, settings
+
+    /// The tab that shows a sidebar page.
+    init(_ destination: SidebarDestination) {
+        switch destination {
+        case .hosts, .running: self = .hosts
+        case .snippets: self = .snippets
+        case .forwarding, .keys, .knownHosts, .history: self = .settings
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .hosts: "Hosts"
+        case .snippets: "Snippets"
+        case .settings: "Settings"
+        }
     }
 }
