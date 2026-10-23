@@ -51,6 +51,10 @@ message AppToCore {
     ListHosts list_hosts = 13;
     // Forget the key trusted for a host, so the next connection asks about the key it presents.
     ForgetHostKey forget_host_key = 14;
+    // The app came back to the front, the Mac woke, or the network changed: every connection is
+    // asked at once whether it still answers, and one that does not is closed — its terminals in
+    // keepers then connect again (DESIGN.md §5.4).
+    CheckConnections check_connections = 15;
   }
 }
 
@@ -92,6 +96,9 @@ message Start {
   // The base64 blobs of the keys this device had before, taken out of a host's authorized_keys when
   // the device key is put there.
   repeated string retired_device_keys = 14;
+  // The folder of the keepers for hosts the app carries (sdterm-keeper-<goos>-<goarch>.gz), put on
+  // a host whose shells are kept (Destination.keeper); empty: none can be.
+  string host_keepers = 15;
 }
 
 // Where to connect, as ssh takes it: the host, then what overrides ~/.ssh/config for it.
@@ -107,13 +114,22 @@ message Destination {
   // Forward the SSH agent to this host. Off unless asked here or by ForwardAgent in
   // ~/.ssh/config: the host's root could log in anywhere with the user's keys meanwhile.
   bool forward_agent = 5;
+  // Hold the host's shells in keepers there (DESIGN.md §5.3), putting sdterm-keeper on it when it
+  // is not: a shell then outlives its connection, and its terminal connects again by itself.
+  bool keeper = 6;
 }
 
 message OpenHost {
-  // The terminal: its id and size; the other fields of a local open do not apply.
+  // The terminal: its id, size, shell integration and restoration id; adopt names a keeper on the
+  // host to attach to (with Destination.keeper).
   terminal.v1.TerminalOpen terminal = 1;
   Destination destination = 2;
+  // With adopt: the host's boot when the keeper was last seen (Opened.host_boot), so a keeper that
+  // is gone is told apart as ended by a restart (KeeperGone).
+  string host_boot = 3;
 }
+
+message CheckConnections {}
 
 message Answer {
   // The Question's id.
@@ -168,7 +184,16 @@ message CoreToApp {
     Hosts hosts = 11;
     // A host presented a key other than the one trusted for it, and the connection was refused.
     HostKeyChanged host_key_changed = 12;
+    // The keeper a terminal was to attach to on a host is gone; open_failed follows.
+    KeeperGone keeper_gone = 13;
   }
+}
+
+message KeeperGone {
+  uint64 terminal_id = 1;
+  // The host restarted since (its boot differs from OpenHost.host_boot): the shell ended with it,
+  // and the app may offer to open it again. Otherwise it was ended (exit, Close elsewhere).
+  bool host_restarted = 2;
 }
 
 // Something the core needs to go on connecting a terminal's link.
@@ -258,12 +283,15 @@ message HostKeyChanged {
   string trusted_fingerprint = 5;
 }
 
-// A terminal is open on its link.
+// A terminal is open on its link — first, and again each time a terminal in a keeper on a host
+// connects again after its link was lost.
 message Opened {
   uint64 terminal_id = 1;
   // The keeper that holds its program, to attach to again later (TerminalOpen.adopt); empty for a
   // link without one.
   string keeper_id = 2;
+  // For a keeper on a host: the host's boot (OpenHost.host_boot).
+  string host_boot = 3;
 }
 
 // The answer to Start.
@@ -288,6 +316,9 @@ message Lost {
   bool taken_over = 2;
   // Otherwise, what ended the link.
   string reason = 3;
+  // The terminal's program is in a keeper on a host, and the core is connecting again by itself;
+  // Opened follows when it is back.
+  bool reconnecting = 4;
 }
 
 message Log {

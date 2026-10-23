@@ -13,6 +13,11 @@
 //   makes its own attempt in turn.
 // - A connection that ended (the network, the host) is dropped from the pool at once; the next
 //   terminal makes a new one.
+// - A connection outlives its last terminal by Linger, so what follows at once — attaching to the
+//   keepers a list found, a pane closed and another opened — does not log in again.
+// - Check asks every connection to answer within a time, and closes those that do not: after the
+//   app comes back to the front, the Mac wakes or the network changes, a dead connection can look
+//   alive for minutes (DESIGN.md §5.4).
 
 package sshc
 
@@ -20,7 +25,11 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"time"
 )
+
+// Linger is how long a connection outlives its last terminal.
+const Linger = 10 * time.Second
 
 // Pool shares connections.
 type Pool struct {
@@ -33,6 +42,7 @@ type poolEntry struct {
 	client *Client
 	err    error
 	refs   int
+	linger *time.Timer // set while no terminal holds it
 }
 
 // RouteKey names a route's connection.
@@ -85,8 +95,15 @@ func (p *Pool) Get(ctx context.Context, key string, dial func(context.Context) (
 			}
 			p.mu.Lock()
 		}
+		if e.err == nil && p.entries[key] == e && e.client.ended() {
+			delete(p.entries, key) // ended, and not yet dropped (dropWhenDone)
+		}
 		if e.err == nil && p.entries[key] == e {
 			e.refs++
+			if e.linger != nil {
+				e.linger.Stop()
+				e.linger = nil
+			}
 			p.mu.Unlock()
 			return e.client, p.release(key, e), nil
 		}
@@ -102,16 +119,66 @@ func (p *Pool) release(key string, e *poolEntry) func() {
 	return func() {
 		once.Do(func() {
 			p.mu.Lock()
+			defer p.mu.Unlock()
 			e.refs--
-			last := e.refs == 0
-			if last && p.entries[key] == e {
-				delete(p.entries, key)
+			if e.refs > 0 {
+				return
 			}
-			p.mu.Unlock()
-			if last {
+			e.linger = time.AfterFunc(Linger, func() {
+				p.mu.Lock()
+				done := e.refs == 0
+				if done && p.entries[key] == e {
+					delete(p.entries, key)
+				}
+				p.mu.Unlock()
+				if done {
+					e.client.Close()
+				}
+			})
+		})
+	}
+}
+
+// Check asks every connection to answer within timeout, and closes each that does not; it returns
+// once all have answered or been closed.
+func (p *Pool) Check(timeout time.Duration) {
+	p.mu.Lock()
+	var clients []*Client
+	for _, e := range p.entries {
+		select {
+		case <-e.ready:
+			if e.client != nil {
+				clients = append(clients, e.client)
+			}
+		default: // still connecting
+		}
+	}
+	p.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, c := range clients {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c.Check(timeout)
+		}()
+	}
+	wg.Wait()
+}
+
+// Close closes every connection (the core stops).
+func (p *Pool) Close() {
+	p.mu.Lock()
+	entries := p.entries
+	p.entries = nil
+	p.mu.Unlock()
+	for _, e := range entries {
+		select {
+		case <-e.ready:
+			if e.client != nil {
 				e.client.Close()
 			}
-		})
+		default:
+		}
 	}
 }
 

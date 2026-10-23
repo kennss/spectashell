@@ -1,0 +1,188 @@
+// install.go
+// Author: Kennt Kim
+// Created: 2026-10-23 · Last updated: 2026-10-23
+//
+// Purpose: putting sdterm-keeper on a host (Docs/DESIGN.md §5.3), as SiliconDesk's SessionInstaller
+// puts its session there: `uname` for the system and machine, the matching binary from the app's
+// keepers (gzipped) sent over an exec channel's standard input into
+// ~/.local/share/sdterm/<build>/, written under a temporary name and renamed into place, its
+// `version` checked, then a `.complete` marker. A build already complete there is used as it is.
+//
+// Notes:
+// - Every command runs in `sh -c`, so the user's login shell (fish, tcsh) does not matter.
+// - The binary goes gzipped when the host has gzip, which nearly every one does (a NAS included),
+//   else as it is.
+// - Older builds' folders are removed once no keeper runs from them: the new keeper's `list`
+//   names the builds whose keepers still run, and every other folder goes. A build name is checked
+//   to be plain characters before it reaches a command; a name that is not leaves the folders as
+//   they are.
+// - Systems: Linux x86_64 and aarch64, macOS arm64 and x86_64. Any other is an error that names it.
+
+package install
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"golang.org/x/crypto/ssh"
+)
+
+// Runner runs a command on the host: the connection's NewSession, wrapped for tests.
+type Runner interface {
+	NewSession() (*ssh.Session, error)
+}
+
+// Keeper is sdterm-keeper on a host.
+type Keeper struct {
+	// Path is the binary's absolute path there.
+	Path string
+	// System is "linux-amd64", "darwin-arm64"…
+	System string
+}
+
+// plain is what a build's name may hold to reach a command line.
+var plain = regexp.MustCompile(`^[A-Za-z0-9._+-]+$`)
+
+// Ensure puts build's keeper on the host unless it is there already, and returns it. keepers is
+// the folder of the app's gzipped binaries (sdterm-keeper-<goos>-<goarch>.gz).
+func Ensure(r Runner, keepers, build string) (Keeper, error) {
+	if !plain.MatchString(build) {
+		return Keeper{}, fmt.Errorf("the build %q cannot name a folder", build)
+	}
+	probe, err := run(r, `sh -c 'uname -s; uname -m; printf "%s\n" "$HOME"; `+
+		`d="$HOME/.local/share/sdterm/`+build+`"; `+
+		`if [ -f "$d/.complete" ] && [ -x "$d/sdterm-keeper" ]; then "$d/sdterm-keeper" version; else echo none; fi; `+
+		`command -v gzip >/dev/null 2>&1 && echo gzip || echo plain'`, nil)
+	if err != nil {
+		return Keeper{}, fmt.Errorf("looking at the host: %w", err)
+	}
+	lines := strings.Split(strings.TrimSpace(probe), "\n")
+	if len(lines) < 5 {
+		return Keeper{}, fmt.Errorf("the host answered %q", probe)
+	}
+	system, err := systemOf(lines[0], lines[1])
+	if err != nil {
+		return Keeper{}, err
+	}
+	home := lines[2]
+	if !strings.HasPrefix(home, "/") {
+		return Keeper{}, fmt.Errorf("the host's home is %q", home)
+	}
+	dir := home + "/.local/share/sdterm/" + build
+	k := Keeper{Path: dir + "/sdterm-keeper", System: system}
+	want := "sdterm-keeper " + build
+	if lines[3] == want {
+		return k, nil
+	}
+	if err := upload(r, filepath.Join(keepers, "sdterm-keeper-"+system+".gz"), build, lines[4] == "gzip", want); err != nil {
+		return Keeper{}, err
+	}
+	removeOld(r, k, build)
+	return k, nil
+}
+
+// systemOf names a host's system and machine as the binaries do.
+func systemOf(kernel, machine string) (string, error) {
+	var goos, goarch string
+	switch kernel {
+	case "Linux":
+		goos = "linux"
+	case "Darwin":
+		goos = "darwin"
+	}
+	switch machine {
+	case "x86_64", "amd64":
+		goarch = "amd64"
+	case "aarch64", "arm64":
+		goarch = "arm64"
+	}
+	if goos == "" || goarch == "" {
+		return "", fmt.Errorf("sdTerm has no keeper for %s on %s", kernel, machine)
+	}
+	return goos + "-" + goarch, nil
+}
+
+// upload sends the binary and checks it runs as build's.
+func upload(r Runner, gz, build string, hostHasGzip bool, want string) error {
+	data, err := os.ReadFile(gz)
+	if err != nil {
+		return fmt.Errorf("the app has no keeper for this host: %w", err)
+	}
+	unpack := "gzip -dc"
+	if !hostHasGzip {
+		zr, err := gzip.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return err
+		}
+		if data, err = io.ReadAll(zr); err != nil {
+			return err
+		}
+		unpack = "cat"
+	}
+	out, err := run(r, `sh -c 'set -e; umask 077; d="$HOME/.local/share/sdterm/`+build+`"; mkdir -p "$d"; `+
+		`t="$d/.sdterm-keeper.$$"; `+unpack+` > "$t"; chmod 700 "$t"; mv -f "$t" "$d/sdterm-keeper"; `+
+		`"$d/sdterm-keeper" version; touch "$d/.complete"'`, data)
+	if err != nil {
+		return fmt.Errorf("installing the keeper: %w", err)
+	}
+	if got := strings.TrimSpace(out); got != want {
+		return fmt.Errorf("the installed keeper says %q, want %q", got, want)
+	}
+	return nil
+}
+
+// removeOld removes the folders of builds no keeper runs from; any trouble leaves them.
+func removeOld(r Runner, k Keeper, build string) {
+	out, err := run(r, `sh -c '"$HOME/.local/share/sdterm/`+build+`/sdterm-keeper" list'`, nil)
+	if err != nil {
+		return
+	}
+	var listed struct {
+		Keepers []struct {
+			Build string `json:"build"`
+		} `json:"keepers"`
+		Error string `json:"error"`
+	}
+	if json.Unmarshal([]byte(out), &listed) != nil || listed.Error != "" {
+		return // the keepers' folder could not be read: what runs is not known
+	}
+	keep := []string{build}
+	for _, d := range listed.Keepers {
+		if !plain.MatchString(d.Build) {
+			return
+		}
+		keep = append(keep, d.Build)
+	}
+	_, _ = run(r, `sh -c 'cd "$HOME/.local/share/sdterm" || exit 0; for b in */; do b=${b%/}; [ -d "$b" ] || continue; `+
+		`case " `+strings.Join(keep, " ")+` " in *" $b "*) ;; *) rm -rf "./$b";; esac; done'`, nil)
+}
+
+// run runs command with input on its standard input and returns its standard output.
+func run(r Runner, command string, input []byte) (string, error) {
+	s, err := r.NewSession()
+	if err != nil {
+		return "", err
+	}
+	defer s.Close()
+	if input != nil {
+		s.Stdin = bytes.NewReader(input)
+	}
+	var stdout, stderr bytes.Buffer
+	s.Stdout, s.Stderr = &stdout, &stderr
+	if err := s.Run(command); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			return "", err
+		}
+		return "", errors.New(msg)
+	}
+	return stdout.String(), nil
+}

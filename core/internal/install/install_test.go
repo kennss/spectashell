@@ -1,0 +1,146 @@
+// install_test.go
+// Author: Kennt Kim
+// Created: 2026-10-23 · Last updated: 2026-10-23
+//
+// Purpose: putting the keeper on a host (install.go), over SSH to the test server, which runs its
+// commands on this machine: the binary for this system lands in ~/.local/share/sdterm/<build>/,
+// runs as that build, and is marked complete; a second Ensure uses it as it is; a build folder
+// no keeper runs from goes; a host without gzip is sent the binary as it is; and a system with no
+// keeper is named in the error.
+
+//go:build unix
+
+package install
+
+import (
+	"compress/gzip"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/kennss/sdTerm/core/internal/sshc"
+	"github.com/kennss/sdTerm/core/internal/sshtest"
+)
+
+// keepers builds the keeper for this machine as build, into a folder as the app carries them.
+func keepers(t *testing.T, build string) string {
+	t.Helper()
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	cmd := exec.Command("go", "build", "-ldflags", "-X main.build="+build, "-o", bin, "../../cmd/sdterm-keeper")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	raw, err := os.ReadFile(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(dir, "sdterm-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := gzip.NewWriter(f)
+	zw.Write(raw)
+	zw.Close()
+	f.Close()
+	return dir
+}
+
+type trustAll struct{}
+
+func (trustAll) TrustHostKey(context.Context, string, ssh.PublicKey) (bool, error) { return true, nil }
+func (trustAll) Secret(context.Context, string, sshc.Secret) (string, error)       { return "pw", nil }
+func (trustAll) SignWithDeviceKey(context.Context, string, []byte) ([]byte, error) {
+	return nil, sshc.ErrCancelled
+}
+
+func connect(t *testing.T, s *sshtest.Server) *sshc.Client {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	c, err := (&sshc.Dialer{KnownHosts: &sshc.KnownHosts{}}).Dial(ctx, []sshc.Hop{{Name: "test", Host: "127.0.0.1",
+		Port: s.Port(), User: "u", KnownHostsAddress: s.Addr, KnownHostsName: s.Addr}}, trustAll{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	return c
+}
+
+func TestEnsureInstallsOnceAndRemovesOldBuilds(t *testing.T) {
+	s := (&sshtest.Server{Password: "pw"}).Start(t)
+	old := filepath.Join(s.Home, ".local", "share", "sdterm", "old-build")
+	os.MkdirAll(old, 0o700)
+	os.WriteFile(filepath.Join(old, "sdterm-keeper"), []byte("old"), 0o700)
+	dir := keepers(t, "b1")
+	c := connect(t, s)
+
+	k, err := Ensure(c, dir, "b1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(s.Home, ".local", "share", "sdterm", "b1", "sdterm-keeper")
+	if k.Path != want || k.System != runtime.GOOS+"-"+runtime.GOARCH {
+		t.Fatalf("Keeper = %+v", k)
+	}
+	if out, err := exec.Command(k.Path, "version").Output(); err != nil || strings.TrimSpace(string(out)) != "sdterm-keeper b1" {
+		t.Fatalf("version: %q %v", out, err)
+	}
+	info, _ := os.Stat(k.Path)
+	if info.Mode().Perm() != 0o700 {
+		t.Fatalf("mode %o", info.Mode().Perm())
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(k.Path), ".complete")); err != nil {
+		t.Fatal("not marked complete")
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("the old build is still there (%v)", err)
+	}
+	// Installed: the next Ensure needs no binary.
+	os.RemoveAll(dir)
+	if k2, err := Ensure(c, dir, "b1"); err != nil || k2 != k {
+		t.Fatalf("second Ensure: %+v %v", k2, err)
+	}
+}
+
+func TestAHostWithoutGzipGetsTheBinaryAsItIs(t *testing.T) {
+	// A PATH with what the commands need, and no gzip.
+	bin := t.TempDir()
+	for _, tool := range []string{"sh", "uname", "mkdir", "chmod", "mv", "cat", "touch", "rm"} {
+		path, err := exec.LookPath(tool)
+		if err != nil {
+			t.Skip(tool, "not found")
+		}
+		os.Symlink(path, filepath.Join(bin, tool))
+	}
+	s := (&sshtest.Server{Password: "pw", Env: []string{"PATH=" + bin}}).Start(t)
+	k, err := Ensure(connect(t, s), keepers(t, "b2"), "b2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(k.Path, "version").Output(); err != nil || strings.TrimSpace(string(out)) != "sdterm-keeper b2" {
+		t.Fatalf("version: %q %v", out, err)
+	}
+}
+
+func TestSystems(t *testing.T) {
+	for in, want := range map[[2]string]string{{"Linux", "x86_64"}: "linux-amd64", {"Linux", "aarch64"}: "linux-arm64",
+		{"Darwin", "arm64"}: "darwin-arm64", {"Darwin", "x86_64"}: "darwin-amd64"} {
+		if got, err := systemOf(in[0], in[1]); err != nil || got != want {
+			t.Errorf("%v: %q %v", in, got, err)
+		}
+	}
+	if _, err := systemOf("FreeBSD", "amd64"); err == nil || !strings.Contains(err.Error(), "FreeBSD") {
+		t.Fatalf("FreeBSD: %v", err)
+	}
+	if _, err := Ensure(nil, "", "bad build; rm -rf ~"); err == nil {
+		t.Fatal("a build name with a command in it was taken")
+	}
+}

@@ -45,6 +45,8 @@ type Server struct {
 	None        bool   // no login at all
 	Jumps       bool   // direct-tcpip allowed
 	Home        string
+	// Env is added to what shells and commands start with (PATH, SDTERM_RUNTIME_DIR).
+	Env []string
 
 	mu     sync.Mutex
 	logins int
@@ -252,7 +254,7 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
 	defer ch.Close()
 	var ptmx *os.File
 	cols, rows := 80, 24
-	env := []string{"HOME=" + s.Home, "PATH=/usr/bin:/bin", "PS1=$ "}
+	env := append([]string{"HOME=" + s.Home, "PATH=/usr/bin:/bin", "PS1=$ "}, s.Env...)
 	exit := func(cmd *exec.Cmd) {
 		code := 0
 		if err := cmd.Wait(); err != nil {

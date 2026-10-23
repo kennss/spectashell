@@ -18,6 +18,19 @@
 //   the device key on the host; yes adds it (sshc.InstallKey), a failure is logged and told, and
 //   the terminal opens either way.
 // - Nothing typed is kept: an answer goes to the goroutine that asked and is dropped.
+// - Keepers on hosts (Destination.keeper, DESIGN.md §5.3): the connection's first terminal puts
+//   this build's sdterm-keeper on the host when it is not there (install.Ensure) and reads the
+//   host's boot (hostKeeper, once per connection); each terminal is a keeper started there, or
+//   one adopted, attached to over an exec channel (hostkeeper.Attach). A keeper to adopt that is
+//   gone is reported (KeeperGone), with whether the host restarted since it was seen.
+// - A terminal in a keeper on a host whose link is lost — the network, the host's sshd, a
+//   sleeping Mac — connects again by itself (reconnect): at once, then after 1, 2, 4… up to 30
+//   seconds, and at once again whenever the app asks for a check (CheckConnections, which first
+//   closes the connections that do not answer within checkTimeout). It asks the user only what a
+//   login needs. Once back, the same terminal id is attached anew and the keeper's replay
+//   rebuilds its screen; a keeper found gone ends the trying.
+// - A terminal closed while its link is lost has its keeper hung up once the host can be reached
+//   without asking anything (hangUpLater); otherwise it runs on there, to be found by a list.
 
 //go:build unix
 
@@ -31,15 +44,54 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	"github.com/kennss/sdTerm/core/internal/hostkeeper"
+	"github.com/kennss/sdTerm/core/internal/install"
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/core/internal/sshconfig"
 	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	"github.com/kennss/sdTerm/engine/keeper"
+	"github.com/kennss/sdTerm/engine/term"
 	"github.com/kennss/sdTerm/engine/termhost"
 )
+
+const (
+	// checkTimeout is how long a connection has to answer a check (CheckConnections).
+	checkTimeout = 2 * time.Second
+	// reconnectMax is the longest wait between attempts to connect a lost terminal again.
+	reconnectMax = 30 * time.Second
+)
+
+// remote is a terminal in a keeper on a host: where it connects, and its keeper.
+type remote struct {
+	dest     *cpb.Destination
+	open     *pb.TerminalOpen
+	start    *cpb.Start
+	triggers []term.Trigger
+	keeperID string
+	hostBoot string
+	ctx      context.Context
+	cancel   context.CancelFunc
+	// kick asks a reconnect waiting between attempts to try at once.
+	kick chan struct{}
+	// lost is set while its link is lost; closed (under Core.mu) once the app closed it.
+	lost   atomic.Bool
+	closed bool
+}
+
+// hostKeeper is a connection's keeper: this build's, installed, and the host's boot.
+type hostKeeper struct {
+	once  sync.Once
+	build string
+	boot  string
+	err   error
+}
 
 // connecting is a terminal whose connection is being made.
 type connecting struct {
@@ -54,6 +106,7 @@ func (c *Core) onOpenHost(o *cpb.OpenHost) {
 	id := open.GetTerminalId()
 	c.mu.Lock()
 	start := c.start
+	hostBoot := o.GetHostBoot()
 	reused := id == 0 || c.usedIDs[id]
 	var conn *connecting
 	if !reused {
@@ -62,7 +115,7 @@ func (c *Core) onOpenHost(o *cpb.OpenHost) {
 		ctx, cancel := context.WithCancel(c.ctx)
 		conn = &connecting{cancel: cancel}
 		c.connecting[id] = conn
-		go c.connect(ctx, id, conn, start, open, o.GetDestination())
+		go c.connect(ctx, id, conn, start, open, o.GetDestination(), hostBoot)
 	}
 	c.mu.Unlock()
 	if reused {
@@ -71,7 +124,7 @@ func (c *Core) onOpenHost(o *cpb.OpenHost) {
 }
 
 func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *cpb.Start, open *pb.TerminalOpen,
-	d *cpb.Destination) {
+	d *cpb.Destination, hostBoot string) {
 	defer conn.cancel()
 	finish := func(err error) {
 		c.mu.Lock()
@@ -121,17 +174,24 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 		finish(err)
 		return
 	}
+	if d.GetKeeper() {
+		rm := c.newRemote(id, d, open, start, triggers)
+		a, err := c.openKeeper(ctx, id, client, release, rm, open.GetAdopt(), hostBoot)
+		if err != nil {
+			c.forgetRemote(id, rm)
+			finish(err)
+			return
+		}
+		c.attach(id, a)
+		finish(nil)
+		return
+	}
 	cols, rows := int(open.GetColumns()), int(open.GetRows())
 	if cols <= 0 || rows <= 0 {
 		cols, rows = 80, 24
 	}
-	env := map[string]string{"LANG": pickLocale(start.GetPreferredLanguages()), "COLORTERM": "truecolor",
-		"TERM_PROGRAM": start.GetAppName()}
-	if v := start.GetAppVersion(); v != "" {
-		env["TERM_PROGRAM_VERSION"] = v
-	}
-	shell, err := sshc.OpenShell(client, release, sshc.ShellOptions{Columns: cols, Rows: rows, Env: env,
-		ForwardAgent: hops[len(hops)-1].ForwardAgent})
+	shell, err := sshc.OpenShell(client, release, sshc.ShellOptions{Columns: cols, Rows: rows,
+		Env: remoteEnv(start), ForwardAgent: hops[len(hops)-1].ForwardAgent})
 	if err != nil {
 		finish(err)
 		return
@@ -141,8 +201,259 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 		finish(ctx.Err())
 		return
 	}
-	c.attach(id, "", shell, termhost.LinkInfo{Columns: cols, Rows: rows}, triggers, "")
+	c.attach(id, attachment{link: shell, info: termhost.LinkInfo{Columns: cols, Rows: rows}, triggers: triggers})
 	finish(nil)
+}
+
+// remoteEnv is the environment a shell on a host is offered.
+func remoteEnv(start *cpb.Start) map[string]string {
+	env := map[string]string{"LANG": pickLocale(start.GetPreferredLanguages()), "COLORTERM": "truecolor",
+		"TERM_PROGRAM": start.GetAppName()}
+	if v := start.GetAppVersion(); v != "" {
+		env["TERM_PROGRAM_VERSION"] = v
+	}
+	return env
+}
+
+// errKeeperGone is a keeper to attach to that is no longer on its host.
+var errKeeperGone = errors.New("this shell is no longer on the host")
+
+func (c *Core) newRemote(id uint64, d *cpb.Destination, open *pb.TerminalOpen, start *cpb.Start,
+	triggers []term.Trigger) *remote {
+	ctx, cancel := context.WithCancel(c.ctx)
+	rm := &remote{dest: d, open: open, start: start, triggers: triggers, ctx: ctx, cancel: cancel,
+		kick: make(chan struct{}, 1)}
+	c.mu.Lock()
+	c.remotes[id] = rm
+	c.mu.Unlock()
+	return rm
+}
+
+func (c *Core) forgetRemote(id uint64, rm *remote) {
+	c.mu.Lock()
+	if c.remotes[id] == rm {
+		delete(c.remotes, id)
+	}
+	c.mu.Unlock()
+	rm.cancel()
+}
+
+// openKeeper attaches to keeper adopt on client's host — or to a new one for rm's terminal when
+// adopt is empty — installing the keeper there first when needed. release lets go of client.
+func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, release func(), rm *remote,
+	adopt, hostBoot string) (attachment, error) {
+	hk := c.hostKeeper(client, rm.start)
+	if hk.err != nil {
+		release()
+		return attachment{}, hk.err
+	}
+	keeperID := adopt
+	if adopt != "" {
+		listed, err := hostkeeper.List(client, hk.build)
+		if err != nil {
+			release()
+			return attachment{}, err
+		}
+		if !listedKeeper(listed, adopt) {
+			release()
+			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_KeeperGone{KeeperGone: &cpb.KeeperGone{TerminalId: id,
+				HostRestarted: hostBoot != "" && listed.Boot != hostBoot}}})
+			return attachment{}, errKeeperGone
+		}
+	} else {
+		open := rm.open
+		req := hostkeeper.StartRequest{Dir: open.GetWorkingDirectory(), TermProgram: rm.start.GetAppName(),
+			ShellIntegration: open.GetShellIntegration(),
+			Columns:          int(open.GetColumns()), Rows: int(open.GetRows()), Env: remoteEnv(rm.start),
+			Meta: keeper.Meta{Owner: rm.start.GetAppName(), Persist: true, RestorationID: open.GetRestorationId()}}
+		delete(req.Env, "TERM_PROGRAM") // the keeper sets it from TermProgram
+		delete(req.Env, "COLORTERM")
+		var err error
+		if keeperID, err = hostkeeper.Start(client, hk.build, req); err != nil {
+			release()
+			return attachment{}, err
+		}
+	}
+	if ctx.Err() != nil {
+		release()
+		return attachment{}, ctx.Err()
+	}
+	conn, err := hostkeeper.Attach(client, hk.build, keeperID, release)
+	if err != nil {
+		return attachment{}, err
+	}
+	rm.keeperID, rm.hostBoot = keeperID, hk.boot
+	return attachment{keeperID: keeperID, hostBoot: hk.boot, link: conn, info: termhost.KeeperInfo(conn),
+		triggers: rm.triggers, restorationID: rm.open.GetRestorationId(), remote: rm}, nil
+}
+
+func listedKeeper(listed hostkeeper.ListAnswer, id string) bool {
+	for _, d := range listed.Keepers {
+		if d.KeeperID == id && !d.Exited {
+			return true
+		}
+	}
+	return false
+}
+
+// hostKeeper is client's keeper: installed the first time it is asked for, with the host's boot.
+func (c *Core) hostKeeper(client *sshc.Client, start *cpb.Start) *hostKeeper {
+	c.mu.Lock()
+	hk := c.hostKeepers[client]
+	if hk == nil {
+		hk = &hostKeeper{}
+		c.hostKeepers[client] = hk
+		go func() { // forgotten with its connection
+			<-client.Done()
+			c.mu.Lock()
+			delete(c.hostKeepers, client)
+			c.mu.Unlock()
+		}()
+	}
+	c.mu.Unlock()
+	hk.once.Do(func() {
+		if start.GetHostKeepers() == "" || start.GetBuild() == "" {
+			hk.err = errors.New("this app carries no keeper for hosts")
+			return
+		}
+		if _, hk.err = install.Ensure(client, start.GetHostKeepers(), start.GetBuild()); hk.err != nil {
+			return
+		}
+		hk.build = start.GetBuild()
+		listed, err := hostkeeper.List(client, hk.build)
+		if err != nil {
+			hk.err = err
+			return
+		}
+		hk.boot = listed.Boot
+	})
+	return hk
+}
+
+// reconnecting says whether rm's terminal is to connect again (it was not closed), and marks it lost.
+func (c *Core) reconnecting(rm *remote) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if rm.closed {
+		return false
+	}
+	rm.lost.Store(true)
+	return true
+}
+
+// reconnect connects terminal id again until it is back, closed, or its keeper is gone.
+func (c *Core) reconnect(id uint64, rm *remote) {
+	delay := time.Second
+	for {
+		err := c.reattach(id, rm)
+		switch {
+		case err == nil:
+			return
+		case errors.Is(err, errKeeperGone):
+			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Lost{Lost: &cpb.Lost{TerminalId: id, Reason: err.Error()}}})
+			return
+		case rm.ctx.Err() != nil:
+			return
+		}
+		c.log(cpb.Log_LEVEL_INFO, fmt.Sprintf("terminal %d: connecting again failed: %v", id, err))
+		select {
+		case <-rm.ctx.Done():
+			return
+		case <-rm.kick:
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, reconnectMax)
+	}
+}
+
+// reattach makes one attempt at connecting rm's terminal again.
+func (c *Core) reattach(id uint64, rm *remote) error {
+	c.mu.Lock()
+	start := c.start
+	c.mu.Unlock()
+	d := rm.dest
+	hops, err := sshc.Route(sshc.Destination{Host: d.GetHost(), User: d.GetUser(), Port: int(d.GetPort()),
+		Jump: d.GetJump(), ForwardAgent: d.GetForwardAgent()}, c.routeEnv(start))
+	if err != nil {
+		return err
+	}
+	asker := &asker{c: c, terminal: id}
+	dialer := c.dialer(start)
+	client, release, err := c.pool.Get(rm.ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
+		return dialer.Dial(ctx, hops, asker)
+	})
+	if err != nil {
+		return err
+	}
+	a, err := c.openKeeper(rm.ctx, id, client, release, rm, rm.keeperID, rm.hostBoot)
+	if err != nil {
+		return err
+	}
+	rm.lost.Store(false)
+	c.attach(id, a)
+	return nil
+}
+
+// hangUpLater hangs up the keeper of a terminal closed while its link was lost, once its host can
+// be reached without asking the user anything.
+func (c *Core) hangUpLater(rm *remote) {
+	if rm.keeperID == "" {
+		return
+	}
+	c.mu.Lock()
+	start := c.start
+	c.mu.Unlock()
+	ctx, cancel := context.WithTimeout(c.ctx, 30*time.Second)
+	defer cancel()
+	d := rm.dest
+	hops, err := sshc.Route(sshc.Destination{Host: d.GetHost(), User: d.GetUser(), Port: int(d.GetPort()),
+		Jump: d.GetJump()}, c.routeEnv(start))
+	if err != nil {
+		return
+	}
+	dialer := c.dialer(start)
+	client, release, err := c.pool.Get(ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
+		return dialer.Dial(ctx, hops, silent{})
+	})
+	if err != nil {
+		return
+	}
+	hk := c.hostKeeper(client, start)
+	if hk.err != nil {
+		release()
+		return
+	}
+	conn, err := hostkeeper.Attach(client, hk.build, rm.keeperID, release)
+	if err == nil {
+		conn.Hangup()
+	}
+}
+
+// silent answers no question: a connection made without the user, which fails if it needs one.
+type silent struct{}
+
+func (silent) TrustHostKey(context.Context, string, ssh.PublicKey) (bool, error) { return false, nil }
+func (silent) Secret(context.Context, string, sshc.Secret) (string, error) {
+	return "", sshc.ErrCancelled
+}
+func (silent) SignWithDeviceKey(context.Context, string, []byte) ([]byte, error) {
+	return nil, sshc.ErrCancelled
+}
+
+// checkConnections closes the connections that do not answer at once, then has every terminal
+// waiting to connect again try now.
+func (c *Core) checkConnections() {
+	c.pool.Check(checkTimeout)
+	c.mu.Lock()
+	for _, rm := range c.remotes {
+		if rm.lost.Load() {
+			select {
+			case rm.kick <- struct{}{}:
+			default:
+			}
+		}
+	}
+	c.mu.Unlock()
 }
 
 // openFailure is what the app shows for a connection that did not open.

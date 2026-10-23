@@ -89,7 +89,7 @@ func (x SecretQuestion_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SecretQuestion_Kind.Descriptor instead.
 func (SecretQuestion_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{12, 0}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{14, 0}
 }
 
 type Log_Level int32
@@ -144,7 +144,7 @@ func (x Log_Level) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Log_Level.Descriptor instead.
 func (Log_Level) EnumDescriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{23, 0}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{25, 0}
 }
 
 // App -> SDCore.
@@ -166,6 +166,7 @@ type AppToCore struct {
 	//	*AppToCore_Answer
 	//	*AppToCore_ListHosts
 	//	*AppToCore_ForgetHostKey
+	//	*AppToCore_CheckConnections
 	Kind          isAppToCore_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -334,6 +335,15 @@ func (x *AppToCore) GetForgetHostKey() *ForgetHostKey {
 	return nil
 }
 
+func (x *AppToCore) GetCheckConnections() *CheckConnections {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_CheckConnections); ok {
+			return x.CheckConnections
+		}
+	}
+	return nil
+}
+
 type isAppToCore_Kind interface {
 	isAppToCore_Kind()
 }
@@ -406,6 +416,13 @@ type AppToCore_ForgetHostKey struct {
 	ForgetHostKey *ForgetHostKey `protobuf:"bytes,14,opt,name=forget_host_key,json=forgetHostKey,proto3,oneof"`
 }
 
+type AppToCore_CheckConnections struct {
+	// The app came back to the front, the Mac woke, or the network changed: every connection is
+	// asked at once whether it still answers, and one that does not is closed — its terminals in
+	// keepers then connect again (DESIGN.md §5.4).
+	CheckConnections *CheckConnections `protobuf:"bytes,15,opt,name=check_connections,json=checkConnections,proto3,oneof"`
+}
+
 func (*AppToCore_Start) isAppToCore_Kind() {}
 
 func (*AppToCore_OpenLocal) isAppToCore_Kind() {}
@@ -433,6 +450,8 @@ func (*AppToCore_Answer) isAppToCore_Kind() {}
 func (*AppToCore_ListHosts) isAppToCore_Kind() {}
 
 func (*AppToCore_ForgetHostKey) isAppToCore_Kind() {}
+
+func (*AppToCore_CheckConnections) isAppToCore_Kind() {}
 
 // What the core needs to run.
 type Start struct {
@@ -473,8 +492,11 @@ type Start struct {
 	// The base64 blobs of the keys this device had before, taken out of a host's authorized_keys when
 	// the device key is put there.
 	RetiredDeviceKeys []string `protobuf:"bytes,14,rep,name=retired_device_keys,json=retiredDeviceKeys,proto3" json:"retired_device_keys,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The folder of the keepers for hosts the app carries (sdterm-keeper-<goos>-<goarch>.gz), put on
+	// a host whose shells are kept (Destination.keeper); empty: none can be.
+	HostKeepers   string `protobuf:"bytes,15,opt,name=host_keepers,json=hostKeepers,proto3" json:"host_keepers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Start) Reset() {
@@ -605,6 +627,13 @@ func (x *Start) GetRetiredDeviceKeys() []string {
 	return nil
 }
 
+func (x *Start) GetHostKeepers() string {
+	if x != nil {
+		return x.HostKeepers
+	}
+	return ""
+}
+
 // Where to connect, as ssh takes it: the host, then what overrides ~/.ssh/config for it.
 type Destination struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -618,7 +647,10 @@ type Destination struct {
 	Jump string `protobuf:"bytes,4,opt,name=jump,proto3" json:"jump,omitempty"`
 	// Forward the SSH agent to this host. Off unless asked here or by ForwardAgent in
 	// ~/.ssh/config: the host's root could log in anywhere with the user's keys meanwhile.
-	ForwardAgent  bool `protobuf:"varint,5,opt,name=forward_agent,json=forwardAgent,proto3" json:"forward_agent,omitempty"`
+	ForwardAgent bool `protobuf:"varint,5,opt,name=forward_agent,json=forwardAgent,proto3" json:"forward_agent,omitempty"`
+	// Hold the host's shells in keepers there (DESIGN.md §5.3), putting sdterm-keeper on it when it
+	// is not: a shell then outlives its connection, and its terminal connects again by itself.
+	Keeper        bool `protobuf:"varint,6,opt,name=keeper,proto3" json:"keeper,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -688,11 +720,22 @@ func (x *Destination) GetForwardAgent() bool {
 	return false
 }
 
+func (x *Destination) GetKeeper() bool {
+	if x != nil {
+		return x.Keeper
+	}
+	return false
+}
+
 type OpenHost struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The terminal: its id and size; the other fields of a local open do not apply.
-	Terminal      *v1.TerminalOpen `protobuf:"bytes,1,opt,name=terminal,proto3" json:"terminal,omitempty"`
-	Destination   *Destination     `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	// The terminal: its id, size, shell integration and restoration id; adopt names a keeper on the
+	// host to attach to (with Destination.keeper).
+	Terminal    *v1.TerminalOpen `protobuf:"bytes,1,opt,name=terminal,proto3" json:"terminal,omitempty"`
+	Destination *Destination     `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	// With adopt: the host's boot when the keeper was last seen (Opened.host_boot), so a keeper that
+	// is gone is told apart as ended by a restart (KeeperGone).
+	HostBoot      string `protobuf:"bytes,3,opt,name=host_boot,json=hostBoot,proto3" json:"host_boot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -741,6 +784,49 @@ func (x *OpenHost) GetDestination() *Destination {
 	return nil
 }
 
+func (x *OpenHost) GetHostBoot() string {
+	if x != nil {
+		return x.HostBoot
+	}
+	return ""
+}
+
+type CheckConnections struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckConnections) Reset() {
+	*x = CheckConnections{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckConnections) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckConnections) ProtoMessage() {}
+
+func (x *CheckConnections) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckConnections.ProtoReflect.Descriptor instead.
+func (*CheckConnections) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{4}
+}
+
 type Answer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The Question's id.
@@ -758,7 +844,7 @@ type Answer struct {
 
 func (x *Answer) Reset() {
 	*x = Answer{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[4]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -770,7 +856,7 @@ func (x *Answer) String() string {
 func (*Answer) ProtoMessage() {}
 
 func (x *Answer) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[4]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -783,7 +869,7 @@ func (x *Answer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Answer.ProtoReflect.Descriptor instead.
 func (*Answer) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{4}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Answer) GetId() uint64 {
@@ -876,7 +962,7 @@ type ListHosts struct {
 
 func (x *ListHosts) Reset() {
 	*x = ListHosts{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[5]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -888,7 +974,7 @@ func (x *ListHosts) String() string {
 func (*ListHosts) ProtoMessage() {}
 
 func (x *ListHosts) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[5]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -901,7 +987,7 @@ func (x *ListHosts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHosts.ProtoReflect.Descriptor instead.
 func (*ListHosts) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{5}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{6}
 }
 
 type ForgetHostKey struct {
@@ -914,7 +1000,7 @@ type ForgetHostKey struct {
 
 func (x *ForgetHostKey) Reset() {
 	*x = ForgetHostKey{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[6]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -926,7 +1012,7 @@ func (x *ForgetHostKey) String() string {
 func (*ForgetHostKey) ProtoMessage() {}
 
 func (x *ForgetHostKey) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[6]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -939,7 +1025,7 @@ func (x *ForgetHostKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetHostKey.ProtoReflect.Descriptor instead.
 func (*ForgetHostKey) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{6}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ForgetHostKey) GetHost() string {
@@ -958,7 +1044,7 @@ type Detach struct {
 
 func (x *Detach) Reset() {
 	*x = Detach{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[7]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -970,7 +1056,7 @@ func (x *Detach) String() string {
 func (*Detach) ProtoMessage() {}
 
 func (x *Detach) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[7]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -983,7 +1069,7 @@ func (x *Detach) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Detach.ProtoReflect.Descriptor instead.
 func (*Detach) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{7}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Detach) GetTerminalId() uint64 {
@@ -1002,7 +1088,7 @@ type StartOver struct {
 
 func (x *StartOver) Reset() {
 	*x = StartOver{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[8]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1014,7 +1100,7 @@ func (x *StartOver) String() string {
 func (*StartOver) ProtoMessage() {}
 
 func (x *StartOver) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[8]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1027,7 +1113,7 @@ func (x *StartOver) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartOver.ProtoReflect.Descriptor instead.
 func (*StartOver) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{8}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *StartOver) GetTerminalId() uint64 {
@@ -1054,6 +1140,7 @@ type CoreToApp struct {
 	//	*CoreToApp_QuestionWithdrawn
 	//	*CoreToApp_Hosts
 	//	*CoreToApp_HostKeyChanged
+	//	*CoreToApp_KeeperGone
 	Kind          isCoreToApp_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1061,7 +1148,7 @@ type CoreToApp struct {
 
 func (x *CoreToApp) Reset() {
 	*x = CoreToApp{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[9]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1073,7 +1160,7 @@ func (x *CoreToApp) String() string {
 func (*CoreToApp) ProtoMessage() {}
 
 func (x *CoreToApp) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[9]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1086,7 +1173,7 @@ func (x *CoreToApp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoreToApp.ProtoReflect.Descriptor instead.
 func (*CoreToApp) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{9}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CoreToApp) GetKind() isCoreToApp_Kind {
@@ -1204,6 +1291,15 @@ func (x *CoreToApp) GetHostKeyChanged() *HostKeyChanged {
 	return nil
 }
 
+func (x *CoreToApp) GetKeeperGone() *KeeperGone {
+	if x != nil {
+		if x, ok := x.Kind.(*CoreToApp_KeeperGone); ok {
+			return x.KeeperGone
+		}
+	}
+	return nil
+}
+
 type isCoreToApp_Kind interface {
 	isCoreToApp_Kind()
 }
@@ -1264,6 +1360,11 @@ type CoreToApp_HostKeyChanged struct {
 	HostKeyChanged *HostKeyChanged `protobuf:"bytes,12,opt,name=host_key_changed,json=hostKeyChanged,proto3,oneof"`
 }
 
+type CoreToApp_KeeperGone struct {
+	// The keeper a terminal was to attach to on a host is gone; open_failed follows.
+	KeeperGone *KeeperGone `protobuf:"bytes,13,opt,name=keeper_gone,json=keeperGone,proto3,oneof"`
+}
+
 func (*CoreToApp_Ready) isCoreToApp_Kind() {}
 
 func (*CoreToApp_Frame) isCoreToApp_Kind() {}
@@ -1288,6 +1389,62 @@ func (*CoreToApp_Hosts) isCoreToApp_Kind() {}
 
 func (*CoreToApp_HostKeyChanged) isCoreToApp_Kind() {}
 
+func (*CoreToApp_KeeperGone) isCoreToApp_Kind() {}
+
+type KeeperGone struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	TerminalId uint64                 `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	// The host restarted since (its boot differs from OpenHost.host_boot): the shell ended with it,
+	// and the app may offer to open it again. Otherwise it was ended (exit, Close elsewhere).
+	HostRestarted bool `protobuf:"varint,2,opt,name=host_restarted,json=hostRestarted,proto3" json:"host_restarted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KeeperGone) Reset() {
+	*x = KeeperGone{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KeeperGone) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KeeperGone) ProtoMessage() {}
+
+func (x *KeeperGone) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KeeperGone.ProtoReflect.Descriptor instead.
+func (*KeeperGone) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *KeeperGone) GetTerminalId() uint64 {
+	if x != nil {
+		return x.TerminalId
+	}
+	return 0
+}
+
+func (x *KeeperGone) GetHostRestarted() bool {
+	if x != nil {
+		return x.HostRestarted
+	}
+	return false
+}
+
 // Something the core needs to go on connecting a terminal's link.
 type Question struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
@@ -1309,7 +1466,7 @@ type Question struct {
 
 func (x *Question) Reset() {
 	*x = Question{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[10]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1321,7 +1478,7 @@ func (x *Question) String() string {
 func (*Question) ProtoMessage() {}
 
 func (x *Question) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[10]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1334,7 +1491,7 @@ func (x *Question) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Question.ProtoReflect.Descriptor instead.
 func (*Question) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{10}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Question) GetId() uint64 {
@@ -1441,7 +1598,7 @@ type HostKeyQuestion struct {
 
 func (x *HostKeyQuestion) Reset() {
 	*x = HostKeyQuestion{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[11]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1453,7 +1610,7 @@ func (x *HostKeyQuestion) String() string {
 func (*HostKeyQuestion) ProtoMessage() {}
 
 func (x *HostKeyQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[11]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1466,7 +1623,7 @@ func (x *HostKeyQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostKeyQuestion.ProtoReflect.Descriptor instead.
 func (*HostKeyQuestion) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{11}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *HostKeyQuestion) GetAlgorithm() string {
@@ -1501,7 +1658,7 @@ type SecretQuestion struct {
 
 func (x *SecretQuestion) Reset() {
 	*x = SecretQuestion{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[12]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1513,7 +1670,7 @@ func (x *SecretQuestion) String() string {
 func (*SecretQuestion) ProtoMessage() {}
 
 func (x *SecretQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[12]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1526,7 +1683,7 @@ func (x *SecretQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretQuestion.ProtoReflect.Descriptor instead.
 func (*SecretQuestion) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{12}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SecretQuestion) GetKind() SecretQuestion_Kind {
@@ -1575,7 +1732,7 @@ type SignQuestion struct {
 
 func (x *SignQuestion) Reset() {
 	*x = SignQuestion{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[13]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1587,7 +1744,7 @@ func (x *SignQuestion) String() string {
 func (*SignQuestion) ProtoMessage() {}
 
 func (x *SignQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[13]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1600,7 +1757,7 @@ func (x *SignQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignQuestion.ProtoReflect.Descriptor instead.
 func (*SignQuestion) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{13}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SignQuestion) GetData() []byte {
@@ -1622,7 +1779,7 @@ type InstallKeyQuestion struct {
 
 func (x *InstallKeyQuestion) Reset() {
 	*x = InstallKeyQuestion{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[14]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1634,7 +1791,7 @@ func (x *InstallKeyQuestion) String() string {
 func (*InstallKeyQuestion) ProtoMessage() {}
 
 func (x *InstallKeyQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[14]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1647,7 +1804,7 @@ func (x *InstallKeyQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallKeyQuestion.ProtoReflect.Descriptor instead.
 func (*InstallKeyQuestion) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{14}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *InstallKeyQuestion) GetFingerprint() string {
@@ -1666,7 +1823,7 @@ type QuestionWithdrawn struct {
 
 func (x *QuestionWithdrawn) Reset() {
 	*x = QuestionWithdrawn{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[15]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1678,7 +1835,7 @@ func (x *QuestionWithdrawn) String() string {
 func (*QuestionWithdrawn) ProtoMessage() {}
 
 func (x *QuestionWithdrawn) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[15]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1691,7 +1848,7 @@ func (x *QuestionWithdrawn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuestionWithdrawn.ProtoReflect.Descriptor instead.
 func (*QuestionWithdrawn) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{15}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *QuestionWithdrawn) GetId() uint64 {
@@ -1713,7 +1870,7 @@ type Hosts struct {
 
 func (x *Hosts) Reset() {
 	*x = Hosts{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[16]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1725,7 +1882,7 @@ func (x *Hosts) String() string {
 func (*Hosts) ProtoMessage() {}
 
 func (x *Hosts) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[16]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1738,7 +1895,7 @@ func (x *Hosts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hosts.ProtoReflect.Descriptor instead.
 func (*Hosts) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{16}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Hosts) GetHosts() []*ConfigHost {
@@ -1772,7 +1929,7 @@ type ConfigHost struct {
 
 func (x *ConfigHost) Reset() {
 	*x = ConfigHost{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[17]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1784,7 +1941,7 @@ func (x *ConfigHost) String() string {
 func (*ConfigHost) ProtoMessage() {}
 
 func (x *ConfigHost) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[17]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1797,7 +1954,7 @@ func (x *ConfigHost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigHost.ProtoReflect.Descriptor instead.
 func (*ConfigHost) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{17}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ConfigHost) GetAlias() string {
@@ -1857,7 +2014,7 @@ type HostKeyChanged struct {
 
 func (x *HostKeyChanged) Reset() {
 	*x = HostKeyChanged{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[18]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1869,7 +2026,7 @@ func (x *HostKeyChanged) String() string {
 func (*HostKeyChanged) ProtoMessage() {}
 
 func (x *HostKeyChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[18]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1882,7 +2039,7 @@ func (x *HostKeyChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostKeyChanged.ProtoReflect.Descriptor instead.
 func (*HostKeyChanged) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{18}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *HostKeyChanged) GetTerminalId() uint64 {
@@ -1920,20 +2077,23 @@ func (x *HostKeyChanged) GetTrustedFingerprint() string {
 	return ""
 }
 
-// A terminal is open on its link.
+// A terminal is open on its link — first, and again each time a terminal in a keeper on a host
+// connects again after its link was lost.
 type Opened struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	TerminalId uint64                 `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
 	// The keeper that holds its program, to attach to again later (TerminalOpen.adopt); empty for a
 	// link without one.
-	KeeperId      string `protobuf:"bytes,2,opt,name=keeper_id,json=keeperId,proto3" json:"keeper_id,omitempty"`
+	KeeperId string `protobuf:"bytes,2,opt,name=keeper_id,json=keeperId,proto3" json:"keeper_id,omitempty"`
+	// For a keeper on a host: the host's boot (OpenHost.host_boot).
+	HostBoot      string `protobuf:"bytes,3,opt,name=host_boot,json=hostBoot,proto3" json:"host_boot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Opened) Reset() {
 	*x = Opened{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[19]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1945,7 +2105,7 @@ func (x *Opened) String() string {
 func (*Opened) ProtoMessage() {}
 
 func (x *Opened) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[19]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1958,7 +2118,7 @@ func (x *Opened) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Opened.ProtoReflect.Descriptor instead.
 func (*Opened) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{19}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *Opened) GetTerminalId() uint64 {
@@ -1971,6 +2131,13 @@ func (x *Opened) GetTerminalId() uint64 {
 func (x *Opened) GetKeeperId() string {
 	if x != nil {
 		return x.KeeperId
+	}
+	return ""
+}
+
+func (x *Opened) GetHostBoot() string {
+	if x != nil {
+		return x.HostBoot
 	}
 	return ""
 }
@@ -1992,7 +2159,7 @@ type Ready struct {
 
 func (x *Ready) Reset() {
 	*x = Ready{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[20]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2004,7 +2171,7 @@ func (x *Ready) String() string {
 func (*Ready) ProtoMessage() {}
 
 func (x *Ready) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[20]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2017,7 +2184,7 @@ func (x *Ready) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ready.ProtoReflect.Descriptor instead.
 func (*Ready) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{20}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Ready) GetKept() []*v1.KeptTerminal {
@@ -2050,7 +2217,7 @@ type Clipboard struct {
 
 func (x *Clipboard) Reset() {
 	*x = Clipboard{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[21]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2062,7 +2229,7 @@ func (x *Clipboard) String() string {
 func (*Clipboard) ProtoMessage() {}
 
 func (x *Clipboard) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[21]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2075,7 +2242,7 @@ func (x *Clipboard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Clipboard.ProtoReflect.Descriptor instead.
 func (*Clipboard) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{21}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Clipboard) GetText() string {
@@ -2091,14 +2258,17 @@ type Lost struct {
 	// Another client took the terminal's keeper over: its program still runs.
 	TakenOver bool `protobuf:"varint,2,opt,name=taken_over,json=takenOver,proto3" json:"taken_over,omitempty"`
 	// Otherwise, what ended the link.
-	Reason        string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The terminal's program is in a keeper on a host, and the core is connecting again by itself;
+	// Opened follows when it is back.
+	Reconnecting  bool `protobuf:"varint,4,opt,name=reconnecting,proto3" json:"reconnecting,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Lost) Reset() {
 	*x = Lost{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[22]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2110,7 +2280,7 @@ func (x *Lost) String() string {
 func (*Lost) ProtoMessage() {}
 
 func (x *Lost) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[22]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2123,7 +2293,7 @@ func (x *Lost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Lost.ProtoReflect.Descriptor instead.
 func (*Lost) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{22}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Lost) GetTerminalId() uint64 {
@@ -2147,6 +2317,13 @@ func (x *Lost) GetReason() string {
 	return ""
 }
 
+func (x *Lost) GetReconnecting() bool {
+	if x != nil {
+		return x.Reconnecting
+	}
+	return false
+}
+
 type Log struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Level         Log_Level              `protobuf:"varint,1,opt,name=level,proto3,enum=sdterm.core.v1.Log_Level" json:"level,omitempty"`
@@ -2157,7 +2334,7 @@ type Log struct {
 
 func (x *Log) Reset() {
 	*x = Log{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[23]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2169,7 +2346,7 @@ func (x *Log) String() string {
 func (*Log) ProtoMessage() {}
 
 func (x *Log) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[23]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2182,7 +2359,7 @@ func (x *Log) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Log.ProtoReflect.Descriptor instead.
 func (*Log) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{23}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Log) GetLevel() Log_Level {
@@ -2203,7 +2380,7 @@ var File_sdterm_core_v1_core_proto protoreflect.FileDescriptor
 
 const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\n" +
-	"\x19sdterm/core/v1/core.proto\x12\x0esdterm.core.v1\x1a\x1aterminal/v1/terminal.proto\"\x94\x06\n" +
+	"\x19sdterm/core/v1/core.proto\x12\x0esdterm.core.v1\x1a\x1aterminal/v1/terminal.proto\"\xe5\x06\n" +
 	"\tAppToCore\x12-\n" +
 	"\x05start\x18\x01 \x01(\v2\x15.sdterm.core.v1.StartH\x00R\x05start\x12:\n" +
 	"\n" +
@@ -2222,8 +2399,9 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\x06answer\x18\f \x01(\v2\x16.sdterm.core.v1.AnswerH\x00R\x06answer\x12:\n" +
 	"\n" +
 	"list_hosts\x18\r \x01(\v2\x19.sdterm.core.v1.ListHostsH\x00R\tlistHosts\x12G\n" +
-	"\x0fforget_host_key\x18\x0e \x01(\v2\x1d.sdterm.core.v1.ForgetHostKeyH\x00R\rforgetHostKeyB\x06\n" +
-	"\x04kind\"\xf1\x03\n" +
+	"\x0fforget_host_key\x18\x0e \x01(\v2\x1d.sdterm.core.v1.ForgetHostKeyH\x00R\rforgetHostKey\x12O\n" +
+	"\x11check_connections\x18\x0f \x01(\v2 .sdterm.core.v1.CheckConnectionsH\x00R\x10checkConnectionsB\x06\n" +
+	"\x04kind\"\x94\x04\n" +
 	"\x05Start\x12\x19\n" +
 	"\bapp_name\x18\x01 \x01(\tR\aappName\x12\x1f\n" +
 	"\vapp_version\x18\x02 \x01(\tR\n" +
@@ -2244,16 +2422,20 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"knownHosts\x12\x1d\n" +
 	"\n" +
 	"device_key\x18\r \x01(\tR\tdeviceKey\x12.\n" +
-	"\x13retired_device_keys\x18\x0e \x03(\tR\x11retiredDeviceKeys\"\x82\x01\n" +
+	"\x13retired_device_keys\x18\x0e \x03(\tR\x11retiredDeviceKeys\x12!\n" +
+	"\fhost_keepers\x18\x0f \x01(\tR\vhostKeepers\"\x9a\x01\n" +
 	"\vDestination\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04user\x18\x02 \x01(\tR\x04user\x12\x12\n" +
 	"\x04port\x18\x03 \x01(\rR\x04port\x12\x12\n" +
 	"\x04jump\x18\x04 \x01(\tR\x04jump\x12#\n" +
-	"\rforward_agent\x18\x05 \x01(\bR\fforwardAgent\"\x80\x01\n" +
+	"\rforward_agent\x18\x05 \x01(\bR\fforwardAgent\x12\x16\n" +
+	"\x06keeper\x18\x06 \x01(\bR\x06keeper\"\x9d\x01\n" +
 	"\bOpenHost\x125\n" +
 	"\bterminal\x18\x01 \x01(\v2\x19.terminal.v1.TerminalOpenR\bterminal\x12=\n" +
-	"\vdestination\x18\x02 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\"\x84\x01\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\x12\x1b\n" +
+	"\thost_boot\x18\x03 \x01(\tR\bhostBoot\"\x12\n" +
+	"\x10CheckConnections\"\x84\x01\n" +
 	"\x06Answer\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x12\n" +
 	"\x03yes\x18\x02 \x01(\bH\x00R\x03yes\x12\x14\n" +
@@ -2269,7 +2451,7 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"terminalId\",\n" +
 	"\tStartOver\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
-	"terminalId\"\xaa\x05\n" +
+	"terminalId\"\xe9\x05\n" +
 	"\tCoreToApp\x12-\n" +
 	"\x05ready\x18\x01 \x01(\v2\x15.sdterm.core.v1.ReadyH\x00R\x05ready\x122\n" +
 	"\x05frame\x18\x02 \x01(\v2\x1a.terminal.v1.TerminalFrameH\x00R\x05frame\x122\n" +
@@ -2283,8 +2465,15 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\x12question_withdrawn\x18\n" +
 	" \x01(\v2!.sdterm.core.v1.QuestionWithdrawnH\x00R\x11questionWithdrawn\x12-\n" +
 	"\x05hosts\x18\v \x01(\v2\x15.sdterm.core.v1.HostsH\x00R\x05hosts\x12J\n" +
-	"\x10host_key_changed\x18\f \x01(\v2\x1e.sdterm.core.v1.HostKeyChangedH\x00R\x0ehostKeyChangedB\x06\n" +
-	"\x04kind\"\xca\x02\n" +
+	"\x10host_key_changed\x18\f \x01(\v2\x1e.sdterm.core.v1.HostKeyChangedH\x00R\x0ehostKeyChanged\x12=\n" +
+	"\vkeeper_gone\x18\r \x01(\v2\x1a.sdterm.core.v1.KeeperGoneH\x00R\n" +
+	"keeperGoneB\x06\n" +
+	"\x04kind\"T\n" +
+	"\n" +
+	"KeeperGone\x12\x1f\n" +
+	"\vterminal_id\x18\x01 \x01(\x04R\n" +
+	"terminalId\x12%\n" +
+	"\x0ehost_restarted\x18\x02 \x01(\bR\rhostRestarted\"\xca\x02\n" +
 	"\bQuestion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x1f\n" +
 	"\vterminal_id\x18\x02 \x01(\x04R\n" +
@@ -2334,23 +2523,25 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x1c\n" +
 	"\talgorithm\x18\x03 \x01(\tR\talgorithm\x12 \n" +
 	"\vfingerprint\x18\x04 \x01(\tR\vfingerprint\x12/\n" +
-	"\x13trusted_fingerprint\x18\x05 \x01(\tR\x12trustedFingerprint\"F\n" +
+	"\x13trusted_fingerprint\x18\x05 \x01(\tR\x12trustedFingerprint\"c\n" +
 	"\x06Opened\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x1b\n" +
-	"\tkeeper_id\x18\x02 \x01(\tR\bkeeperId\"\x8a\x01\n" +
+	"\tkeeper_id\x18\x02 \x01(\tR\bkeeperId\x12\x1b\n" +
+	"\thost_boot\x18\x03 \x01(\tR\bhostBoot\"\x8a\x01\n" +
 	"\x05Ready\x12-\n" +
 	"\x04kept\x18\x01 \x03(\v2\x19.terminal.v1.KeptTerminalR\x04kept\x12+\n" +
 	"\x11local_unavailable\x18\x02 \x01(\tR\x10localUnavailable\x12%\n" +
 	"\x0eprevious_crash\x18\x03 \x01(\tR\rpreviousCrash\"\x1f\n" +
 	"\tClipboard\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"^\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\x82\x01\n" +
 	"\x04Lost\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x1d\n" +
 	"\n" +
 	"taken_over\x18\x02 \x01(\bR\ttakenOver\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"\xb3\x01\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\"\n" +
+	"\freconnecting\x18\x04 \x01(\bR\freconnecting\"\xb3\x01\n" +
 	"\x03Log\x12/\n" +
 	"\x05level\x18\x01 \x01(\x0e2\x19.sdterm.core.v1.Log.LevelR\x05level\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"a\n" +
@@ -2376,7 +2567,7 @@ func file_sdterm_core_v1_core_proto_rawDescGZIP() []byte {
 }
 
 var file_sdterm_core_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_sdterm_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_sdterm_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_sdterm_core_v1_core_proto_goTypes = []any{
 	(SecretQuestion_Kind)(0),   // 0: sdterm.core.v1.SecretQuestion.Kind
 	(Log_Level)(0),             // 1: sdterm.core.v1.Log.Level
@@ -2384,80 +2575,84 @@ var file_sdterm_core_v1_core_proto_goTypes = []any{
 	(*Start)(nil),              // 3: sdterm.core.v1.Start
 	(*Destination)(nil),        // 4: sdterm.core.v1.Destination
 	(*OpenHost)(nil),           // 5: sdterm.core.v1.OpenHost
-	(*Answer)(nil),             // 6: sdterm.core.v1.Answer
-	(*ListHosts)(nil),          // 7: sdterm.core.v1.ListHosts
-	(*ForgetHostKey)(nil),      // 8: sdterm.core.v1.ForgetHostKey
-	(*Detach)(nil),             // 9: sdterm.core.v1.Detach
-	(*StartOver)(nil),          // 10: sdterm.core.v1.StartOver
-	(*CoreToApp)(nil),          // 11: sdterm.core.v1.CoreToApp
-	(*Question)(nil),           // 12: sdterm.core.v1.Question
-	(*HostKeyQuestion)(nil),    // 13: sdterm.core.v1.HostKeyQuestion
-	(*SecretQuestion)(nil),     // 14: sdterm.core.v1.SecretQuestion
-	(*SignQuestion)(nil),       // 15: sdterm.core.v1.SignQuestion
-	(*InstallKeyQuestion)(nil), // 16: sdterm.core.v1.InstallKeyQuestion
-	(*QuestionWithdrawn)(nil),  // 17: sdterm.core.v1.QuestionWithdrawn
-	(*Hosts)(nil),              // 18: sdterm.core.v1.Hosts
-	(*ConfigHost)(nil),         // 19: sdterm.core.v1.ConfigHost
-	(*HostKeyChanged)(nil),     // 20: sdterm.core.v1.HostKeyChanged
-	(*Opened)(nil),             // 21: sdterm.core.v1.Opened
-	(*Ready)(nil),              // 22: sdterm.core.v1.Ready
-	(*Clipboard)(nil),          // 23: sdterm.core.v1.Clipboard
-	(*Lost)(nil),               // 24: sdterm.core.v1.Lost
-	(*Log)(nil),                // 25: sdterm.core.v1.Log
-	(*v1.TerminalOpen)(nil),    // 26: terminal.v1.TerminalOpen
-	(*v1.TerminalInput)(nil),   // 27: terminal.v1.TerminalInput
-	(*v1.TerminalResize)(nil),  // 28: terminal.v1.TerminalResize
-	(*v1.TerminalAck)(nil),     // 29: terminal.v1.TerminalAck
-	(*v1.TerminalWrite)(nil),   // 30: terminal.v1.TerminalWrite
-	(*v1.TerminalClose)(nil),   // 31: terminal.v1.TerminalClose
-	(*v1.TerminalColors)(nil),  // 32: terminal.v1.TerminalColors
-	(*v1.TerminalFrame)(nil),   // 33: terminal.v1.TerminalFrame
-	(*v1.TerminalEvent)(nil),   // 34: terminal.v1.TerminalEvent
-	(*v1.TerminalClosed)(nil),  // 35: terminal.v1.TerminalClosed
-	(*v1.KeptTerminal)(nil),    // 36: terminal.v1.KeptTerminal
+	(*CheckConnections)(nil),   // 6: sdterm.core.v1.CheckConnections
+	(*Answer)(nil),             // 7: sdterm.core.v1.Answer
+	(*ListHosts)(nil),          // 8: sdterm.core.v1.ListHosts
+	(*ForgetHostKey)(nil),      // 9: sdterm.core.v1.ForgetHostKey
+	(*Detach)(nil),             // 10: sdterm.core.v1.Detach
+	(*StartOver)(nil),          // 11: sdterm.core.v1.StartOver
+	(*CoreToApp)(nil),          // 12: sdterm.core.v1.CoreToApp
+	(*KeeperGone)(nil),         // 13: sdterm.core.v1.KeeperGone
+	(*Question)(nil),           // 14: sdterm.core.v1.Question
+	(*HostKeyQuestion)(nil),    // 15: sdterm.core.v1.HostKeyQuestion
+	(*SecretQuestion)(nil),     // 16: sdterm.core.v1.SecretQuestion
+	(*SignQuestion)(nil),       // 17: sdterm.core.v1.SignQuestion
+	(*InstallKeyQuestion)(nil), // 18: sdterm.core.v1.InstallKeyQuestion
+	(*QuestionWithdrawn)(nil),  // 19: sdterm.core.v1.QuestionWithdrawn
+	(*Hosts)(nil),              // 20: sdterm.core.v1.Hosts
+	(*ConfigHost)(nil),         // 21: sdterm.core.v1.ConfigHost
+	(*HostKeyChanged)(nil),     // 22: sdterm.core.v1.HostKeyChanged
+	(*Opened)(nil),             // 23: sdterm.core.v1.Opened
+	(*Ready)(nil),              // 24: sdterm.core.v1.Ready
+	(*Clipboard)(nil),          // 25: sdterm.core.v1.Clipboard
+	(*Lost)(nil),               // 26: sdterm.core.v1.Lost
+	(*Log)(nil),                // 27: sdterm.core.v1.Log
+	(*v1.TerminalOpen)(nil),    // 28: terminal.v1.TerminalOpen
+	(*v1.TerminalInput)(nil),   // 29: terminal.v1.TerminalInput
+	(*v1.TerminalResize)(nil),  // 30: terminal.v1.TerminalResize
+	(*v1.TerminalAck)(nil),     // 31: terminal.v1.TerminalAck
+	(*v1.TerminalWrite)(nil),   // 32: terminal.v1.TerminalWrite
+	(*v1.TerminalClose)(nil),   // 33: terminal.v1.TerminalClose
+	(*v1.TerminalColors)(nil),  // 34: terminal.v1.TerminalColors
+	(*v1.TerminalFrame)(nil),   // 35: terminal.v1.TerminalFrame
+	(*v1.TerminalEvent)(nil),   // 36: terminal.v1.TerminalEvent
+	(*v1.TerminalClosed)(nil),  // 37: terminal.v1.TerminalClosed
+	(*v1.KeptTerminal)(nil),    // 38: terminal.v1.KeptTerminal
 }
 var file_sdterm_core_v1_core_proto_depIdxs = []int32{
 	3,  // 0: sdterm.core.v1.AppToCore.start:type_name -> sdterm.core.v1.Start
-	26, // 1: sdterm.core.v1.AppToCore.open_local:type_name -> terminal.v1.TerminalOpen
-	27, // 2: sdterm.core.v1.AppToCore.input:type_name -> terminal.v1.TerminalInput
-	28, // 3: sdterm.core.v1.AppToCore.resize:type_name -> terminal.v1.TerminalResize
-	29, // 4: sdterm.core.v1.AppToCore.ack:type_name -> terminal.v1.TerminalAck
-	30, // 5: sdterm.core.v1.AppToCore.write:type_name -> terminal.v1.TerminalWrite
-	31, // 6: sdterm.core.v1.AppToCore.close:type_name -> terminal.v1.TerminalClose
-	9,  // 7: sdterm.core.v1.AppToCore.detach:type_name -> sdterm.core.v1.Detach
-	32, // 8: sdterm.core.v1.AppToCore.colors:type_name -> terminal.v1.TerminalColors
-	10, // 9: sdterm.core.v1.AppToCore.start_over:type_name -> sdterm.core.v1.StartOver
+	28, // 1: sdterm.core.v1.AppToCore.open_local:type_name -> terminal.v1.TerminalOpen
+	29, // 2: sdterm.core.v1.AppToCore.input:type_name -> terminal.v1.TerminalInput
+	30, // 3: sdterm.core.v1.AppToCore.resize:type_name -> terminal.v1.TerminalResize
+	31, // 4: sdterm.core.v1.AppToCore.ack:type_name -> terminal.v1.TerminalAck
+	32, // 5: sdterm.core.v1.AppToCore.write:type_name -> terminal.v1.TerminalWrite
+	33, // 6: sdterm.core.v1.AppToCore.close:type_name -> terminal.v1.TerminalClose
+	10, // 7: sdterm.core.v1.AppToCore.detach:type_name -> sdterm.core.v1.Detach
+	34, // 8: sdterm.core.v1.AppToCore.colors:type_name -> terminal.v1.TerminalColors
+	11, // 9: sdterm.core.v1.AppToCore.start_over:type_name -> sdterm.core.v1.StartOver
 	5,  // 10: sdterm.core.v1.AppToCore.open_host:type_name -> sdterm.core.v1.OpenHost
-	6,  // 11: sdterm.core.v1.AppToCore.answer:type_name -> sdterm.core.v1.Answer
-	7,  // 12: sdterm.core.v1.AppToCore.list_hosts:type_name -> sdterm.core.v1.ListHosts
-	8,  // 13: sdterm.core.v1.AppToCore.forget_host_key:type_name -> sdterm.core.v1.ForgetHostKey
-	26, // 14: sdterm.core.v1.OpenHost.terminal:type_name -> terminal.v1.TerminalOpen
-	4,  // 15: sdterm.core.v1.OpenHost.destination:type_name -> sdterm.core.v1.Destination
-	22, // 16: sdterm.core.v1.CoreToApp.ready:type_name -> sdterm.core.v1.Ready
-	33, // 17: sdterm.core.v1.CoreToApp.frame:type_name -> terminal.v1.TerminalFrame
-	34, // 18: sdterm.core.v1.CoreToApp.event:type_name -> terminal.v1.TerminalEvent
-	35, // 19: sdterm.core.v1.CoreToApp.closed:type_name -> terminal.v1.TerminalClosed
-	23, // 20: sdterm.core.v1.CoreToApp.clipboard:type_name -> sdterm.core.v1.Clipboard
-	24, // 21: sdterm.core.v1.CoreToApp.lost:type_name -> sdterm.core.v1.Lost
-	25, // 22: sdterm.core.v1.CoreToApp.log:type_name -> sdterm.core.v1.Log
-	21, // 23: sdterm.core.v1.CoreToApp.opened:type_name -> sdterm.core.v1.Opened
-	12, // 24: sdterm.core.v1.CoreToApp.question:type_name -> sdterm.core.v1.Question
-	17, // 25: sdterm.core.v1.CoreToApp.question_withdrawn:type_name -> sdterm.core.v1.QuestionWithdrawn
-	18, // 26: sdterm.core.v1.CoreToApp.hosts:type_name -> sdterm.core.v1.Hosts
-	20, // 27: sdterm.core.v1.CoreToApp.host_key_changed:type_name -> sdterm.core.v1.HostKeyChanged
-	13, // 28: sdterm.core.v1.Question.host_key:type_name -> sdterm.core.v1.HostKeyQuestion
-	14, // 29: sdterm.core.v1.Question.secret:type_name -> sdterm.core.v1.SecretQuestion
-	15, // 30: sdterm.core.v1.Question.sign:type_name -> sdterm.core.v1.SignQuestion
-	16, // 31: sdterm.core.v1.Question.install_key:type_name -> sdterm.core.v1.InstallKeyQuestion
-	0,  // 32: sdterm.core.v1.SecretQuestion.kind:type_name -> sdterm.core.v1.SecretQuestion.Kind
-	19, // 33: sdterm.core.v1.Hosts.hosts:type_name -> sdterm.core.v1.ConfigHost
-	36, // 34: sdterm.core.v1.Ready.kept:type_name -> terminal.v1.KeptTerminal
-	1,  // 35: sdterm.core.v1.Log.level:type_name -> sdterm.core.v1.Log.Level
-	36, // [36:36] is the sub-list for method output_type
-	36, // [36:36] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	7,  // 11: sdterm.core.v1.AppToCore.answer:type_name -> sdterm.core.v1.Answer
+	8,  // 12: sdterm.core.v1.AppToCore.list_hosts:type_name -> sdterm.core.v1.ListHosts
+	9,  // 13: sdterm.core.v1.AppToCore.forget_host_key:type_name -> sdterm.core.v1.ForgetHostKey
+	6,  // 14: sdterm.core.v1.AppToCore.check_connections:type_name -> sdterm.core.v1.CheckConnections
+	28, // 15: sdterm.core.v1.OpenHost.terminal:type_name -> terminal.v1.TerminalOpen
+	4,  // 16: sdterm.core.v1.OpenHost.destination:type_name -> sdterm.core.v1.Destination
+	24, // 17: sdterm.core.v1.CoreToApp.ready:type_name -> sdterm.core.v1.Ready
+	35, // 18: sdterm.core.v1.CoreToApp.frame:type_name -> terminal.v1.TerminalFrame
+	36, // 19: sdterm.core.v1.CoreToApp.event:type_name -> terminal.v1.TerminalEvent
+	37, // 20: sdterm.core.v1.CoreToApp.closed:type_name -> terminal.v1.TerminalClosed
+	25, // 21: sdterm.core.v1.CoreToApp.clipboard:type_name -> sdterm.core.v1.Clipboard
+	26, // 22: sdterm.core.v1.CoreToApp.lost:type_name -> sdterm.core.v1.Lost
+	27, // 23: sdterm.core.v1.CoreToApp.log:type_name -> sdterm.core.v1.Log
+	23, // 24: sdterm.core.v1.CoreToApp.opened:type_name -> sdterm.core.v1.Opened
+	14, // 25: sdterm.core.v1.CoreToApp.question:type_name -> sdterm.core.v1.Question
+	19, // 26: sdterm.core.v1.CoreToApp.question_withdrawn:type_name -> sdterm.core.v1.QuestionWithdrawn
+	20, // 27: sdterm.core.v1.CoreToApp.hosts:type_name -> sdterm.core.v1.Hosts
+	22, // 28: sdterm.core.v1.CoreToApp.host_key_changed:type_name -> sdterm.core.v1.HostKeyChanged
+	13, // 29: sdterm.core.v1.CoreToApp.keeper_gone:type_name -> sdterm.core.v1.KeeperGone
+	15, // 30: sdterm.core.v1.Question.host_key:type_name -> sdterm.core.v1.HostKeyQuestion
+	16, // 31: sdterm.core.v1.Question.secret:type_name -> sdterm.core.v1.SecretQuestion
+	17, // 32: sdterm.core.v1.Question.sign:type_name -> sdterm.core.v1.SignQuestion
+	18, // 33: sdterm.core.v1.Question.install_key:type_name -> sdterm.core.v1.InstallKeyQuestion
+	0,  // 34: sdterm.core.v1.SecretQuestion.kind:type_name -> sdterm.core.v1.SecretQuestion.Kind
+	21, // 35: sdterm.core.v1.Hosts.hosts:type_name -> sdterm.core.v1.ConfigHost
+	38, // 36: sdterm.core.v1.Ready.kept:type_name -> terminal.v1.KeptTerminal
+	1,  // 37: sdterm.core.v1.Log.level:type_name -> sdterm.core.v1.Log.Level
+	38, // [38:38] is the sub-list for method output_type
+	38, // [38:38] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_sdterm_core_v1_core_proto_init() }
@@ -2480,14 +2675,15 @@ func file_sdterm_core_v1_core_proto_init() {
 		(*AppToCore_Answer)(nil),
 		(*AppToCore_ListHosts)(nil),
 		(*AppToCore_ForgetHostKey)(nil),
+		(*AppToCore_CheckConnections)(nil),
 	}
-	file_sdterm_core_v1_core_proto_msgTypes[4].OneofWrappers = []any{
+	file_sdterm_core_v1_core_proto_msgTypes[5].OneofWrappers = []any{
 		(*Answer_Yes)(nil),
 		(*Answer_Text)(nil),
 		(*Answer_Signature)(nil),
 		(*Answer_Cancel)(nil),
 	}
-	file_sdterm_core_v1_core_proto_msgTypes[9].OneofWrappers = []any{
+	file_sdterm_core_v1_core_proto_msgTypes[10].OneofWrappers = []any{
 		(*CoreToApp_Ready)(nil),
 		(*CoreToApp_Frame)(nil),
 		(*CoreToApp_Event)(nil),
@@ -2500,8 +2696,9 @@ func file_sdterm_core_v1_core_proto_init() {
 		(*CoreToApp_QuestionWithdrawn)(nil),
 		(*CoreToApp_Hosts)(nil),
 		(*CoreToApp_HostKeyChanged)(nil),
+		(*CoreToApp_KeeperGone)(nil),
 	}
-	file_sdterm_core_v1_core_proto_msgTypes[10].OneofWrappers = []any{
+	file_sdterm_core_v1_core_proto_msgTypes[12].OneofWrappers = []any{
 		(*Question_HostKey)(nil),
 		(*Question_Secret)(nil),
 		(*Question_Sign)(nil),
@@ -2513,7 +2710,7 @@ func file_sdterm_core_v1_core_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sdterm_core_v1_core_proto_rawDesc), len(file_sdterm_core_v1_core_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   24,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

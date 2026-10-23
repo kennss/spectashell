@@ -13,6 +13,9 @@
 // - Keepalives: every AliveInterval (ServerAliveInterval; 15 seconds by default — OpenSSH sends
 //   none by default, but a terminal must notice a dead connection to say so), and the connection
 //   is closed after aliveMisses unanswered, as OpenSSH's ServerAliveCountMax.
+// - A connection is marked ended the moment a read from under it fails (watchedConn) — before x/crypto
+//   tells its channels — so a terminal that saw its shell's channel end never gets the dead
+//   connection again from the pool.
 // - The agent of the last hop is kept for forwarding (shell.go); every agent connection made
 //   while logging in is closed with the connection.
 
@@ -55,6 +58,8 @@ type Client struct {
 	// Agent is the agent the last hop's login used, for forwarding; nil: none.
 	Agent agent.ExtendedAgent
 
+	// mu guards chain and closers: a connection under them can end while Dial still adds to them.
+	mu        sync.Mutex
 	chain     []*ssh.Client
 	closers   []io.Closer
 	done      chan struct{}
@@ -78,7 +83,7 @@ func (d *Dialer) Dial(ctx context.Context, hops []Hop, p Prompter) (*Client, err
 		var err error
 		switch {
 		case i > 0:
-			conn, err = c.chain[i-1].DialContext(ctx, "tcp", hop.Address())
+			conn, err = c.Client.DialContext(ctx, "tcp", hop.Address())
 		case hop.ProxyCommand != "":
 			conn, err = proxyCommand(ctx, hop.ProxyCommand)
 		default:
@@ -91,10 +96,13 @@ func (d *Dialer) Dial(ctx context.Context, hops []Hop, p Prompter) (*Client, err
 		if err != nil {
 			return fail(fmt.Errorf("%s: %w", hop.Label(), err))
 		}
+		conn = &watchedConn{Conn: conn, ended: c.Close}
 		login := &Login{}
 		methods, ag, agentConn := authMethods(ctx, hop, d.Keys, p, login)
 		if agentConn != nil {
+			c.mu.Lock()
 			c.closers = append(c.closers, agentConn)
+			c.mu.Unlock()
 		}
 		config := &ssh.ClientConfig{User: hop.User, Auth: methods, ClientVersion: d.ClientVersion,
 			HostKeyCallback:   d.KnownHosts.callback(ctx, hop, p),
@@ -110,7 +118,9 @@ func (d *Dialer) Dial(ctx context.Context, hops []Hop, p Prompter) (*Client, err
 			return fail(loginError(hop, err))
 		}
 		client := ssh.NewClient(sc, chans, reqs)
+		c.mu.Lock()
 		c.chain = append(c.chain, client)
+		c.mu.Unlock()
 		c.Client, c.Hop, c.Login, c.Agent = client, hop, login, ag
 	}
 	go func() {
@@ -119,6 +129,21 @@ func (d *Dialer) Dial(ctx context.Context, hops []Hop, p Prompter) (*Client, err
 	}()
 	go c.keepAlive()
 	return c, nil
+}
+
+// watchedConn ends its connection when a read from it fails.
+type watchedConn struct {
+	net.Conn
+	ended func()
+	once  sync.Once
+}
+
+func (w *watchedConn) Read(b []byte) (int, error) {
+	n, err := w.Conn.Read(b)
+	if err != nil {
+		w.once.Do(w.ended)
+	}
+	return n, err
 }
 
 // loginError says what went wrong in words the user can act on, keeping x/crypto's.
@@ -136,6 +161,16 @@ func loginError(hop Hop, err error) error {
 // Done is closed when the connection has ended.
 func (c *Client) Done() <-chan struct{} { return c.done }
 
+// ended says whether the connection has ended.
+func (c *Client) ended() bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+		return false
+	}
+}
+
 // Close ends the connection and every hop under it.
 func (c *Client) Close() {
 	c.closeOnce.Do(func() {
@@ -145,6 +180,8 @@ func (c *Client) Close() {
 }
 
 func (c *Client) closeAll() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	for i := len(c.chain) - 1; i >= 0; i-- {
 		c.chain[i].Close()
 	}
@@ -189,6 +226,24 @@ func (c *Client) keepAlive() {
 				return
 			}
 		}
+	}
+}
+
+// Check closes the connection unless the host answers a keepalive within timeout.
+func (c *Client) Check(timeout time.Duration) {
+	answered := make(chan error, 1)
+	go func() {
+		_, _, err := c.SendRequest("keepalive@openssh.com", true, nil)
+		answered <- err
+	}()
+	select {
+	case err := <-answered:
+		if err != nil {
+			c.Close()
+		}
+	case <-time.After(timeout):
+		c.Close()
+	case <-c.done:
 	}
 }
 

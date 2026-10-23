@@ -33,6 +33,12 @@ import (
 // file and a device key.
 func (a *app) startWithSSH(box, wall *sshtest.Server) (deviceLine string) {
 	a.t.Helper()
+	return a.startWithSSHAndKeepers(box, wall, "", "")
+}
+
+// startWithSSHAndKeepers is startWithSSH with the keepers for hosts (Start.host_keepers) of build.
+func (a *app) startWithSSHAndKeepers(box, wall *sshtest.Server, keepers, build string) (deviceLine string) {
+	a.t.Helper()
 	home := a.t.TempDir()
 	sshDir := filepath.Join(home, ".ssh")
 	os.MkdirAll(sshDir, 0o700)
@@ -45,6 +51,7 @@ func (a *app) startWithSSH(box, wall *sshtest.Server) (deviceLine string) {
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Start{Start: &cpb.Start{
 		AppName: "sdTerm", AppVersion: "0.0-test", PreferredLanguages: []string{"en-KR"},
 		SshDir: sshDir, KnownHosts: filepath.Join(home, "known_hosts"), DeviceKey: deviceLine,
+		HostKeepers: keepers, Build: build,
 	}}})
 	a.find("Ready", func(m *cpb.CoreToApp) bool { return m.GetReady() != nil })
 	return deviceLine

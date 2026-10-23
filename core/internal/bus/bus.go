@@ -31,8 +31,6 @@ package bus
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -44,10 +42,10 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	"github.com/kennss/sdTerm/core/internal/sshc"
 	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
 	"github.com/kennss/sdTerm/engine/keeper"
 	"github.com/kennss/sdTerm/engine/term"
-	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/engine/termhost"
 )
 
@@ -89,6 +87,9 @@ type Core struct {
 	connecting   map[uint64]*connecting
 	questions    map[uint64]chan *cpb.Answer
 	nextQuestion uint64
+	// Terminals on hosts, by id, while open; and each connection's keeper (installed, the boot).
+	remotes     map[uint64]*remote
+	hostKeepers map[*sshc.Client]*hostKeeper
 }
 
 // terminal is one terminal the app opened.
@@ -106,7 +107,8 @@ type terminal struct {
 func New(out func([]byte)) *Core {
 	c := &Core{out: out, queue: make(chan []byte, queueLength), tasks: make(chan func(), queueLength), done: make(chan struct{}),
 		terminals: map[uint64]*terminal{}, opening: map[uint64][]*cpb.AppToCore{}, usedIDs: map[uint64]bool{},
-		environment: os.Environ(), connecting: map[uint64]*connecting{}, questions: map[uint64]chan *cpb.Answer{}}
+		environment: os.Environ(), connecting: map[uint64]*connecting{}, questions: map[uint64]chan *cpb.Answer{},
+		remotes: map[uint64]*remote{}, hostKeepers: map[*sshc.Client]*hostKeeper{}}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	go c.dispatch()
 	return c
@@ -141,6 +143,7 @@ func (c *Core) Stop() {
 			}
 			t.host.Detach()
 		}
+		c.pool.Close()
 	})
 }
 
@@ -237,6 +240,8 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		go c.onListHosts()
 	case *cpb.AppToCore_ForgetHostKey:
 		c.onForgetHostKey(k.ForgetHostKey)
+	case *cpb.AppToCore_CheckConnections:
+		go c.checkConnections()
 	}
 }
 
@@ -378,7 +383,8 @@ func (c *Core) onOpenLocal(o *pb.TerminalOpen) {
 			fail(err)
 			return
 		}
-		c.attach(id, conn.Hello.KeeperID, conn, termhost.KeeperInfo(conn), triggers, o.GetRestorationId())
+		c.attach(id, attachment{keeperID: conn.Hello.KeeperID, link: conn, info: termhost.KeeperInfo(conn),
+			triggers: triggers, restorationID: o.GetRestorationId()})
 		c.post(func() { c.opened(id) })
 	}()
 }
@@ -404,7 +410,7 @@ func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*kee
 	if err != nil {
 		return nil, err
 	}
-	id, err := newKeeperID()
+	id, err := keeper.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -417,18 +423,22 @@ func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*kee
 	}, keeperStartup)
 }
 
-// newKeeperID is 16 hexadecimal characters, short enough for a socket's path (DESIGN.md §5.1).
-func newKeeperID() (string, error) {
-	var b [8]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b[:]), nil
+// attachment is what a terminal runs on.
+type attachment struct {
+	link termhost.Link
+	info termhost.LinkInfo
+	// The keeper holding the program, and for one on a host, the host's boot.
+	keeperID, hostBoot string
+	triggers           []term.Trigger
+	restorationID      string
+	// A terminal on a host (hosts.go): a lost link to its keeper connects again by itself.
+	remote *remote
 }
 
-// attach runs terminal id on link and starts sending its frames.
-func (c *Core) attach(id uint64, keeperID string, link termhost.Link, info termhost.LinkInfo, triggers []term.Trigger,
-	restorationID string) {
+// attach runs terminal id on a.link and starts sending its frames. A terminal attached before
+// under the same id — a keeper's on a host, whose link was lost — is replaced.
+func (c *Core) attach(id uint64, a attachment) {
+	keeperID, link, info, triggers, restorationID := a.keeperID, a.link, a.info, a.triggers, a.restorationID
 	t := &terminal{id: id}
 	c.mu.Lock()
 	start, colors, hasColors := c.start, c.colors, c.hasColors
@@ -462,6 +472,12 @@ func (c *Core) attach(id uint64, keeperID string, link termhost.Link, info termh
 			lost := &cpb.Lost{TerminalId: id, TakenOver: takenOver}
 			if err != nil && !takenOver {
 				lost.Reason = err.Error()
+			}
+			if a.remote != nil && !takenOver && c.reconnecting(a.remote) {
+				lost.Reconnecting = true
+				c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Lost{Lost: lost}})
+				go c.reconnect(id, a.remote)
+				return
 			}
 			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Lost{Lost: lost}})
 		},
@@ -506,9 +522,23 @@ func (c *Core) attach(id uint64, keeperID string, link termhost.Link, info termh
 		return
 	default:
 	}
+	if a.remote != nil && a.remote.closed {
+		c.mu.Unlock()
+		t.host.Detach() // the app closed it while it connected again
+		return
+	}
+	old := c.terminals[id]
 	c.terminals[id] = t
 	c.mu.Unlock()
-	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Opened{Opened: &cpb.Opened{TerminalId: id, KeeperId: keeperID}}})
+	if old != nil {
+		// The terminal's earlier link, which was lost: its program is the keeper's, not ended.
+		if p := old.pacer.Load(); p != nil {
+			p.Stop()
+		}
+		old.host.Detach()
+	}
+	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Opened{Opened: &cpb.Opened{TerminalId: id, KeeperId: keeperID,
+		HostBoot: a.hostBoot}}})
 	p := termhost.NewPacer(t.host, id, func(f *pb.TerminalFrame) {
 		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Frame{Frame: f}})
 	})
@@ -550,7 +580,19 @@ func (c *Core) release(id uint64, hangup bool) {
 	c.mu.Lock()
 	t := c.terminals[id]
 	delete(c.terminals, id)
+	rm := c.remotes[id]
+	delete(c.remotes, id)
+	if rm != nil {
+		rm.closed = true
+	}
 	c.mu.Unlock()
+	if rm != nil {
+		rm.cancel()
+		if hangup && rm.lost.Load() {
+			// Closed while its link was lost: the keeper on the host is hung up once it can be reached.
+			go c.hangUpLater(rm)
+		}
+	}
 	if t == nil {
 		return
 	}
