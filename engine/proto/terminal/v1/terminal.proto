@@ -104,6 +104,15 @@ message KeptTerminal {
   // shell's name at its prompt. Empty when it ended, could not be read, or the lister does not
   // read it (an older keeper program on a host).
   string program = 6;
+  // When its program started (Unix seconds).
+  int64 started = 7;
+  // The device that attached last (its name, Meta.client), and whether a client is attached now;
+  // empty and false from a keeper before 2026-10-23.
+  string held_by = 8;
+  bool attached = 9;
+  // How the program ended, once exited: its code (-1 for a signal) and the signal's name.
+  int32 exit_code = 10;
+  string exit_signal = 11;
 }
 
 // Write bytes to the program's input as if typed (app -> session), e.g. a "Run" button.

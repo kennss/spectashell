@@ -89,6 +89,9 @@ type Meta struct {
 	// Set when the keeper holds a web app's server rather than a terminal program (added
 	// 2026-10-19): what the next session needs to reach it.
 	Server *Server `json:"server,omitempty"`
+	// Client names the device that attached last ("Kennt's MacBook Pro"), as it told the keeper
+	// (sdTerm, added 2026-10-23); Description.Attached says whether it still is.
+	Client string `json:"client,omitempty"`
 }
 
 // Server is what a keeper remembers of the web app's server it holds.
@@ -117,6 +120,10 @@ type Description struct {
 	Exited  bool  `json:"exited"`
 	// Build names the keeper program that started it (Config.Build); empty when not given.
 	Build string `json:"build,omitempty"`
+	// Attached says a client is connected now — Meta.Client, once it told its name — and Exit how
+	// the program ended, once it has (added 2026-10-23; absent from earlier keepers).
+	Attached bool  `json:"attached,omitempty"`
+	Exit     *Exit `json:"exit,omitempty"`
 }
 
 // Info is what runs in the shell, as the keeper reads it beside it (Docs/DESIGN.md §5.3; the

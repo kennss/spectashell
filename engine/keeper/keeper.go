@@ -423,6 +423,7 @@ func (k *keeper) session(conn net.Conn) {
 	}
 	k.conn = conn
 	k.lastInfo = nil // the new client has heard nothing yet
+	k.describe()     // attached now
 	k.out.Unlock()
 	select {
 	case k.infoNow <- struct{}{}:
@@ -474,6 +475,7 @@ func (k *keeper) dropConn(conn net.Conn) {
 		return
 	}
 	k.conn = nil
+	k.describe() // no longer attached
 	if k.exit != nil && k.idle == nil {
 		k.idle = time.AfterFunc(exitedIdle, k.finish)
 	}
@@ -536,7 +538,8 @@ func (k *keeper) finish() {
 // written to a temporary name and renamed, so a reader never sees half of one.
 func (k *keeper) describe() {
 	d := Description{Version: Version, KeeperID: k.cfg.KeeperID, KeeperPID: os.Getpid(), PID: k.cmd.Process.Pid,
-		Started: k.started.Unix(), Meta: k.meta, Exited: k.exit != nil, Build: k.cfg.Build}
+		Started: k.started.Unix(), Meta: k.meta, Exited: k.exit != nil, Build: k.cfg.Build, Attached: k.conn != nil,
+		Exit: k.exit}
 	b, err := json.Marshal(d)
 	if err != nil {
 		return

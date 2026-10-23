@@ -54,6 +54,9 @@ const maxPendingInput = 4 << 20
 
 // Config is the owner's part of a terminal: how the emulator answers, and the callbacks.
 type Config struct {
+	// Client is this device's name, told to the link's keeper (keeper.Meta.Client) so whoever
+	// lists it later knows who holds it; empty: nothing is told.
+	Client       string
 	HistoryLimit int
 	// Colors answer the program's colour queries (term.Colors).
 	Colors term.Colors
@@ -117,6 +120,11 @@ func Attach(link Link, info LinkInfo, cfg Config) *Terminal {
 		cols, rows = term.DefaultColumns, term.DefaultRows
 	}
 	t := &Terminal{link: link, info: info, replaying: true, meta: info.Meta}
+	if cfg.Client != "" && t.meta.Client != cfg.Client {
+		// The keeper says who holds it from now on (a link without a keeper ignores it).
+		t.meta.Client = cfg.Client
+		_ = link.SetMeta(t.meta)
+	}
 	t.inCond = sync.NewCond(&t.inMu)
 	clipboard := func(text string) {
 		// Called from the emulator, under mu.

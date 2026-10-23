@@ -5,7 +5,8 @@
 // Purpose: what sdTerm grew the keeper by (Docs/KEEPER.md): a client taken over is told so
 // (ErrTakenOver) instead of seeing its connection simply end; List reads each keeper's
 // description without connecting — the client holding it keeps it — and drops descriptions whose
-// keeper is gone; a connection is any stream (NewConn), as a relay over SSH is; and the folder of
+// keeper is gone, and says who holds the keeper, whether a client is attached and how the
+// program ended; a connection is any stream (NewConn), as a relay over SSH is; and the folder of
 // keepers must be the user's own (EnsurePrivateDir).
 
 //go:build unix
@@ -56,7 +57,8 @@ func TestListReadsDescriptionsWithoutTakingOver(t *testing.T) {
 	c := startKeeper(t, dir, "d1", []string{"/bin/sh"})
 	r := record(c)
 	r.wait(t, "the replay", func(_ string, replayEnd int, _ *Exit) bool { return replayEnd >= 0 })
-	if err := c.SetMeta(Meta{Owner: "test-owner", Persist: true, Title: "build", Directory: dir}); err != nil {
+	if err := c.SetMeta(Meta{Owner: "test-owner", Persist: true, Title: "build", Directory: dir,
+		Client: "Test iPad"}); err != nil {
 		t.Fatal(err)
 	}
 	var found []Description
@@ -65,7 +67,8 @@ func TestListReadsDescriptionsWithoutTakingOver(t *testing.T) {
 		return len(found) == 1 && found[0].Meta.Title == "build"
 	})
 	d := found[0]
-	if d.KeeperID != "d1" || d.Version != Version || d.PID <= 0 || d.KeeperPID <= 0 || d.Exited || d.Meta.Directory != dir {
+	if d.KeeperID != "d1" || d.Version != Version || d.PID <= 0 || d.KeeperPID <= 0 || d.Exited || d.Meta.Directory != dir ||
+		!d.Attached || d.Meta.Client != "Test iPad" || d.Exit != nil {
 		t.Fatalf("description = %+v", d)
 	}
 	info, err := os.Stat(DescriptionPath(SocketPath(dir, "d1")))
@@ -80,14 +83,25 @@ func TestListReadsDescriptionsWithoutTakingOver(t *testing.T) {
 	r.wait(t, "the echo after listing", func(out string, _ int, _ *Exit) bool {
 		return strings.Contains(out, "listed-and-kept")
 	})
-	// The program's end is described; the keeper's end removes the description.
+	// The program's end is described, with its code.
 	_ = c.Input([]byte("exit 3\n"))
 	r.wait(t, "the exit", func(_ string, _ int, exit *Exit) bool { return exit != nil })
 	waitFor(t, "the exited description", func() bool {
 		found = List(dir)
-		return len(found) == 1 && found[0].Exited
+		return len(found) == 1 && found[0].Exited && found[0].Exit != nil && found[0].Exit.Code == 3
 	})
-	c.Hangup()
+	// A client that leaves is no longer attached; the device it named stays, as the last to hold it.
+	c.Close()
+	waitFor(t, "the detached description", func() bool {
+		found = List(dir)
+		return len(found) == 1 && !found[0].Attached && found[0].Meta.Client == "Test iPad"
+	})
+	// The keeper's end removes the description.
+	again, err := Dial(SocketPath(dir, "d1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.Hangup()
 	waitFor(t, "the description to go", func() bool { return len(List(dir)) == 0 })
 }
 

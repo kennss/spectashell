@@ -81,6 +81,7 @@ What a keeper remembers for the next client, and describes itself with:
 | `title`, `directory` | The last title and folder the client saw (the keeper does not parse output) |
 | `restoration_id` | The client's name for the terminal's window, to put it back in the same place |
 | `server` | SiliconDesk's: the port and token of a web app's server the keeper holds instead of a terminal |
+| `client` | *(sdTerm, 2026-10-23)* The device that attached last, by its name ("Kennt's MacBook Pro"), as that client tells it on attaching |
 
 ## 4. Descriptions
 
@@ -93,6 +94,8 @@ to a temporary name and renamed, so a reader never sees half of one.
 | `version`, `keeper_id`, `pid`, `started`, `meta`, `exited` | As in Hello |
 | `keeper_pid` | The keeper's own process: a description whose keeper is gone is stale, and a reader removes it with its socket |
 | `build` | The keeper program's build |
+| `attached` | *(2026-10-23)* A client is connected now — `meta.client`, once it told its name. Written again on every attach and detach |
+| `exit` | *(2026-10-23)* How the program ended, as the Exit frame says it (`code`, `signal`); absent while it runs |
 
 A keeper touches its socket, its description and the two folders above them every hour, so that
 age-based cleaning of `/tmp` (systemd-tmpfiles) never removes them while it runs.
@@ -138,4 +141,4 @@ that only disconnects never ends it, so the next client can still show the progr
 | 2026-10-14 | Version 1, in SiliconDesk: Hello, Output, ReplayEnd, Exit, Input, Resize, Meta, Hangup |
 | 2026-10-15 | `restoration_id` in Meta |
 | 2026-10-19 | Stop, and `server` in Meta (SiliconDesk's web apps) |
-| 2026-10-23 | sdTerm: TakenOver, descriptions, `build`, the folders' times refreshed, Info, Size |
+| 2026-10-23 | sdTerm: TakenOver, descriptions, `build`, the folders' times refreshed, Info, Size; `client` in Meta, `attached` and `exit` in descriptions |

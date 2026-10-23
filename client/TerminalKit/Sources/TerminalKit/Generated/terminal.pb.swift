@@ -726,6 +726,20 @@ public nonisolated struct TKKeptTerminal: Sendable {
   /// read it (an older keeper program on a host).
   public var program: String = String()
 
+  /// When its program started (Unix seconds).
+  public var started: Int64 = 0
+
+  /// The device that attached last (its name, Meta.client), and whether a client is attached now;
+  /// empty and false from a keeper before 2026-10-23.
+  public var heldBy: String = String()
+
+  public var attached: Bool = false
+
+  /// How the program ended, once exited: its code (-1 for a signal) and the signal's name.
+  public var exitCode: Int32 = 0
+
+  public var exitSignal: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1886,7 +1900,7 @@ nonisolated extension TKTerminalTriggered: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".KeptTerminal"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1900,6 +1914,11 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 4: try { try decoder.decodeSingularBoolField(value: &self.exited) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.restorationID) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.program) }()
+      case 7: try { try decoder.decodeSingularInt64Field(value: &self.started) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.heldBy) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.attached) }()
+      case 10: try { try decoder.decodeSingularInt32Field(value: &self.exitCode) }()
+      case 11: try { try decoder.decodeSingularStringField(value: &self.exitSignal) }()
       default: break
       }
     }
@@ -1924,6 +1943,21 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.program.isEmpty {
       try visitor.visitSingularStringField(value: self.program, fieldNumber: 6)
     }
+    if self.started != 0 {
+      try visitor.visitSingularInt64Field(value: self.started, fieldNumber: 7)
+    }
+    if !self.heldBy.isEmpty {
+      try visitor.visitSingularStringField(value: self.heldBy, fieldNumber: 8)
+    }
+    if self.attached != false {
+      try visitor.visitSingularBoolField(value: self.attached, fieldNumber: 9)
+    }
+    if self.exitCode != 0 {
+      try visitor.visitSingularInt32Field(value: self.exitCode, fieldNumber: 10)
+    }
+    if !self.exitSignal.isEmpty {
+      try visitor.visitSingularStringField(value: self.exitSignal, fieldNumber: 11)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1934,6 +1968,11 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.exited != rhs.exited {return false}
     if lhs.restorationID != rhs.restorationID {return false}
     if lhs.program != rhs.program {return false}
+    if lhs.started != rhs.started {return false}
+    if lhs.heldBy != rhs.heldBy {return false}
+    if lhs.attached != rhs.attached {return false}
+    if lhs.exitCode != rhs.exitCode {return false}
+    if lhs.exitSignal != rhs.exitSignal {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

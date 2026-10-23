@@ -950,7 +950,16 @@ type KeptTerminal struct {
 	// The program in front of the terminal when it was listed, as its command line ("btop"); the
 	// shell's name at its prompt. Empty when it ended, could not be read, or the lister does not
 	// read it (an older keeper program on a host).
-	Program       string `protobuf:"bytes,6,opt,name=program,proto3" json:"program,omitempty"`
+	Program string `protobuf:"bytes,6,opt,name=program,proto3" json:"program,omitempty"`
+	// When its program started (Unix seconds).
+	Started int64 `protobuf:"varint,7,opt,name=started,proto3" json:"started,omitempty"`
+	// The device that attached last (its name, Meta.client), and whether a client is attached now;
+	// empty and false from a keeper before 2026-10-23.
+	HeldBy   string `protobuf:"bytes,8,opt,name=held_by,json=heldBy,proto3" json:"held_by,omitempty"`
+	Attached bool   `protobuf:"varint,9,opt,name=attached,proto3" json:"attached,omitempty"`
+	// How the program ended, once exited: its code (-1 for a signal) and the signal's name.
+	ExitCode      int32  `protobuf:"varint,10,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	ExitSignal    string `protobuf:"bytes,11,opt,name=exit_signal,json=exitSignal,proto3" json:"exit_signal,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1023,6 +1032,41 @@ func (x *KeptTerminal) GetRestorationId() string {
 func (x *KeptTerminal) GetProgram() string {
 	if x != nil {
 		return x.Program
+	}
+	return ""
+}
+
+func (x *KeptTerminal) GetStarted() int64 {
+	if x != nil {
+		return x.Started
+	}
+	return 0
+}
+
+func (x *KeptTerminal) GetHeldBy() string {
+	if x != nil {
+		return x.HeldBy
+	}
+	return ""
+}
+
+func (x *KeptTerminal) GetAttached() bool {
+	if x != nil {
+		return x.Attached
+	}
+	return false
+}
+
+func (x *KeptTerminal) GetExitCode() int32 {
+	if x != nil {
+		return x.ExitCode
+	}
+	return 0
+}
+
+func (x *KeptTerminal) GetExitSignal() string {
+	if x != nil {
+		return x.ExitSignal
 	}
 	return ""
 }
@@ -3227,14 +3271,21 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\btriggers\x18\x02 \x03(\v2\x1c.terminal.v1.TerminalTriggerR\btriggers\"7\n" +
 	"\x11TerminalTriggered\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04line\x18\x02 \x01(\tR\x04line\"\xc7\x01\n" +
+	"\x04line\x18\x02 \x01(\tR\x04line\"\xd4\x02\n" +
 	"\fKeptTerminal\x12\x1b\n" +
 	"\tkeeper_id\x18\x01 \x01(\tR\bkeeperId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12+\n" +
 	"\x11working_directory\x18\x03 \x01(\tR\x10workingDirectory\x12\x16\n" +
 	"\x06exited\x18\x04 \x01(\bR\x06exited\x12%\n" +
 	"\x0erestoration_id\x18\x05 \x01(\tR\rrestorationId\x12\x18\n" +
-	"\aprogram\x18\x06 \x01(\tR\aprogram\"Z\n" +
+	"\aprogram\x18\x06 \x01(\tR\aprogram\x12\x18\n" +
+	"\astarted\x18\a \x01(\x03R\astarted\x12\x17\n" +
+	"\aheld_by\x18\b \x01(\tR\x06heldBy\x12\x1a\n" +
+	"\battached\x18\t \x01(\bR\battached\x12\x1b\n" +
+	"\texit_code\x18\n" +
+	" \x01(\x05R\bexitCode\x12\x1f\n" +
+	"\vexit_signal\x18\v \x01(\tR\n" +
+	"exitSignal\"Z\n" +
 	"\rTerminalWrite\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x12\n" +
