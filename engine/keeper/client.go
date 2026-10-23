@@ -24,6 +24,8 @@ package keeper
 
 import (
 	"bufio"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,6 +53,25 @@ type Conn struct {
 
 // SocketPath is where the keeper with this id listens in dir.
 func SocketPath(dir, id string) string { return filepath.Join(dir, id+".sock") }
+
+// NewID is a new keeper id: 16 hexadecimal characters, short enough for a socket's path (a Unix
+// socket's is at most 104 bytes on macOS; Docs/DESIGN.md §5.1).
+func NewID() (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+// ValidID says whether id is a keeper id as NewID makes them, so it can name a file safely.
+func ValidID(id string) bool {
+	if len(id) != 16 {
+		return false
+	}
+	_, err := hex.DecodeString(id)
+	return err == nil
+}
 
 // Start runs a keeper for cfg with command and connects to it.
 func Start(command []string, cfg Config, timeout time.Duration) (*Conn, error) {
