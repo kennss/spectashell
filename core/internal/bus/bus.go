@@ -21,6 +21,7 @@
 //   keeper, which describes the terminal with them to whoever lists it later.
 // - Bells are one event per piece of output, however many it held (SiliconDesk's PROTOCOL.md
 //   §7.2): a bell sets a flag that the next change turns into one event.
+// - Terminals on hosts, and the questions their connections ask, are hosts.go's.
 // - A crash in Go code is written to Start.crash_file by the runtime (debug.SetCrashOutput), and
 //   the next start hands it to the app (DESIGN.md §4.4).
 
@@ -29,6 +30,7 @@
 package bus
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -45,6 +47,7 @@ import (
 	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
 	"github.com/kennss/sdTerm/engine/keeper"
 	"github.com/kennss/sdTerm/engine/term"
+	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/engine/termhost"
 )
 
@@ -65,6 +68,9 @@ type Core struct {
 	tasks chan func()
 	done  chan struct{}
 	stop  sync.Once
+	// ctx ends with the core: connections being made stop.
+	ctx    context.Context
+	cancel context.CancelFunc
 
 	mu          sync.Mutex
 	start       *cpb.Start
@@ -76,6 +82,13 @@ type Core struct {
 	opening     map[uint64][]*cpb.AppToCore
 	usedIDs     map[uint64]bool
 	environment []string
+
+	// Connections to hosts (hosts.go).
+	pool         sshc.Pool
+	hostKeys     *sshc.KnownHosts
+	connecting   map[uint64]*connecting
+	questions    map[uint64]chan *cpb.Answer
+	nextQuestion uint64
 }
 
 // terminal is one terminal the app opened.
@@ -93,7 +106,8 @@ type terminal struct {
 func New(out func([]byte)) *Core {
 	c := &Core{out: out, queue: make(chan []byte, queueLength), tasks: make(chan func(), queueLength), done: make(chan struct{}),
 		terminals: map[uint64]*terminal{}, opening: map[uint64][]*cpb.AppToCore{}, usedIDs: map[uint64]bool{},
-		environment: os.Environ()}
+		environment: os.Environ(), connecting: map[uint64]*connecting{}, questions: map[uint64]chan *cpb.Answer{}}
+	c.ctx, c.cancel = context.WithCancel(context.Background())
 	go c.dispatch()
 	return c
 }
@@ -116,6 +130,7 @@ func (c *Core) Stop() {
 		c.closed = true
 		c.outMu.Unlock()
 		close(c.done)
+		c.cancel()
 		c.mu.Lock()
 		terminals := c.terminals
 		c.terminals = map[uint64]*terminal{}
@@ -156,8 +171,14 @@ func (c *Core) post(f func()) {
 }
 
 func (c *Core) handle(m *cpb.AppToCore) {
-	if id := terminalOf(m); id != 0 && c.hold(id, m) {
-		return
+	if id := terminalOf(m); id != 0 {
+		// Closing a terminal still connecting stops the connecting, which may wait on the user.
+		if m.GetClose() != nil || m.GetDetach() != nil {
+			c.cancelConnect(id)
+		}
+		if c.hold(id, m) {
+			return
+		}
 	}
 	switch k := m.GetKind().(type) {
 	case *cpb.AppToCore_Start:
@@ -208,6 +229,14 @@ func (c *Core) handle(m *cpb.AppToCore) {
 				p.StartOver()
 			}
 		}
+	case *cpb.AppToCore_OpenHost:
+		c.onOpenHost(k.OpenHost)
+	case *cpb.AppToCore_Answer:
+		c.onAnswer(k.Answer)
+	case *cpb.AppToCore_ListHosts:
+		go c.onListHosts()
+	case *cpb.AppToCore_ForgetHostKey:
+		c.onForgetHostKey(k.ForgetHostKey)
 	}
 }
 

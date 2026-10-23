@@ -1,0 +1,162 @@
+// hosts_test.go
+// Author: Kennt Kim
+// Created: 2026-10-23 · Last updated: 2026-10-23
+//
+// Purpose: terminals on hosts driven as the app drives them (hosts.go), against the test SSH server
+// (sshtest): a host from ~/.ssh/config opened, its key asked about, its password asked, the device
+// key put on it with the user's yes; a second terminal on the host asking nothing; a terminal
+// closed at its password prompt going away with its question withdrawn; and the host book listed.
+
+//go:build unix
+
+package bus
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	"github.com/kennss/sdTerm/core/internal/sshtest"
+	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+)
+
+// startWithSSH starts the core with an SSH folder whose config names box and wall, a known_hosts
+// file and a device key.
+func (a *app) startWithSSH(box, wall *sshtest.Server) (deviceLine string) {
+	a.t.Helper()
+	home := a.t.TempDir()
+	sshDir := filepath.Join(home, ".ssh")
+	os.MkdirAll(sshDir, 0o700)
+	config := fmt.Sprintf("Host box\n    HostName 127.0.0.1\n    Port %d\n    User u\n"+
+		"Host wall\n    HostName 127.0.0.1\n    Port %d\n    User w\nHost *\n    IdentityAgent none\n", box.Port(), wall.Port())
+	os.WriteFile(filepath.Join(sshDir, "config"), []byte(config), 0o600)
+	device, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	pub, _ := ssh.NewPublicKey(&device.PublicKey)
+	deviceLine = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " sdTerm on test"
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Start{Start: &cpb.Start{
+		AppName: "sdTerm", AppVersion: "0.0-test", PreferredLanguages: []string{"en-KR"},
+		SshDir: sshDir, KnownHosts: filepath.Join(home, "known_hosts"), DeviceKey: deviceLine,
+	}}})
+	a.find("Ready", func(m *cpb.CoreToApp) bool { return m.GetReady() != nil })
+	return deviceLine
+}
+
+// question waits for the n-th question (from 1) and returns it.
+func (a *app) question(n int, what string) *cpb.Question {
+	a.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		a.mu.Lock()
+		seen := 0
+		for _, m := range a.messages {
+			if q := m.GetQuestion(); q != nil {
+				if seen++; seen == n {
+					a.mu.Unlock()
+					return q
+				}
+			}
+		}
+		a.mu.Unlock()
+		if time.Now().After(deadline) {
+			a.t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (a *app) countQuestions() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	n := 0
+	for _, m := range a.messages {
+		if m.GetQuestion() != nil {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *app) answer(id uint64, answer *cpb.Answer) {
+	answer.Id = id
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Answer{Answer: answer}})
+}
+
+func openHost(id uint64, host string) *cpb.AppToCore {
+	return &cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal: &pb.TerminalOpen{TerminalId: id, Columns: 60, Rows: 20}, Destination: &cpb.Destination{Host: host}}}}
+}
+
+func TestATerminalOnAHost(t *testing.T) {
+	box := (&sshtest.Server{Password: "pw"}).Start(t)
+	wall := (&sshtest.Server{Password: "never-typed"}).Start(t)
+	a := newApp(t)
+	device := a.startWithSSH(box, wall)
+
+	a.send(openHost(1, "box"))
+	q := a.question(1, "the host key question")
+	if q.GetHostKey() == nil || q.GetTerminalId() != 1 || q.GetHost() != fmt.Sprintf("u@box:%d", box.Port()) ||
+		!strings.HasPrefix(q.GetHostKey().GetFingerprint(), "SHA256:") {
+		t.Fatalf("first question = %v", q)
+	}
+	a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	q = a.question(2, "the password question")
+	if q.GetSecret().GetKind() != cpb.SecretQuestion_KIND_PASSWORD {
+		t.Fatalf("second question = %v", q)
+	}
+	a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	q = a.question(3, "the device key question")
+	if q.GetInstallKey() == nil {
+		t.Fatalf("third question = %v", q)
+	}
+	a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	opened := a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
+	if opened.GetKeeperId() != "" {
+		t.Fatalf("Opened = %v: a shell on a host has no keeper", opened)
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "echo on-$((40+2)) $TERM_PROGRAM\n"}}}})
+	a.waitScreen(1, "on-42 sdTerm")
+	keys, _ := os.ReadFile(filepath.Join(box.Home, ".ssh", "authorized_keys"))
+	if strings.TrimSpace(string(keys)) != device {
+		t.Fatalf("authorized_keys = %q, want the device key", keys)
+	}
+
+	// A second terminal on the host shares the connection: nothing is asked.
+	a.send(openHost(2, "box"))
+	a.find("Opened 2", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 2 })
+	if n := a.countQuestions(); n != 3 || box.LoginCount() != 1 {
+		t.Fatalf("%d questions and %d logins after the second terminal", n, box.LoginCount())
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Close{Close: &pb.TerminalClose{TerminalId: 1}}})
+	a.find("Closed 1", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == 1 })
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 2,
+		Kind: &pb.TerminalInput_Text{Text: "echo second-still\n"}}}})
+	a.waitScreen(2, "second-still")
+
+	// Closed at its password prompt: the question is withdrawn and the terminal goes.
+	a.send(openHost(3, "wall"))
+	q = a.question(4, "wall's host key question")
+	a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	q = a.question(5, "wall's password question")
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Close{Close: &pb.TerminalClose{TerminalId: 3}}})
+	a.find("the withdrawn question", func(m *cpb.CoreToApp) bool {
+		return m.GetQuestionWithdrawn().GetId() == q.GetId()
+	})
+	a.find("Closed 3", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == 3 })
+
+	// The host book.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListHosts{ListHosts: &cpb.ListHosts{}}})
+	hosts := a.find("Hosts", func(m *cpb.CoreToApp) bool { return m.GetHosts() != nil }).GetHosts()
+	if len(hosts.GetHosts()) != 2 || hosts.GetHosts()[0].GetAlias() != "box" || hosts.GetHosts()[0].GetUser() != "u" {
+		t.Fatalf("Hosts = %v", hosts)
+	}
+}

@@ -28,6 +28,45 @@ import (
 	"github.com/kennss/sdTerm/engine/keeper"
 )
 
+// testKeepers makes a keepers' folder for the test, named by SDTERM_TEST_KEEPERS for the core's
+// keeper.Place, with this test binary as the keeper program. When the test ends, failed or not,
+// every keeper still in the folder is hung up before the folder is removed: a keeper outlives its
+// core by design, and one left behind would run on with its socket gone, reachable by no one, for
+// 24 hours after its program ended (2026-10-23: 46 of them had piled up from test runs).
+func testKeepers(t *testing.T) (base, keepers string) {
+	t.Helper()
+	base, err := os.MkdirTemp("/tmp", "sdb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepers = filepath.Join(base, "k")
+	t.Setenv("SDTERM_TEST_KEEPERS", keepers)
+	t.Setenv("SDTERM_KEEPER_HELPER", "1")
+	// Registered before any core, so it runs after their Stop (cleanups run last first).
+	t.Cleanup(func() {
+		hangUpAll(t, keepers)
+		os.RemoveAll(base)
+	})
+	return base, keepers
+}
+
+// hangUpAll ends every keeper in dir and waits for each to remove its description.
+func hangUpAll(t *testing.T, dir string) {
+	for _, d := range keeper.List(dir) {
+		if c, err := keeper.Dial(keeper.SocketPath(dir, d.KeeperID)); err == nil {
+			c.Hangup()
+		}
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(keeper.List(dir)) != 0 {
+		if time.Now().After(deadline) {
+			t.Errorf("keepers still running after Hangup: %v", keeper.List(dir))
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestMain(m *testing.M) {
 	if os.Getenv("SDTERM_KEEPER_HELPER") == "1" {
 		os.Exit(keeper.Main())
@@ -139,14 +178,7 @@ func (a *app) start(keepers, crash string) *cpb.Ready {
 }
 
 func TestALocalShellOutlivesTheCoreAndComesBack(t *testing.T) {
-	base, err := os.MkdirTemp("/tmp", "sdb")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(base) })
-	keepers := filepath.Join(base, "k")
-	t.Setenv("SDTERM_TEST_KEEPERS", keepers)
-	t.Setenv("SDTERM_KEEPER_HELPER", "1")
+	base, keepers := testKeepers(t)
 	crash := filepath.Join(base, "crash.log")
 
 	first := newApp(t)
@@ -196,12 +228,7 @@ func TestALocalShellOutlivesTheCoreAndComesBack(t *testing.T) {
 }
 
 func TestAnOpenThatCannotStartSaysWhy(t *testing.T) {
-	base, err := os.MkdirTemp("/tmp", "sdb")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(base) })
-	t.Setenv("SDTERM_TEST_KEEPERS", filepath.Join(base, "k"))
+	testKeepers(t)
 	a := newApp(t)
 	a.start("", "")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
@@ -253,14 +280,7 @@ func TestShellEnvironment(t *testing.T) {
 // A program that printed once and waits (a server) shows what it printed after every attach, not
 // only the first.
 func TestAQuietProgramsScreenComesBackEveryTime(t *testing.T) {
-	base, err := os.MkdirTemp("/tmp", "sdb")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(base) })
-	keepers := filepath.Join(base, "k")
-	t.Setenv("SDTERM_TEST_KEEPERS", keepers)
-	t.Setenv("SDTERM_KEEPER_HELPER", "1")
+	_, keepers := testKeepers(t)
 	first := newApp(t)
 	first.start(keepers, "")
 	first.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{

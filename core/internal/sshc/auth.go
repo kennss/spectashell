@@ -1,0 +1,364 @@
+// auth.go
+// Author: Kennt Kim
+// Created: 2026-10-23 · Last updated: 2026-10-23
+//
+// Purpose: logging in to a host (Docs/DESIGN.md §5.2), in OpenSSH's order: what the host allows
+// with "none" (Tailscale SSH), the agent's keys, the key files, this device's key, then
+// keyboard-interactive (a one-time code) and password — asked of the user each time, never stored.
+//
+// Notes:
+// - x/crypto asks the host whether it takes a key before signing with it, so a key file's
+//   passphrase is asked, and the device key's owner asked (Face ID, in the app), only for a key the
+//   host takes (lazySigner, deviceSigner): a key file is read for its public key alone — the .pub beside it, else
+//   the public half an OpenSSH key keeps unencrypted — and decrypted when it must sign.
+// - A key signing fails the login, it does not move on to the next key: x/crypto stops at a
+//   signer's error. So a passphrase turned down (Cancel) stops the connection, which is what the
+//   question says; a wrong passphrase is asked again, up to three times.
+// - RSA keys sign with rsa-sha2-512 or -256 when the host lists them (server-sig-algs), else
+//   ssh-rsa: the signers say which they can (ssh.MultiAlgorithmSigner).
+// - The device key's signature comes from the app as P-256's raw r and s (CryptoKit's
+//   rawRepresentation), or Ed25519's 64 bytes on a device without a Secure Enclave.
+// - The login is recorded (Login): whether a key signed and whether a password or prompt was
+//   typed, so the caller can offer to put the device key on a host that took a password.
+
+package sshc
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"os"
+	"sync"
+
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
+)
+
+// ErrCancelled is a question the user turned down: the connection stops.
+var ErrCancelled = errors.New("cancelled")
+
+// SecretKind is what a secret question asks for.
+type SecretKind int
+
+const (
+	SecretPassword SecretKind = iota + 1
+	SecretPassphrase
+	SecretPrompt
+)
+
+// Secret is something to type, asked of the user.
+type Secret struct {
+	Kind SecretKind
+	// The host's words for a prompt; the key file for a passphrase.
+	Prompt string
+	Echo   bool
+	// A keyboard-interactive login's name and instruction.
+	Name, Instruction string
+}
+
+// Prompter asks the user, or the app, what a connection needs. host is the hop asking, as
+// Hop.Label shows it. Each returns ErrCancelled when the user turned the question down, or the
+// context's error when the connection stopped meanwhile.
+type Prompter interface {
+	// TrustHostKey asks whether to trust a key never seen for host.
+	TrustHostKey(ctx context.Context, host string, key ssh.PublicKey) (bool, error)
+	Secret(ctx context.Context, host string, q Secret) (string, error)
+	// SignWithDeviceKey signs data with the device key (DESIGN.md §4.3).
+	SignWithDeviceKey(ctx context.Context, host string, data []byte) ([]byte, error)
+}
+
+// Login is what happened while logging in to a hop.
+type Login struct {
+	mu sync.Mutex
+	// A key signed: the host took a key.
+	keySigned bool
+	// A password or a keyboard-interactive answer was typed.
+	typed bool
+}
+
+// TypedOnly says the host was logged in to with something typed and no key.
+func (l *Login) TypedOnly() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.typed && !l.keySigned
+}
+
+func (l *Login) mark(signed, typed bool) {
+	l.mu.Lock()
+	l.keySigned = l.keySigned || signed
+	l.typed = l.typed || typed
+	l.mu.Unlock()
+}
+
+// Keys is what a login may sign with besides the hop's files and agent.
+type Keys struct {
+	// The device key's public half; nil: none.
+	Device ssh.PublicKey
+}
+
+// authMethods are the ways to log in to hop, in order. The agent connection, when one was made, is
+// returned for agent forwarding and closed by the caller.
+func authMethods(ctx context.Context, hop Hop, keys Keys, p Prompter, login *Login) ([]ssh.AuthMethod, agent.ExtendedAgent, io.Closer) {
+	label := hop.Label()
+	var ag agent.ExtendedAgent
+	var agentConn io.Closer
+	if hop.Agent != "" {
+		if c, err := net.Dial("unix", hop.Agent); err == nil {
+			ag, agentConn = agent.NewClient(c), c
+		}
+	}
+	signers := func() ([]ssh.Signer, error) {
+		files := fileSigners(ctx, hop, p, login)
+		var out []ssh.Signer
+		if ag != nil {
+			if list, err := ag.Signers(); err == nil {
+				for _, s := range list {
+					if !hop.IdentitiesOnly || offered(files, s.PublicKey()) {
+						out = append(out, &markingSigner{Signer: s, login: login})
+					}
+				}
+			}
+		}
+		for _, f := range files {
+			if ag == nil || !agentHolds(ag, f.PublicKey()) {
+				out = append(out, f)
+			}
+		}
+		if keys.Device != nil {
+			out = append(out, &deviceSigner{public: keys.Device, login: login, sign: func(data []byte) ([]byte, error) {
+				return p.SignWithDeviceKey(ctx, label, data)
+			}})
+		}
+		return out, nil
+	}
+	challenge := func(name, instruction string, questions []string, echos []bool) ([]string, error) {
+		answers := make([]string, len(questions))
+		for i, q := range questions {
+			a, err := p.Secret(ctx, label, Secret{Kind: SecretPrompt, Prompt: q, Echo: echos[i], Name: name,
+				Instruction: instruction})
+			if err != nil {
+				return nil, err
+			}
+			answers[i] = a
+		}
+		if len(questions) > 0 {
+			login.mark(false, true)
+		}
+		return answers, nil
+	}
+	password := func() (string, error) {
+		s, err := p.Secret(ctx, label, Secret{Kind: SecretPassword, Prompt: label + "'s password"})
+		if err == nil {
+			login.mark(false, true)
+		}
+		return s, err
+	}
+	return []ssh.AuthMethod{
+		ssh.PublicKeysCallback(signers),
+		ssh.RetryableAuthMethod(ssh.KeyboardInteractive(challenge), 3),
+		ssh.RetryableAuthMethod(ssh.PasswordCallback(password), 3),
+	}, ag, agentConn
+}
+
+// fileSigners reads the hop's key files for their public keys; a file that cannot be read is
+// skipped, as ssh skips it.
+func fileSigners(ctx context.Context, hop Hop, p Prompter, login *Login) []*lazySigner {
+	var out []*lazySigner
+	seen := map[string]bool{}
+	for _, path := range hop.IdentityFiles {
+		pem, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		public, signer := publicKeyOf(path, pem)
+		if public == nil || seen[string(public.Marshal())] {
+			continue
+		}
+		seen[string(public.Marshal())] = true
+		path := path
+		out = append(out, &lazySigner{public: public, login: login, unlock: func() (ssh.Signer, error) {
+			return unlock(ctx, hop.Label(), path, pem, signer, p)
+		}})
+	}
+	return out
+}
+
+// publicKeyOf is a key file's public key, and its signer when it needs no passphrase.
+func publicKeyOf(path string, pem []byte) (ssh.PublicKey, ssh.Signer) {
+	signer, err := ssh.ParsePrivateKey(pem)
+	if err == nil {
+		return signer.PublicKey(), signer
+	}
+	if line, err := os.ReadFile(path + ".pub"); err == nil {
+		if public, _, _, _, err := ssh.ParseAuthorizedKey(line); err == nil {
+			return public, nil
+		}
+	}
+	var missing *ssh.PassphraseMissingError
+	if errors.As(err, &missing) && missing.PublicKey != nil {
+		return missing.PublicKey, nil
+	}
+	return nil, nil
+}
+
+// unlock is the key file's signer, asking for its passphrase when it has one.
+func unlock(ctx context.Context, host, path string, pem []byte, signer ssh.Signer, p Prompter) (ssh.Signer, error) {
+	if signer != nil {
+		return signer, nil
+	}
+	for try := 0; try < 3; try++ {
+		phrase, err := p.Secret(ctx, host, Secret{Kind: SecretPassphrase, Prompt: path})
+		if err != nil {
+			return nil, err
+		}
+		s, err := ssh.ParsePrivateKeyWithPassphrase(pem, []byte(phrase))
+		if err == nil {
+			return s, nil
+		}
+		if !errors.Is(err, x509.IncorrectPasswordError) {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	return nil, fmt.Errorf("%s: the passphrase was wrong three times", path)
+}
+
+// lazySigner is a key file's key: it offers the public key, and reads the private key — asking for
+// its passphrase — only when the host took the key and it must sign.
+type lazySigner struct {
+	public ssh.PublicKey
+	login  *Login
+	unlock func() (ssh.Signer, error)
+
+	mu     sync.Mutex
+	signer ssh.Signer
+}
+
+func (s *lazySigner) PublicKey() ssh.PublicKey { return s.public }
+
+func (s *lazySigner) Sign(rand io.Reader, data []byte) (*ssh.Signature, error) {
+	return s.SignWithAlgorithm(rand, data, "")
+}
+
+func (s *lazySigner) SignWithAlgorithm(rand io.Reader, data []byte, algorithm string) (*ssh.Signature, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.signer == nil {
+		signer, err := s.unlock()
+		if err != nil {
+			return nil, err
+		}
+		s.signer = signer
+	}
+	sig, err := signWith(s.signer, rand, data, algorithm)
+	if err == nil {
+		s.login.mark(true, false)
+	}
+	return sig, err
+}
+
+// Algorithms are the signature algorithms the key can make: all three for RSA, else its type.
+func (s *lazySigner) Algorithms() []string { return algorithmsFor(s.public) }
+
+// deviceSigner is this device's key, which the app signs with (DESIGN.md §4.3).
+type deviceSigner struct {
+	public ssh.PublicKey
+	login  *Login
+	// sign returns the raw signature: P-256's r and s, or Ed25519's.
+	sign func(data []byte) ([]byte, error)
+}
+
+func (s *deviceSigner) PublicKey() ssh.PublicKey { return s.public }
+
+func (s *deviceSigner) Sign(rand io.Reader, data []byte) (*ssh.Signature, error) {
+	return s.SignWithAlgorithm(rand, data, "")
+}
+
+func (s *deviceSigner) SignWithAlgorithm(_ io.Reader, data []byte, _ string) (*ssh.Signature, error) {
+	raw, err := s.sign(data)
+	if err != nil {
+		return nil, err
+	}
+	sig, err := deviceSignature(s.public, raw)
+	if err == nil {
+		s.login.mark(true, false)
+	}
+	return sig, err
+}
+
+func (s *deviceSigner) Algorithms() []string { return algorithmsFor(s.public) }
+
+// markingSigner is an agent's key, which records the login when it signs.
+type markingSigner struct {
+	ssh.Signer
+	login *Login
+}
+
+func (s *markingSigner) SignWithAlgorithm(rand io.Reader, data []byte, algorithm string) (*ssh.Signature, error) {
+	sig, err := signWith(s.Signer, rand, data, algorithm)
+	if err == nil {
+		s.login.mark(true, false)
+	}
+	return sig, err
+}
+
+func (s *markingSigner) Algorithms() []string { return algorithmsFor(s.PublicKey()) }
+
+func signWith(signer ssh.Signer, rand io.Reader, data []byte, algorithm string) (*ssh.Signature, error) {
+	if as, ok := signer.(ssh.AlgorithmSigner); ok && algorithm != "" {
+		return as.SignWithAlgorithm(rand, data, algorithm)
+	}
+	return signer.Sign(rand, data)
+}
+
+func algorithmsFor(key ssh.PublicKey) []string {
+	if key.Type() == ssh.KeyAlgoRSA {
+		return []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA}
+	}
+	return []string{key.Type()}
+}
+
+// deviceSignature is the SSH signature of the device key's raw signature.
+func deviceSignature(key ssh.PublicKey, raw []byte) (*ssh.Signature, error) {
+	switch key.Type() {
+	case ssh.KeyAlgoECDSA256:
+		if len(raw) != 64 {
+			return nil, fmt.Errorf("a P-256 signature of %d bytes, want 64", len(raw))
+		}
+		r, s := new(big.Int).SetBytes(raw[:32]), new(big.Int).SetBytes(raw[32:])
+		return &ssh.Signature{Format: ssh.KeyAlgoECDSA256, Blob: ssh.Marshal(struct{ R, S *big.Int }{r, s})}, nil
+	case ssh.KeyAlgoED25519:
+		if len(raw) != 64 {
+			return nil, fmt.Errorf("an Ed25519 signature of %d bytes, want 64", len(raw))
+		}
+		return &ssh.Signature{Format: ssh.KeyAlgoED25519, Blob: raw}, nil
+	}
+	return nil, fmt.Errorf("a device key of type %s", key.Type())
+}
+
+// offered says whether key is one of the files' keys.
+func offered(files []*lazySigner, key ssh.PublicKey) bool {
+	for _, f := range files {
+		if string(f.public.Marshal()) == string(key.Marshal()) {
+			return true
+		}
+	}
+	return false
+}
+
+// agentHolds says whether the agent has key, so the file's copy need not be offered again.
+func agentHolds(ag agent.ExtendedAgent, key ssh.PublicKey) bool {
+	list, err := ag.List()
+	if err != nil {
+		return false
+	}
+	for _, k := range list {
+		if string(k.Marshal()) == string(key.Marshal()) {
+			return true
+		}
+	}
+	return false
+}

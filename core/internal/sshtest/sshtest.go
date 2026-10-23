@@ -1,0 +1,365 @@
+// sshtest.go
+// Author: Kennt Kim
+// Created: 2026-10-23 · Last updated: 2026-10-23
+//
+// Purpose: an SSH server in the test process (x/crypto's server side) for tests of the SSH client
+// (sshc) and of the core's terminals on hosts (bus) to connect to: host keys of the test's choosing, logins by key, password, keyboard-interactive code,
+// a key and then a code (partial success), or none; shells on real pseudo-terminals with their size
+// and environment recorded; commands (exec) run by sh with a home of the test's; and direct-tcpip,
+// for a jump through it.
+//
+// Notes:
+// - For tests only: it runs what it is asked on this machine, with no sandbox.
+
+//go:build unix
+
+package sshtest
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"sync"
+	"syscall"
+	"testing"
+
+	"github.com/creack/pty"
+	"golang.org/x/crypto/ssh"
+)
+
+// Server is what the test sets and what it records.
+type Server struct {
+	Addr string
+	// What it takes.
+	HostKeys    []ssh.Signer
+	Keys        []ssh.PublicKey // authorized keys
+	Password    string
+	Code        string // keyboard-interactive's answer
+	KeyThenCode bool   // a key, then the code (two factors)
+	None        bool   // no login at all
+	Jumps       bool   // direct-tcpip allowed
+	Home        string
+
+	mu     sync.Mutex
+	logins int
+	env    map[string]string
+	size   [2]int // the last pty size: columns, rows
+	conns  []net.Conn
+}
+
+// NewHostKey is a new Ed25519 host key.
+func NewHostKey(t testing.TB) ssh.Signer {
+	t.Helper()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := ssh.NewSignerFromKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// Start listens on 127.0.0.1; the server ends with the test.
+func (s *Server) Start(t testing.TB) *Server {
+	t.Helper()
+	if len(s.HostKeys) == 0 {
+		s.HostKeys = []ssh.Signer{NewHostKey(t)}
+	}
+	if s.Home == "" {
+		s.Home = t.TempDir()
+	}
+	s.env = map[string]string{}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Addr = ln.Addr().String()
+	t.Cleanup(func() {
+		ln.Close()
+		s.DropAll()
+	})
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			s.mu.Lock()
+			s.conns = append(s.conns, c)
+			s.mu.Unlock()
+			go s.serve(c)
+		}
+	}()
+	return s
+}
+
+// DropAll cuts every connection, as a network that went away.
+func (s *Server) DropAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.conns {
+		c.Close()
+	}
+	s.conns = nil
+}
+
+// SetHostKeys changes the keys the server presents, as a reinstalled host does.
+func (s *Server) SetHostKeys(keys ...ssh.Signer) {
+	s.mu.Lock()
+	s.HostKeys = keys
+	s.mu.Unlock()
+}
+
+// LoginCount is how many connections logged in.
+func (s *Server) LoginCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.logins
+}
+
+// Port is the port it listens on.
+func (s *Server) Port() int {
+	_, p, _ := net.SplitHostPort(s.Addr)
+	var n int
+	fmt.Sscan(p, &n)
+	return n
+}
+
+func (s *Server) authorized(key ssh.PublicKey) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, k := range s.Keys {
+		if string(k.Marshal()) == string(key.Marshal()) {
+			return true
+		}
+	}
+	// Keys put on the host in the test (InstallKey) count too.
+	b, err := os.ReadFile(s.Home + "/.ssh/authorized_keys")
+	for err == nil && len(b) > 0 {
+		k, _, _, rest, perr := ssh.ParseAuthorizedKey(b)
+		if perr != nil {
+			break
+		}
+		if string(k.Marshal()) == string(key.Marshal()) {
+			return true
+		}
+		b = rest
+	}
+	return false
+}
+
+func (s *Server) config() *ssh.ServerConfig {
+	codeCallback := func(_ ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+		answers, err := ask("", "Two-factor", []string{"Verification code: "}, []bool{false})
+		if err != nil {
+			return nil, err
+		}
+		if len(answers) == 1 && answers[0] == s.Code {
+			return nil, nil
+		}
+		return nil, errors.New("wrong code")
+	}
+	c := &ssh.ServerConfig{NoClientAuth: s.None}
+	c.PublicKeyCallback = func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+		if !s.authorized(key) {
+			return nil, errors.New("not authorized")
+		}
+		if s.KeyThenCode {
+			return nil, &ssh.PartialSuccessError{Next: ssh.ServerAuthCallbacks{KeyboardInteractiveCallback: codeCallback}}
+		}
+		return nil, nil
+	}
+	if s.Password != "" {
+		c.PasswordCallback = func(_ ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
+			if string(p) == s.Password {
+				return nil, nil
+			}
+			return nil, errors.New("wrong password")
+		}
+	}
+	if s.Code != "" && !s.KeyThenCode {
+		c.KeyboardInteractiveCallback = codeCallback
+	}
+	s.mu.Lock()
+	for _, k := range s.HostKeys {
+		c.AddHostKey(k)
+	}
+	s.mu.Unlock()
+	return c
+}
+
+func (s *Server) serve(c net.Conn) {
+	conn, chans, reqs, err := ssh.NewServerConn(c, s.config())
+	if err != nil {
+		c.Close()
+		return
+	}
+	s.mu.Lock()
+	s.logins++
+	s.mu.Unlock()
+	go ssh.DiscardRequests(reqs)
+	defer conn.Close()
+	for nc := range chans {
+		switch nc.ChannelType() {
+		case "session":
+			ch, reqs, err := nc.Accept()
+			if err == nil {
+				go s.session(ch, reqs)
+			}
+		case "direct-tcpip":
+			if !s.Jumps {
+				nc.Reject(ssh.Prohibited, "no jumps here")
+				continue
+			}
+			var to struct {
+				Host       string
+				Port       uint32
+				OriginHost string
+				OriginPort uint32
+			}
+			if ssh.Unmarshal(nc.ExtraData(), &to) != nil {
+				nc.Reject(ssh.ConnectionFailed, "bad request")
+				continue
+			}
+			target, err := net.Dial("tcp", net.JoinHostPort(to.Host, fmt.Sprint(to.Port)))
+			if err != nil {
+				nc.Reject(ssh.ConnectionFailed, err.Error())
+				continue
+			}
+			ch, reqs, err := nc.Accept()
+			if err != nil {
+				target.Close()
+				continue
+			}
+			go ssh.DiscardRequests(reqs)
+			go func() { io.Copy(ch, target); ch.CloseWrite() }()
+			go func() { io.Copy(target, ch); target.Close() }()
+		default:
+			nc.Reject(ssh.UnknownChannelType, "no")
+		}
+	}
+}
+
+func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
+	defer ch.Close()
+	var ptmx *os.File
+	cols, rows := 80, 24
+	env := []string{"HOME=" + s.Home, "PATH=/usr/bin:/bin", "PS1=$ "}
+	exit := func(cmd *exec.Cmd) {
+		code := 0
+		if err := cmd.Wait(); err != nil {
+			var ee *exec.ExitError
+			if errors.As(err, &ee) {
+				if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+					sig := ws.Signal().String()
+					ch.SendRequest("exit-signal", false, ssh.Marshal(struct {
+						Signal     string
+						CoreDumped bool
+						Error      string
+						Lang       string
+					}{signalName(ws.Signal()), false, sig, ""}))
+					return
+				}
+				code = ee.ExitCode()
+			}
+		}
+		ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{uint32(code)}))
+	}
+	for req := range reqs {
+		switch req.Type {
+		case "pty-req":
+			var p struct {
+				Term          string
+				Cols, Rows    uint32
+				Width, Height uint32
+				Modes         string
+			}
+			ssh.Unmarshal(req.Payload, &p)
+			cols, rows = int(p.Cols), int(p.Rows)
+			s.mu.Lock()
+			s.size = [2]int{cols, rows}
+			s.env["TERM"] = p.Term
+			s.mu.Unlock()
+			req.Reply(true, nil)
+		case "env":
+			var kv struct{ Name, Value string }
+			ssh.Unmarshal(req.Payload, &kv)
+			s.mu.Lock()
+			s.env[kv.Name] = kv.Value
+			s.mu.Unlock()
+			env = append(env, kv.Name+"="+kv.Value)
+			req.Reply(true, nil)
+		case "window-change":
+			c, r := binary.BigEndian.Uint32(req.Payload), binary.BigEndian.Uint32(req.Payload[4:])
+			s.mu.Lock()
+			s.size = [2]int{int(c), int(r)}
+			s.mu.Unlock()
+			if ptmx != nil {
+				pty.Setsize(ptmx, &pty.Winsize{Cols: uint16(c), Rows: uint16(r)})
+			}
+		case "shell":
+			cmd := exec.Command("/bin/sh")
+			cmd.Env, cmd.Dir = append(env, "TERM=xterm-256color"), s.Home
+			f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
+			if err != nil {
+				req.Reply(false, nil)
+				return
+			}
+			ptmx = f
+			req.Reply(true, nil)
+			go io.Copy(f, ch)
+			go func() {
+				io.Copy(ch, f)
+			}()
+			go func() {
+				exit(cmd)
+				ch.Close()
+			}()
+		case "exec":
+			var e struct{ Command string }
+			ssh.Unmarshal(req.Payload, &e)
+			cmd := exec.Command("/bin/sh", "-c", e.Command)
+			cmd.Env, cmd.Dir = env, s.Home
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = ch, ch, ch.Stderr()
+			if err := cmd.Start(); err != nil {
+				req.Reply(false, nil)
+				return
+			}
+			req.Reply(true, nil)
+			go func() {
+				exit(cmd)
+				ch.Close()
+			}()
+		case "signal":
+			var sig struct{ Signal string }
+			ssh.Unmarshal(req.Payload, &sig)
+			if ptmx != nil && sig.Signal == "HUP" {
+				ptmx.Close()
+			}
+		default:
+			if req.WantReply {
+				req.Reply(req.Type == "keepalive@openssh.com", nil)
+			}
+		}
+	}
+}
+
+func signalName(s syscall.Signal) string {
+	switch s {
+	case syscall.SIGHUP:
+		return "HUP"
+	case syscall.SIGTERM:
+		return "TERM"
+	case syscall.SIGKILL:
+		return "KILL"
+	}
+	return "USR1"
+}

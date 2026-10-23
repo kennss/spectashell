@@ -6,7 +6,8 @@
 // stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md
 // §4.2). The terminal's own messages are the engine's (terminal.v1); this file wraps them with
 // what is sdTerm's: starting the core, which link a terminal opens on, keepers to come back to,
-// and what the core reports about itself.
+// connecting to hosts over SSH and the questions that asks (DESIGN.md §4.2, §5.2), and what the
+// core reports about itself.
 //
 // Notes:
 // - SDCore and the app are built together into one binary, so these messages are not a frozen
@@ -41,6 +42,15 @@ message AppToCore {
     terminal.v1.TerminalColors colors = 9;
     // The views of a terminal were rebuilt and hold nothing: its next frame starts over.
     StartOver start_over = 10;
+    // Open a terminal on a host: a shell over SSH (DESIGN.md §5.2). Close, input and the rest are
+    // as for a local terminal; Detach is Close, since nothing on the host keeps the shell.
+    OpenHost open_host = 11;
+    // The answer to a Question.
+    Answer answer = 12;
+    // Read the host book from ~/.ssh/config again; answered with Hosts.
+    ListHosts list_hosts = 13;
+    // Forget the key trusted for a host, so the next connection asks about the key it presents.
+    ForgetHostKey forget_host_key = 14;
   }
 }
 
@@ -71,6 +81,60 @@ message Start {
   // How much memory the core's Go heap may use, in bytes (runtime/debug.SetMemoryLimit); 0: no
   // limit.
   uint64 memory_limit = 10;
+  // The user's SSH folder (~/.ssh on the Mac): config, keys and known_hosts are read from it, never
+  // written. Empty on the iPad and iPhone, which have none.
+  string ssh_dir = 11;
+  // sdTerm's own known_hosts file, which the core reads and writes (OpenSSH's format).
+  string known_hosts = 12;
+  // This device's key (DESIGN.md §4.3) as an authorized_keys line ("ecdsa-sha2-nistp256 AAAA…
+  // comment"); the app signs with it when asked (SignQuestion). Empty: no device key.
+  string device_key = 13;
+  // The base64 blobs of the keys this device had before, taken out of a host's authorized_keys when
+  // the device key is put there.
+  repeated string retired_device_keys = 14;
+}
+
+// Where to connect, as ssh takes it: the host, then what overrides ~/.ssh/config for it.
+message Destination {
+  // An alias of ~/.ssh/config (`nas`), or a host name or address; "user@" in front gives the user.
+  string host = 1;
+  // Override the user and port; empty and 0: ~/.ssh/config's, else the local user and 22.
+  string user = 2;
+  uint32 port = 3;
+  // Hosts to go through, as ProxyJump takes them ("[user@]host[:port],…"); "none" goes directly.
+  // Empty: ~/.ssh/config's.
+  string jump = 4;
+  // Forward the SSH agent to this host. Off unless asked here or by ForwardAgent in
+  // ~/.ssh/config: the host's root could log in anywhere with the user's keys meanwhile.
+  bool forward_agent = 5;
+}
+
+message OpenHost {
+  // The terminal: its id and size; the other fields of a local open do not apply.
+  terminal.v1.TerminalOpen terminal = 1;
+  Destination destination = 2;
+}
+
+message Answer {
+  // The Question's id.
+  uint64 id = 1;
+  oneof kind {
+    // A host key trusted, or the device key to be put on the host (true), or not (false).
+    bool yes = 2;
+    // A password, passphrase or code.
+    string text = 3;
+    // The device key's signature (SignQuestion): P-256's raw r and s, 32 bytes each.
+    bytes signature = 4;
+    // The user turned the question down: the connection stops.
+    bool cancel = 5;
+  }
+}
+
+message ListHosts {}
+
+message ForgetHostKey {
+  // As known_hosts names it: the host, or "[host]:port" for a port other than 22.
+  string host = 1;
 }
 
 message Detach {
@@ -96,7 +160,102 @@ message CoreToApp {
     Log log = 7;
     // A terminal opened: sent once, before its first frame.
     Opened opened = 8;
+    // The core needs the user (or the device key) to go on connecting; the app answers with Answer.
+    Question question = 9;
+    // A Question is no longer asked (its connection stopped): the app takes it away.
+    QuestionWithdrawn question_withdrawn = 10;
+    // The host book, after ListHosts.
+    Hosts hosts = 11;
+    // A host presented a key other than the one trusted for it, and the connection was refused.
+    HostKeyChanged host_key_changed = 12;
   }
+}
+
+// Something the core needs to go on connecting a terminal's link.
+message Question {
+  uint64 id = 1;
+  uint64 terminal_id = 2;
+  // Where it is connecting, as the user would write it ("kennt@nas"); a jump on the way is named
+  // instead when the question is about it.
+  string host = 3;
+  oneof kind {
+    HostKeyQuestion host_key = 4;
+    SecretQuestion secret = 5;
+    SignQuestion sign = 6;
+    InstallKeyQuestion install_key = 7;
+  }
+}
+
+// A host whose key was never seen: trust it (on first use, as OpenSSH)?
+message HostKeyQuestion {
+  string algorithm = 1;
+  // OpenSSH's form: "SHA256:" and the unpadded base64 of the key's SHA-256.
+  string fingerprint = 2;
+}
+
+// Something to type, never stored: a password, a key's passphrase, or what a host's
+// keyboard-interactive login asks (a one-time code).
+message SecretQuestion {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_PASSWORD = 1;
+    KIND_PASSPHRASE = 2;
+    KIND_PROMPT = 3;
+  }
+  Kind kind = 1;
+  // The host's words for a prompt ("Verification code: "); the key file for a passphrase.
+  string prompt = 2;
+  // What is typed may be shown.
+  bool echo = 3;
+  // A keyboard-interactive login's name and instruction, shown above its prompt.
+  string name = 4;
+  string instruction = 5;
+}
+
+// Sign data with the device key: the app asks the device's owner (Face ID) and answers with the
+// signature.
+message SignQuestion {
+  bytes data = 1;
+}
+
+// The host took a password: put the device key in its authorized_keys, so the next login needs
+// none?
+message InstallKeyQuestion {
+  // The device key's fingerprint.
+  string fingerprint = 1;
+}
+
+message QuestionWithdrawn {
+  uint64 id = 1;
+}
+
+// The hosts of ~/.ssh/config, in its order.
+message Hosts {
+  repeated ConfigHost hosts = 1;
+  // Why the file could not be read; empty when it was, or is not there.
+  string error = 2;
+}
+
+message ConfigHost {
+  // The name to connect with (`nas`), and the other names of its Host line.
+  string alias = 1;
+  repeated string aliases = 2;
+  // As ssh would take them; empty: ssh's default (the local user, the alias, 22).
+  string user = 3;
+  string host_name = 4;
+  string port = 5;
+  // A Match block may change what is shown (it is not evaluated).
+  bool may_differ = 6;
+}
+
+message HostKeyChanged {
+  uint64 terminal_id = 1;
+  // As known_hosts names it (ForgetHostKey.host).
+  string host = 2;
+  string algorithm = 3;
+  // The key presented, and the one trusted for the host.
+  string fingerprint = 4;
+  string trusted_fingerprint = 5;
 }
 
 // A terminal is open on its link.
