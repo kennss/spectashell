@@ -947,6 +947,10 @@ type KeptTerminal struct {
 	Exited bool `protobuf:"varint,4,opt,name=exited,proto3" json:"exited,omitempty"`
 	// TerminalOpen.restoration_id of the terminal (empty when it had none).
 	RestorationId string `protobuf:"bytes,5,opt,name=restoration_id,json=restorationId,proto3" json:"restoration_id,omitempty"`
+	// The program in front of the terminal when it was listed, as its command line ("btop"); the
+	// shell's name at its prompt. Empty when it ended, could not be read, or the lister does not
+	// read it (an older keeper program on a host).
+	Program       string `protobuf:"bytes,6,opt,name=program,proto3" json:"program,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1012,6 +1016,13 @@ func (x *KeptTerminal) GetExited() bool {
 func (x *KeptTerminal) GetRestorationId() string {
 	if x != nil {
 		return x.RestorationId
+	}
+	return ""
+}
+
+func (x *KeptTerminal) GetProgram() string {
+	if x != nil {
+		return x.Program
 	}
 	return ""
 }
@@ -3216,13 +3227,14 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\btriggers\x18\x02 \x03(\v2\x1c.terminal.v1.TerminalTriggerR\btriggers\"7\n" +
 	"\x11TerminalTriggered\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04line\x18\x02 \x01(\tR\x04line\"\xad\x01\n" +
+	"\x04line\x18\x02 \x01(\tR\x04line\"\xc7\x01\n" +
 	"\fKeptTerminal\x12\x1b\n" +
 	"\tkeeper_id\x18\x01 \x01(\tR\bkeeperId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12+\n" +
 	"\x11working_directory\x18\x03 \x01(\tR\x10workingDirectory\x12\x16\n" +
 	"\x06exited\x18\x04 \x01(\bR\x06exited\x12%\n" +
-	"\x0erestoration_id\x18\x05 \x01(\tR\rrestorationId\"Z\n" +
+	"\x0erestoration_id\x18\x05 \x01(\tR\rrestorationId\x12\x18\n" +
+	"\aprogram\x18\x06 \x01(\tR\aprogram\"Z\n" +
 	"\rTerminalWrite\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x12\n" +

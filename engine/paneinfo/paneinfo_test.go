@@ -120,7 +120,7 @@ func TestTheProgramInFront(t *testing.T) {
 func TestTheHostOfSSH(t *testing.T) {
 	for args, want := range map[string]string{
 		"nas":                           "nas",
-		"user@nas":                     "nas",
+		"user@nas":                      "nas",
 		"-p 2222 nas":                   "nas",
 		"-p2222 -l root nas uptime":     "nas",
 		"-vt -i /k/id gpu":              "gpu",

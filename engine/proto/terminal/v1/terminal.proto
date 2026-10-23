@@ -100,6 +100,10 @@ message KeptTerminal {
   bool exited = 4;
   // TerminalOpen.restoration_id of the terminal (empty when it had none).
   string restoration_id = 5;
+  // The program in front of the terminal when it was listed, as its command line ("btop"); the
+  // shell's name at its prompt. Empty when it ended, could not be read, or the lister does not
+  // read it (an older keeper program on a host).
+  string program = 6;
 }
 
 // Write bytes to the program's input as if typed (app -> session), e.g. a "Run" button.
