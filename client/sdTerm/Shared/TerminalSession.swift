@@ -49,6 +49,28 @@ final class TerminalHandle: Identifiable {
     var title = ""
     var directory = ""
     var state = State.opening
+    /// Whether the pane wants the user (Attention.swift).
+    var attention = PaneAttention()
+    /// What runs in the shell, as its keeper last read it.
+    var info = TKTerminalInfo()
+
+    /// The status line (sdterm's): the program in front, its folder (home as ~), its branch.
+    var summary: String {
+        var parts: [String] = []
+        if !info.program.isEmpty { parts.append(info.program) }
+        let directory = info.directory.isEmpty ? self.directory : info.directory
+        if !directory.isEmpty { parts.append(Self.tilde(directory)) }
+        if !info.branch.isEmpty { parts.append(info.branch) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The home folder written as ~.
+    static func tilde(_ path: String) -> String {
+        let home = NSHomeDirectory()
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
+        return path
+    }
 
     init(id: UInt64) {
         self.id = id
@@ -79,10 +101,19 @@ final class TerminalSession {
     private(set) var terminals: [UInt64: TerminalHandle] = [:]
     private var core: Core!
     private var nextID: UInt64 = 1
+    /// Text to type at a terminal's first prompt, and when it is typed anyway (typeAtFirstPrompt).
+    private var typeAhead: [UInt64: String] = [:]
+    /// How long a shell is given to report its first prompt before the text is typed anyway: a shell without shell
+    /// integration never reports one (sdterm.md §2.3).
+    private let typeAheadWait: TimeInterval = 3
 
     /// Called once the core is ready, with this Mac's keepers waiting to be attached again, and why local shells
     /// cannot run (empty when they can).
     var onReady: ((_ kept: [TKKeptTerminal], _ localUnavailable: String) -> Void)?
+    /// Whether new local shells start with shell integration (the setting).
+    var shellIntegration = true
+    /// Where programs' notifications, bells, status and finished commands go.
+    var attention: Attention?
     /// Called when a terminal's program exited normally (status 0): its window closes (sdterm.md §1).
     var onFinished: ((TerminalHandle) -> Void)?
 
@@ -120,6 +151,7 @@ final class TerminalSession {
 
     /// Opens a terminal on this Mac: a new login shell in `directory` (nil: home), or the keeper `adopt` names.
     func openLocal(adopt: String? = nil, directory: String? = nil) -> TerminalHandle {
+        let integration = shellIntegration
         let handle = TerminalHandle(id: nextID)
         nextID += 1
         terminals[handle.id] = handle
@@ -131,7 +163,7 @@ final class TerminalSession {
                     handle.keeperID = adopt
                 } else {
                     open.persist = true
-                    open.shellIntegration = true
+                    open.shellIntegration = integration
                     if let directory { open.workingDirectory = directory }
                 }
             }
@@ -144,6 +176,28 @@ final class TerminalSession {
         guard !handle.keeperID.isEmpty else { return nil }
         forget(handle)
         return openLocal(adopt: handle.keeperID)
+    }
+
+    /// Types `text` into the terminal at its shell's first prompt, without running it — when shell integration reports
+    /// the folder (OSC 7, which it does at each prompt), else after typeAheadWait. Typed as the shell starts, it would
+    /// come before the prompt and appear twice (SiliconDesk's bug of 2026-10-23, sdterm.md §2.3).
+    func typeAtFirstPrompt(_ handle: TerminalHandle, _ text: String) {
+        guard !text.isEmpty else { return }
+        typeAhead[handle.id] = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + typeAheadWait) { [weak self] in
+            MainActor.assumeIsolated { self?.flushTypeAhead(handle.id) }
+        }
+    }
+
+    private func flushTypeAhead(_ id: UInt64) {
+        guard let text = typeAhead.removeValue(forKey: id) else { return }
+        core.send(SCAppToCore.with {
+            $0.write = TKTerminalWrite.with { write in
+                write.terminalID = id
+                write.data = Data(text.utf8)
+                write.paste = true
+            }
+        })
     }
 
     func send(_ input: TKTerminalInput) {
@@ -223,6 +277,7 @@ final class TerminalSession {
             handle.title = title
         case .workingDirectory(let directory):
             handle.directory = directory
+            flushTypeAhead(handle.id) // the shell's prompt is up
         case .exited(let exited):
             handle.state = .exited(code: exited.exitCode, signal: exited.signal)
             if exited.exitCode == 0 && exited.signal.isEmpty {
@@ -230,8 +285,17 @@ final class TerminalSession {
             }
         case .openFailed(let reason):
             handle.state = .failed(reason)
-        default:
-            // Notifications, status, bells, finished commands and triggers come with M1 (DESIGN.md §6.5).
+        case .notification(let note):
+            attention?.notification(note, in: handle)
+        case .bell:
+            attention?.bell(in: handle)
+        case .status(let status):
+            attention?.status(status, in: handle)
+        case .commandFinished(let command):
+            attention?.commandFinished(command, in: handle)
+        case .info(let info):
+            handle.info = info
+        case .triggered, nil:
             break
         }
     }

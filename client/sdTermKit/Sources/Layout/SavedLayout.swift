@@ -1,0 +1,199 @@
+//
+//  @file        SavedLayout.swift
+//  @description The windows as the next launch rebuilds them: each window's tabs, each tab's panes, which pane held the
+//               keyboard, the window's frame — written at every change, not at quit (Docs/DESIGN.md §6.1, §6.6) — and
+//               the store that keeps them in a file.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-23
+//  @lastUpdated 2026-10-23
+//
+//  Written after SiliconDesk's host/internal/apps/terminal/layout.go (savedPane, savedTab, savedWindow, restore,
+//  loadLayouts, storeLayouts). A pane is named by its shell's keeper id, which a local shell keeps across launches, so
+//  the next launch rebuilds each window from the shells that are still there: panes whose shell is gone are left out,
+//  and their splits and tabs fold away (PaneTree.compactMap).
+//
+//  Each window keeps the machine's boot it was saved in, and each pane its folder and the command that resumes what ran
+//  in it: after a restart, which no shell survives, the app offers to open the windows again from them (sdterm.md
+//  §2.3). A window the user has not answered for yet keeps its old boot, so it is offered again.
+//
+//  A window here is what the system draws as one window with tabs: on the Mac a tab group, on the iPad a scene.
+//
+
+import Foundation
+
+/// One pane as saved: a shell (`keeper`), or a split of panes.
+public struct SavedPane: Codable, Hashable, Sendable {
+    /// The keeper holding the pane's shell; empty for a split.
+    public var keeper: String
+    /// The pane's folder, and the command that resumes what ran in it (after a restart).
+    public var directory: String
+    public var resume: String
+    public var axis: SplitAxis?
+    public var children: [SavedPane]
+    public var fractions: [Double]
+
+    public init(keeper: String = "", directory: String = "", resume: String = "", axis: SplitAxis? = nil,
+                children: [SavedPane] = [], fractions: [Double] = []) {
+        self.keeper = keeper
+        self.directory = directory
+        self.resume = resume
+        self.axis = axis
+        self.children = children
+        self.fractions = fractions
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case keeper, directory, resume, axis, children, fractions
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        keeper = try c.decodeIfPresent(String.self, forKey: .keeper) ?? ""
+        directory = try c.decodeIfPresent(String.self, forKey: .directory) ?? ""
+        resume = try c.decodeIfPresent(String.self, forKey: .resume) ?? ""
+        axis = try c.decodeIfPresent(SplitAxis.self, forKey: .axis)
+        children = try c.decodeIfPresent([SavedPane].self, forKey: .children) ?? []
+        fractions = try c.decodeIfPresent([Double].self, forKey: .fractions) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        if !keeper.isEmpty { try c.encode(keeper, forKey: .keeper) }
+        if !directory.isEmpty { try c.encode(directory, forKey: .directory) }
+        if !resume.isEmpty { try c.encode(resume, forKey: .resume) }
+        try c.encodeIfPresent(axis, forKey: .axis)
+        if !children.isEmpty { try c.encode(children, forKey: .children) }
+        if !fractions.isEmpty { try c.encode(fractions, forKey: .fractions) }
+    }
+
+    /// A saved pane from a tree whose leaves describe themselves.
+    public init(_ tree: PaneTree<SavedPane>) {
+        switch tree {
+        case .leaf(let leaf):
+            self = leaf
+        case .split(let axis, let children, let fractions):
+            self.init(axis: axis, children: children.map(SavedPane.init), fractions: fractions)
+        }
+    }
+
+    /// The tree this pane saves, its leaves the saved leaves; nil when it holds none.
+    public var tree: PaneTree<SavedPane>? {
+        if axis == nil || children.isEmpty {
+            return keeper.isEmpty ? nil : .leaf(self)
+        }
+        let kids = children.compactMap(\.tree)
+        switch kids.count {
+        case 0: return nil
+        case 1: return kids[0]
+        default:
+            let shares = fractions.count == children.count ? zip(children, fractions).filter { $0.0.tree != nil }.map(\.1)
+                : Array(repeating: 1.0, count: kids.count)
+            return .split(axis: axis ?? .horizontal, children: kids, fractions: PaneTree<SavedPane>.normalized(shares))
+        }
+    }
+}
+
+public struct SavedTab: Codable, Equatable, Sendable {
+    public var root: SavedPane
+    /// The keeper of the pane that held the keyboard.
+    public var focus: String
+
+    public init(root: SavedPane, focus: String) {
+        self.root = root
+        self.focus = focus
+    }
+}
+
+public struct SavedWindow: Codable, Equatable, Sendable {
+    public var tabs: [SavedTab]
+    /// The index of the tab in front.
+    public var selected: Int
+    /// The window's frame in screen coordinates (x, y, width, height); nil: the system's choice.
+    public var frame: [Double]?
+    /// The machine's boot the window was saved in: a window of another boot whose shells did not come back is one a
+    /// restart took, kept until the user says whether to open it again.
+    public var boot: String
+
+    public init(tabs: [SavedTab], selected: Int, frame: [Double]? = nil, boot: String = "") {
+        self.tabs = tabs
+        self.selected = selected
+        self.frame = frame
+        self.boot = boot
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tabs, selected, frame, boot
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tabs = try c.decode([SavedTab].self, forKey: .tabs)
+        selected = try c.decodeIfPresent(Int.self, forKey: .selected) ?? 0
+        frame = try c.decodeIfPresent([Double].self, forKey: .frame)
+        boot = try c.decodeIfPresent(String.self, forKey: .boot) ?? ""
+    }
+
+    /// Every pane's saved form, in order.
+    public var panes: [SavedPane] {
+        tabs.flatMap { $0.root.tree?.leaves ?? [] }
+    }
+
+    /// Whether a restart took the window: it was saved in another boot than `current` (both known), and none of its
+    /// shells is among `alive`.
+    public func takenByRestart(current: String, alive: Set<String>) -> Bool {
+        !boot.isEmpty && !current.isEmpty && boot != current && !panes.contains { alive.contains($0.keeper) }
+    }
+}
+
+public struct SavedLayout: Codable, Equatable, Sendable {
+    public var windows: [SavedWindow]
+
+    public init(windows: [SavedWindow] = []) {
+        self.windows = windows
+    }
+
+    /// The keeper of every pane, in order.
+    public var keepers: [String] {
+        windows.flatMap { $0.tabs.flatMap { $0.root.tree?.leaves.map(\.keeper) ?? [] } }
+    }
+}
+
+/// A tab as rebuilt from what came back.
+public struct RestoredTab<Leaf: Hashable & Sendable>: Sendable {
+    public var tree: PaneTree<Leaf>
+    public var focus: Leaf
+}
+
+extension SavedTab {
+    /// The tab rebuilt from the shells still there (`back`: keeper id → the leaf the app gives it), or nil when none is.
+    public func restore<Leaf: Hashable & Sendable>(_ back: [String: Leaf]) -> RestoredTab<Leaf>? {
+        guard let tree = root.tree?.compactMap({ back[$0.keeper] }) else { return nil }
+        let focus = back[self.focus].flatMap { tree.contains($0) ? $0 : nil } ?? tree.first
+        return RestoredTab(tree: tree, focus: focus)
+    }
+}
+
+/// Keeps the saved layout in a file, replaced in one step at every save.
+public struct LayoutStore: Sendable {
+    public let url: URL
+
+    public init(url: URL) {
+        self.url = url
+    }
+
+    /// The saved layout; a missing or unreadable file is no windows.
+    public func load() -> SavedLayout {
+        guard let data = try? Data(contentsOf: url),
+              let layout = try? JSONDecoder().decode(SavedLayout.self, from: data) else { return SavedLayout() }
+        return layout
+    }
+
+    public func save(_ layout: SavedLayout) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(layout)
+        try data.write(to: url, options: [.atomic])
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}

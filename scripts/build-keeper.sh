@@ -11,8 +11,9 @@
 #                                  Contents/Helpers and signs it with the app
 #
 # Notes:
-# - Built without cgo: the keeper needs nothing of the C library that Go's syscall package does
-#   not reach, and a binary without cgo is the same everywhere it is copied.
+# - Built with cgo, with Xcode's clang and the macOS SDK: on the Mac the keeper reads what runs in
+#   its shell through libproc (engine/paneinfo), which only C reaches. The Linux keepers for hosts
+#   (M3) are built without cgo, static; paneinfo reads /proc there.
 # - <build> is recorded in the binary (main.build) and in each keeper's description.
 # - Skipped when <out-dir> already holds a binary of the same build and sources (the hash of this
 #   script, both go.mod and go.sum, and every non-test .go file of engine/ and core/).
@@ -36,8 +37,11 @@ fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+sysroot=$(xcrun --sdk macosx --show-sdk-path)
+clang=$(xcrun --sdk macosx -f clang)
 for arch in arm64 amd64; do
-	(cd core && env CGO_ENABLED=0 GOOS=darwin GOARCH=$arch \
+	flags="-arch $([ $arch = amd64 ] && echo x86_64 || echo arm64) -mmacosx-version-min=15.0"
+	(cd core && env CGO_ENABLED=1 GOOS=darwin GOARCH=$arch CC="$clang -isysroot $sysroot $flags" \
 		go build -trimpath -ldflags "-X main.build=$build" -o "$work/sdterm-keeper-$arch" ./cmd/sdterm-keeper)
 done
 mkdir -p "$out"

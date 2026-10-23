@@ -70,9 +70,17 @@ scripts/build-core.sh                       # SDCore.xcframework, needed by sdTe
 cd client/TerminalKit && xcrun swift test
 cd client/sdTermKit && xcrun swift test
 
-# The app
-cd client && xcodegen generate && xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-macOS build
+# The app, and its tests (the app is their host; it opens nothing of the user's then)
+cd client && xcodegen generate && xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-macOS test
 ```
+
+Two things the build relies on, both learned the hard way:
+
+- SDCore is built by the `SDCore` aggregate target, which the app depends on, so Xcode copies the
+  new framework after it is built; a build phase of the app ran after the copy, and the app linked
+  the previous SDCore.
+- The keeper in the app bundle is replaced by a rename, never written over: a keeper running the
+  old file is killed by the system at its next page-in (DESIGN.md §5.1).
 
 ## Generated files
 

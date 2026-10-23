@@ -57,7 +57,8 @@ only.
    sdTerm's to be useful; a keeper only adds what a bare stream cannot keep.
 4. **A replay rebuilds state and never announces it** (SDTERM-2.md §2.2): output a keeper replays
    after a reattach rebuilds the screen, its marks and status silently, with no notification, bell
-   or clipboard write.
+   or clipboard write — and as a client connected all along drew it, each stretch at the size it
+   was written at (§5.1).
 5. **Nothing secret leaves the device it was made on, or reaches a disk in the clear.** Device keys
    live in the Secure Enclave; the paste history is in memory only (sdterm.md §2.5).
 6. **Take SiliconDesk's code before writing new code, and its decisions with it.** A file copied
@@ -277,6 +278,26 @@ launch gives each back with its screen, as SiliconDesk's sessions do; after a re
 which no shell survives, the app asks and reopens (sdterm.md §2.3), with the Mac's boot time
 (`kern.boottime`) in place of Linux's `boot_id`.
 
+- **The keeper the app carries is replaced by a rename, never written over.** *Bug fixed
+  (2026-10-23):* two shells ended when a rebuild copied a new `sdterm-keeper` over the old file in
+  place; the system killed their keepers at their next page-in ("SIGKILL (Code Signature Invalid)",
+  an invalid page, in both crash reports, at the minute of each build). The build now copies and
+  signs it under a temporary name and renames it into place, so running keepers keep their own
+  file. *Evidence:* with a keeper running, a reinstall gave the file a new inode while the keeper
+  still ran the old one. An update that replaces the whole app (Sparkle, §8.2) also leaves
+  running keepers their files.
+- **A replay is drawn at the sizes its output was written at.** *Bug fixed (2026-10-23):* after
+  a relaunch a shell showed a lone `%` above its prompt. zsh ends each command's output with a
+  mark (PROMPT_SP: `%`, spaces to the last column, a carriage return, a space over the `%`) that
+  erases itself only at the width zsh was told; the prompt was written at 80 columns, the pane was
+  69, and the replay drew all of it at 69, where the spaces wrap and the `%` stays. Every narrowing
+  did the same to every prompt kept. The keeper now remembers where in its kept output the size
+  changed and sends each stretch after its size (KEEPER.md §2, the Size frame); the emulator,
+  which cuts lines on a resize and does not reflow them, so replays exactly what a connected
+  client showed. *Evidence:* a keeper started at 80 columns and narrowed to 69 after its first
+  prompt gave the `%` on reattach, and none when started at 69; the engine's test
+  `TestAReplayIsDrawnAtTheSizesItWasWrittenAt` fails without the change. SiliconDesk's keeper has
+  the same gap.
 - **Sockets** are in `~/Library/Application Support/sdTerm/keepers/` (0700), not in a temporary
   folder, which macOS cleans (§5.3 has the evidence). A Unix socket's path may be at most 104 bytes
   on macOS: keeper ids are 16 characters, and a home folder too long for them is an error the app
@@ -384,6 +405,11 @@ own small `main`:
   changes: the program in front and its process id, the directory, the git branch and the ports —
   SiliconDesk's `paneinfo` and `ports`, which read Linux's `/proc` and now run in the keeper beside
   the shell instead of in a session. An older SDCore skips the frame, as the protocol requires.
+- **The resume command reads a coding agent's record only for that agent's own process.** Claude
+  Code's records (`sessions/<pid>.json`) outlive a restart, and a new process given an old record's
+  pid — `python`, `vim` — would be offered that conversation; the program must be named claude, or
+  lie in Claude Code's npm package (`engine/paneinfo/resume.go`). SiliconDesk's `restart.go` reads
+  the record for whatever process holds the pid.
 - **Shell integration** is written by the keeper (`shellinteg.Install`, from the binary) and
   injected into the login shells it starts, as in SiliconDesk.
 - **After a restart of the host**, no keeper is left; the host's boot id differs from the one saved
@@ -491,7 +517,9 @@ quit. The model is the app's, in Swift, since the platform's windows and tabs ho
 - **The iPad's windows are scenes**, and since iPadOS has no window tabs, a window shows its own
   tab strip when it has more than one tab.
 - **Panes** are laid out by one SwiftUI split view on both platforms, the terminal views inside it
-  as representables, as in SiliconDesk; dividers drag.
+  as representables, as in SiliconDesk; dividers drag. Each split keeps its children's shares of
+  its length, saved with the layout, so a divider dragged stays where it was put across launches —
+  SiliconDesk gave every child an equal share (`client/sdTermKit/Sources/Layout`).
 - **The iPhone shows one pane at a time.** A tab with splits shows the pane in use, with a control
   to move to the others; tabs are chosen from a switcher. A split made on the iPad and opened on
   the iPhone keeps its panes.
@@ -542,6 +570,13 @@ front app, goes to the system's notification centre; on the iPad and iPhone only
 still runs (§5.4).
 
 ### 6.6 Coming back
+
+*Built in M1 (2026-10-23), on the Mac.* The layout is SiliconDesk's saved windows with each pane
+named by its shell's keeper id, which a local shell keeps across launches; each window carries the
+boot it was saved in and each pane its folder and its resume command (`SavedLayout.swift`). A
+shell left in a keeper that no saved window names gets a window of its own, so none is left
+without one.
+
 
 At launch the app rebuilds its windows from the saved layout: local panes reattach to their keepers
 at once; panes on a host attach when their tab is first shown, so opening sdTerm does not log in to

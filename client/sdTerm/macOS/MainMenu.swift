@@ -9,7 +9,8 @@
 //  @lastUpdated 2026-10-23
 //
 //  The menu bar holds the keys, not the views (TerminalKit's TerminalActions.swift): a key equivalent is answered by
-//  the menu first, so every shortcut lives here. Splits, hosts, snippets and text size come with M1 and M2.
+//  the menu first, so every shortcut lives here. Shell's keys are sdterm's (sdterm.md §2.3): Command-W closes the pane
+//  in use, Option-Command-W the tab, Shift-Command-W the window with all its tabs.
 //
 
 import AppKit
@@ -23,6 +24,7 @@ enum MainMenu {
         bar.addItem(submenu(appMenu()))
         bar.addItem(submenu(shellMenu()))
         bar.addItem(submenu(editMenu()))
+        bar.addItem(submenu(viewMenu()))
         let window = windowMenu()
         bar.addItem(submenu(window))
         NSApp.windowsMenu = window
@@ -46,6 +48,8 @@ enum MainMenu {
         let menu = NSMenu(title: "sdTerm")
         menu.addItem(item("About sdTerm", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
         menu.addItem(.separator())
+        menu.addItem(item("Settings…", #selector(AppDelegate.showSettings(_:)), ","))
+        menu.addItem(.separator())
         let services = NSMenu(title: "Services")
         let servicesItem = submenu(services)
         menu.addItem(servicesItem)
@@ -63,8 +67,14 @@ enum MainMenu {
         let menu = NSMenu(title: "Shell")
         menu.addItem(item("New Window", #selector(AppDelegate.newWindow(_:)), "n"))
         menu.addItem(item("New Tab", #selector(NSResponder.newWindowForTab(_:)), "t"))
+        menu.addItem(item("Split Left and Right", #selector(TerminalWindowController.splitLeftAndRight(_:)), "d"))
+        menu.addItem(item("Split Top and Bottom", #selector(TerminalWindowController.splitTopAndBottom(_:)), "d",
+                          [.command, .shift]))
         menu.addItem(.separator())
-        menu.addItem(item("Close Window", #selector(NSWindow.performClose(_:)), "w"))
+        menu.addItem(item("Close Pane", #selector(TerminalWindowController.closePaneInUse(_:)), "w"))
+        menu.addItem(item("Close Tab", #selector(NSWindow.performClose(_:)), "w", [.command, .option]))
+        menu.addItem(item("Close Window", #selector(TerminalWindowController.closeWindowGroup(_:)), "w",
+                          [.command, .shift]))
         return menu
     }
 
@@ -85,10 +95,24 @@ enum MainMenu {
         return menu
     }
 
+    private static func viewMenu() -> NSMenu {
+        let menu = NSMenu(title: "View")
+        menu.addItem(item("Bigger Text", #selector(AppDelegate.makeTextBigger(_:)), "+"))
+        menu.addItem(item("Smaller Text", #selector(AppDelegate.makeTextSmaller(_:)), "-"))
+        menu.addItem(item("Actual Size", #selector(AppDelegate.makeTextActualSize(_:)), "0"))
+        menu.addItem(.separator())
+        menu.addItem(item("Show Status Line", #selector(AppDelegate.toggleStatusLine(_:))))
+        menu.addItem(item("Go to Next Waiting", #selector(AppDelegate.goToNextWaiting(_:)), "u", [.command, .shift]))
+        return menu
+    }
+
     private static func windowMenu() -> NSMenu {
         let menu = NSMenu(title: "Window")
         menu.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
         menu.addItem(item("Zoom", #selector(NSWindow.performZoom(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item("Select Previous Tab", #selector(NSWindow.selectPreviousTab(_:)), "[", [.command, .shift]))
+        menu.addItem(item("Select Next Tab", #selector(NSWindow.selectNextTab(_:)), "]", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))))
         return menu

@@ -2,7 +2,8 @@
 //
 //  @file        Package.swift
 //  @description sdTermKit — sdTerm's app layer below its user interface (Docs/DESIGN.md §3.2): SDCoreBridge, which
-//               links SDCore (the Go core, SDCore.xcframework) and speaks its messages.
+//               links SDCore (the Go core, SDCore.xcframework) and speaks its messages, and Layout, the windows' tabs
+//               and panes and how they are saved.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -20,6 +21,7 @@ let package = Package(
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "SDCoreBridge", targets: ["SDCoreBridge"]),
+        .library(name: "Layout", targets: ["Layout"]),
     ],
     dependencies: [
         .package(path: "../TerminalKit"),
@@ -41,6 +43,8 @@ let package = Package(
                 .linkedLibrary("resolv"),
             ]
         ),
+        .target(name: "Layout"),
+        .testTarget(name: "LayoutTests", dependencies: ["Layout"]),
         .testTarget(
             name: "SDCoreBridgeTests",
             dependencies: ["SDCoreBridge", .product(name: "TerminalKit", package: "TerminalKit")]

@@ -43,6 +43,8 @@ key it does not know is ignored, and nothing that exists changes meaning.
 | 3 ReplayEnd | keeper → client | None: the kept output ends here, live output follows |
 | 4 Exit | keeper → client | JSON: `code` (-1 for a signal), `signal` (`SIGHUP`) |
 | 5 TakenOver | keeper → client | *(sdTerm, 2026-10-23)* None: another client connected and this connection closes next |
+| 6 Info | keeper → client | *(sdTerm, 2026-10-23)* JSON: what runs in the shell (§6) |
+| 7 Size | keeper → client | *(sdTerm, 2026-10-23)* Columns and rows, 2 bytes each, big-endian: in the replay, the size the kept output after it was written at |
 | 10 Input | client → keeper | Bytes for the program's input |
 | 11 Resize | client → keeper | Columns and rows, 2 bytes each, big-endian |
 | 12 Meta | client → keeper | JSON: what to remember (§3) |
@@ -53,6 +55,15 @@ Each connection gets, in order: Hello; the kept output — first the sequences t
 the program set in output no longer kept, then the last 1 MiB of output from a clean place (the
 first escape or newline, so no tail of a sequence is shown as text) — then ReplayEnd; Exit, if the
 program has ended; then live output.
+
+**The kept output is sent at the sizes it was written at.** *(sdTerm, 2026-10-23.)* A program
+writes for the size it was told, so output drawn at another width wraps where the program did not
+mean it to: zsh's end-of-line mark, written at 80 columns and drawn at 69, leaves a `%` above every
+prompt (Docs/DESIGN.md §5.1). The keeper remembers where in its kept output each Resize took
+effect, and the replay sends Size before each stretch of one size: the first before any output,
+the last with the size now, followed by no output when nothing was written since. A client draws
+each stretch at its size, then goes on at its own. A client from before Size skips it and draws the
+whole replay at one size, as before.
 
 **A new connection takes the keeper over.** The keeper sends the connection it had TakenOver, closes
 it, and serves the new one. A client from before TakenOver skips the frame and sees its connection
@@ -99,16 +110,32 @@ server another user could create the folder first, or a link in its place; then 
 and the client says why. An environment variable the application names (`SDTERM_RUNTIME_DIR` for
 sdTerm) can name another folder.
 
-## 6. How a keeper ends
+## 6. What runs in the shell
+
+*(sdTerm, 2026-10-23.)* While a client is connected, the keeper reads what runs in its shell every
+2 seconds — beside the shell, on whichever machine it is (the engine's `paneinfo`: `/proc` on
+Linux, `sysctl` and `libproc` on the Mac) — and sends Info after the replay and whenever it
+changed.
+
+| Key | Meaning |
+|---|---|
+| `program`, `program_pid` | The program in front of the terminal — its foreground group's leader — as its command line, and its process id; the shell's name and pid at its prompt |
+| `directory` | The folder the shell last reported (the client's `meta.directory`), else the program's own |
+| `branch` | The git branch of that folder, read without running git |
+| `ports` | The TCP ports the shell's processes listen on: `port`, `everywhere` (bound to every address), `process` |
+| `remote` | The host when the program in front is `ssh` |
+| `resume` | The command that resumes the coding agent in front (Claude Code, Codex), for after a restart |
+
+## 7. How a keeper ends
 
 After Hangup; after Stop; or 24 hours after its program ended with no client connected. A client
 that only disconnects never ends it, so the next client can still show the program's exit.
 
-## 7. History
+## 8. History
 
 | Date | Change |
 |---|---|
 | 2026-10-14 | Version 1, in SiliconDesk: Hello, Output, ReplayEnd, Exit, Input, Resize, Meta, Hangup |
 | 2026-10-15 | `restoration_id` in Meta |
 | 2026-10-19 | Stop, and `server` in Meta (SiliconDesk's web apps) |
-| 2026-10-23 | sdTerm: TakenOver, descriptions, `build`, the folders' times refreshed |
+| 2026-10-23 | sdTerm: TakenOver, descriptions, `build`, the folders' times refreshed, Info, Size |

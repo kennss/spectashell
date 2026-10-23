@@ -45,13 +45,24 @@ for module in engine core; do
 	(cd "$module" && go vet ./... && go test -race ./...)
 done
 
+if command -v xcrun >/dev/null 2>&1; then
+	echo "== the core builds for iOS"
+	# GOOS=ios satisfies the darwin tag: Mac-only code (libproc) must stay out of the iPhone's build.
+	(cd core && env GOOS=ios GOARCH=arm64 CGO_ENABLED=1 \
+		CC="$(xcrun --sdk iphoneos -f clang) -isysroot $(xcrun --sdk iphoneos --show-sdk-path)" go build ./...)
+fi
+
 echo "== licences"
 python3 scripts/check-licences.py
 
 if [ "${1:-}" = "--client" ]; then
 	echo "== Swift"
 	scripts/build-core.sh
+	# The core's Swift tests run real shells in keepers: a keeper of these sources, built for them.
+	scripts/build-keeper.sh .build/test-keeper check
 	(cd client/TerminalKit && xcrun swift test)
-	(cd client/sdTermKit && xcrun swift test)
+	(cd client/sdTermKit && SDTERM_TEST_KEEPER="$here/.build/test-keeper/sdterm-keeper" xcrun swift test)
+	(cd client && xcodegen generate >/dev/null && xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-macOS \
+		-destination 'platform=macOS' -derivedDataPath ../.build/xcode test -quiet)
 fi
 echo "check.sh: all passed"

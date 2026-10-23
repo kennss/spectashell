@@ -955,6 +955,10 @@ public nonisolated struct TKTerminalInfo: Sendable {
   /// session, to offer it again after a restart). 0: not known, or a peer before 1.3.
   public var programPid: UInt32 = 0
 
+  /// (sdTerm) The command that resumes the coding agent in front (Claude Code, Codex) after a
+  /// restart, shell-quoted, to be typed at a new shell's prompt; empty for none.
+  public var resume: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2244,7 +2248,7 @@ nonisolated extension TKTerminalBell: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension TKTerminalInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TerminalInfo"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}program\0\u{1}directory\0\u{1}branch\0\u{1}ports\0\u{1}remote\0\u{3}program_pid\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}program\0\u{1}directory\0\u{1}branch\0\u{1}ports\0\u{1}remote\0\u{3}program_pid\0\u{1}resume\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2258,6 +2262,7 @@ nonisolated extension TKTerminalInfo: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 4: try { try decoder.decodeRepeatedMessageField(value: &self.ports) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.remote) }()
       case 6: try { try decoder.decodeSingularUInt32Field(value: &self.programPid) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.resume) }()
       default: break
       }
     }
@@ -2282,6 +2287,9 @@ nonisolated extension TKTerminalInfo: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if self.programPid != 0 {
       try visitor.visitSingularUInt32Field(value: self.programPid, fieldNumber: 6)
     }
+    if !self.resume.isEmpty {
+      try visitor.visitSingularStringField(value: self.resume, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2292,6 +2300,7 @@ nonisolated extension TKTerminalInfo: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.ports != rhs.ports {return false}
     if lhs.remote != rhs.remote {return false}
     if lhs.programPid != rhs.programPid {return false}
+    if lhs.resume != rhs.resume {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

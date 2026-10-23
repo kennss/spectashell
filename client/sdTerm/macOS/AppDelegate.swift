@@ -8,25 +8,31 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-23
 //
+//  At launch the windows saved last time come back from the shells still in their keepers (TerminalWindows.restore).
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
-//  shells up (TerminalWindowController.windowWillClose).
+//  shells up (TerminalWindowController.windowWillClose); the layout is saved before the core stops.
 //
 //  Colours: the pane draws the Automatic scheme as Basic Light or Dark with the system's appearance (TerminalKit's
 //  TerminalTheme), so the core is told those colours at start and again whenever the appearance changes — what a
-//  program's colour query answers must be what is on the screen. Settings (M1) will add the other schemes.
+//  program's colour query answers must be what is on the screen; so is a scheme chosen in Settings.
 //
 
 import AppKit
+import Observation
+import SwiftUI
 import TerminalKit
 
 @main
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     static private(set) var isTerminating = false
 
     private let session = TerminalSession()
-    private lazy var windows = TerminalWindows(session: session)
+    private let settings = TerminalSettingsStore()
+    private lazy var windows = TerminalWindows(session: session, settings: settings)
     private var appearanceObservation: NSKeyValueObservation?
+    private var settingsWindow: NSWindow?
+    private let attention = Attention()
 
     static func main() {
         let app = NSApplication.shared
@@ -36,12 +42,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.run()
     }
 
+    /// The app is the host of its unit tests: it must not open, attach to or save anything of the user's.
+    static let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !AppDelegate.isTestHost else { return }
         NSApp.mainMenu = MainMenu.build()
         session.onReady = { [weak self] kept, localUnavailable in
             self?.ready(kept: kept, localUnavailable: localUnavailable)
         }
         session.onFinished = { [weak self] handle in self?.windows.finished(handle) }
+        followShellIntegration()
+        attention.isInView = { [unowned self] in windows.isInView($0) }
+        attention.show = { [unowned self] in windows.show($0) }
+        attention.handles = { [unowned self] in windows.allHandles }
+        attention.commandNotice = { [unowned self] in settings.commandNotice }
+        session.attention = attention
+        windows.attention = attention
         session.start()
         sendColors()
         appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -58,22 +75,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.runModal()
             return
         }
-        // Shells whose program has ended are not brought back; their keepers end a day after.
-        let running = kept.filter { !$0.exited }
-        if running.isEmpty {
-            windows.openNew()
-        } else {
-            for terminal in running { windows.openKept(terminal.keeperID) }
+        windows.restore(kept: kept)
+    }
+
+    /// Tells the core the colours the panes draw with, now and whenever the scheme or the appearance changes.
+    private func sendColors() {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        withObservationTracking {
+            session.setColors(settings.colorScheme.reported(dark: dark))
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.sendColors() } }
         }
     }
 
-    private func sendColors() {
-        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        session.setColors(TerminalColorScheme.automatic.reported(dark: dark))
+    /// Keeps the session's shell integration setting the user's.
+    private func followShellIntegration() {
+        withObservationTracking {
+            session.shellIntegration = settings.shellIntegration
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.followShellIntegration() } }
+        }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard !AppDelegate.isTestHost else { return }
+        windows.keyPaneSeen(by: attention)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag && windows.isEmpty { windows.openNew() }
+        if !AppDelegate.isTestHost && !flag && windows.isEmpty { windows.openNew() }
         return true
     }
 
@@ -87,6 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        guard !AppDelegate.isTestHost else { return }
+        windows.saveNow()
         session.stop()
     }
 
@@ -94,5 +126,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func newWindow(_ sender: Any?) {
         windows.openNew()
+    }
+
+    @objc func showSettings(_ sender: Any?) {
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: settings)))
+            window.title = "Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc func goToNextWaiting(_ sender: Any?) { attention.goToNextWaiting() }
+
+    @objc func toggleStatusLine(_ sender: Any?) { settings.showStatusLine.toggle() }
+
+    @objc func makeTextBigger(_ sender: Any?) { settings.makeBigger() }
+
+    @objc func makeTextSmaller(_ sender: Any?) { settings.makeSmaller() }
+
+    @objc func makeTextActualSize(_ sender: Any?) { settings.actualSize() }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(makeTextBigger(_:)): settings.canMakeBigger
+        case #selector(makeTextSmaller(_:)): settings.canMakeSmaller
+        case #selector(makeTextActualSize(_:)): settings.fontSize != TerminalPreferences.defaultFontSize
+        case #selector(goToNextWaiting(_:)): attention.anyWaiting
+        case #selector(toggleStatusLine(_:)):
+            {
+                menuItem.state = settings.showStatusLine ? .on : .off
+                return true
+            }()
+        default: true
+        }
     }
 }

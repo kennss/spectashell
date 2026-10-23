@@ -1,0 +1,124 @@
+//
+//  @file        LayoutTests.swift
+//  @description The rules of a tab's panes (PaneTree.swift) and of the saved layout (SavedLayout.swift): a split goes
+//               after the pane in use, inside its split when the axis matches; a closed pane's split dissolves and its
+//               share goes to its neighbours; the pane before a closed one takes the keyboard; a dragged divider keeps
+//               its place; a saved layout comes back without the shells that are gone, its splits and tabs folding
+//               away, and survives the file.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-23
+//  @lastUpdated 2026-10-23
+//
+//  The splitting and closing cases follow SiliconDesk's host/internal/apps/terminal/layout_test.go.
+//
+
+import Foundation
+import Testing
+@testable import Layout
+
+struct PaneTreeTests {
+    typealias Tree = PaneTree<Int>
+
+    @Test func aSplitGoesAfterThePaneAndNestsAcrossAxes() {
+        var tree = Tree.leaf(1)
+        tree = tree.splitting(1, with: 2, along: .horizontal)
+        #expect(tree == .split(axis: .horizontal, children: [.leaf(1), .leaf(2)], fractions: [0.5, 0.5]))
+        // The same axis: in the split, after the pane, taking half of its share.
+        tree = tree.splitting(1, with: 3, along: .horizontal)
+        #expect(tree == .split(axis: .horizontal, children: [.leaf(1), .leaf(3), .leaf(2)], fractions: [0.25, 0.25, 0.5]))
+        // The other axis: a new split in the pane's place.
+        tree = tree.splitting(2, with: 4, along: .vertical)
+        #expect(tree.leaves == [1, 3, 2, 4])
+        guard case .split(_, let children, _) = tree, case .split(.vertical, let inner, _) = children[2] else {
+            Issue.record("the vertical split is missing: \(tree)")
+            return
+        }
+        #expect(inner == [.leaf(2), .leaf(4)])
+        // A pane that is not there changes nothing.
+        #expect(tree.splitting(9, with: 5, along: .vertical) == tree)
+    }
+
+    @Test func closingAPaneDissolvesItsSplitAndGivesAwayItsShare() {
+        let tree = Tree.split(axis: .horizontal, children: [
+            .leaf(1),
+            .split(axis: .vertical, children: [.leaf(2), .leaf(3)], fractions: [0.5, 0.5]),
+            .leaf(4),
+        ], fractions: [0.2, 0.4, 0.4])
+        let without3 = tree.removing(3)
+        #expect(without3 == .split(axis: .horizontal, children: [.leaf(1), .leaf(2), .leaf(4)], fractions: [0.2, 0.4, 0.4]))
+        let without4 = without3?.removing(4)
+        #expect(without4 == .split(axis: .horizontal, children: [.leaf(1), .leaf(2)], fractions: [1.0 / 3, 2.0 / 3]))
+        #expect(Tree.leaf(1).removing(1) == nil)
+    }
+
+    @Test func thePaneBeforeTheClosedOneTakesTheKeyboard() {
+        let tree = Tree.split(axis: .horizontal, children: [.leaf(1), .leaf(2), .leaf(3)], fractions: [1, 1, 1])
+        #expect(tree.neighbour(of: 2) == 1)
+        #expect(tree.neighbour(of: 1) == 2)
+        #expect(Tree.leaf(1).neighbour(of: 1) == nil)
+    }
+
+    @Test func aDraggedDividerKeepsItsPlace() {
+        let tree = Tree.split(axis: .horizontal, children: [
+            .leaf(1),
+            .split(axis: .vertical, children: [.leaf(2), .leaf(3)], fractions: [0.5, 0.5]),
+        ], fractions: [0.5, 0.5])
+        let resized = tree.resizing(at: [1], to: [0.3, 0.7]).resizing(at: [], to: [3, 1])
+        #expect(resized == .split(axis: .horizontal, children: [
+            .leaf(1),
+            .split(axis: .vertical, children: [.leaf(2), .leaf(3)], fractions: [0.3, 0.7]),
+        ], fractions: [0.75, 0.25]))
+        // A path to no split, or the wrong count of shares, changes nothing.
+        #expect(tree.resizing(at: [0], to: [0.5]) == tree)
+        #expect(tree.resizing(at: [], to: [1, 2, 3]) == tree)
+    }
+}
+
+struct SavedLayoutTests {
+    private func leaf(_ keeper: String) -> PaneTree<SavedPane> {
+        .leaf(SavedPane(keeper: keeper, directory: "/tmp/\(keeper)"))
+    }
+
+    @Test func aWindowComesBackWithoutTheShellsThatAreGone() {
+        let tree = PaneTree<SavedPane>.split(axis: .horizontal, children: [
+            leaf("a"),
+            .split(axis: .vertical, children: [leaf("b"), leaf("c")], fractions: [0.6, 0.4]),
+        ], fractions: [0.3, 0.7])
+        let tab = SavedTab(root: SavedPane(tree), focus: "c")
+        let gone = SavedTab(root: SavedPane(leaf("x")), focus: "x")
+        let window = SavedWindow(tabs: [tab, gone], selected: 0, frame: [10, 20, 700, 400], boot: "boot-1")
+        let layout = SavedLayout(windows: [window])
+        #expect(layout.keepers == ["a", "b", "c", "x"])
+        // A restart took it only when it is another boot's and none of its shells is still there.
+        #expect(window.takenByRestart(current: "boot-2", alive: []))
+        #expect(!window.takenByRestart(current: "boot-2", alive: ["b"]))
+        #expect(!window.takenByRestart(current: "boot-1", alive: []))
+        #expect(!SavedWindow(tabs: [tab], selected: 0).takenByRestart(current: "boot-2", alive: []))
+
+        // "c" did not come back: its split folds into "b", which keeps the split's share; the focus falls to the first.
+        let back = ["a": 1, "b": 2]
+        let restored = tab.restore(back)
+        #expect(restored?.tree == .split(axis: .horizontal, children: [.leaf(1), .leaf(2)], fractions: [0.3, 0.7]))
+        #expect(restored?.focus == 1)
+        #expect(gone.restore(back) == nil)
+        // With "c" back, the focus is where it was.
+        #expect(tab.restore(["a": 1, "b": 2, "c": 3])?.focus == 3)
+    }
+
+    @Test func theLayoutSurvivesTheFile() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("layout-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = LayoutStore(url: url)
+        #expect(store.load() == SavedLayout())
+        let tree = PaneTree<SavedPane>.split(axis: .vertical, children: [leaf("a"), leaf("b")], fractions: [0.25, 0.75])
+        let layout = SavedLayout(windows: [SavedWindow(tabs: [SavedTab(root: SavedPane(tree), focus: "b")],
+                                                       selected: 0, frame: [1, 2, 3, 4], boot: "boot-2")])
+        try store.save(layout)
+        #expect(store.load() == layout)
+        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+        try Data("not json".utf8).write(to: url)
+        #expect(store.load() == SavedLayout())
+    }
+}

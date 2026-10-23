@@ -10,14 +10,18 @@
 # shells must reach the user's own files (Docs/DESIGN.md §1.1). The iPad and iPhone target comes with M4.
 #
 # SDCore.xcframework (scripts/build-core.sh) must exist before Xcode resolves the packages, since sdTermKit names it
-# as a binary target: generating the project builds it (postGenCommand), and every build runs the script again,
-# which returns at once when the Go sources have not changed.
+# as a binary target: generating the project builds it (postGenCommand), and every build runs the script again in
+# the SDCore aggregate target, which the app depends on — it returns at once when the Go sources have not changed.
 #
 # Info.plist is generated from `info.properties` below at every `xcodegen generate` (so it is not committed); the
 # entitlements file is written by hand.
 #
 # The "Bundle sdterm-keeper" phase builds the keeper for the Mac (scripts/build-keeper.sh) into Contents/Helpers and
-# signs it with the app's identity and the hardened runtime, before Xcode signs the app around it.
+# signs it with the app's identity and the hardened runtime, before Xcode signs the app around it. The new keeper is
+# copied and signed under a temporary name and renamed into place, never written over the old file: a keeper still
+# running the old one would be killed by the system ("SIGKILL (Code Signature Invalid)", an invalid page, at its next
+# page-in) — which ended two shells on 2026-10-23 when a rebuild copied over the file in place. A rename leaves the
+# running keepers their own file. An unchanged keeper is not copied at all.
 
 name: sdTerm
 options:
@@ -40,6 +44,16 @@ packages:
     path: TerminalKit
   sdTermKit:
     path: sdTermKit
+aggregateTargets:
+  SDCore:
+    # Builds SDCore.xcframework before the app processes it: a build phase of the app itself would run after Xcode
+    # copied the framework, so the app would link the build before (seen on 2026-10-23: the app linked an SDCore of
+    # hours earlier). An aggregate target the app depends on finishes first.
+    buildScripts:
+      - name: Build SDCore
+        script: |
+          "$SRCROOT/../scripts/build-core.sh"
+        basedOnDependencyAnalysis: false
 targets:
   sdTerm-macOS:
     type: application
@@ -48,9 +62,13 @@ targets:
       - path: sdTerm/Shared
       - path: sdTerm/macOS
     dependencies:
+      - target: SDCore
+        link: false
       - package: TerminalKit
       - package: sdTermKit
         product: SDCoreBridge
+      - package: sdTermKit
+        product: Layout
     info:
       path: sdTerm/macOS/Info.plist
       properties:
@@ -74,11 +92,6 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_IDENTITY: "Apple Development"
         COMBINE_HIDPI_IMAGES: YES
-    preBuildScripts:
-      - name: Build SDCore
-        script: |
-          "$SRCROOT/../scripts/build-core.sh"
-        basedOnDependencyAnalysis: false
     postCompileScripts:
       - name: Bundle sdterm-keeper
         script: |
@@ -86,8 +99,35 @@ targets:
           "$SRCROOT/../scripts/build-keeper.sh" "$DERIVED_FILE_DIR/keeper" "$MARKETING_VERSION+$CURRENT_PROJECT_VERSION"
           helpers="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
           mkdir -p "$helpers"
-          cp -f "$DERIVED_FILE_DIR/keeper/sdterm-keeper" "$helpers/sdterm-keeper"
+          # What was installed last is noted outside the bundle: a stray file in Helpers would break its signature.
+          if [ -x "$helpers/sdterm-keeper" ] && cmp -s "$DERIVED_FILE_DIR/keeper/sdterm-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"; then exit 0; fi
+          # Replaced by a rename, never written in place: keepers running the old file keep it (see the notes above).
+          new="$helpers/.sdterm-keeper.new"
+          cp "$DERIVED_FILE_DIR/keeper/sdterm-keeper" "$new"
           if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
-            codesign --force --options runtime --timestamp=none --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$helpers/sdterm-keeper"
+            codesign --force --options runtime --timestamp=none --identifier ai.calidalab.sdterm.keeper --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$new"
           fi
+          mv -f "$new" "$helpers/sdterm-keeper"
+          cp "$DERIVED_FILE_DIR/keeper/sdterm-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"
         basedOnDependencyAnalysis: false
+  sdTermTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: sdTermTests
+    dependencies:
+      - target: sdTerm-macOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.calidalab.sdterm.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/sdTerm.app/Contents/MacOS/sdTerm
+        BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  sdTerm-macOS:
+    build:
+      targets:
+        sdTerm-macOS: all
+    test:
+      targets:
+        - sdTermTests

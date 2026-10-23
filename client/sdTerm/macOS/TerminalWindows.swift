@@ -1,0 +1,301 @@
+//
+//  @file        TerminalWindows.swift
+//  @description The Mac's terminal windows: opens them (a new shell, or the windows saved last time rebuilt from the
+//               shells still in their keepers), keeps their controllers while they are open, and saves the layout at
+//               every change (Docs/DESIGN.md §6.1, §6.6).
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-23
+//  @lastUpdated 2026-10-23
+//
+//  A saved window is a tab group: its tabs in the group's order, the one in front, and the group's frame. A saved pane
+//  is named by its shell's keeper; on the next launch each pane whose keeper is still there is attached to it again,
+//  and the panes, splits and tabs whose shells are gone fold away (Layout's SavedTab.restore). A shell left in a
+//  keeper that no saved window names — the app was quit before its layout was saved — gets a window of its own, so no
+//  shell is left without one.
+//
+//  Saving waits `saveDelay` after the last change, so a divider being dragged is written once it stops; the app
+//  saves at once when it quits.
+//
+//  After a restart of the Mac, which no shell survives, the windows saved in the earlier boot are offered: the app
+//  asks, then opens each again — its tabs and splits, a new shell in each pane's last folder, and where Claude Code or
+//  Codex ran, the command that resumes its conversation typed at the first prompt, run only when the user presses
+//  Return (sdterm.md §2.3; Kennt, 2026-10-22: ask, then reopen; a coding agent must not start working on its own).
+//  Not Now keeps them saved and asks again at the next launch; Don't Reopen forgets them.
+//
+
+import AppKit
+import Layout
+import TerminalKit
+
+@MainActor
+final class TerminalWindows {
+    private let session: TerminalSession
+    private let settings: TerminalSettingsStore
+    private let store: LayoutStore
+    /// Told when a pane is looked at; given to every window.
+    var attention: Attention?
+    private var controllers: [TerminalWindowController] = []
+    private var pendingSave: DispatchWorkItem?
+    /// Windows a restart took, kept until the user answers.
+    private var pending: [SavedWindow] = []
+    private let saveDelay: TimeInterval = 0.3
+
+    init(session: TerminalSession, settings: TerminalSettingsStore) {
+        self.session = session
+        self.settings = settings
+        self.store = LayoutStore(url: AppFolders.support.appendingPathComponent("layout.json"))
+    }
+
+    var isEmpty: Bool { controllers.isEmpty }
+
+    // MARK: Attention
+
+    /// Every pane of every window.
+    var allHandles: [TerminalHandle] {
+        controllers.flatMap { controller in controller.tab.tree.leaves.compactMap { controller.handle($0) } }
+    }
+
+    private func controller(of handle: TerminalHandle) -> TerminalWindowController? {
+        controllers.first { $0.handle(handle.id) === handle }
+    }
+
+    /// The user is looking at the pane: it is the one in use in the key window, and sdTerm is the active app.
+    func isInView(_ handle: TerminalHandle) -> Bool {
+        guard NSApp.isActive, let controller = controller(of: handle) else { return false }
+        return controller.window?.isKeyWindow == true && controller.tab.focus == handle.id
+    }
+
+    /// Brings the pane's tab to the front and gives the pane the keyboard.
+    func show(_ handle: TerminalHandle) {
+        guard let controller = controller(of: handle) else { return }
+        NSApp.activate()
+        controller.window?.makeKeyAndOrderFront(nil)
+        controller.tab.requestFocus(handle.id)
+        controller.changed()
+    }
+
+    /// The pane in use of the key window, now seen.
+    func keyPaneSeen(by attention: Attention) {
+        guard let controller = controllers.first(where: { $0.window?.isKeyWindow == true }),
+              let handle = controller.focused else { return }
+        attention.seen(handle)
+    }
+
+    // MARK: Opening
+
+    /// A window for a new local shell in `directory` (nil: home), as a tab beside `window` when given.
+    func openNew(directory: String? = nil, besides window: NSWindow? = nil) {
+        let handle = session.openLocal(directory: directory)
+        let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
+        show(controller, besides: window)
+        changed()
+    }
+
+    /// Rebuilds the windows saved last time from the shells still in their keepers (`kept`, by keeper id); every other
+    /// kept shell gets a window of its own; with no shell at all, a new one opens.
+    func restore(kept: [TKKeptTerminal]) {
+        let saved = store.load()
+        var waiting = Set(kept.filter { !$0.exited }.map(\.keeperID))
+        let boot = BootID.current
+        for window in saved.windows {
+            if window.takenByRestart(current: boot, alive: waiting) {
+                pending.append(window)
+                continue
+            }
+            var first: NSWindow?
+            var front: NSWindow?
+            for (index, tab) in window.tabs.enumerated() {
+                var back: [String: UInt64] = [:]
+                var handles: [UInt64: TerminalHandle] = [:]
+                for keeper in tab.root.tree?.leaves.map(\.keeper) ?? [] where waiting.contains(keeper) {
+                    let handle = session.openLocal(adopt: keeper)
+                    back[keeper] = handle.id
+                    handles[handle.id] = handle
+                    waiting.remove(keeper)
+                }
+                guard let restored = tab.restore(back) else { continue }
+                let controller = add(tree: restored.tree, focus: restored.focus, handles: handles)
+                guard let new = controller.window else { continue }
+                if let first {
+                    first.addTabbedWindow(new, ordered: .above)
+                } else {
+                    if let frame = window.frame, frame.count == 4 {
+                        new.setFrame(NSRect(x: frame[0], y: frame[1], width: frame[2], height: frame[3]), display: false)
+                    } else {
+                        new.center()
+                    }
+                    first = new
+                }
+                if index <= window.selected { front = new }
+            }
+            (front ?? first)?.makeKeyAndOrderFront(nil)
+        }
+        for keeper in kept.map(\.keeperID) where waiting.contains(keeper) {
+            let handle = session.openLocal(adopt: keeper)
+            let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
+            show(controller, besides: nil)
+        }
+        if !pending.isEmpty {
+            offerReopen()
+        }
+        if controllers.isEmpty { openNew() }
+        changed()
+    }
+
+    // MARK: After a restart
+
+    /// Asks whether to open again the windows a restart took.
+    private func offerReopen() {
+        let shells = pending.flatMap(\.panes)
+        let agents = shells.filter { !$0.resume.isEmpty }.count
+        let alert = NSAlert()
+        alert.messageText = "Your Mac restarted"
+        var text = "Before it did, sdTerm had \(Self.count(pending.count, "window")) with "
+            + "\(Self.count(shells.count, "shell")) open. Reopen them, each shell in the folder it was in?"
+        if agents > 0 {
+            text += " A coding agent ran in \(agents == 1 ? "one of them" : "\(agents) of them"): the command that "
+                + "resumes its conversation will be typed in, ready to run with Return."
+        }
+        alert.informativeText = text
+        alert.addButton(withTitle: "Reopen")
+        alert.addButton(withTitle: "Don't Reopen")
+        alert.addButton(withTitle: "Not Now")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            let windows = pending
+            pending = []
+            windows.forEach(reopen)
+        case .alertSecondButtonReturn:
+            pending = []
+        default:
+            break // kept, and asked again at the next launch
+        }
+        changed()
+    }
+
+    /// "1 window", "3 shells".
+    private static func count(_ n: Int, _ what: String) -> String { "\(n) \(what)\(n == 1 ? "" : "s")" }
+
+    /// Opens a window a restart took: a new shell for each pane, in its folder, its resume command typed in.
+    private func reopen(_ window: SavedWindow) {
+        var first: NSWindow?
+        var front: NSWindow?
+        for (index, tab) in window.tabs.enumerated() {
+            var back: [String: UInt64] = [:]
+            var handles: [UInt64: TerminalHandle] = [:]
+            for pane in tab.root.tree?.leaves ?? [] {
+                let handle = session.openLocal(directory: pane.directory.isEmpty ? nil : pane.directory)
+                session.typeAtFirstPrompt(handle, pane.resume)
+                back[pane.keeper] = handle.id
+                handles[handle.id] = handle
+            }
+            guard let restored = tab.restore(back) else { continue }
+            let controller = add(tree: restored.tree, focus: restored.focus, handles: handles)
+            guard let new = controller.window else { continue }
+            if let first {
+                first.addTabbedWindow(new, ordered: .above)
+            } else {
+                if let frame = window.frame, frame.count == 4 {
+                    new.setFrame(NSRect(x: frame[0], y: frame[1], width: frame[2], height: frame[3]), display: false)
+                } else {
+                    new.center()
+                }
+                first = new
+            }
+            if index <= window.selected { front = new }
+        }
+        (front ?? first)?.makeKeyAndOrderFront(nil)
+    }
+
+    private func add(tree: PaneTree<UInt64>, focus: UInt64, handles: [UInt64: TerminalHandle])
+        -> TerminalWindowController {
+        let controller = TerminalWindowController(tree: tree, focus: focus, handles: handles, session: session,
+                                                  settings: settings, windows: self)
+        controller.attention = attention
+        controllers.append(controller)
+        return controller
+    }
+
+    private func show(_ controller: TerminalWindowController, besides window: NSWindow?) {
+        guard let new = controller.window else { return }
+        if let window {
+            window.addTabbedWindow(new, ordered: .above)
+            new.makeKeyAndOrderFront(nil)
+        } else {
+            new.center()
+            controller.showWindow(nil)
+        }
+    }
+
+    // MARK: Panes that ended
+
+    /// A pane whose program exited normally closes (sdterm.md §1).
+    func finished(_ handle: TerminalHandle) {
+        for controller in controllers where controller.handle(handle.id) === handle {
+            controller.closePane(handle.id)
+        }
+    }
+
+    func closed(_ controller: TerminalWindowController) {
+        controllers.removeAll { $0 === controller }
+        changed()
+    }
+
+    // MARK: Saving
+
+    /// Something the layout holds changed: it is saved once changes stop for `saveDelay`.
+    func changed() {
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.save() }
+        }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + saveDelay, execute: work)
+    }
+
+    /// Saves the layout now (the app is quitting).
+    func saveNow() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        save()
+    }
+
+    private func save() {
+        var layout = SavedLayout()
+        let boot = BootID.current
+        var done = Set<ObjectIdentifier>()
+        // Tab groups in the windows' order on screen, front first, then any not on screen.
+        let ordered = NSApp.orderedWindows + controllers.compactMap(\.window)
+        for window in ordered {
+            guard let group = window.tabGroup, !done.contains(ObjectIdentifier(group)) else { continue }
+            done.insert(ObjectIdentifier(group))
+            let tabs = group.windows.compactMap { window in controllers.first { $0.window === window } }
+            let saved = tabs.compactMap(savedTab)
+            guard !saved.isEmpty else { continue }
+            let selected = tabs.firstIndex { $0.window === group.selectedWindow } ?? 0
+            let frame = (group.selectedWindow ?? window).frame
+            layout.windows.append(SavedWindow(tabs: saved, selected: min(selected, saved.count - 1),
+                                              frame: [frame.minX, frame.minY, frame.width, frame.height], boot: boot))
+        }
+        layout.windows += pending // not answered yet: kept with their own boot
+        do {
+            try store.save(layout)
+        } catch {
+            NSLog("sdTerm: the layout could not be saved: %@", String(describing: error))
+        }
+    }
+
+    /// A tab as saved: each pane named by its shell's keeper, with its folder; panes whose keeper is not known yet are
+    /// left out.
+    private func savedTab(_ controller: TerminalWindowController) -> SavedTab? {
+        let tree = controller.tab.tree.compactMap { id -> SavedPane? in
+            guard let handle = controller.handle(id), !handle.keeperID.isEmpty else { return nil }
+            let directory = handle.directory.isEmpty ? handle.info.directory : handle.directory
+            return SavedPane(keeper: handle.keeperID, directory: directory, resume: handle.info.resume)
+        }
+        guard let tree else { return nil }
+        let focus = controller.focused?.keeperID ?? ""
+        return SavedTab(root: SavedPane(tree), focus: focus)
+    }
+}
