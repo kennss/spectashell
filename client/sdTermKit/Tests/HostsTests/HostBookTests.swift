@@ -39,6 +39,9 @@ struct HostBookTests {
         book.update(a.id) { $0.jump = "gate"; $0.forwardAgent = true }
         book.remove(b.id)
         #expect(book.hosts.map(\.address) == ["a"] && book[a.id]?.jump == "gate" && book[a.id]?.forwardAgent == true)
+        #expect(book.keepsShells(on: "me@a") == nil)
+        book.setKeepsShells(true, on: "me@a")
+        book.setKeepsShells(false, on: "nas")
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

@@ -17,15 +17,50 @@
 //  in it: after a restart, which no shell survives, the app offers to open the windows again from them (sdterm.md
 //  §2.3). A window the user has not answered for yet keeps its old boot, so it is offered again.
 //
+//  A pane on a host is saved with its host and its keeper there, and the host's boot (Docs/DESIGN.md §5.3): the next
+//  launch attaches to it again, and a keeper that is gone is said so in its pane. A host's shells do not end with the
+//  Mac, so a window holding one is never one a restart of the Mac took. A pane on a host without a keeper is not saved.
+//
 //  A window here is what the system draws as one window with tabs: on the Mac a tab group, on the iPad a scene.
 //
 
 import Foundation
 
+/// Where a pane's shell on a host connects, as the app opened it.
+public struct SavedDestination: Codable, Hashable, Sendable {
+    public var host: String
+    public var user: String
+    public var port: Int
+    public var jump: String
+    public var forwardAgent: Bool
+
+    public init(host: String, user: String = "", port: Int = 0, jump: String = "", forwardAgent: Bool = false) {
+        self.host = host
+        self.user = user
+        self.port = port
+        self.jump = jump
+        self.forwardAgent = forwardAgent
+    }
+
+    private enum CodingKeys: String, CodingKey { case host, user, port, jump, forwardAgent }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        host = try c.decode(String.self, forKey: .host)
+        user = try c.decodeIfPresent(String.self, forKey: .user) ?? ""
+        port = try c.decodeIfPresent(Int.self, forKey: .port) ?? 0
+        jump = try c.decodeIfPresent(String.self, forKey: .jump) ?? ""
+        forwardAgent = try c.decodeIfPresent(Bool.self, forKey: .forwardAgent) ?? false
+    }
+}
+
 /// One pane as saved: a shell (`keeper`), or a split of panes.
 public struct SavedPane: Codable, Hashable, Sendable {
-    /// The keeper holding the pane's shell; empty for a split.
+    /// The keeper holding the pane's shell — this Mac's, or the host's when `host` is set; empty for a split.
     public var keeper: String
+    /// The host the shell is on, and that host's boot when the pane was saved; nil for a shell on this Mac.
+    public var host: SavedDestination?
+    public var hostBoot: String
     /// The pane's folder, and the command that resumes what ran in it (after a restart).
     public var directory: String
     public var resume: String
@@ -33,9 +68,11 @@ public struct SavedPane: Codable, Hashable, Sendable {
     public var children: [SavedPane]
     public var fractions: [Double]
 
-    public init(keeper: String = "", directory: String = "", resume: String = "", axis: SplitAxis? = nil,
-                children: [SavedPane] = [], fractions: [Double] = []) {
+    public init(keeper: String = "", host: SavedDestination? = nil, hostBoot: String = "", directory: String = "",
+                resume: String = "", axis: SplitAxis? = nil, children: [SavedPane] = [], fractions: [Double] = []) {
         self.keeper = keeper
+        self.host = host
+        self.hostBoot = hostBoot
         self.directory = directory
         self.resume = resume
         self.axis = axis
@@ -44,12 +81,14 @@ public struct SavedPane: Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case keeper, directory, resume, axis, children, fractions
+        case keeper, host, hostBoot, directory, resume, axis, children, fractions
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         keeper = try c.decodeIfPresent(String.self, forKey: .keeper) ?? ""
+        host = try c.decodeIfPresent(SavedDestination.self, forKey: .host)
+        hostBoot = try c.decodeIfPresent(String.self, forKey: .hostBoot) ?? ""
         directory = try c.decodeIfPresent(String.self, forKey: .directory) ?? ""
         resume = try c.decodeIfPresent(String.self, forKey: .resume) ?? ""
         axis = try c.decodeIfPresent(SplitAxis.self, forKey: .axis)
@@ -60,6 +99,8 @@ public struct SavedPane: Codable, Hashable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         if !keeper.isEmpty { try c.encode(keeper, forKey: .keeper) }
+        try c.encodeIfPresent(host, forKey: .host)
+        if !hostBoot.isEmpty { try c.encode(hostBoot, forKey: .hostBoot) }
         if !directory.isEmpty { try c.encode(directory, forKey: .directory) }
         if !resume.isEmpty { try c.encode(resume, forKey: .resume) }
         try c.encodeIfPresent(axis, forKey: .axis)
@@ -139,10 +180,11 @@ public struct SavedWindow: Codable, Equatable, Sendable {
         tabs.flatMap { $0.root.tree?.leaves ?? [] }
     }
 
-    /// Whether a restart took the window: it was saved in another boot than `current` (both known), and none of its
-    /// shells is among `alive`.
+    /// Whether a restart took the window: it was saved in another boot than `current` (both known), none of its
+    /// shells is among `alive`, and none is on a host, where a restart of this Mac ends nothing.
     public func takenByRestart(current: String, alive: Set<String>) -> Bool {
-        !boot.isEmpty && !current.isEmpty && boot != current && !panes.contains { alive.contains($0.keeper) }
+        !boot.isEmpty && !current.isEmpty && boot != current
+            && !panes.contains { alive.contains($0.keeper) || $0.host != nil }
     }
 }
 

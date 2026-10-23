@@ -16,6 +16,10 @@
 //  An empty field is ssh's default or ~/.ssh/config's: no user is the local one, port 0 is 22, no jump goes directly.
 //  Passwords are never kept (§5.2).
 //
+//  Whether a host's shells are kept running there (a keeper, §5.3) is the user's choice, asked the first time and kept
+//  per host — for the app's hosts and for any other, such as ~/.ssh/config's — under the host as the app connects to
+//  it ([user@]host[:port]).
+//
 
 import Foundation
 
@@ -82,12 +86,30 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// The hosts, in the order the user added them.
+/// The hosts, in the order the user added them, and for each host connected to whether its shells are kept there.
 public struct HostBook: Codable, Equatable, Sendable {
     public private(set) var hosts: [SavedHost]
+    /// Keep shells running on the host (a keeper there), by host as the app connects to it; absent: not asked yet.
+    public private(set) var keepShells: [String: Bool]
 
-    public init(hosts: [SavedHost] = []) {
+    public init(hosts: [SavedHost] = [], keepShells: [String: Bool] = [:]) {
         self.hosts = hosts
+        self.keepShells = keepShells
+    }
+
+    private enum CodingKeys: String, CodingKey { case hosts, keepShells }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hosts = try c.decodeIfPresent([SavedHost].self, forKey: .hosts) ?? []
+        keepShells = try c.decodeIfPresent([String: Bool].self, forKey: .keepShells) ?? [:]
+    }
+
+    /// Whether to keep shells running on `host` ([user@]host[:port]); nil: the user has not said.
+    public func keepsShells(on host: String) -> Bool? { keepShells[host] }
+
+    public mutating func setKeepsShells(_ keep: Bool, on host: String) {
+        keepShells[host] = keep
     }
 
     public subscript(id: UUID) -> SavedHost? {

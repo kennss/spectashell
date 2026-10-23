@@ -153,7 +153,7 @@ copy, with nothing to untangle either way.
 | Layer | Go (`core/`) | Swift (`client/sdTermKit/`) |
 |---|---|---|
 | **Engine** (`engine/`, `client/TerminalKit/`) | `term`, `termhost` with its `Link` interface, `keeper` (the keeper, its protocol, its client, the local link), `shellinteg`, `paneinfo`, `ports`; the engine's `terminal.proto` | `TerminalKit`: the model, the views, the renderer, find, links, fonts, themes, the key row; the engine's generated messages |
-| **App** (`core/`, `client/sdTermKit/`, `client/sdTerm/`) | `sshc` (SSH, SFTP, and the SSH links), `sshconfig`, `install`, `bus` and `core.proto`, `cmd/sdcore`, `cmd/sdterm-keeper` | `SDCoreBridge`, `Identity`, sync, and the app: windows, tabs, settings, the host book |
+| **App** (`core/`, `client/sdTermKit/`, `client/sdTerm/`) | `sshc` (SSH, SFTP, and the SSH links), `sshconfig`, `install`, `hostkeeper` (the keeper's commands on a host), `bus` and `core.proto`, `cmd/sdcore`, `cmd/sdterm-keeper` | `SDCoreBridge`, `Identity`, sync, and the app: windows, tabs, settings, the host book |
 
 - **A link is the engine's interface, not anyone's protocol.** `termhost` reads and writes through
   `Link` — output with an optional end of replay, input, resize, hang up, detach — and knows no
@@ -437,6 +437,28 @@ own small `main`:
 - **Where it stops**: logind with `KillUserProcesses=yes` ends every process of a user whose last
   login ends, keepers included, as it ends tmux; the app says so when it finds the keepers gone
   without a restart.
+- **Asked once per host** (M3, 2026-10-23). The first connection to a host asks whether to keep
+  its shells running there, saying what is put where; the answer is kept per host
+  (`[user@]host[:port]`, in the host book) and changed from the host's menu in New Connection.
+  The app carries the four host keepers gzipped (Linux and macOS, x86_64 and arm64; 2.5–5.9 MB
+  each) in `Contents/Resources/keepers`.
+- **A lost link comes back by itself.** A terminal whose link to a keeper on a host is lost keeps
+  its pane and says it is reconnecting; SDCore connects again at once, then after 1, 2, 4… up to
+  30 seconds, and at once whenever the app asks for a check, attaching the same terminal anew so
+  the keeper's replay rebuilds the screen. A connection marks itself ended the moment a read under
+  it fails, before its channels are told, so a reconnect never gets the dead one back from the
+  pool; connections outlive their last terminal by 10 seconds, so attaching right after a list,
+  or a pane replaced at once, logs in once.
+- **The layout keeps panes on hosts.** A pane in a keeper on a host is saved with its host, keeper
+  and the host's boot; the next launch attaches to it again. A keeper found gone is said so in
+  its pane — with Reopen when the host's boot changed (a new shell in the pane's folder, the
+  coding agent's resume command typed in), else that the shell ended. A window holding a host's
+  pane is never one a restart of the Mac took. Closing a pane whose link is lost hangs its keeper
+  up once the host can be reached without asking anything; otherwise the shell runs on there.
+- *Checked on the GPU box (2026-10-23):* the keeper installed in 0.2 s over Tailscale, a shell
+  started in it, `list` gave the box's boot id, the output came back through `attach`, `Info`
+  read `/proc` there, and Hangup left no keeper. In tests, the network dropping under a terminal
+  brings it back with its screen (`TestAShellInAKeeperOnAHost`).
 
 ### 5.4 The iPad and iPhone in the background
 

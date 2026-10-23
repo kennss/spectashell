@@ -21,7 +21,8 @@
 # copied and signed under a temporary name and renamed into place, never written over the old file: a keeper still
 # running the old one would be killed by the system ("SIGKILL (Code Signature Invalid)", an invalid page, at its next
 # page-in) — which ended two shells on 2026-10-23 when a rebuild copied over the file in place. A rename leaves the
-# running keepers their own file. An unchanged keeper is not copied at all.
+# running keepers their own file. An unchanged keeper is not copied at all. The same phase copies the keepers for hosts
+# (gzipped, Linux and macOS) into Contents/Resources/keepers, data the core sends to a host (DESIGN.md §5.3).
 
 name: sdTerm
 options:
@@ -104,7 +105,8 @@ targets:
           helpers="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
           mkdir -p "$helpers"
           # What was installed last is noted outside the bundle: a stray file in Helpers would break its signature.
-          if [ -x "$helpers/sdterm-keeper" ] && cmp -s "$DERIVED_FILE_DIR/keeper/sdterm-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"; then exit 0; fi
+          resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          if [ -x "$helpers/sdterm-keeper" ] && [ -d "$resources/keepers" ] && cmp -s "$DERIVED_FILE_DIR/keeper/sdterm-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"; then exit 0; fi
           # Replaced by a rename, never written in place: keepers running the old file keep it (see the notes above).
           new="$helpers/.sdterm-keeper.new"
           cp "$DERIVED_FILE_DIR/keeper/sdterm-keeper" "$new"
@@ -112,6 +114,9 @@ targets:
             codesign --force --options runtime --timestamp=none --identifier ai.calidalab.sdterm.keeper --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$new"
           fi
           mv -f "$new" "$helpers/sdterm-keeper"
+          # The keepers for hosts are data the core sends over SSH, never run here.
+          rm -rf "$resources/keepers"
+          cp -R "$DERIVED_FILE_DIR/keeper/hosts" "$resources/keepers"
           cp "$DERIVED_FILE_DIR/keeper/sdterm-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"
         basedOnDependencyAnalysis: false
   sdTermTests:

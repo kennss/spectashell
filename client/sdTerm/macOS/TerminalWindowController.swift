@@ -165,6 +165,21 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    /// Opens pane `id` again on its host, which restarted: a new shell in its saved folder, with what resumes its
+    /// coding agent typed in, run only with Return (sdterm.md §2.3).
+    func reopen(_ id: UInt64) {
+        guard let old = handles[id], let destination = old.destination else { return }
+        let directory = old.savedDirectory.isEmpty ? old.directory : old.savedDirectory
+        let fresh = session.openHost(destination, directory: directory.isEmpty ? nil : directory)
+        session.typeAtFirstPrompt(fresh, old.savedResume)
+        session.close(old)
+        handles[id] = nil
+        handles[fresh.id] = fresh
+        tab.tree = tab.tree.replacing(id, with: fresh.id)
+        if tab.focus == id { tab.requestFocus(fresh.id) }
+        changed()
+    }
+
     /// Attaches pane `id` again to its shell, which another device took over — or connects again to its host.
     func takeBack(_ id: UInt64) {
         guard let old = handles[id], let fresh = session.reattach(old) else { return }
@@ -277,7 +292,8 @@ private struct TabContent: View {
                             focusRequest: tab.focusRequests[id] ?? 0,
                             focusChanged: { took in if took { controller.paneTookKeyboard(id) } },
                             takeBack: { controller.takeBack(id) },
-                            forgetHostKey: { controller.forgetHostKey(id) })
+                            forgetHostKey: { controller.forgetHostKey(id) },
+                            reopen: { controller.reopen(id) })
             }
         }
     }

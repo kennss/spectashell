@@ -106,6 +106,20 @@ struct SavedLayoutTests {
         #expect(tab.restore(["a": 1, "b": 2, "c": 3])?.focus == 3)
     }
 
+    @Test func aPaneOnAHostIsSavedWithItsHostAndKeepsItsWindowFromARestart() throws {
+        let remote = SavedPane(keeper: "0123456789abcdef", host: SavedDestination(host: "box", port: 2222, jump: "gate"),
+                               hostBoot: "boot-a", directory: "/home/me")
+        let window = SavedWindow(tabs: [SavedTab(root: remote, focus: remote.keeper)], selected: 0, boot: "mac-1")
+        // This Mac restarted, but the host's shell does not end with it.
+        #expect(!window.takenByRestart(current: "mac-2", alive: []))
+        let data = try JSONEncoder().encode(window)
+        let back = try JSONDecoder().decode(SavedWindow.self, from: data)
+        #expect(back == window && back.panes.first?.host?.jump == "gate" && back.panes.first?.hostBoot == "boot-a")
+        // A pane saved before hosts existed reads as this Mac's.
+        let old = try JSONDecoder().decode(SavedPane.self, from: Data(#"{"keeper":"k"}"#.utf8))
+        #expect(old.host == nil && old.hostBoot.isEmpty)
+    }
+
     @Test func theLayoutSurvivesTheFile() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("layout-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

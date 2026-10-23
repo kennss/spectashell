@@ -33,6 +33,8 @@ struct PaneContent: View {
     let takeBack: () -> Void
     /// Forgets the key trusted for a host whose key changed, then connects again.
     var forgetHostKey: () -> Void = {}
+    /// Opens the shell again on its host, after the host restarted.
+    var reopen: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,10 +57,19 @@ struct PaneContent: View {
                         .lineLimit(2)
                     Spacer(minLength: 0)
                     if handle.isRemote {
-                        if handle.hostKeyChanged != nil {
-                            Button("Forget Old Key…", action: forgetHostKey)
+                        switch (handle.gone, handle.state) {
+                        case (.hostRestarted, _):
+                            Button("Reopen", action: reopen)
+                        case (.ended, _), (nil, .reconnecting):
+                            EmptyView()
+                        case (nil, .lost(takenOver: true, _)):
+                            Button("Take Back", action: takeBack)
+                        default:
+                            if handle.hostKeyChanged != nil {
+                                Button("Forget Old Key…", action: forgetHostKey)
+                            }
+                            Button("Reconnect", action: takeBack)
                         }
-                        Button("Reconnect", action: takeBack)
                     } else if case .lost(takenOver: true, _) = handle.state {
                         Button("Take Back", action: takeBack)
                     }

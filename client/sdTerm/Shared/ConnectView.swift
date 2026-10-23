@@ -11,6 +11,9 @@
 //  The app's hosts are kept in Application Support/sdTerm/hosts.json (Hosts' HostBookStore) until iCloud keeps them
 //  (DESIGN.md §6.7, M4). ~/.ssh/config is the Mac's file: read through SDCore, never written.
 //
+//  Whether a host's shells are kept running there (a keeper, §5.3) is asked the first time the host is connected to
+//  (keepShells) and kept in the book; a row's menu changes it.
+//
 
 import Hosts
 import SDCoreBridge
@@ -37,6 +40,23 @@ final class ConnectModel {
     func remove(_ id: UUID) {
         book.remove(id)
         persist()
+    }
+
+    /// The user's choice of keeping shells running on the host `destination` goes to, nil when not made yet.
+    func keepsShells(_ destination: SCDestination) -> Bool? {
+        book.keepsShells(on: Self.key(destination))
+    }
+
+    func setKeepsShells(_ keep: Bool, _ destination: SCDestination) {
+        book.setKeepsShells(keep, on: Self.key(destination))
+        persist()
+    }
+
+    /// A host as the choice is kept under: [user@]host[:port].
+    static func key(_ d: SCDestination) -> String {
+        var s = d.user.isEmpty ? d.host : "\(d.user)@\(d.host)"
+        if d.port != 0 && d.port != 22 { s += ":\(d.port)" }
+        return s
     }
 
     private func persist() {
@@ -97,6 +117,7 @@ struct ConnectView: View {
                             .tag("saved:" + host.id.uuidString)
                             .contextMenu {
                                 Button("Edit…") { editing = host }
+                                keepToggle(ConnectModel.destination(host))
                                 Button("Remove", role: .destructive) { model.remove(host.id) }
                             }
                     }
@@ -108,6 +129,9 @@ struct ConnectView: View {
                         }
                         ForEach(model.configHosts, id: \.alias) { host in
                             row(host.alias, configDetail(host)).tag("config:" + host.alias)
+                                .contextMenu {
+                                    if let destination = ConnectModel.destination(host.alias) { keepToggle(destination) }
+                                }
                         }
                     }
                 }
@@ -148,6 +172,13 @@ struct ConnectView: View {
                 editing = nil
             }
         }
+    }
+
+    /// Keep Shells Running on a host: on, off, or not asked yet (then off here, and asked at the next connection).
+    private func keepToggle(_ destination: SCDestination) -> some View {
+        Toggle("Keep Shells Running", isOn: Binding(
+            get: { model.keepsShells(destination) == true },
+            set: { model.setKeepsShells($0, destination) }))
     }
 
     private func row(_ title: String, _ detail: String) -> some View {

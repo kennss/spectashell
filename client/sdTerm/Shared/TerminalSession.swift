@@ -15,7 +15,12 @@
 //
 //  A terminal is named by an id this session chooses, never reused while the app runs. Local terminals are opened
 //  persistent: their programs outlive the app in their keepers, and stop() leaves them there (DESIGN.md §5.1). A shell
-//  on a host has no keeper (until M3): it ends with its connection, and its pane offers Reconnect.
+//  on a host is in a keeper there when the user keeps that host's shells running (Destination.keeper, DESIGN.md §5.3):
+//  its pane then comes back by itself after a lost connection (Lost.reconnecting, then Opened again), and with the
+//  next launch; without a keeper it ends with its connection, and its pane offers Reconnect.
+//
+//  checkConnections() is called when the app comes to the front, the Mac wakes or the network changes, so a dead
+//  connection is found in seconds rather than minutes (§5.4).
 //
 //  Questions: a connection's questions go to `onQuestion` for the window to show, except the device key's signature,
 //  which is answered here — the owner is asked (Face ID, DeviceOwner) and the key signs (DESIGN.md §4.3). The device
@@ -45,6 +50,8 @@ final class TerminalHandle: Identifiable {
         case exited(code: Int32, signal: String)
         /// The link to the program ended without its end: another device took its keeper over, or the keeper went away.
         case lost(takenOver: Bool, reason: String)
+        /// The link to a keeper on a host was lost, and the core is connecting again by itself.
+        case reconnecting
         /// The program could not be started.
         case failed(String)
     }
@@ -64,6 +71,14 @@ final class TerminalHandle: Identifiable {
     let destination: SCDestination?
     /// The host presented a key other than the one trusted for it (the connection was refused).
     var hostKeyChanged: SCHostKeyChanged?
+    /// The host's boot when its keeper was last reached (Opened.host_boot), saved with the layout.
+    var hostBoot = ""
+    /// Why the keeper this pane was to attach to on a host is gone.
+    enum Gone { case hostRestarted, ended }
+    var gone: Gone?
+    /// The folder and resume command saved for the pane, for opening it again on its host after a restart there.
+    var savedDirectory = ""
+    var savedResume = ""
 
     /// Whether the shell is on a host.
     var isRemote: Bool { destination != nil }
@@ -105,6 +120,8 @@ final class TerminalHandle: Identifiable {
         switch state {
         case .opening, .running:
             return nil
+        case .reconnecting:
+            return "Reconnecting to \(hostLabel)…"
         case .exited(let code, let signal):
             return signal.isEmpty ? "Process exited with code \(code)" : "Process ended by \(signal)"
         case .lost(let takenOver, let reason):
@@ -112,6 +129,11 @@ final class TerminalHandle: Identifiable {
             return takenOver ? "Another device took this shell over. It still runs there."
                 : "The connection to this shell's keeper ended" + (reason.isEmpty ? "." : ": \(reason)")
         case .failed(let reason):
+            switch gone {
+            case .hostRestarted: return "\(hostLabel) restarted, and this shell ended with it."
+            case .ended: return "This shell on \(hostLabel) has ended."
+            case nil: break
+            }
             return isRemote ? "Could not connect to \(hostLabel): \(reason)" : "Could not start the shell: \(reason)"
         }
     }
@@ -178,6 +200,10 @@ final class TerminalSession {
             $0.sshDir = (NSHomeDirectory() as NSString).appendingPathComponent(".ssh")
             #endif
             $0.knownHosts = support.appendingPathComponent("known_hosts").path
+            if let keepers = Bundle.main.resourceURL?.appendingPathComponent("keepers"),
+               FileManager.default.fileExists(atPath: keepers.path) {
+                $0.hostKeepers = keepers.path
+            }
             do {
                 let identity = try identityStore.loadOrCreate()
                 $0.deviceKey = identity.authorizedKeysLine
@@ -225,24 +251,46 @@ final class TerminalSession {
         return handle
     }
 
-    /// Opens a terminal on a host: its shell over SSH (DESIGN.md §5.2).
-    func openHost(_ destination: SCDestination) -> TerminalHandle {
+    /// Opens a terminal on a host: its shell over SSH (DESIGN.md §5.2) — with `destination.keeper`, in a keeper there,
+    /// a new one in `directory` or the one `adopt` names, last seen in the host's boot `hostBoot` (§5.3).
+    func openHost(_ destination: SCDestination, adopt: String = "", hostBoot: String = "",
+                  directory: String? = nil) -> TerminalHandle {
         let handle = TerminalHandle(id: nextID, destination: destination)
         nextID += 1
         terminals[handle.id] = handle
+        handle.keeperID = adopt
+        handle.hostBoot = hostBoot
+        let integration = shellIntegration
         core.send(SCAppToCore.with {
             $0.openHost = SCOpenHost.with { open in
-                open.terminal = TKTerminalOpen.with { $0.terminalID = handle.id }
+                open.terminal = TKTerminalOpen.with {
+                    $0.terminalID = handle.id
+                    $0.adopt = adopt
+                    $0.shellIntegration = integration
+                    if let directory { $0.workingDirectory = directory }
+                }
                 open.destination = destination
+                open.hostBoot = hostBoot
             }
         })
         return handle
+    }
+
+    /// Asks the core to check every connection now (DESIGN.md §5.4).
+    func checkConnections() {
+        core.send(SCAppToCore.with { $0.checkConnections = SCCheckConnections() })
     }
 
     /// Attaches again to the keeper of a terminal whose link was lost — or, for a shell on a host, connects again —
     /// as a new terminal.
     func reattach(_ handle: TerminalHandle) -> TerminalHandle? {
         if let destination = handle.destination {
+            if destination.keeper && !handle.keeperID.isEmpty && handle.gone == nil {
+                // Detached, not closed: the keeper keeps the shell for the new terminal.
+                core.send(SCAppToCore.with { $0.detach = SCDetach.with { $0.terminalID = handle.id } })
+                forget(handle)
+                return openHost(destination, adopt: handle.keeperID, hostBoot: handle.hostBoot)
+            }
             close(handle)
             forget(handle)
             return openHost(destination)
@@ -338,7 +386,13 @@ final class TerminalSession {
             }
             onReady?(ready.kept, ready.localUnavailable)
         case .opened(let opened):
-            terminals[opened.terminalID]?.keeperID = opened.keeperID
+            guard let handle = terminals[opened.terminalID] else { return }
+            handle.keeperID = opened.keeperID
+            if !opened.hostBoot.isEmpty { handle.hostBoot = opened.hostBoot }
+            switch handle.state {
+            case .reconnecting, .lost: handle.state = .running // back on a new link
+            default: break
+            }
         case .frame(let frame):
             guard let handle = terminals[frame.terminalID] else { return }
             do {
@@ -357,7 +411,10 @@ final class TerminalSession {
         case .closed(let closed):
             if let handle = terminals[closed.terminalID] { forget(handle) }
         case .lost(let lost):
-            terminals[lost.terminalID]?.state = .lost(takenOver: lost.takenOver, reason: lost.reason)
+            terminals[lost.terminalID]?.state = lost.reconnecting ? .reconnecting
+                : .lost(takenOver: lost.takenOver, reason: lost.reason)
+        case .keeperGone(let gone):
+            terminals[gone.terminalID]?.gone = gone.hostRestarted ? .hostRestarted : .ended
         case .clipboard(let clipboard):
             #if os(macOS)
             NSPasteboard.general.clearContents()

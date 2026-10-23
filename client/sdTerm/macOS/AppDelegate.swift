@@ -13,6 +13,9 @@
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
 //  shells up (TerminalWindowController.windowWillClose); the layout is saved before the core stops.
 //
+//  Connections are checked (TerminalSession.checkConnections) when the app becomes active, the Mac wakes and the network
+//  path changes, so a dead one is found in seconds and its shells in keepers come back (DESIGN.md §5.4).
+//
 //  Colours: the pane draws the Automatic scheme as Basic Light or Dark with the system's appearance (TerminalKit's
 //  TerminalTheme), so the core is told those colours at start and again whenever the appearance changes — what a
 //  program's colour query answers must be what is on the screen; so is a scheme chosen in Settings.
@@ -20,6 +23,7 @@
 
 import AppKit
 import Hosts
+import Network
 import Observation
 import SDCoreBridge
 import SwiftUI
@@ -38,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let attention = Attention()
     private let questions = HostQuestions()
     private var connectWindow: NSWindow?
+    private let network = NWPathMonitor()
     private lazy var connectModel = ConnectModel(
         store: HostBookStore(url: AppFolders.support.appendingPathComponent("hosts.json")))
 
@@ -76,6 +81,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         session.start()
         sendColors()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
+                                                          queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.session.checkConnections() }
+        }
+        network.pathUpdateHandler = { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.session.checkConnections() } }
+        }
+        network.start(queue: .global(qos: .utility))
         appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.sendColors() } }
         }
@@ -115,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationDidBecomeActive(_ notification: Notification) {
         guard !AppDelegate.isTestHost else { return }
         windows.keyPaneSeen(by: attention)
+        session.checkConnections()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -161,6 +175,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if connectWindow == nil {
             let view = ConnectView(model: connectModel) { [unowned self] destination in
                 connectWindow?.close()
+                var destination = destination
+                destination.keeper = keepsShells(on: destination)
                 windows.openHost(destination, besides: NSApp.orderedWindows.first { $0.tabbingIdentifier == "sdTerm.terminal" })
             } cancel: { [unowned self] in
                 connectWindow?.close()
@@ -174,6 +190,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             connectWindow = window
         }
         connectWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Whether to keep shells running on the host: the user's choice, asked the first time (DESIGN.md §5.3).
+    private func keepsShells(on destination: SCDestination) -> Bool {
+        if let keep = connectModel.keepsShells(destination) { return keep }
+        let host = ConnectModel.key(destination)
+        let alert = NSAlert()
+        alert.messageText = "Keep shells running on \(host)?"
+        alert.informativeText = "sdTerm can put a small program, sdterm-keeper, in ~/.local/share/sdterm on \(host). "
+            + "Its shells then keep running when the connection drops, the Mac sleeps or sdTerm quits, and come back "
+            + "with their screen. Without it, a shell there ends with its connection.\n\n"
+            + "You can change this in New Connection, in the host's menu."
+        alert.addButton(withTitle: "Keep Shells Running")
+        alert.addButton(withTitle: "Plain Shells")
+        let keep = alert.runModal() == .alertFirstButtonReturn
+        connectModel.setKeepsShells(keep, destination)
+        return keep
     }
 
     @objc func goToNextWaiting(_ sender: Any?) { attention.goToNextWaiting() }
