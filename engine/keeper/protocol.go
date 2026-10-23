@@ -15,7 +15,11 @@
 // - Keeper -> session: Hello (JSON), Output (bytes) — first the kept output, then ReplayEnd, then
 //   live output — and Exit (JSON) once the program ended; TakenOver (empty) just before the keeper
 //   closes a connection because another client connected, so the first knows its program still
-//   runs. A client from before TakenOver skips it and sees the connection end.
+//   runs. A client from before TakenOver skips it and sees the connection end. Info (JSON, sdTerm,
+//   2026-10-23): what runs in the shell (paneinfo), after the replay and whenever it changes.
+//   Size (2 + 2 bytes, columns and rows, sdTerm, 2026-10-23): in the replay, before each stretch
+//   of kept output, the terminal's size it was written at; the last one is the size now. A client
+//   from before Size skips it and draws the whole replay at one size, as it always did.
 // - Session -> keeper: Input (bytes), Resize (2 + 2 bytes, columns and rows), Meta (JSON, what the
 //   keeper remembers for the next session: owner, persist, title, directory, restoration id, and
 //   for a web app's server its port and token), Hangup, and Stop (added 2026-10-19 for web apps'
@@ -48,6 +52,8 @@ const (
 	frameReplayEnd = 3
 	frameExit      = 4
 	frameTakenOver = 5
+	frameInfo      = 6
+	frameSize      = 7
 
 	frameInput  = 10
 	frameResize = 11
@@ -113,6 +119,25 @@ type Description struct {
 	Build string `json:"build,omitempty"`
 }
 
+// Info is what runs in the shell, as the keeper reads it beside it (Docs/DESIGN.md §5.3; the
+// engine's paneinfo).
+type Info struct {
+	Program    string     `json:"program"`
+	ProgramPID int        `json:"program_pid"`
+	Directory  string     `json:"directory"`
+	Branch     string     `json:"branch,omitempty"`
+	Ports      []InfoPort `json:"ports,omitempty"`
+	Remote     string     `json:"remote,omitempty"`
+	Resume     string     `json:"resume,omitempty"`
+}
+
+// InfoPort is a TCP port the shell's processes listen on.
+type InfoPort struct {
+	Port       uint16 `json:"port"`
+	Everywhere bool   `json:"everywhere,omitempty"`
+	Process    string `json:"process,omitempty"`
+}
+
 // Exit is how the program ended.
 type Exit struct {
 	Code   int    `json:"code"`
@@ -168,9 +193,19 @@ func readFrame(r io.Reader) (byte, []byte, error) {
 	return head[4], payload, nil
 }
 
-func resizePayload(cols, rows int) []byte {
+// sizePayload is a Resize's or a Size's payload.
+func sizePayload(cols, rows int) []byte {
 	b := make([]byte, 4)
 	binary.BigEndian.PutUint16(b, uint16(cols))
 	binary.BigEndian.PutUint16(b[2:], uint16(rows))
 	return b
+}
+
+// sizeOf reads a Resize's or a Size's payload; ok is false for a malformed one or a zero size.
+func sizeOf(b []byte) (cols, rows int, ok bool) {
+	if len(b) != 4 {
+		return 0, 0, false
+	}
+	cols, rows = int(binary.BigEndian.Uint16(b)), int(binary.BigEndian.Uint16(b[2:]))
+	return cols, rows, cols > 0 && rows > 0
 }

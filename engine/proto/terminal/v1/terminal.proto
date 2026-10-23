@@ -179,6 +179,9 @@ message TerminalInfo {
   // that owns the terminal reads what that program keeps about itself (sdterm: a coding agent's
   // session, to offer it again after a restart). 0: not known, or a peer before 1.3.
   uint32 program_pid = 6;
+  // (sdTerm) The command that resumes the coding agent in front (Claude Code, Codex) after a
+  // restart, shell-quoted, to be typed at a new shell's prompt; empty for none.
+  string resume = 7;
 }
 
 message TerminalPort {

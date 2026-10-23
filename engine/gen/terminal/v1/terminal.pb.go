@@ -1470,7 +1470,10 @@ type TerminalInfo struct {
 	// (1.3) The process id of the program in front (the shell's at its prompt), on the host: an app
 	// that owns the terminal reads what that program keeps about itself (sdterm: a coding agent's
 	// session, to offer it again after a restart). 0: not known, or a peer before 1.3.
-	ProgramPid    uint32 `protobuf:"varint,6,opt,name=program_pid,json=programPid,proto3" json:"program_pid,omitempty"`
+	ProgramPid uint32 `protobuf:"varint,6,opt,name=program_pid,json=programPid,proto3" json:"program_pid,omitempty"`
+	// (sdTerm) The command that resumes the coding agent in front (Claude Code, Codex) after a
+	// restart, shell-quoted, to be typed at a new shell's prompt; empty for none.
+	Resume        string `protobuf:"bytes,7,opt,name=resume,proto3" json:"resume,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1545,6 +1548,13 @@ func (x *TerminalInfo) GetProgramPid() uint32 {
 		return x.ProgramPid
 	}
 	return 0
+}
+
+func (x *TerminalInfo) GetResume() string {
+	if x != nil {
+		return x.Resume
+	}
+	return ""
 }
 
 type TerminalPort struct {
@@ -3240,7 +3250,7 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	" \x01(\v2\x1e.terminal.v1.TerminalTriggeredH\x00R\ttriggered\x12/\n" +
 	"\x04bell\x18\v \x01(\v2\x19.terminal.v1.TerminalBellH\x00R\x04bellB\x06\n" +
 	"\x04kind\"\x0e\n" +
-	"\fTerminalBell\"\xc8\x01\n" +
+	"\fTerminalBell\"\xe0\x01\n" +
 	"\fTerminalInfo\x12\x18\n" +
 	"\aprogram\x18\x01 \x01(\tR\aprogram\x12\x1c\n" +
 	"\tdirectory\x18\x02 \x01(\tR\tdirectory\x12\x16\n" +
@@ -3248,7 +3258,8 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\x05ports\x18\x04 \x03(\v2\x19.terminal.v1.TerminalPortR\x05ports\x12\x16\n" +
 	"\x06remote\x18\x05 \x01(\tR\x06remote\x12\x1f\n" +
 	"\vprogram_pid\x18\x06 \x01(\rR\n" +
-	"programPid\"\\\n" +
+	"programPid\x12\x16\n" +
+	"\x06resume\x18\a \x01(\tR\x06resume\"\\\n" +
 	"\fTerminalPort\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x1e\n" +
 	"\n" +

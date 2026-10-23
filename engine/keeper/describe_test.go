@@ -187,3 +187,36 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// What runs in the shell reaches the client: the shell at its prompt, then the program the user
+// started in front, with its process id.
+func TestTheClientHearsWhatRunsInTheShell(t *testing.T) {
+	dir := shortDir(t)
+	c := startKeeper(t, dir, "i1", []string{"/bin/sh"})
+	defer c.Hangup()
+	infos := make(chan Info, 64)
+	go func() {
+		_ = c.ReadEvents(Events{Output: func([]byte) {}, ReplayEnd: func() {}, Exit: func(Exit) {},
+			Info: func(i Info) { infos <- i }})
+	}()
+	waitInfo := func(what string, ok func(Info) bool) Info {
+		t.Helper()
+		deadline := time.After(10 * time.Second)
+		for {
+			select {
+			case i := <-infos:
+				if ok(i) {
+					return i
+				}
+			case <-deadline:
+				t.Fatalf("no Info with %s", what)
+			}
+		}
+	}
+	shell := waitInfo("the shell in front", func(i Info) bool { return i.Program == "sh" })
+	_ = c.Input([]byte("sleep 30\n"))
+	sleep := waitInfo("sleep in front", func(i Info) bool { return i.Program == "sleep 30" })
+	if sleep.ProgramPID == 0 || sleep.ProgramPID == shell.ProgramPID {
+		t.Fatalf("sleep's pid %d, the shell's %d", sleep.ProgramPID, shell.ProgramPID)
+	}
+}

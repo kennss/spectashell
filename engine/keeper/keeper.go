@@ -10,7 +10,10 @@
 // - Taken from SiliconDesk's host/internal/keeper/keeper.go on 2026-10-23. Grown in sdTerm: the
 //   description beside the socket (describe), TakenOver before a connection is closed for another,
 //   and refreshing the times of the socket, the description and their folders (refreshTimes),
-//   which SiliconDesk's session did and here no session does (Docs/DESIGN.md §5.3).
+//   which SiliconDesk's session did and here no session does (Docs/DESIGN.md §5.3); and what runs in
+//   the shell (watchInfo, the engine's paneinfo), read here beside the shell — on whichever machine
+//   it is — every infoEvery while a client is connected, and sent as Info when it changed and to
+//   every client that connects.
 // - Where these notes say "session", read the client: whoever is connected.
 // - Start-up: the session writes a Config (JSON) to the keeper's standard input and closes it; the
 //   keeper starts the program, listens on Config.Socket and prints "ready" (or "error: <reason>")
@@ -32,6 +35,12 @@
 //   the output cut off is fed to an emulator of the keeper's own (modes), and a replay starts with
 //   its ModeSequences. The replay starts exactly where that emulator stopped reading. It follows
 //   the shell's running command too (shell integration), so a long command's end is still known.
+// - The kept output remembers the terminal's size it was written at (sizes, Size frames,
+//   2026-10-23): a program writes for the width it was told, and output replayed at another width
+//   comes out wrong — zsh's end-of-line mark (PROMPT_SP: "%" and a width of spaces) written at 80
+//   columns and replayed at 69 wraps and leaves a "%" above every prompt. A replay sends each
+//   stretch of output after the size it was written at, so a client draws it as a client connected
+//   all along did; the modes emulator reads it at those sizes too.
 
 //go:build unix
 
@@ -46,6 +55,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"syscall"
 	"time"
@@ -53,6 +63,7 @@ import (
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
+	"github.com/kennss/sdTerm/engine/paneinfo"
 	"github.com/kennss/sdTerm/engine/term"
 )
 
@@ -62,6 +73,8 @@ const (
 	// refreshEvery is how often the keeper touches its socket, description and folders, well
 	// inside systemd-tmpfiles' shortest common age for /tmp (10 days on Ubuntu, 1 day on some).
 	refreshEvery = time.Hour
+	// infoEvery is how often what runs in the shell is read while a client is connected.
+	infoEvery = 2 * time.Second
 	// stopGrace is how long a program has to end after SIGTERM before it gets SIGKILL (Stop).
 	stopGrace = 10 * time.Second
 )
@@ -93,11 +106,14 @@ type keeper struct {
 	kept       []byte
 	modes      *term.Terminal // has read kept[:fed] and everything cut off before it
 	fed        int
+	sizes      []sizeMark // the size in effect from each offset of kept on; the first is at 0
 	conn       net.Conn
 	exit       *Exit
 	cols, rows int
 	meta       Meta
 	idle       *time.Timer
+	lastInfo   *Info         // what the connected client was last sent
+	infoNow    chan struct{} // asks watchInfo to read at once (a client connected)
 }
 
 // Main runs a keeper process and returns its exit status.
@@ -116,6 +132,7 @@ func Main() int {
 	k.describe()
 	k.out.Unlock()
 	go k.refreshTimes()
+	go k.watchInfo()
 	fmt.Println("ready")
 	detachStdio()
 	k.serve()
@@ -155,7 +172,9 @@ func start(cfg Config) (*keeper, error) {
 		return nil, fmt.Errorf("start %s: %w", cfg.Path, err)
 	}
 	return &keeper{cfg: cfg, started: time.Now(), ptmx: ptmx, cmd: cmd, listener: ln,
-		cols: cfg.Columns, rows: cfg.Rows, meta: cfg.Meta, modes: newModes(cfg.Columns, cfg.Rows)}, nil
+		cols: cfg.Columns, rows: cfg.Rows, meta: cfg.Meta, modes: newModes(cfg.Columns, cfg.Rows),
+		sizes:   []sizeMark{{cols: cfg.Columns, rows: cfg.Rows}},
+		infoNow: make(chan struct{}, 1)}, nil
 }
 
 func (k *keeper) serve() {
@@ -207,28 +226,96 @@ func (k *keeper) keep(b []byte) {
 		k.feedModes(cut)
 		k.kept = append([]byte(nil), k.kept[cut:]...)
 		k.fed -= cut
+		k.sizes = sizesFrom(k.sizes, cut)
 	}
 }
 
-// feedModes has the modes emulator read the kept output up to offset end.
-func (k *keeper) feedModes(end int) {
-	if end > k.fed {
-		k.modes.Resize(k.cols, k.rows)
-		k.modes.Write(k.kept[k.fed:end])
-		k.fed = end
+// sizeMark says that the kept output from offset at on was written with the terminal cols × rows.
+type sizeMark struct{ at, cols, rows int }
+
+// markSize records that the output kept from now on is written at cols × rows; out is held.
+func (k *keeper) markSize(cols, rows int) {
+	last := &k.sizes[len(k.sizes)-1]
+	switch {
+	case last.cols == cols && last.rows == rows:
+	case last.at < len(k.kept):
+		k.sizes = append(k.sizes, sizeMark{at: len(k.kept), cols: cols, rows: rows})
+	case len(k.sizes) > 1 && k.sizes[len(k.sizes)-2].cols == cols && k.sizes[len(k.sizes)-2].rows == rows:
+		// Back to the size before, with no output written at the one between: that one goes.
+		k.sizes = k.sizes[:len(k.sizes)-1]
+	default:
+		last.cols, last.rows = cols, rows // no output was written at the previous size
 	}
+}
+
+// sizesFrom is marks for kept output whose first cut bytes were dropped: the size in effect at
+// cut becomes the first mark, at 0.
+func sizesFrom(marks []sizeMark, cut int) []sizeMark {
+	i := 0
+	for i+1 < len(marks) && marks[i+1].at <= cut {
+		i++
+	}
+	out := append([]sizeMark(nil), marks[i:]...)
+	for j := range out {
+		out[j].at = max(out[j].at-cut, 0)
+	}
+	return out
+}
+
+// sizeAt is the mark in effect at offset off of kept, and the offset where the next one starts
+// (past the end of kept when none does).
+func (k *keeper) sizeAt(off int) (sizeMark, int) {
+	i := 0
+	for i+1 < len(k.sizes) && k.sizes[i+1].at <= off {
+		i++
+	}
+	if i+1 < len(k.sizes) {
+		return k.sizes[i], k.sizes[i+1].at
+	}
+	return k.sizes[i], len(k.kept) + 1
+}
+
+// feedModes has the modes emulator read the kept output up to offset end, each stretch at the
+// size it was written at.
+func (k *keeper) feedModes(end int) {
+	for k.fed < end {
+		size, next := k.sizeAt(k.fed)
+		stop := min(end, next)
+		k.modes.Resize(size.cols, size.rows)
+		k.modes.Write(k.kept[k.fed:stop])
+		k.fed = stop
+	}
+}
+
+// replayPart is a stretch of a replay and the terminal's size it was written at.
+type replayPart struct {
+	cols, rows int
+	out        []byte
 }
 
 // keptOutput is what a new session is replayed: the modes set before it, then the last keptBytes
-// of output from a clean place (or from where an earlier replay started, if that is later).
-func (k *keeper) keptOutput() []byte {
+// of output from a clean place (or from where an earlier replay started, if that is later), in
+// stretches of one size each. The last part has the terminal's size now, with no output if nothing
+// was written since it changed.
+func (k *keeper) keptOutput() []replayPart {
 	start := 0
 	if len(k.kept) > keptBytes {
 		start = len(k.kept) - len(CleanStart(k.kept[len(k.kept)-keptBytes:]))
 	}
 	start = max(start, k.fed)
 	k.feedModes(start)
-	return append(k.modes.ModeSequences(), k.kept[start:]...)
+	var parts []replayPart
+	for off := start; ; {
+		size, next := k.sizeAt(off)
+		end := min(next, len(k.kept))
+		parts = append(parts, replayPart{cols: size.cols, rows: size.rows, out: k.kept[off:end]})
+		if next > len(k.kept) {
+			break // the size now
+		}
+		off = end
+	}
+	parts[0].out = append(k.modes.ModeSequences(), parts[0].out...)
+	return parts
 }
 
 // KeptBytes is how much output a keeper keeps (and so replays at most): a replay this long was cut.
@@ -312,8 +399,13 @@ func (k *keeper) session(conn net.Conn) {
 		Started: k.started.Unix(), Meta: k.meta, Exited: k.exit != nil}
 	w := bufio.NewWriterSize(conn, 256*1024)
 	err := writeJSON(w, frameHello, hello)
-	if err == nil {
-		err = writeBytes(w, frameOutput, k.keptOutput())
+	for _, part := range k.keptOutput() {
+		if err == nil {
+			err = writeFrame(w, frameSize, sizePayload(part.cols, part.rows))
+		}
+		if err == nil {
+			err = writeBytes(w, frameOutput, part.out)
+		}
 	}
 	if err == nil {
 		err = writeFrame(w, frameReplayEnd, nil)
@@ -330,7 +422,12 @@ func (k *keeper) session(conn net.Conn) {
 		return
 	}
 	k.conn = conn
+	k.lastInfo = nil // the new client has heard nothing yet
 	k.out.Unlock()
+	select {
+	case k.infoNow <- struct{}{}:
+	default:
+	}
 
 	r := bufio.NewReader(conn)
 	for {
@@ -345,14 +442,13 @@ func (k *keeper) session(conn net.Conn) {
 		case frameInput:
 			_, _ = k.ptmx.Write(payload)
 		case frameResize:
-			if len(payload) == 4 {
-				cols, rows := int(payload[0])<<8|int(payload[1]), int(payload[2])<<8|int(payload[3])
-				if cols > 0 && rows > 0 {
-					_ = pty.Setsize(k.ptmx, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
-					k.out.Lock()
-					k.cols, k.rows = cols, rows
-					k.out.Unlock()
-				}
+			if cols, rows, ok := sizeOf(payload); ok {
+				// Under out, so the output read after the program was told is kept at the new size.
+				k.out.Lock()
+				_ = pty.Setsize(k.ptmx, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
+				k.cols, k.rows = cols, rows
+				k.markSize(cols, rows)
+				k.out.Unlock()
 			}
 		case frameMeta:
 			var m Meta
@@ -453,6 +549,54 @@ func (k *keeper) describe() {
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 	}
+}
+
+// watchInfo reads what runs in the shell while a client is connected, and sends it when it changed,
+// until the program ends.
+func (k *keeper) watchInfo() {
+	reader := paneinfo.NewReader()
+	timer := time.NewTimer(infoEvery)
+	for {
+		select {
+		case <-timer.C:
+		case <-k.infoNow:
+			timer.Stop()
+		}
+		timer.Reset(infoEvery)
+		k.out.Lock()
+		connected, directory, ended := k.conn != nil, k.meta.Directory, k.exit != nil
+		k.out.Unlock()
+		if ended {
+			return
+		}
+		if !connected {
+			continue
+		}
+		read, err := reader.Read(k.cmd.Process.Pid, directory)
+		if err != nil {
+			continue
+		}
+		info := infoOf(read)
+		k.out.Lock()
+		if k.conn != nil && (k.lastInfo == nil || !reflect.DeepEqual(*k.lastInfo, info)) {
+			if writeJSON(k.conn, frameInfo, info) != nil {
+				k.dropConn(k.conn)
+			} else {
+				k.lastInfo = &info
+			}
+		}
+		k.out.Unlock()
+	}
+}
+
+// infoOf is paneinfo's reading as the protocol carries it.
+func infoOf(read paneinfo.Info) Info {
+	info := Info{Program: read.Program, ProgramPID: read.ProgramPID, Directory: read.Directory, Branch: read.Branch,
+		Remote: read.Remote, Resume: read.Resume}
+	for _, p := range read.Ports {
+		info.Ports = append(info.Ports, InfoPort{Port: p.Port, Everywhere: p.Everywhere, Process: p.Process})
+	}
+	return info
 }
 
 // refreshTimes touches the socket, the description and the two folders above them every

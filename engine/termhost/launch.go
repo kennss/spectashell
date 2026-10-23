@@ -13,7 +13,9 @@
 //   login shell is read from the user database before $SHELL, since a Mac app's $SHELL is the one
 //   launchd gave at login and a `chsh` since is not in it (usershell_*.go). Fixed: a locale that
 //   is not UTF-8 is replaced, not followed, by LANG=C.UTF-8 (SiliconDesk's TerminalEnv left the
-//   old LANG first, which getenv returns).
+//   old LANG first, which getenv returns); and a variable the engine's user gives (Extra) replaces
+//   the terminal's own instead of following it — a LANG or TERM given there came after
+//   LANG=C.UTF-8 or TERM=xterm-256color and was never read (found by SiliconDesk on 2026-10-23).
 // - A login shell runs as "-<name>" (argv[0] with a dash), as login(1) starts it.
 
 //go:build unix
@@ -24,6 +26,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/kennss/sdTerm/engine/shellinteg"
@@ -123,34 +127,58 @@ func lookupEnv(env []string, key string) string {
 }
 
 // TerminalEnv returns env with the terminal variables set: TERM, COLORTERM, TERM_PROGRAM (when
-// program is not empty), and LANG=C.UTF-8 when the effective character locale is not UTF-8; extra
-// last, so its values win.
+// program is not empty), and LANG=C.UTF-8 when the character locale is not UTF-8; then extra, whose
+// values win. Each variable appears once: the C library's getenv returns the first of two, so a
+// value appended after another of the same name is never read.
+//
+// The locale is judged with extra applied. When it is not UTF-8, the inherited LANG, LC_ALL and
+// LC_CTYPE go; LANG=C.UTF-8 takes their place unless extra names a locale, which then stands as
+// the engine's user chose it.
 func TerminalEnv(env []string, program string, extra map[string]string) []string {
-	out := make([]string, 0, len(env)+len(extra)+4)
-	drop := map[string]bool{"TERM": true, "COLORTERM": true, "TERM_PROGRAM": true, "TERM_PROGRAM_VERSION": true}
-	for k := range extra {
-		drop[k] = true
+	own := []string{"TERM=xterm-256color", "COLORTERM=truecolor"}
+	if program != "" {
+		own = append(own, "TERM_PROGRAM="+program)
 	}
+	drop := map[string]bool{"TERM": true, "COLORTERM": true, "TERM_PROGRAM": true, "TERM_PROGRAM_VERSION": true}
+	out := make([]string, 0, len(env)+len(own)+len(extra)+1)
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
-		if !drop[k] {
+		if _, set := extra[k]; !drop[k] && !set {
 			out = append(out, kv)
 		}
 	}
-	out = append(out, "TERM=xterm-256color", "COLORTERM=truecolor")
-	if program != "" {
-		out = append(out, "TERM_PROGRAM="+program)
+	for _, kv := range own {
+		k, _, _ := strings.Cut(kv, "=")
+		if _, set := extra[k]; !set {
+			out = append(out, kv)
+		}
 	}
-	if !localeIsUTF8(env) {
-		// The old LANG goes too: the C library's getenv returns the first of two, so a LANG=C left
-		// before the new one would still be what programs read.
+	keys := make([]string, 0, len(extra))
+	for k := range extra {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	added := make([]string, 0, len(keys))
+	for _, k := range keys {
+		added = append(added, k+"="+extra[k])
+	}
+	if !localeIsUTF8(append(slices.Clip(out), added...)) {
 		out = removeKeys(out, "LANG", "LC_ALL", "LC_CTYPE")
-		out = append(out, "LANG=C.UTF-8")
+		if !namesLocale(extra) {
+			out = append(out, "LANG=C.UTF-8")
+		}
 	}
-	for k, v := range extra {
-		out = append(out, k+"="+v)
+	return append(out, added...)
+}
+
+// namesLocale says whether extra sets one of the variables that choose the character locale.
+func namesLocale(extra map[string]string) bool {
+	for _, k := range []string{"LANG", "LC_ALL", "LC_CTYPE"} {
+		if _, ok := extra[k]; ok {
+			return true
+		}
 	}
-	return out
+	return false
 }
 
 func localeIsUTF8(env []string) bool {

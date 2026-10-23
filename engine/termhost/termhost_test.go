@@ -5,7 +5,9 @@
 // Purpose: a terminal on a real keeper (this test binary re-run as `keep`): its frames show the
 // program's output and the replay after a reattach; a terminal whose keeper another client took
 // over is lost, not ended, and its program still runs; pacing holds at two frames the views have
-// not applied and goes on at each ack; and what Prepare makes of a login shell and a command.
+// not applied and goes on at each ack; a replay is drawn at the sizes its output was written at;
+// what Prepare makes of a login shell and a command; and TerminalEnv, whose extra variables win
+// and which names each variable once.
 
 //go:build unix
 
@@ -241,5 +243,89 @@ func TestPrepare(t *testing.T) {
 	}
 	if _, err := Prepare(Launch{Argv: []string{"no-such-program-anywhere"}, Env: env}); err == nil {
 		t.Fatal("a program not on PATH was prepared")
+	}
+}
+
+// A shell's end-of-line mark (zsh's PROMPT_SP: "%", spaces to the last column, a carriage return,
+// a space over the "%", another) written at 40 columns, and the screen narrowed after: attached
+// again, the replay draws the mark at 40 columns, where it erases itself, not at 20, where it would
+// wrap and leave the "%" above the prompt (2026-10-23, in sdTerm on the Mac).
+func TestAReplayIsDrawnAtTheSizesItWasWrittenAt(t *testing.T) {
+	dir := shortDir(t)
+	conn := startKeeper(t, dir, "r1", []string{"/bin/sh", "-c", `printf '%%%39s\r \r> '; read x; sleep 30`})
+	v := newViews()
+	term, p := attach(conn, v)
+	waitFor(t, "the prompt", func() bool { ackAll(v, p); return strings.HasPrefix(v.screen(), "> ") })
+	term.Resize(20, 10)
+	// The echo comes after the keeper read the resize, sent before it on the same connection.
+	term.Input(&pb.TerminalInput{Kind: &pb.TerminalInput_Text{Text: "typed"}})
+	waitFor(t, "the echo", func() bool { ackAll(v, p); return strings.Contains(v.screen(), "typed") })
+	p.Stop()
+	term.Detach()
+
+	again, err := keeper.Dial(keeper.SocketPath(dir, "r1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2 := newViews()
+	term2, p2 := attach(again, v2)
+	defer term2.Close()
+	waitFor(t, "the replayed echo", func() bool { ackAll(v2, p2); return strings.Contains(v2.screen(), "typed") })
+	if first := strings.Split(v2.screen(), "\n")[0]; strings.TrimRight(first, " ") != "> typed" {
+		t.Fatalf("the replayed screen starts %q, want the prompt; screen:\n%s", first, v2.screen())
+	}
+	if term2.emu.Columns() != 20 || term2.emu.Rows() != 10 {
+		t.Fatalf("after the replay the screen is %d × %d, want the terminal's 20 × 10", term2.emu.Columns(), term2.emu.Rows())
+	}
+}
+
+// getenv is what a C program reads: the first of two values (2026-10-23: a LANG the engine's user
+// gave in Extra came after LANG=C.UTF-8 and was never read; a TERM likewise).
+func getenv(env []string, key string) (string, int) {
+	value, n := "", 0
+	for _, kv := range env {
+		if k, v, _ := strings.Cut(kv, "="); k == key {
+			if n == 0 {
+				value = v
+			}
+			n++
+		}
+	}
+	return value, n
+}
+
+func TestTerminalEnvLetsExtraWinAndNamesEachVariableOnce(t *testing.T) {
+	cases := []struct {
+		name  string
+		env   []string
+		extra map[string]string
+		want  map[string]string // "" for a variable that must be absent
+	}{
+		{"a locale that is not UTF-8 is replaced", []string{"LANG=C", "LC_CTYPE=C"}, nil,
+			map[string]string{"LANG": "C.UTF-8", "LC_CTYPE": ""}},
+		{"a UTF-8 locale is kept", []string{"LANG=ko_KR.UTF-8"}, nil,
+			map[string]string{"LANG": "ko_KR.UTF-8"}},
+		{"extra's LANG wins with none inherited", nil, map[string]string{"LANG": "ko_KR.UTF-8"},
+			map[string]string{"LANG": "ko_KR.UTF-8"}},
+		{"extra's LANG wins over an inherited LC_ALL=C", []string{"LC_ALL=C", "LANG=C"},
+			map[string]string{"LANG": "ja_JP.UTF-8"}, map[string]string{"LANG": "ja_JP.UTF-8", "LC_ALL": ""}},
+		{"extra's own non-UTF-8 choice stands", []string{"LANG=en_US.UTF-8"}, map[string]string{"LC_ALL": "C"},
+			map[string]string{"LC_ALL": "C", "LANG": ""}}, // LC_ALL decides every category; the inherited LANG goes
+		{"extra's TERM wins", []string{"TERM=dumb"}, map[string]string{"TERM": "xterm-direct"},
+			map[string]string{"TERM": "xterm-direct", "COLORTERM": "truecolor", "TERM_PROGRAM": "sdTerm"}},
+	}
+	for _, c := range cases {
+		env := TerminalEnv(c.env, "sdTerm", c.extra)
+		for _, kv := range env {
+			k, _, _ := strings.Cut(kv, "=")
+			if _, n := getenv(env, k); n != 1 {
+				t.Errorf("%s: %s appears %d times: %q", c.name, k, n, env)
+			}
+		}
+		for k, want := range c.want {
+			if got, _ := getenv(env, k); got != want {
+				t.Errorf("%s: %s = %q, want %q (env %q)", c.name, k, got, want, env)
+			}
+		}
 	}
 }

@@ -127,6 +127,11 @@ type Events struct {
 	Output    func([]byte)
 	ReplayEnd func()
 	Exit      func(Exit)
+	// Info receives what runs in the shell; nil ignores it.
+	Info func(Info)
+	// Size receives, in the replay, the terminal's size the output after it was written at; nil
+	// ignores it. A keeper of an earlier build sends none.
+	Size func(cols, rows int)
 }
 
 // ReadEvents reads the keeper's frames until the connection ends; it returns that error.
@@ -149,6 +154,15 @@ func (c *Conn) ReadEvents(ev Events) error {
 		case frameTakenOver:
 			c.conn.Close()
 			return ErrTakenOver
+		case frameSize:
+			if cols, rows, ok := sizeOf(payload); ok && ev.Size != nil {
+				ev.Size(cols, rows)
+			}
+		case frameInfo:
+			var info Info
+			if ev.Info != nil && json.Unmarshal(payload, &info) == nil {
+				ev.Info(info)
+			}
 		}
 	}
 }
@@ -175,7 +189,7 @@ func (c *Conn) Input(b []byte) error {
 }
 
 // Resize sets the pseudo-terminal's size.
-func (c *Conn) Resize(cols, rows int) error { return c.send(frameResize, resizePayload(cols, rows)) }
+func (c *Conn) Resize(cols, rows int) error { return c.send(frameResize, sizePayload(cols, rows)) }
 
 // SetMeta tells the keeper what to remember for the next session.
 func (c *Conn) SetMeta(m Meta) error {

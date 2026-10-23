@@ -14,7 +14,9 @@
 // - Every link begins with a replay: a keeper's of the program's recent output, which rebuilds
 //   the screen in a fresh emulator; a link with no memory (a plain SSH shell) an empty one.
 //   Replies the emulator would send for replayed output (cursor reports and the like) are not
-//   sent. After the replay a full-screen program (alternate screen) gets its size nudged so it
+//   sent. Each stretch of a keeper's replay is drawn at the size it was written at (its Size
+//   events), as a client connected all along drew it; the screen then returns to its size. After
+//   the replay a full-screen program (alternate screen) gets its size nudged so it
 //   redraws.
 // - Goroutines: a reader feeds the link's output into the emulator and calls Config.OnChange,
 //   and reports the exit through Config.OnExit or the loss through Config.OnLost; a writer drains
@@ -84,6 +86,9 @@ type Config struct {
 	// receives the lines that match one that notifies — never in replayed output.
 	Triggers    []term.Trigger
 	OnTriggered func(term.Triggered)
+	// OnInfo receives what runs in the program's shell, from a link that reads it (a keeper's Info);
+	// nil ignores it.
+	OnInfo func(keeper.Info)
 }
 
 // Terminal is a running (or exited) program reached through a link.
@@ -167,12 +172,16 @@ func Attach(link Link, info LinkInfo, cfg Config) *Terminal {
 		exited := false
 		// The replay is gathered and written at its end: a replay of keeper.KeptBytes was cut,
 		// and keepers of earlier builds cut it anywhere (keeper.CleanStart).
-		var replay []byte
+		var replay []replayPart
 		err := link.ReadEvents(keeper.Events{
 			Output: func(b []byte) {
 				t.mu.Lock()
 				if t.replaying {
-					replay = append(replay, b...)
+					if len(replay) == 0 {
+						replay = append(replay, replayPart{})
+					}
+					last := &replay[len(replay)-1]
+					last.out = append(last.out, b...)
 					t.mu.Unlock()
 					return
 				}
@@ -180,12 +189,16 @@ func Attach(link Link, info LinkInfo, cfg Config) *Terminal {
 				t.mu.Unlock()
 				cfg.OnChange()
 			},
+			Size: func(cols, rows int) {
+				t.mu.Lock()
+				if t.replaying {
+					replay = append(replay, replayPart{cols: cols, rows: rows})
+				}
+				t.mu.Unlock()
+			},
 			ReplayEnd: func() {
 				t.mu.Lock()
-				if len(replay) >= keeper.KeptBytes {
-					replay = keeper.CleanStart(replay)
-				}
-				t.emu.Write(replay)
+				t.writeReplay(replay)
 				replay = nil
 				found := t.emu.Status()
 				t.mu.Unlock()
@@ -198,6 +211,11 @@ func Attach(link Link, info LinkInfo, cfg Config) *Terminal {
 			Exit: func(e keeper.Exit) {
 				exited = true
 				cfg.OnExit(e.Code, e.Signal)
+			},
+			Info: func(i keeper.Info) {
+				if cfg.OnInfo != nil {
+					cfg.OnInfo(i)
+				}
 			},
 		})
 		t.stopInput()
@@ -240,6 +258,38 @@ func (t *Terminal) CommandRanElsewhere() bool {
 
 // PID is the program's process id (the shell, a session leader of its own), or 0 when not known.
 func (t *Terminal) PID() int { return t.info.PID }
+
+// replayPart is a stretch of the replay and the terminal's size it was written at (0: not known,
+// from a keeper of an earlier build).
+type replayPart struct {
+	cols, rows int
+	out        []byte
+}
+
+// writeReplay rebuilds the screen from the replay, each stretch at the size it was written at, as
+// a client connected all along drew it (Docs/KEEPER.md §2: output written for one width and drawn
+// at another wraps where the program did not mean it to), then returns to the screen's size; mu
+// is held.
+func (t *Terminal) writeReplay(parts []replayPart) {
+	total := 0
+	for _, p := range parts {
+		total += len(p.out)
+	}
+	if total >= keeper.KeptBytes && len(parts) > 0 {
+		parts[0].out = keeper.CleanStart(parts[0].out)
+	}
+	cols, rows := t.emu.Columns(), t.emu.Rows()
+	for _, p := range parts {
+		if validSize(p.cols, p.rows) {
+			t.emu.Resize(p.cols, p.rows)
+		}
+		t.emu.Write(p.out)
+	}
+	t.emu.Resize(cols, rows)
+}
+
+// validSize says whether cols × rows is a size a screen may have.
+func validSize(cols, rows int) bool { return cols > 0 && rows > 0 && cols <= 1000 && rows <= 1000 }
 
 // replayed ends the replay: replies flow again, and a full-screen program is made to redraw.
 func (t *Terminal) replayed() {
@@ -333,7 +383,7 @@ func (t *Terminal) Input(in *pb.TerminalInput) {
 
 // Resize changes the pseudo-terminal's size (the program gets SIGWINCH) and the screen's.
 func (t *Terminal) Resize(cols, rows int) {
-	if cols <= 0 || rows <= 0 || cols > 1000 || rows > 1000 {
+	if !validSize(cols, rows) {
 		return
 	}
 	t.mu.Lock()
