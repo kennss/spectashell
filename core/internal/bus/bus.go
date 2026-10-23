@@ -1,6 +1,6 @@
 // bus.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
 // Purpose: SDCore's message layer (Docs/DESIGN.md §4.2): it reads the app's messages (AppToCore),
 // runs the terminals they ask for on the engine, and sends back their frames and events
@@ -81,6 +81,11 @@ type Core struct {
 	terminals   map[uint64]*terminal
 	opening     map[uint64][]*cpb.AppToCore
 	usedIDs     map[uint64]bool
+	// The size each terminal's pane last asked for (its open, then each Resize). A keeper keeps
+	// its last client's size, so a link attached again — after a lost connection, or taken back
+	// from another device — is given this one: the pane reports its size once, and an iPhone's
+	// pane drew an iPad's 131 x 41 (2026-10-24).
+	sizes map[uint64][2]int
 	environment []string
 
 	// Connections to hosts (hosts.go).
@@ -118,6 +123,7 @@ type terminal struct {
 func New(out func([]byte)) *Core {
 	c := &Core{out: out, queue: make(chan []byte, queueLength), tasks: make(chan func(), queueLength), done: make(chan struct{}),
 		terminals: map[uint64]*terminal{}, opening: map[uint64][]*cpb.AppToCore{}, usedIDs: map[uint64]bool{},
+		sizes: map[uint64][2]int{},
 		environment: os.Environ(), connecting: map[uint64]*connecting{}, questions: map[uint64]chan *cpb.Answer{},
 		remotes: map[uint64]*remote{}, hostKeepers: map[*sshc.Client]*hostKeeper{},
 		hostOf: map[uint64]*cpb.Destination{}, fileHosts: map[*sshc.Client]*fileHost{},
@@ -189,6 +195,9 @@ func (c *Core) post(f func()) {
 }
 
 func (c *Core) handle(m *cpb.AppToCore) {
+	if r := m.GetResize(); r != nil {
+		c.wantSize(r.GetTerminalId(), int(r.GetColumns()), int(r.GetRows()))
+	}
 	if id := terminalOf(m); id != 0 {
 		// Closing a terminal still connecting stops the connecting, which may wait on the user.
 		if m.GetClose() != nil || m.GetDetach() != nil {
@@ -407,6 +416,7 @@ func takePreviousCrash(path string) string {
 // it to be ready.
 func (c *Core) onOpenLocal(o *pb.TerminalOpen) {
 	id := o.GetTerminalId()
+	c.wantSize(id, int(o.GetColumns()), int(o.GetRows()))
 	c.mu.Lock()
 	start, dir, localErr := c.start, c.keepersDir, c.localErr
 	reused := id == 0 || c.usedIDs[id]
@@ -573,6 +583,10 @@ func (c *Core) attach(id uint64, a attachment) {
 		},
 	}
 	t.host = termhost.Attach(link, info, cfg)
+	if size, ok := c.wantedSize(id); ok {
+		// The pane's size, not the keeper's last client's (Core.sizes); nothing when they agree.
+		t.host.Resize(size[0], size[1])
+	}
 	if restorationID != "" {
 		t.host.RememberRestorationID(restorationID)
 	}
@@ -637,11 +651,30 @@ func (c *Core) noteInfo(t *terminal) {
 	}
 }
 
+// wantSize remembers the size terminal id's pane asks for; a size of nothing (0) is no ask.
+func (c *Core) wantSize(id uint64, cols, rows int) {
+	if id == 0 || cols <= 0 || rows <= 0 {
+		return
+	}
+	c.mu.Lock()
+	c.sizes[id] = [2]int{cols, rows}
+	c.mu.Unlock()
+}
+
+// wantedSize is the size terminal id's pane last asked for.
+func (c *Core) wantedSize(id uint64) ([2]int, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	size, ok := c.sizes[id]
+	return size, ok
+}
+
 // release lets go of a terminal: hangup ends its program, else it is left to its keeper.
 func (c *Core) release(id uint64, hangup bool) {
 	c.mu.Lock()
 	t := c.terminals[id]
 	delete(c.terminals, id)
+	delete(c.sizes, id)
 	rm := c.remotes[id]
 	delete(c.remotes, id)
 	delete(c.hostOf, id)

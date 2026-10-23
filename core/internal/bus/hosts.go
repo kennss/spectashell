@@ -1,6 +1,6 @@
 // hosts.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
 // Purpose: terminals on hosts (Docs/DESIGN.md §5.2): OpenHost connects over SSH (core/internal/sshc)
 // and runs the host's shell as the terminal's link; what the connection needs from the user — a
@@ -105,6 +105,7 @@ type connecting struct {
 func (c *Core) onOpenHost(o *cpb.OpenHost) {
 	open := o.GetTerminal()
 	id := open.GetTerminalId()
+	c.wantSize(id, int(open.GetColumns()), int(open.GetRows()))
 	c.mu.Lock()
 	start := c.start
 	hostBoot := o.GetHostBoot()

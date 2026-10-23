@@ -1,6 +1,6 @@
 // keepers_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
 // Purpose: terminals in keepers on hosts (hosts.go, Docs/DESIGN.md §5.3), driven as the app drives
 // them against the test SSH server, whose commands run on this machine: the keeper is put on the
@@ -81,12 +81,24 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	a.find("Lost, reconnecting", func(m *cpb.CoreToApp) bool {
 		return m.GetLost().GetTerminalId() == 1 && m.GetLost().GetReconnecting()
 	})
-	a.answer(a.question(4, "the password again").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	// Meanwhile another device holds the shell at its own size, and lets it go.
+	asked := a.question(4, "the password again")
+	other, err := keeper.Dial(keeper.SocketPath(runtimeDir, opened.GetKeeperId()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Resize(100, 30)
+	other.Close()
+	a.answer(asked.GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
 	a.find("Opened again", func(m *cpb.CoreToApp) bool {
 		o := m.GetOpened()
 		return o.GetTerminalId() == 1 && o.GetKeeperId() == opened.GetKeeperId() && o != opened
 	})
 	a.waitScreen(1, "kept-21 sdTerm")
+	// The shell is back at this pane's size, not the other device's: the pane does not say it again.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "echo size-$(stty size | tr ' ' x)\n"}}}})
+	a.waitScreen(1, "size-20x60")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
 		Kind: &pb.TerminalInput_Text{Text: "echo after-$((3*3))\n"}}}})
 	a.waitScreen(1, "after-9")
