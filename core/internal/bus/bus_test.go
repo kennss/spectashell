@@ -227,6 +227,51 @@ func TestALocalShellOutlivesTheCoreAndComesBack(t *testing.T) {
 	}
 }
 
+// Triggers changed while a terminal runs apply at once (the user edited them in Settings); a
+// pattern RE2 cannot read is refused, the terminal keeping the triggers it had; and a pattern is
+// checked before the app keeps it.
+func TestTriggersChangeWhileATerminalRuns(t *testing.T) {
+	base, keepers := testKeepers(t)
+	a := newApp(t)
+	a.start(keepers, filepath.Join(base, "crash.log"))
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 1, Argv: []string{"/bin/sh"}, Columns: 60, Rows: 24}}})
+	set := func(pattern string) {
+		a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Triggers{Triggers: &pb.TerminalTriggers{TerminalId: 1,
+			Triggers: []*pb.TerminalTrigger{{Id: "boom", Pattern: pattern, Highlight: true, Notify: true}}}}})
+	}
+	set(`boom-[0-9]+`)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "echo boom-$((40+2))\n"}}}})
+	a.find("triggered", func(m *cpb.CoreToApp) bool {
+		tr := m.GetEvent().GetTriggered()
+		return tr != nil && tr.GetId() == "boom" && tr.GetLine() == "boom-42"
+	})
+
+	set(`boom-(`)
+	a.find("the refused pattern logged", func(m *cpb.CoreToApp) bool {
+		return m.GetLog().GetLevel() == cpb.Log_LEVEL_ERROR && strings.Contains(m.GetLog().GetMessage(), `trigger "boom"`)
+	})
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "echo boom-$((6+1))\n"}}}})
+	a.find("the trigger it had still matching", func(m *cpb.CoreToApp) bool {
+		return m.GetEvent().GetTriggered().GetLine() == "boom-7"
+	})
+
+	for i, pattern := range []string{`CUDA out of memory|torch\.OutOfMemoryError`, `(`} {
+		a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_CheckPattern{CheckPattern: &cpb.CheckPattern{
+			RequestId: uint64(i + 1), Pattern: pattern}}})
+		checked := a.find("PatternChecked", func(m *cpb.CoreToApp) bool {
+			return m.GetPatternChecked() != nil && m.GetPatternChecked().GetRequestId() == uint64(i+1)
+		}).GetPatternChecked()
+		if (checked.GetError() == "") != (i == 0) {
+			t.Fatalf("%q checked: %q", pattern, checked.GetError())
+		}
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Close{Close: &pb.TerminalClose{TerminalId: 1}}})
+	a.find("Closed", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == 1 })
+}
+
 func TestAnOpenThatCannotStartSaysWhy(t *testing.T) {
 	testKeepers(t)
 	a := newApp(t)

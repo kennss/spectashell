@@ -204,7 +204,7 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 		return
 	}
 	c.attach(id, attachment{link: shell, info: termhost.LinkInfo{Columns: cols, Rows: rows}, triggers: triggers,
-		hostname: c.hostNameOf(client)})
+		host: c.hostFactsOf(client)})
 	finish(nil)
 }
 
@@ -286,9 +286,12 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		return attachment{}, err
 	}
 	rm.keeperID, rm.hostBoot = keeperID, hk.boot
+	c.mu.Lock()
+	triggers := rm.triggers // onTriggers changes them under c.mu
+	c.mu.Unlock()
 	return attachment{keeperID: keeperID, hostBoot: hk.boot, link: conn, info: termhost.KeeperInfo(conn),
-		hostname: c.hostNameOf(client),
-		triggers: rm.triggers, restorationID: rm.open.GetRestorationId(), remote: rm}, nil
+		host:     c.hostFactsOf(client),
+		triggers: triggers, restorationID: rm.open.GetRestorationId(), remote: rm}, nil
 }
 
 func listedKeeper(listed hostkeeper.ListAnswer, id string) bool {
@@ -465,6 +468,9 @@ func (c *Core) onListKept(l *cpb.ListKept) {
 	asker := &asker{c: c}
 	dialer := c.dialer(start)
 	client, release, err := c.pool.Get(c.ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
+		if l.GetQuiet() {
+			return dialer.Dial(ctx, hops, silent{})
+		}
 		client, err := dialer.Dial(ctx, hops, asker)
 		if err == nil {
 			c.offerDeviceKey(ctx, asker, client, start)
@@ -487,11 +493,10 @@ func (c *Core) onListKept(l *cpb.ListKept) {
 		return
 	}
 	answer.HostBoot = listed.Boot
+	answer.HostHome = c.hostFactsOf(client).home
 	sort.Slice(listed.Keepers, func(i, j int) bool { return listed.Keepers[i].Started < listed.Keepers[j].Started })
 	for _, k := range listed.Keepers {
-		answer.Kept = append(answer.Kept, &pb.KeptTerminal{KeeperId: k.KeeperID, Title: k.Meta.Title,
-			WorkingDirectory: k.Meta.Directory, Exited: k.Exited, RestorationId: k.Meta.RestorationID,
-			Program: k.Program})
+		answer.Kept = append(answer.Kept, keptTerminal(k.Description, k.Program))
 	}
 }
 
@@ -514,7 +519,7 @@ func (c *Core) checkConnections() {
 // openFailure is what the app shows for a connection that did not open.
 func openFailure(err error) string {
 	if errors.Is(err, sshc.ErrCancelled) {
-		return "Not connected: cancelled."
+		return "the login was cancelled"
 	}
 	return err.Error()
 }
@@ -545,7 +550,10 @@ func (c *Core) offerDeviceKey(ctx context.Context, a *asker, client *sshc.Client
 	}
 	if err := sshc.InstallKey(client, strings.TrimSpace(start.GetDeviceKey()), start.GetRetiredDeviceKeys()); err != nil {
 		c.log(cpb.Log_LEVEL_ERROR, err.Error())
+		return
 	}
+	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_DeviceKeyInstalled{DeviceKeyInstalled: &cpb.DeviceKeyInstalled{
+		TerminalId: a.terminal, Host: client.Hop.Label()}}})
 }
 
 // deviceKey is Start's device key, or nil.
@@ -778,23 +786,33 @@ func (a *asker) SignWithDeviceKey(ctx context.Context, host string, data []byte)
 	return answer.GetSignature(), nil
 }
 
-// hostName is a connection's host's name, read once.
-type hostName struct {
-	once sync.Once
-	name string
+// hostFactsRead is a connection's hostFacts, read once.
+type hostFactsRead struct {
+	once  sync.Once
+	facts hostFacts
 }
 
-// hostNameOf is the name client's host gives itself (`uname -n`, which is what the shells'
-// integration reports in OSC 7: bash's $HOSTNAME, zsh's $HOST, fish's $hostname), for its
-// terminals' emulators to tell the host's own folders from those of a host reached from it
-// (termhost.Config.Hostname). Without it, every folder a shell on the host reported was another
-// machine's, and its prompts carried none, so no path printed there was ever looked up
-// (2026-10-23). "" when it cannot be read: then the folders count as another host's, as before.
-func (c *Core) hostNameOf(client *sshc.Client) string {
+// hostFacts is what a host says of itself once per connection (hostFactsOf).
+type hostFacts struct {
+	// name is `uname -n`; system is `uname -s` ("Linux", "Darwin"); home is the login's $HOME.
+	name, system, home string
+}
+
+// hostFactsOf is what client's host says of itself, read once per connection. Its name (`uname -n`,
+// which is what the shells' integration reports in OSC 7: bash's $HOSTNAME, zsh's $HOST, fish's
+// $hostname) lets its terminals' emulators tell the host's own folders from those of a host reached
+// from it (termhost.Config.Hostname). Its system (`uname -s`) names the host's kind in the app. Its
+// home folder lets the app write the host's folders from ~, as the host's own shells do: the app's
+// own home is another machine's (an iPad's is its app container), so without it every folder on a
+// host was shown whole (2026-10-23). Without the name, every folder a shell on the host reported
+// was another machine's, and its prompts carried none, so no path printed there was ever looked up
+// (2026-10-23). A fact that cannot be read is empty: then folders count as another host's and are
+// shown whole, as before.
+func (c *Core) hostFactsOf(client *sshc.Client) hostFacts {
 	c.mu.Lock()
 	hn := c.hostNames[client]
 	if hn == nil {
-		hn = &hostName{}
+		hn = &hostFactsRead{}
 		c.hostNames[client] = hn
 		go func() {
 			<-client.Done()
@@ -810,9 +828,19 @@ func (c *Core) hostNameOf(client *sshc.Client) string {
 			return
 		}
 		defer s.Close()
-		if out, err := s.Output("uname -n"); err == nil {
-			hn.name = strings.TrimSpace(string(out))
+		// One line each, so a name with spaces in it is still read whole. printf and $HOME are
+		// the same in sh, bash, zsh, fish and csh, whichever is the login's shell.
+		out, err := s.Output(`uname -s; uname -n; printf '%s\n' "$HOME"`)
+		if err != nil {
+			return
+		}
+		lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+		if len(lines) >= 2 {
+			hn.facts.system, hn.facts.name = strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1])
+		}
+		if len(lines) >= 3 && strings.HasPrefix(lines[2], "/") {
+			hn.facts.home = strings.TrimRight(lines[2], "/")
 		}
 	})
-	return hn.name
+	return hn.facts
 }

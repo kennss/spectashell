@@ -52,7 +52,7 @@ func (a *app) startWithSSHAndKeepers(box, wall *sshtest.Server, keepers, build s
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Start{Start: &cpb.Start{
 		AppName: "sdTerm", AppVersion: "0.0-test", PreferredLanguages: []string{"en-KR"},
 		SshDir: sshDir, KnownHosts: filepath.Join(home, "known_hosts"), DeviceKey: deviceLine,
-		HostKeepers: keepers, Build: build,
+		HostKeepers: keepers, Build: build, DeviceName: "Test Mac",
 	}}})
 	a.find("Ready", func(m *cpb.CoreToApp) bool { return m.GetReady() != nil })
 	return deviceLine
@@ -136,6 +136,11 @@ func TestATerminalOnAHost(t *testing.T) {
 	keys, _ := os.ReadFile(filepath.Join(box.Home, ".ssh", "authorized_keys"))
 	if strings.TrimSpace(string(keys)) != device {
 		t.Fatalf("authorized_keys = %q, want the device key", keys)
+	}
+	// The app is told, for the Keys screen's list of the hosts the key is on.
+	installed := a.find("DeviceKeyInstalled", func(m *cpb.CoreToApp) bool { return m.GetDeviceKeyInstalled() != nil })
+	if k := installed.GetDeviceKeyInstalled(); k.GetTerminalId() != 1 || k.GetHost() != fmt.Sprintf("u@box:%d", box.Port()) {
+		t.Fatalf("DeviceKeyInstalled = %v", k)
 	}
 
 	// A second terminal on the host shares the connection: nothing is asked.
@@ -241,10 +246,11 @@ func TestTrustedHostKeysGoToTheAppAndComeFromIt(t *testing.T) {
 
 // A folder a shell on a host reports (OSC 7) under the host's own name is its working directory,
 // so its prompts carry it and printed paths are looked up there; the host's name is read from the
-// host, not taken from this machine (2026-10-23: no path on a host was ever underlined).
+// host, not taken from this machine (2026-10-23: no path on a host was ever underlined); and the
+// host's system and home come with Opened, for its kind and its folders written from ~.
 func TestAHostsOwnFolderIsTheTerminals(t *testing.T) {
 	bin := t.TempDir()
-	os.WriteFile(filepath.Join(bin, "uname"), []byte("#!/bin/sh\necho box-host\n"), 0o755)
+	os.WriteFile(filepath.Join(bin, "uname"), []byte("#!/bin/sh\nif [ \"$1\" = -s ]; then echo Linux; else echo box-host; fi\n"), 0o755)
 	box := (&sshtest.Server{Password: "pw", Env: []string{"PATH=" + bin + ":/usr/bin:/bin"}}).Start(t)
 	wall := (&sshtest.Server{Password: "pw"}).Start(t)
 	a := newApp(t)
@@ -253,7 +259,13 @@ func TestAHostsOwnFolderIsTheTerminals(t *testing.T) {
 	a.answer(a.question(1, "the host key question").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
 	a.answer(a.question(2, "the password question").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
 	a.answer(a.question(3, "the device key question").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
-	a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 })
+	opened := a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
+	if opened.GetHostSystem() != "Linux" {
+		t.Fatalf("host system %q, want the host's own (Linux)", opened.GetHostSystem())
+	}
+	if opened.GetHostHome() != strings.TrimRight(box.Home, "/") {
+		t.Fatalf("host home %q, want the login's own (%s)", opened.GetHostHome(), box.Home)
+	}
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
 		Kind: &pb.TerminalInput_Text{Text: `printf '\033]7;file://elsewhere/far\007\033]7;file://box-host/srv/proj\007'` + "\n"}}}})
 	ev := a.find("the working directory", func(m *cpb.CoreToApp) bool {
@@ -261,5 +273,20 @@ func TestAHostsOwnFolderIsTheTerminals(t *testing.T) {
 	})
 	if got := ev.GetEvent().GetWorkingDirectory(); got != "/srv/proj" {
 		t.Fatalf("working directory %q, want the host's own /srv/proj (not elsewhere's /far)", got)
+	}
+}
+
+// A quiet listing asks nothing: a host that needs a password answers with an error instead, so the
+// Hosts view never starts a login by being shown.
+func TestAQuietListingAsksNothing(t *testing.T) {
+	box := (&sshtest.Server{Password: "pw"}).Start(t)
+	wall := (&sshtest.Server{Password: "pw"}).Start(t)
+	a := newApp(t)
+	a.startWithSSH(box, wall)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListKept{ListKept: &cpb.ListKept{RequestId: 4, Quiet: true,
+		Destination: &cpb.Destination{Host: "box"}}}})
+	kept := a.find("KeptOnHost", func(m *cpb.CoreToApp) bool { return m.GetKeptOnHost().GetRequestId() == 4 }).GetKeptOnHost()
+	if kept.GetError() == "" || a.countQuestions() != 0 {
+		t.Fatalf("a quiet listing answered %v after %d questions", kept, a.countQuestions())
 	}
 }

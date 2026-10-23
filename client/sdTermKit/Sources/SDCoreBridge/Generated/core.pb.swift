@@ -248,6 +248,54 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .findRemotePaths(newValue)}
   }
 
+  /// The user's own SSH files (Start.ssh_dir) and agent, for the Keys and Known Hosts screens;
+  /// answered with SSHFolder. Read only: sdTerm never writes them.
+  public var readSshFolder: SCReadSSHFolder {
+    get {
+      if case .readSshFolder(let v)? = kind {return v}
+      return SCReadSSHFolder()
+    }
+    set {kind = .readSshFolder(newValue)}
+  }
+
+  /// Replace an open terminal's triggers (the user changed them); one on a host keeps them when
+  /// it connects again. Held while the terminal opens, as Input is.
+  public var triggers: TerminalKit.TKTerminalTriggers {
+    get {
+      if case .triggers(let v)? = kind {return v}
+      return TerminalKit.TKTerminalTriggers()
+    }
+    set {kind = .triggers(newValue)}
+  }
+
+  /// Whether a trigger's pattern is one RE2 reads, before the app keeps it: a pattern that is not
+  /// would fail every terminal it is given to. Answered with PatternChecked.
+  public var checkPattern: SCCheckPattern {
+    get {
+      if case .checkPattern(let v)? = kind {return v}
+      return SCCheckPattern()
+    }
+    set {kind = .checkPattern(newValue)}
+  }
+
+  /// Open a port of a host on this device (Port Forwarding, DESIGN.md §5.7); Forward follows, and
+  /// again when it stops. Stop it with StopForward.
+  public var startForward: SCStartForward {
+    get {
+      if case .startForward(let v)? = kind {return v}
+      return SCStartForward()
+    }
+    set {kind = .startForward(newValue)}
+  }
+
+  public var stopForward: SCStopForward {
+    get {
+      if case .stopForward(let v)? = kind {return v}
+      return SCStopForward()
+    }
+    set {kind = .stopForward(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -299,8 +347,78 @@ public nonisolated struct SCAppToCore: Sendable {
     /// Which printed paths name files on a terminal's host; answered with RemotePaths. Asked over
     /// the terminal's connection only: it never connects.
     case findRemotePaths(SCFindRemotePaths)
+    /// The user's own SSH files (Start.ssh_dir) and agent, for the Keys and Known Hosts screens;
+    /// answered with SSHFolder. Read only: sdTerm never writes them.
+    case readSshFolder(SCReadSSHFolder)
+    /// Replace an open terminal's triggers (the user changed them); one on a host keeps them when
+    /// it connects again. Held while the terminal opens, as Input is.
+    case triggers(TerminalKit.TKTerminalTriggers)
+    /// Whether a trigger's pattern is one RE2 reads, before the app keeps it: a pattern that is not
+    /// would fail every terminal it is given to. Answered with PatternChecked.
+    case checkPattern(SCCheckPattern)
+    /// Open a port of a host on this device (Port Forwarding, DESIGN.md §5.7); Forward follows, and
+    /// again when it stops. Stop it with StopForward.
+    case startForward(SCStartForward)
+    case stopForward(SCStopForward)
 
   }
+
+  public init() {}
+}
+
+/// A port of a host, opened on this device: connections to 127.0.0.1:local_port here go, over the
+/// host's SSH connection, to localhost:remote_port there.
+public nonisolated struct SCStartForward: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The app's id for it, named in Forward and StopForward.
+  public var forwardID: UInt64 = 0
+
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  public var remotePort: UInt32 = 0
+
+  /// The port to open here; 0: the remote port's number, or the first free one after it.
+  public var localPort: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
+}
+
+public nonisolated struct SCStopForward: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var forwardID: UInt64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCCheckPattern: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var pattern: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 }
@@ -440,6 +558,10 @@ public nonisolated struct SCStart: Sendable {
   /// a host whose shells are kept (Destination.keeper); empty: none can be.
   public var hostKeepers: String = String()
 
+  /// This device's name ("Kennt's MacBook Pro"), told to every keeper a terminal attaches to, so a
+  /// device listing it later knows who holds it (KEEPER.md §3, `client`).
+  public var deviceName: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -541,6 +663,11 @@ public nonisolated struct SCListKept: Sendable {
   public var hasDestination: Bool {self._destination != nil}
   /// Clears the value of `destination`. Subsequent reads from it will return its default value.
   public mutating func clearDestination() {self._destination = nil}
+
+  /// Ask the user nothing: list over the connection there is, or one that logs in without the user
+  /// (an agent's key, a key file without a passphrase), else answer with an error. For the Hosts
+  /// view's Running section, which must not start a login by being shown (DESIGN.md §6).
+  public var quiet: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -855,6 +982,42 @@ public nonisolated struct SCCoreToApp: Sendable {
     set {kind = .remotePaths(newValue)}
   }
 
+  /// The device key was put on a host, and this device's earlier keys taken out there.
+  public var deviceKeyInstalled: SCDeviceKeyInstalled {
+    get {
+      if case .deviceKeyInstalled(let v)? = kind {return v}
+      return SCDeviceKeyInstalled()
+    }
+    set {kind = .deviceKeyInstalled(newValue)}
+  }
+
+  /// The answer to ReadSSHFolder.
+  public var sshFolder: SCSSHFolder {
+    get {
+      if case .sshFolder(let v)? = kind {return v}
+      return SCSSHFolder()
+    }
+    set {kind = .sshFolder(newValue)}
+  }
+
+  /// The answer to CheckPattern.
+  public var patternChecked: SCPatternChecked {
+    get {
+      if case .patternChecked(let v)? = kind {return v}
+      return SCPatternChecked()
+    }
+    set {kind = .patternChecked(newValue)}
+  }
+
+  /// A forward's state: running (with the port opened here), failed, or stopped.
+  public var forward: SCForward {
+    get {
+      if case .forward(let v)? = kind {return v}
+      return SCForward()
+    }
+    set {kind = .forward(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -889,8 +1052,202 @@ public nonisolated struct SCCoreToApp: Sendable {
     case transfer(SCTransfer)
     /// The answer to FindRemotePaths.
     case remotePaths(SCRemotePaths)
+    /// The device key was put on a host, and this device's earlier keys taken out there.
+    case deviceKeyInstalled(SCDeviceKeyInstalled)
+    /// The answer to ReadSSHFolder.
+    case sshFolder(SCSSHFolder)
+    /// The answer to CheckPattern.
+    case patternChecked(SCPatternChecked)
+    /// A forward's state: running (with the port opened here), failed, or stopped.
+    case forward(SCForward)
 
   }
+
+  public init() {}
+}
+
+public nonisolated struct SCForward: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var forwardID: UInt64 = 0
+
+  public var state: SCForward.State = .unspecified
+
+  public var localPort: UInt32 = 0
+
+  /// Why it failed; while running, why the last connection through it could not be made (the host
+  /// refused it: nothing listens on the port there), cleared by the next that is made.
+  public var error: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum State: SwiftProtobuf.Enum, Swift.CaseIterable {
+    public typealias RawValue = Int
+    case unspecified // = 0
+
+    /// Connecting to the host.
+    case starting // = 1
+
+    /// Listening here on local_port.
+    case running // = 2
+
+    /// It could not start, or its port here closed: `error` says why. It is not tried again.
+    case failed // = 3
+
+    /// Stopped by StopForward.
+    case stopped // = 4
+    case UNRECOGNIZED(Int)
+
+    public init() {
+      self = .unspecified
+    }
+
+    public init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unspecified
+      case 1: self = .starting
+      case 2: self = .running
+      case 3: self = .failed
+      case 4: self = .stopped
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    public var rawValue: Int {
+      switch self {
+      case .unspecified: return 0
+      case .starting: return 1
+      case .running: return 2
+      case .failed: return 3
+      case .stopped: return 4
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    public static let allCases: [SCForward.State] = [
+      .unspecified,
+      .starting,
+      .running,
+      .failed,
+      .stopped,
+    ]
+
+  }
+
+  public init() {}
+}
+
+public nonisolated struct SCPatternChecked: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  /// Why RE2 cannot read it, as Go's regexp says; empty when it can.
+  public var error: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// The device key was put in a host's authorized_keys (the user said yes to InstallKeyQuestion),
+/// and the keys Start.retired_device_keys names were taken out of it: for the Keys screen, which
+/// lists the hosts each of this device's keys is on (DESIGN.md §6, round 3).
+public nonisolated struct SCDeviceKeyInstalled: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The terminal whose connection asked; 0 for a connection of no terminal (a listing).
+  public var terminalID: UInt64 = 0
+
+  /// The host as the question named it (Question.host).
+  public var host: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCReadSSHFolder: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// A public key: a file's, or one the agent holds.
+public nonisolated struct SCLocalKey: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The file's path with the home as ~ ("~/.ssh/id_ed25519.pub"); for the agent's, empty.
+  public var path: String = String()
+
+  /// As the key line names it: "ssh-ed25519", "ecdsa-sha2-nistp256".
+  public var algorithm: String = String()
+
+  /// OpenSSH's: "SHA256:…".
+  public var fingerprint: String = String()
+
+  public var comment: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// One key line of the user's known_hosts.
+public nonisolated struct SCKnownHostEntry: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The hosts as the line names them, comma-separated; a hashed one ("|1|…") stays hashed.
+  public var hosts: String = String()
+
+  public var algorithm: String = String()
+
+  public var fingerprint: String = String()
+
+  /// "@cert-authority" or "@revoked"; empty for a plain line.
+  public var marker: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCSSHFolder: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  /// The *.pub files of ~/.ssh, by name.
+  public var keys: [SCLocalKey] = []
+
+  /// The agent's keys (SSH_AUTH_SOCK), when there is one.
+  public var agentKeys: [SCLocalKey] = []
+
+  public var knownHosts: [SCKnownHostEntry] = []
+
+  /// Why something could not be read (a file, the agent); what could be read is still given.
+  public var error: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 }
@@ -1013,6 +1370,9 @@ public nonisolated struct SCKeptOnHost: Sendable {
 
   /// Why the host could not be listed; empty when it was.
   public var error: String = String()
+
+  /// The login's home folder there (Opened.host_home).
+  public var hostHome: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1299,6 +1659,14 @@ public nonisolated struct SCOpened: Sendable {
   /// For a keeper on a host: the host's boot (OpenHost.host_boot).
   public var hostBoot: String = String()
 
+  /// For a terminal on a host: its system as `uname -s` names it ("Linux", "Darwin"), for the host's
+  /// kind (DESIGN.md §6); empty when it could not be read.
+  public var hostSystem: String = String()
+
+  /// For a terminal on a host: the login's home folder there ($HOME), for the app to write the
+  /// host's folders from ~; empty when it could not be read.
+  public var hostHome: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1426,7 +1794,7 @@ fileprivate nonisolated let _protobuf_package = "sdterm.core.v1"
 
 nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AppToCore"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}start\0\u{3}open_local\0\u{1}input\0\u{1}resize\0\u{1}ack\0\u{1}write\0\u{1}close\0\u{1}detach\0\u{1}colors\0\u{3}start_over\0\u{3}open_host\0\u{1}answer\0\u{3}list_hosts\0\u{3}forget_host_key\0\u{3}check_connections\0\u{3}list_kept\0\u{3}trust_host_keys\0\u{1}upload\0\u{1}download\0\u{3}cancel_transfer\0\u{3}find_remote_paths\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}start\0\u{3}open_local\0\u{1}input\0\u{1}resize\0\u{1}ack\0\u{1}write\0\u{1}close\0\u{1}detach\0\u{1}colors\0\u{3}start_over\0\u{3}open_host\0\u{1}answer\0\u{3}list_hosts\0\u{3}forget_host_key\0\u{3}check_connections\0\u{3}list_kept\0\u{3}trust_host_keys\0\u{1}upload\0\u{1}download\0\u{3}cancel_transfer\0\u{3}find_remote_paths\0\u{3}read_ssh_folder\0\u{1}triggers\0\u{3}check_pattern\0\u{3}start_forward\0\u{3}stop_forward\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1707,6 +2075,71 @@ nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._Message
           self.kind = .findRemotePaths(v)
         }
       }()
+      case 22: try {
+        var v: SCReadSSHFolder?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .readSshFolder(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .readSshFolder(v)
+        }
+      }()
+      case 23: try {
+        var v: TerminalKit.TKTerminalTriggers?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .triggers(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .triggers(v)
+        }
+      }()
+      case 24: try {
+        var v: SCCheckPattern?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .checkPattern(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .checkPattern(v)
+        }
+      }()
+      case 25: try {
+        var v: SCStartForward?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .startForward(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .startForward(v)
+        }
+      }()
+      case 26: try {
+        var v: SCStopForward?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .stopForward(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .stopForward(v)
+        }
+      }()
       default: break
       }
     }
@@ -1802,6 +2235,26 @@ nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._Message
       guard case .findRemotePaths(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
     }()
+    case .readSshFolder?: try {
+      guard case .readSshFolder(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
+    }()
+    case .triggers?: try {
+      guard case .triggers(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
+    }()
+    case .checkPattern?: try {
+      guard case .checkPattern(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
+    }()
+    case .startForward?: try {
+      guard case .startForward(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
+    }()
+    case .stopForward?: try {
+      guard case .stopForward(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -1809,6 +2262,120 @@ nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._Message
 
   public static func ==(lhs: SCAppToCore, rhs: SCAppToCore) -> Bool {
     if lhs.kind != rhs.kind {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCStartForward: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".StartForward"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}forward_id\0\u{1}destination\0\u{3}remote_port\0\u{3}local_port\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.forwardID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.remotePort) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.localPort) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.forwardID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.forwardID, fieldNumber: 1)
+    }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if self.remotePort != 0 {
+      try visitor.visitSingularUInt32Field(value: self.remotePort, fieldNumber: 3)
+    }
+    if self.localPort != 0 {
+      try visitor.visitSingularUInt32Field(value: self.localPort, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCStartForward, rhs: SCStartForward) -> Bool {
+    if lhs.forwardID != rhs.forwardID {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.remotePort != rhs.remotePort {return false}
+    if lhs.localPort != rhs.localPort {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCStopForward: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".StopForward"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}forward_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.forwardID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.forwardID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.forwardID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCStopForward, rhs: SCStopForward) -> Bool {
+    if lhs.forwardID != rhs.forwardID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCCheckPattern: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CheckPattern"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}pattern\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.pattern) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.pattern.isEmpty {
+      try visitor.visitSingularStringField(value: self.pattern, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCCheckPattern, rhs: SCCheckPattern) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.pattern != rhs.pattern {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1981,7 +2548,7 @@ nonisolated extension SCFindRemotePaths: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Start"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}app_name\0\u{3}app_version\0\u{3}keeper_path\0\u{3}keepers_folder\0\u{3}keepers_override\0\u{3}integration_dir\0\u{3}preferred_languages\0\u{1}build\0\u{3}crash_file\0\u{3}memory_limit\0\u{3}ssh_dir\0\u{3}known_hosts\0\u{3}device_key\0\u{3}retired_device_keys\0\u{3}host_keepers\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}app_name\0\u{3}app_version\0\u{3}keeper_path\0\u{3}keepers_folder\0\u{3}keepers_override\0\u{3}integration_dir\0\u{3}preferred_languages\0\u{1}build\0\u{3}crash_file\0\u{3}memory_limit\0\u{3}ssh_dir\0\u{3}known_hosts\0\u{3}device_key\0\u{3}retired_device_keys\0\u{3}host_keepers\0\u{3}device_name\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2004,6 +2571,7 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       case 13: try { try decoder.decodeSingularStringField(value: &self.deviceKey) }()
       case 14: try { try decoder.decodeRepeatedStringField(value: &self.retiredDeviceKeys) }()
       case 15: try { try decoder.decodeSingularStringField(value: &self.hostKeepers) }()
+      case 16: try { try decoder.decodeSingularStringField(value: &self.deviceName) }()
       default: break
       }
     }
@@ -2055,6 +2623,9 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     if !self.hostKeepers.isEmpty {
       try visitor.visitSingularStringField(value: self.hostKeepers, fieldNumber: 15)
     }
+    if !self.deviceName.isEmpty {
+      try visitor.visitSingularStringField(value: self.deviceName, fieldNumber: 16)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2074,6 +2645,7 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     if lhs.deviceKey != rhs.deviceKey {return false}
     if lhs.retiredDeviceKeys != rhs.retiredDeviceKeys {return false}
     if lhs.hostKeepers != rhs.hostKeepers {return false}
+    if lhs.deviceName != rhs.deviceName {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2239,7 +2811,7 @@ nonisolated extension SCCheckConnections: SwiftProtobuf.Message, SwiftProtobuf._
 
 nonisolated extension SCListKept: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListKept"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}quiet\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2249,6 +2821,7 @@ nonisolated extension SCListKept: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.quiet) }()
       default: break
       }
     }
@@ -2265,12 +2838,16 @@ nonisolated extension SCListKept: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     try { if let v = self._destination {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
     } }()
+    if self.quiet != false {
+      try visitor.visitSingularBoolField(value: self.quiet, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: SCListKept, rhs: SCListKept) -> Bool {
     if lhs.requestID != rhs.requestID {return false}
     if lhs._destination != rhs._destination {return false}
+    if lhs.quiet != rhs.quiet {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2553,7 +3130,7 @@ nonisolated extension SCStartOver: SwiftProtobuf.Message, SwiftProtobuf._Message
 
 nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CoreToApp"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ready\0\u{1}frame\0\u{1}event\0\u{1}closed\0\u{1}clipboard\0\u{1}lost\0\u{1}log\0\u{1}opened\0\u{1}question\0\u{3}question_withdrawn\0\u{1}hosts\0\u{3}host_key_changed\0\u{3}keeper_gone\0\u{3}kept_on_host\0\u{3}trusted_host_keys\0\u{1}transfer\0\u{3}remote_paths\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ready\0\u{1}frame\0\u{1}event\0\u{1}closed\0\u{1}clipboard\0\u{1}lost\0\u{1}log\0\u{1}opened\0\u{1}question\0\u{3}question_withdrawn\0\u{1}hosts\0\u{3}host_key_changed\0\u{3}keeper_gone\0\u{3}kept_on_host\0\u{3}trusted_host_keys\0\u{1}transfer\0\u{3}remote_paths\0\u{3}device_key_installed\0\u{3}ssh_folder\0\u{3}pattern_checked\0\u{1}forward\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2782,6 +3359,58 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
           self.kind = .remotePaths(v)
         }
       }()
+      case 18: try {
+        var v: SCDeviceKeyInstalled?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .deviceKeyInstalled(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .deviceKeyInstalled(v)
+        }
+      }()
+      case 19: try {
+        var v: SCSSHFolder?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .sshFolder(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .sshFolder(v)
+        }
+      }()
+      case 20: try {
+        var v: SCPatternChecked?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .patternChecked(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .patternChecked(v)
+        }
+      }()
+      case 21: try {
+        var v: SCForward?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .forward(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .forward(v)
+        }
+      }()
       default: break
       }
     }
@@ -2861,6 +3490,22 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
       guard case .remotePaths(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 17)
     }()
+    case .deviceKeyInstalled?: try {
+      guard case .deviceKeyInstalled(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
+    }()
+    case .sshFolder?: try {
+      guard case .sshFolder(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 19)
+    }()
+    case .patternChecked?: try {
+      guard case .patternChecked(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 20)
+    }()
+    case .forward?: try {
+      guard case .forward(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -2868,6 +3513,295 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
 
   public static func ==(lhs: SCCoreToApp, rhs: SCCoreToApp) -> Bool {
     if lhs.kind != rhs.kind {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCForward: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Forward"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}forward_id\0\u{1}state\0\u{3}local_port\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.forwardID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.localPort) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.forwardID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.forwardID, fieldNumber: 1)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 2)
+    }
+    if self.localPort != 0 {
+      try visitor.visitSingularUInt32Field(value: self.localPort, fieldNumber: 3)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCForward, rhs: SCForward) -> Bool {
+    if lhs.forwardID != rhs.forwardID {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.localPort != rhs.localPort {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCForward.State: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0STATE_UNSPECIFIED\0\u{1}STATE_STARTING\0\u{1}STATE_RUNNING\0\u{1}STATE_FAILED\0\u{1}STATE_STOPPED\0")
+}
+
+nonisolated extension SCPatternChecked: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PatternChecked"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCPatternChecked, rhs: SCPatternChecked) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCDeviceKeyInstalled: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeviceKeyInstalled"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{1}host\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.terminalID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.host) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.terminalID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.terminalID, fieldNumber: 1)
+    }
+    if !self.host.isEmpty {
+      try visitor.visitSingularStringField(value: self.host, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCDeviceKeyInstalled, rhs: SCDeviceKeyInstalled) -> Bool {
+    if lhs.terminalID != rhs.terminalID {return false}
+    if lhs.host != rhs.host {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCReadSSHFolder: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReadSSHFolder"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCReadSSHFolder, rhs: SCReadSSHFolder) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCLocalKey: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LocalKey"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}algorithm\0\u{1}fingerprint\0\u{1}comment\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.algorithm) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.fingerprint) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.comment) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 1)
+    }
+    if !self.algorithm.isEmpty {
+      try visitor.visitSingularStringField(value: self.algorithm, fieldNumber: 2)
+    }
+    if !self.fingerprint.isEmpty {
+      try visitor.visitSingularStringField(value: self.fingerprint, fieldNumber: 3)
+    }
+    if !self.comment.isEmpty {
+      try visitor.visitSingularStringField(value: self.comment, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCLocalKey, rhs: SCLocalKey) -> Bool {
+    if lhs.path != rhs.path {return false}
+    if lhs.algorithm != rhs.algorithm {return false}
+    if lhs.fingerprint != rhs.fingerprint {return false}
+    if lhs.comment != rhs.comment {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCKnownHostEntry: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".KnownHostEntry"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}hosts\0\u{1}algorithm\0\u{1}fingerprint\0\u{1}marker\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.hosts) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.algorithm) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.fingerprint) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.marker) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.hosts.isEmpty {
+      try visitor.visitSingularStringField(value: self.hosts, fieldNumber: 1)
+    }
+    if !self.algorithm.isEmpty {
+      try visitor.visitSingularStringField(value: self.algorithm, fieldNumber: 2)
+    }
+    if !self.fingerprint.isEmpty {
+      try visitor.visitSingularStringField(value: self.fingerprint, fieldNumber: 3)
+    }
+    if !self.marker.isEmpty {
+      try visitor.visitSingularStringField(value: self.marker, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCKnownHostEntry, rhs: SCKnownHostEntry) -> Bool {
+    if lhs.hosts != rhs.hosts {return false}
+    if lhs.algorithm != rhs.algorithm {return false}
+    if lhs.fingerprint != rhs.fingerprint {return false}
+    if lhs.marker != rhs.marker {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCSSHFolder: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SSHFolder"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}keys\0\u{3}agent_keys\0\u{3}known_hosts\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.keys) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.agentKeys) }()
+      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.knownHosts) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.keys.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.keys, fieldNumber: 2)
+    }
+    if !self.agentKeys.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.agentKeys, fieldNumber: 3)
+    }
+    if !self.knownHosts.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.knownHosts, fieldNumber: 4)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCSSHFolder, rhs: SCSSHFolder) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.keys != rhs.keys {return false}
+    if lhs.agentKeys != rhs.agentKeys {return false}
+    if lhs.knownHosts != rhs.knownHosts {return false}
+    if lhs.error != rhs.error {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3004,7 +3938,7 @@ nonisolated extension SCTrustedHostKeys: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension SCKeptOnHost: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".KeptOnHost"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{3}host_boot\0\u{1}kept\0\u{1}error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{3}host_boot\0\u{1}kept\0\u{1}error\0\u{3}host_home\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3016,6 +3950,7 @@ nonisolated extension SCKeptOnHost: SwiftProtobuf.Message, SwiftProtobuf._Messag
       case 2: try { try decoder.decodeSingularStringField(value: &self.hostBoot) }()
       case 3: try { try decoder.decodeRepeatedMessageField(value: &self.kept) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.hostHome) }()
       default: break
       }
     }
@@ -3034,6 +3969,9 @@ nonisolated extension SCKeptOnHost: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if !self.error.isEmpty {
       try visitor.visitSingularStringField(value: self.error, fieldNumber: 4)
     }
+    if !self.hostHome.isEmpty {
+      try visitor.visitSingularStringField(value: self.hostHome, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3042,6 +3980,7 @@ nonisolated extension SCKeptOnHost: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if lhs.hostBoot != rhs.hostBoot {return false}
     if lhs.kept != rhs.kept {return false}
     if lhs.error != rhs.error {return false}
+    if lhs.hostHome != rhs.hostHome {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3519,7 +4458,7 @@ nonisolated extension SCHostKeyChanged: SwiftProtobuf.Message, SwiftProtobuf._Me
 
 nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Opened"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{3}keeper_id\0\u{3}host_boot\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{3}keeper_id\0\u{3}host_boot\0\u{3}host_system\0\u{3}host_home\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3530,6 +4469,8 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
       case 1: try { try decoder.decodeSingularUInt64Field(value: &self.terminalID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.keeperID) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.hostBoot) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.hostSystem) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.hostHome) }()
       default: break
       }
     }
@@ -3545,6 +4486,12 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if !self.hostBoot.isEmpty {
       try visitor.visitSingularStringField(value: self.hostBoot, fieldNumber: 3)
     }
+    if !self.hostSystem.isEmpty {
+      try visitor.visitSingularStringField(value: self.hostSystem, fieldNumber: 4)
+    }
+    if !self.hostHome.isEmpty {
+      try visitor.visitSingularStringField(value: self.hostHome, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3552,6 +4499,8 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if lhs.terminalID != rhs.terminalID {return false}
     if lhs.keeperID != rhs.keeperID {return false}
     if lhs.hostBoot != rhs.hostBoot {return false}
+    if lhs.hostSystem != rhs.hostSystem {return false}
+    if lhs.hostHome != rhs.hostHome {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

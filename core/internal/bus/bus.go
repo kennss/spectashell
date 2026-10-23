@@ -35,6 +35,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -96,8 +97,10 @@ type Core struct {
 	// and keepers alike), each connection's files, and the transfers running, by id.
 	hostOf    map[uint64]*cpb.Destination
 	fileHosts map[*sshc.Client]*fileHost
-	hostNames map[*sshc.Client]*hostName
+	hostNames map[*sshc.Client]*hostFactsRead
 	transfers map[uint64]context.CancelFunc
+	// The ports of hosts opened here (forwards.go), by the app's id.
+	forwards map[uint64]*forward
 }
 
 // terminal is one terminal the app opened.
@@ -118,8 +121,8 @@ func New(out func([]byte)) *Core {
 		environment: os.Environ(), connecting: map[uint64]*connecting{}, questions: map[uint64]chan *cpb.Answer{},
 		remotes: map[uint64]*remote{}, hostKeepers: map[*sshc.Client]*hostKeeper{},
 		hostOf: map[uint64]*cpb.Destination{}, fileHosts: map[*sshc.Client]*fileHost{},
-		hostNames: map[*sshc.Client]*hostName{},
-		transfers: map[uint64]context.CancelFunc{}}
+		hostNames: map[*sshc.Client]*hostFactsRead{},
+		transfers: map[uint64]context.CancelFunc{}, forwards: map[uint64]*forward{}}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	go c.dispatch()
 	return c
@@ -154,6 +157,7 @@ func (c *Core) Stop() {
 			}
 			t.host.Detach()
 		}
+		c.stopForwards()
 		c.pool.Close()
 	})
 }
@@ -265,6 +269,21 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		c.onCancelTransfer(k.CancelTransfer)
 	case *cpb.AppToCore_FindRemotePaths:
 		go c.onFindRemotePaths(k.FindRemotePaths)
+	case *cpb.AppToCore_ReadSshFolder:
+		go c.onReadSSHFolder(k.ReadSshFolder)
+	case *cpb.AppToCore_Triggers:
+		c.onTriggers(k.Triggers)
+	case *cpb.AppToCore_StartForward:
+		go c.onStartForward(k.StartForward)
+	case *cpb.AppToCore_StopForward:
+		c.onStopForward(k.StopForward)
+	case *cpb.AppToCore_CheckPattern:
+		_, err := regexp.Compile(k.CheckPattern.GetPattern())
+		checked := &cpb.PatternChecked{RequestId: k.CheckPattern.GetRequestId()}
+		if err != nil {
+			checked.Error = err.Error()
+		}
+		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_PatternChecked{PatternChecked: checked}})
 	}
 }
 
@@ -285,6 +304,8 @@ func terminalOf(m *cpb.AppToCore) uint64 {
 		return k.Detach.GetTerminalId()
 	case *cpb.AppToCore_StartOver:
 		return k.StartOver.GetTerminalId()
+	case *cpb.AppToCore_Triggers:
+		return k.Triggers.GetTerminalId()
 	}
 	return 0
 }
@@ -347,8 +368,7 @@ func (c *Core) onStart(s *cpb.Start) {
 			c.keepersDir = dir
 			c.mu.Unlock()
 			for _, d := range keeper.List(dir) {
-				ready.Kept = append(ready.Kept, &pb.KeptTerminal{KeeperId: d.KeeperID, Title: d.Meta.Title,
-					WorkingDirectory: d.Meta.Directory, Exited: d.Exited, RestorationId: d.Meta.RestorationID})
+				ready.Kept = append(ready.Kept, keptTerminal(d, ""))
 			}
 		}
 	}
@@ -359,6 +379,18 @@ func (c *Core) onStart(s *cpb.Start) {
 	if s.GetKnownHosts() != "" {
 		c.sendTrustedKeys(c.knownHosts(s), 0)
 	}
+}
+
+// keptTerminal is a keeper's description as the app hears it, with the program running in it when
+// it was listed ("" when not read).
+func keptTerminal(d keeper.Description, program string) *pb.KeptTerminal {
+	k := &pb.KeptTerminal{KeeperId: d.KeeperID, Title: d.Meta.Title, WorkingDirectory: d.Meta.Directory,
+		Exited: d.Exited, RestorationId: d.Meta.RestorationID, Program: program, Started: d.Started,
+		HeldBy: d.Meta.Client, Attached: d.Attached}
+	if d.Exit != nil {
+		k.ExitCode, k.ExitSignal = int32(d.Exit.Code), d.Exit.Signal
+	}
+	return k
 }
 
 // takePreviousCrash returns the previous run's crash report and clears it.
@@ -459,8 +491,8 @@ type attachment struct {
 	restorationID      string
 	// A terminal on a host (hosts.go): a lost link to its keeper connects again by itself.
 	remote *remote
-	// For a terminal on a host, the host's name (hostNameOf); empty: this machine's.
-	hostname string
+	// For a terminal on a host, what the host says of itself (hostFactsOf); empty: this machine's.
+	host hostFacts
 }
 
 // attach runs terminal id on a.link and starts sending its frames. A terminal attached before
@@ -491,7 +523,8 @@ func (c *Core) attach(id uint64, a attachment) {
 	cfg := termhost.Config{
 		Colors:   colors,
 		Name:     start.GetAppName(),
-		Hostname: a.hostname,
+		Hostname: a.host.name,
+		Client:   start.GetDeviceName(),
 		OnChange: changed,
 		OnExit: func(code int, signal string) {
 			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Exited{Exited: &pb.TerminalExited{
@@ -567,7 +600,7 @@ func (c *Core) attach(id uint64, a attachment) {
 		old.host.Detach()
 	}
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Opened{Opened: &cpb.Opened{TerminalId: id, KeeperId: keeperID,
-		HostBoot: a.hostBoot}}})
+		HostBoot: a.hostBoot, HostSystem: a.host.system, HostHome: a.host.home}}})
 	p := termhost.NewPacer(t.host, id, func(f *pb.TerminalFrame) {
 		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Frame{Frame: f}})
 	})

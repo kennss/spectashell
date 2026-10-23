@@ -73,7 +73,40 @@ message AppToCore {
     // Which printed paths name files on a terminal's host; answered with RemotePaths. Asked over
     // the terminal's connection only: it never connects.
     FindRemotePaths find_remote_paths = 21;
+    // The user's own SSH files (Start.ssh_dir) and agent, for the Keys and Known Hosts screens;
+    // answered with SSHFolder. Read only: sdTerm never writes them.
+    ReadSSHFolder read_ssh_folder = 22;
+    // Replace an open terminal's triggers (the user changed them); one on a host keeps them when
+    // it connects again. Held while the terminal opens, as Input is.
+    terminal.v1.TerminalTriggers triggers = 23;
+    // Whether a trigger's pattern is one RE2 reads, before the app keeps it: a pattern that is not
+    // would fail every terminal it is given to. Answered with PatternChecked.
+    CheckPattern check_pattern = 24;
+    // Open a port of a host on this device (Port Forwarding, DESIGN.md §5.7); Forward follows, and
+    // again when it stops. Stop it with StopForward.
+    StartForward start_forward = 25;
+    StopForward stop_forward = 26;
   }
+}
+
+// A port of a host, opened on this device: connections to 127.0.0.1:local_port here go, over the
+// host's SSH connection, to localhost:remote_port there.
+message StartForward {
+  // The app's id for it, named in Forward and StopForward.
+  uint64 forward_id = 1;
+  Destination destination = 2;
+  uint32 remote_port = 3;
+  // The port to open here; 0: the remote port's number, or the first free one after it.
+  uint32 local_port = 4;
+}
+
+message StopForward {
+  uint64 forward_id = 1;
+}
+
+message CheckPattern {
+  uint64 request_id = 1;
+  string pattern = 2;
 }
 
 message Upload {
@@ -151,6 +184,9 @@ message Start {
   // The folder of the keepers for hosts the app carries (sdterm-keeper-<goos>-<goarch>.gz), put on
   // a host whose shells are kept (Destination.keeper); empty: none can be.
   string host_keepers = 15;
+  // This device's name ("Kennt's MacBook Pro"), told to every keeper a terminal attaches to, so a
+  // device listing it later knows who holds it (KEEPER.md §3, `client`).
+  string device_name = 16;
 }
 
 // Where to connect, as ssh takes it: the host, then what overrides ~/.ssh/config for it.
@@ -187,6 +223,10 @@ message ListKept {
   // Names the answer (KeptOnHost.request_id).
   uint64 request_id = 1;
   Destination destination = 2;
+  // Ask the user nothing: list over the connection there is, or one that logs in without the user
+  // (an agent's key, a key file without a passphrase), else answer with an error. For the Hosts
+  // view's Running section, which must not start a login by being shown (DESIGN.md §6).
+  bool quiet = 3;
 }
 
 message Answer {
@@ -271,7 +311,87 @@ message CoreToApp {
     Transfer transfer = 16;
     // The answer to FindRemotePaths.
     RemotePaths remote_paths = 17;
+    // The device key was put on a host, and this device's earlier keys taken out there.
+    DeviceKeyInstalled device_key_installed = 18;
+    // The answer to ReadSSHFolder.
+    SSHFolder ssh_folder = 19;
+    // The answer to CheckPattern.
+    PatternChecked pattern_checked = 20;
+    // A forward's state: running (with the port opened here), failed, or stopped.
+    Forward forward = 21;
   }
+}
+
+message Forward {
+  uint64 forward_id = 1;
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    // Connecting to the host.
+    STATE_STARTING = 1;
+    // Listening here on local_port.
+    STATE_RUNNING = 2;
+    // It could not start, or its port here closed: `error` says why. It is not tried again.
+    STATE_FAILED = 3;
+    // Stopped by StopForward.
+    STATE_STOPPED = 4;
+  }
+  State state = 2;
+  uint32 local_port = 3;
+  // Why it failed; while running, why the last connection through it could not be made (the host
+  // refused it: nothing listens on the port there), cleared by the next that is made.
+  string error = 4;
+}
+
+message PatternChecked {
+  uint64 request_id = 1;
+  // Why RE2 cannot read it, as Go's regexp says; empty when it can.
+  string error = 2;
+}
+
+// The device key was put in a host's authorized_keys (the user said yes to InstallKeyQuestion),
+// and the keys Start.retired_device_keys names were taken out of it: for the Keys screen, which
+// lists the hosts each of this device's keys is on (DESIGN.md §6, round 3).
+message DeviceKeyInstalled {
+  // The terminal whose connection asked; 0 for a connection of no terminal (a listing).
+  uint64 terminal_id = 1;
+  // The host as the question named it (Question.host).
+  string host = 2;
+}
+
+message ReadSSHFolder {
+  uint64 request_id = 1;
+}
+
+// A public key: a file's, or one the agent holds.
+message LocalKey {
+  // The file's path with the home as ~ ("~/.ssh/id_ed25519.pub"); for the agent's, empty.
+  string path = 1;
+  // As the key line names it: "ssh-ed25519", "ecdsa-sha2-nistp256".
+  string algorithm = 2;
+  // OpenSSH's: "SHA256:…".
+  string fingerprint = 3;
+  string comment = 4;
+}
+
+// One key line of the user's known_hosts.
+message KnownHostEntry {
+  // The hosts as the line names them, comma-separated; a hashed one ("|1|…") stays hashed.
+  string hosts = 1;
+  string algorithm = 2;
+  string fingerprint = 3;
+  // "@cert-authority" or "@revoked"; empty for a plain line.
+  string marker = 4;
+}
+
+message SSHFolder {
+  uint64 request_id = 1;
+  // The *.pub files of ~/.ssh, by name.
+  repeated LocalKey keys = 2;
+  // The agent's keys (SSH_AUTH_SOCK), when there is one.
+  repeated LocalKey agent_keys = 3;
+  repeated KnownHostEntry known_hosts = 4;
+  // Why something could not be read (a file, the agent); what could be read is still given.
+  string error = 5;
 }
 
 message Transfer {
@@ -315,6 +435,8 @@ message KeptOnHost {
   repeated terminal.v1.KeptTerminal kept = 3;
   // Why the host could not be listed; empty when it was.
   string error = 4;
+  // The login's home folder there (Opened.host_home).
+  string host_home = 5;
 }
 
 message KeeperGone {
@@ -420,6 +542,12 @@ message Opened {
   string keeper_id = 2;
   // For a keeper on a host: the host's boot (OpenHost.host_boot).
   string host_boot = 3;
+  // For a terminal on a host: its system as `uname -s` names it ("Linux", "Darwin"), for the host's
+  // kind (DESIGN.md §6); empty when it could not be read.
+  string host_system = 4;
+  // For a terminal on a host: the login's home folder there ($HOME), for the app to write the
+  // host's folders from ~; empty when it could not be read.
+  string host_home = 5;
 }
 
 // The answer to Start.

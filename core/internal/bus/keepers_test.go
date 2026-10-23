@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,6 +98,14 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	if kept.GetError() != "" || len(kept.GetKept()) != 1 || kept.GetKept()[0].GetKeeperId() != opened.GetKeeperId() ||
 		kept.GetKept()[0].GetRestorationId() != "pane-1" || kept.GetHostBoot() != opened.GetHostBoot() {
 		t.Fatalf("KeptOnHost = %v", kept)
+	}
+	// With the host's home, for the app to write its folders from ~ (an iPad's own home is not it).
+	if kept.GetHostHome() != strings.TrimRight(box.Home, "/") || opened.GetHostHome() != kept.GetHostHome() {
+		t.Fatalf("host home: listed %q, opened %q, want %q", kept.GetHostHome(), opened.GetHostHome(), box.Home)
+	}
+	// It says who holds it — this device, by the name Start gave — that it is attached, and since when.
+	if k := kept.GetKept()[0]; k.GetHeldBy() != "Test Mac" || !k.GetAttached() || k.GetStarted() == 0 {
+		t.Fatalf("held by %q, attached %v, started %d", k.GetHeldBy(), k.GetAttached(), k.GetStarted())
 	}
 	// Another device adopts it: the first terminal is taken over, the shell carries on in the second.
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{

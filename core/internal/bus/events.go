@@ -3,7 +3,8 @@
 // Created: 2026-10-23 · Last updated: 2026-10-23
 //
 // Purpose: the engine's callbacks turned into the messages the app hears: a program's status,
-// a finished command, and the triggers an app gives in TerminalOpen (Docs/DESIGN.md §4.2).
+// a finished command, and the triggers an app gives in TerminalOpen and changes with
+// TerminalTriggers (Docs/DESIGN.md §4.2, §6.3).
 //
 // Notes:
 // - Taken from SiliconDesk's host/internal/session/termstatus.go (statusMessage, the command
@@ -15,6 +16,7 @@ import (
 	"fmt"
 	"regexp"
 
+	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
 	"github.com/kennss/sdTerm/engine/keeper"
 	"github.com/kennss/sdTerm/engine/term"
@@ -41,6 +43,26 @@ func commandMessage(c term.CommandFinished) *pb.TerminalCommandFinished {
 		m.DurationMs = &ms
 	}
 	return m
+}
+
+// onTriggers replaces terminal t's triggers; for a terminal on a host, its next connection takes
+// them too. A pattern RE2 cannot read is logged, and the terminal keeps the triggers it had.
+func (c *Core) onTriggers(m *pb.TerminalTriggers) {
+	triggers, err := compileTriggers(m.GetTriggers())
+	if err != nil {
+		c.log(cpb.Log_LEVEL_ERROR, err.Error())
+		return
+	}
+	id := m.GetTerminalId()
+	c.mu.Lock()
+	t := c.terminals[id]
+	if rm := c.remotes[id]; rm != nil {
+		rm.triggers = triggers
+	}
+	c.mu.Unlock()
+	if t != nil {
+		t.host.SetTriggers(triggers)
+	}
 }
 
 // compileTriggers reads an app's triggers; an error names a pattern RE2 cannot read.
