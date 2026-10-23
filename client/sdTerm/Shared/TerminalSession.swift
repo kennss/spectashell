@@ -79,6 +79,9 @@ final class TerminalHandle: Identifiable {
     /// The folder and resume command saved for the pane, for opening it again on its host after a restart there.
     var savedDirectory = ""
     var savedResume = ""
+    /// Files going to or coming from the pane's host now, and those that failed until the user dismisses them
+    /// (HostFiles.swift).
+    var transfers: [FileTransfer] = []
 
     /// Whether the shell is on a host.
     var isRemote: Bool { destination != nil }
@@ -174,7 +177,11 @@ final class TerminalSession {
     var onTrustedHostKeys: ((_ keys: [SCTrustedHostKey], _ request: UInt64) -> Void)?
     /// Answers awaited for lists of a host's kept shells, by request.
     private var keptRequests: [UInt64: (SCKeptOnHost) -> Void] = [:]
+    private var pathRequests: [UInt64: ([String]) -> Void] = [:]
     private var nextRequest: UInt64 = 1
+    /// Transfers running, by id, with the pane each is for and what is done when it ends.
+    private var transfers: [UInt64: (transfer: FileTransfer, handle: TerminalHandle, ended: (FileTransfer) -> Void)] = [:]
+    private var nextTransfer: UInt64 = 1
     /// This device's key, from the Keychain; signing with it asks the owner.
     private let identityStore = KeychainIdentityStore(comment: TerminalSession.deviceKeyComment)
 
@@ -302,6 +309,97 @@ final class TerminalSession {
                 $0.destination = destination
             }
         })
+    }
+
+    // MARK: Files on hosts (DESIGN.md §5.5)
+
+    /// Uploads `local` into the user's Downloads on `handle`'s host as `name`; `ended` is called once it ends, its
+    /// remote path set when it is done.
+    @discardableResult
+    func upload(_ local: URL, name: String, to handle: TerminalHandle,
+                ended: @escaping (FileTransfer) -> Void) -> FileTransfer {
+        let transfer = FileTransfer(id: nextTransfer, name: name, isUpload: true)
+        nextTransfer += 1
+        begin(transfer, for: handle, ended: ended)
+        core.send(SCAppToCore.with {
+            $0.upload = SCUpload.with {
+                $0.transferID = transfer.id
+                $0.terminalID = handle.id
+                $0.localPath = local.path
+                $0.name = name
+            }
+        })
+        return transfer
+    }
+
+    /// Downloads `remotePath` from `handle`'s host to `local`; `ended` is called once it ends.
+    @discardableResult
+    func download(_ remotePath: String, of handle: TerminalHandle, to local: URL,
+                  ended: @escaping (FileTransfer) -> Void) -> FileTransfer {
+        let transfer = FileTransfer(id: nextTransfer, name: (remotePath as NSString).lastPathComponent, isUpload: false)
+        nextTransfer += 1
+        begin(transfer, for: handle, ended: ended)
+        core.send(SCAppToCore.with {
+            $0.download = SCDownload.with {
+                $0.transferID = transfer.id
+                $0.terminalID = handle.id
+                $0.remotePath = remotePath
+                $0.localPath = local.path
+            }
+        })
+        return transfer
+    }
+
+    private func begin(_ transfer: FileTransfer, for handle: TerminalHandle, ended: @escaping (FileTransfer) -> Void) {
+        transfers[transfer.id] = (transfer, handle, ended)
+        handle.transfers.append(transfer)
+    }
+
+    /// Stops a transfer; it ends as cancelled.
+    func cancel(_ transfer: FileTransfer) {
+        core.send(SCAppToCore.with { $0.cancelTransfer = SCCancelTransfer.with { $0.transferID = transfer.id } })
+    }
+
+    /// Takes an ended transfer off its pane (one that failed stays until the user dismisses it).
+    func dismiss(_ transfer: FileTransfer, from handle: TerminalHandle) {
+        handle.transfers.removeAll { $0 === transfer }
+    }
+
+    /// Which of `paths`, printed in `handle` in `directory`, name files on its host: each one's absolute path, or "".
+    /// Asked over the terminal's connection only; without it, nothing is found.
+    func findRemotePaths(_ handle: TerminalHandle, directory: String, paths: [String],
+                         answer: @escaping ([String]) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        pathRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.findRemotePaths = SCFindRemotePaths.with {
+                $0.requestID = id
+                $0.terminalID = handle.id
+                $0.directory = directory
+                $0.paths = paths
+            }
+        })
+    }
+
+    private func update(_ message: SCTransfer) {
+        guard let entry = transfers[message.transferID] else { return }
+        let transfer = entry.transfer
+        transfer.done = message.doneBytes
+        transfer.total = message.totalBytes
+        switch message.state {
+        case .running, .unspecified, .UNRECOGNIZED:
+            return
+        case .done:
+            transfer.state = .done(remotePath: message.remotePath)
+        case .failed:
+            transfer.state = .failed(message.error)
+        case .cancelled:
+            transfer.state = .cancelled
+        }
+        transfers[message.transferID] = nil
+        if case .failed = transfer.state {} else { dismiss(transfer, from: entry.handle) }
+        entry.ended(transfer)
     }
 
     /// Asks the core to check every connection now (DESIGN.md §5.4).
@@ -484,6 +582,10 @@ final class TerminalSession {
             terminals[changed.terminalID]?.hostKeyChanged = changed
         case .trustedHostKeys(let trusted):
             onTrustedHostKeys?(trusted.keys, trusted.requestID)
+        case .transfer(let transfer):
+            update(transfer)
+        case .remotePaths(let found):
+            pathRequests.removeValue(forKey: found.requestID)?(found.paths)
         case .log(let log):
             switch log.level {
             case .fault: Self.log.fault("\(log.message, privacy: .public)")

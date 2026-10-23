@@ -481,7 +481,7 @@ needs a push service, which stays out of scope as in SiliconDesk (`PUSH-RELAY.md
 ### 5.5 Files: SFTP
 
 **SFTP lives in SDCore's app layer and the terminal uses it first** (Kennt, 2026-10-23). SDCore
-speaks SFTP (`github.com/pkg/sftp`, BSD, over the same SSH connection as the shells), and in M3 the
+speaks SFTP (`github.com/pkg/sftp`, BSD, over the same SSH connection as the shells), and the
 terminal uses it where files meet the terminal:
 
 - **Drop to upload.** A file dropped on a remote pane is uploaded, then its path typed, as sdterm
@@ -496,6 +496,33 @@ terminal uses it where files meet the terminal:
 - **Transfers** show in a list with their progress, and can be cancelled.
 - **Hosts without SFTP** (busybox and dropbear on routers): one file at a time over `cat` on an
   exec channel, as SiliconDesk's installer moves its binary.
+
+*Built 2026-10-23, after M4* (it was planned for M3 and left out then): `core/internal/files`
+(SFTP or the commands' way, tested both ways against the test server with and without its SFTP
+subsystem), `core/internal/bus/files.go` (Upload, Download, CancelTransfer, FindRemotePaths), and
+the app's `HostFiles.swift`. What changed from the plan, and why:
+
+- **The transfers list is under each pane**, a line per file with its progress and Cancel, above
+  the status line; one that failed says why until dismissed. A Mac window has no toolbar to hang a
+  separate list on, and the pane is where the file was dropped and where its path is typed.
+- **The iPad sends without a drag** (Send to Host in the window's bar: from Files, from Photos):
+  dragging needs a second app on the screen. Photos come in a compatible encoding (JPEG, not HEIC),
+  which programs on a host — Claude Code among them — read. Paths are typed once every file of the
+  drop or pick has landed, in order.
+- **A file goes up under a hidden name and is renamed into place**, and a name already taken gets
+  " 2", " 3" before its extension, as the Finder names a copy; the plain SFTP rename fails rather
+  than replace a file made meanwhile.
+- **Paths are looked up over the terminal's own connection, never a new one** (FindRemotePaths): a
+  pane asks while the pointer moves, and a login must not start from that. While the pane's shell
+  runs `ssh` onward, nothing is looked up, as in sdterm (sdterm.md §2.13). Until this, a pane on a
+  host looked its printed paths up on the Mac's disk.
+- **A terminal on a host knows the host's name** (`uname -n`, read once per connection), to tell
+  the folders its shell reports (OSC 7, under `$HOSTNAME`) from those of a host reached from it.
+  It was given this device's name, so every folder a host's shell reported counted as another
+  machine's, its prompts carried none, and no path printed on a host was looked up at all (found
+  2026-10-23 when Command-click did nothing; `TestAHostsOwnFolderIsTheTerminals` fails without it).
+- **A host's file opens in Quick Look** on the Mac too, which offers its app, Share and Save; it is
+  downloaded first into the app's caches, a folder per download.
 
 A file manager for remote hosts follows in M7, made from SiliconDesk's (§5.6).
 

@@ -1,18 +1,24 @@
 //
 //  @file        WindowView.swift
 //  @description An iPad window (Docs/DESIGN.md §6.1, §6.4): its tab strip when it has more than one tab, the tab in
-//               front's panes, a bar with New Connection, the splits and Settings, and what connections ask; with
-//               nothing open yet, a way to connect.
+//               front's panes, a bar with New Connection, the splits, Send to Host and Settings, and what connections
+//               ask; with nothing open yet, a way to connect.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-23
+//
+//  Send to Host uploads files picked from Files or photos from the library into the user's Downloads on the host of
+//  the pane in use, and types their paths there, as a drop does (HostFiles.swift, DESIGN.md §5.5) — on an iPad a
+//  drag needs a second app on the screen. Photos come in a compatible encoding (JPEG, not HEIC), which a program on
+//  the host, Claude Code among them, can read.
 //
 //  The window's id lives in its scene storage, so iPadOS's own restoration of the scene brings its tabs back
 //  (AppModel.window). The keys of the window's commands are TerminalCommands', through the focused window.
 //
 
 import Layout
+import PhotosUI
 import SDCoreBridge
 import SwiftUI
 import TerminalKit
@@ -62,6 +68,11 @@ private struct WindowContent: View {
     @State private var forgetting: UInt64?
     /// What Rename Tab… holds while the user types.
     @State private var newName = ""
+    /// Send to Host: the pane the files go to, and the pickers.
+    @State private var sendTarget: TerminalHandle?
+    @State private var pickingFiles = false
+    @State private var pickingPhotos = false
+    @State private var photos: [PhotosPickerItem] = []
 
     var body: some View {
         NavigationStack {
@@ -131,6 +142,24 @@ private struct WindowContent: View {
             Text("Leave it empty to name the tab after what runs in it.")
         }
         .onChange(of: model.renaming?.id) { newName = model.renaming?.tab.name ?? "" }
+        .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard let handle = sendTarget, case .success(let urls) = result else { return }
+            HostFiles.upload(HostFiles.stage(picked: urls), to: handle, session: app.session)
+        }
+        .photosPicker(isPresented: $pickingPhotos, selection: $photos, maxSelectionCount: 20,
+                      matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
+        .onChange(of: photos) {
+            guard let handle = sendTarget, !photos.isEmpty else { return }
+            let picked = photos
+            photos = []
+            Task { @MainActor in
+                var files: [StagedFile] = []
+                for item in picked {
+                    if let file = try? await item.loadTransferable(type: PickedFile.self) { files.append(file.staged) }
+                }
+                HostFiles.upload(files, to: handle, session: app.session)
+            }
+        }
         .modifier(QuestionAlert(center: app.questions, shown: questionIsMine))
         .onReceive(NotificationCenter.default.publisher(for: .sdTermNewConnection)) { note in
             if note.object as? String == model.id { sheet = .connect }
@@ -184,6 +213,18 @@ private struct WindowContent: View {
         }
     }
 
+    /// Whether the pane in use is a running shell on a host, which files can be sent to.
+    private var canSend: Bool {
+        guard let handle = model.focused, handle.isRemote else { return false }
+        return handle.state == .running
+    }
+
+    /// Opens a picker for the pane in use.
+    private func send(_ pick: () -> Void) {
+        sendTarget = model.focused
+        pick()
+    }
+
     private var empty: some View {
         ContentUnavailableView {
             Label("No Shells Open", systemImage: "terminal")
@@ -205,6 +246,13 @@ private struct WindowContent: View {
                 Label("Split", systemImage: "rectangle.split.2x1")
             }
             .disabled(model.focused?.destination == nil)
+            Menu {
+                Button("From Files…", systemImage: "folder") { send { pickingFiles = true } }
+                Button("From Photos…", systemImage: "photo") { send { pickingPhotos = true } }
+            } label: {
+                Label("Send to Host", systemImage: "arrow.up.doc")
+            }
+            .disabled(!canSend)
             Button("New Connection", systemImage: "plus") { sheet = .connect }
             Button("Settings", systemImage: "gearshape") { sheet = .settings }
         }

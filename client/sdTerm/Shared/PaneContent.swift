@@ -9,10 +9,13 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-23
 //
-//  The settings are the device's (TerminalSettingsStore, from the environment). Links open on this Mac: web pages in
-//  the browser, files with their app (local terminals' files are this Mac's).
+//  The settings are the device's (TerminalSettingsStore, from the environment). Links open on this device: web pages
+//  in the browser; a local terminal's files with their app; a host's files downloaded and shown in Quick Look, which
+//  offers their app, Share and Save to Files (DESIGN.md §5.5). A file dropped on a pane on a host is uploaded into the
+//  user's Downloads there and its path typed (HostFiles.swift); its progress shows under the pane.
 //
 
+import QuickLook
 import SwiftUI
 import TerminalKit
 import UniformTypeIdentifiers
@@ -36,6 +39,8 @@ struct PaneContent: View {
     var forgetHostKey: () -> Void = {}
     /// Opens the shell again on its host, after the host restarted.
     var reopen: () -> Void = {}
+    /// A host's file downloaded to be shown.
+    @State private var preview: URL?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,6 +52,9 @@ struct PaneContent: View {
                         Rectangle().strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false)
                     }
                 }
+            if !handle.transfers.isEmpty {
+                TransfersLine(handle: handle, session: session)
+            }
             if store.showStatusLine && handle.endLine == nil && !handle.summary.isEmpty {
                 StatusLine(handle: handle, open: open)
             }
@@ -80,6 +88,7 @@ struct PaneContent: View {
                 .background(.bar)
             }
         }
+        .quickLookPreview($preview)
     }
 
     private var hooks: TerminalHooks {
@@ -87,22 +96,56 @@ struct PaneContent: View {
             send: { [session] input in session.send(input) },
             resize: { [session] resize in session.resize(resize) },
             focusChanged: focusChanged,
-            openLink: { target in
+            openLink: { [session, handle] target in
                 switch target {
                 case .web(let url):
                     open(url)
                 case .hostFile(let uri):
-                    if let url = URL(string: uri.split(separator: "#").first.map(String.init) ?? uri) { open(url) }
+                    guard let url = URL(string: uri.split(separator: "#").first.map(String.init) ?? uri) else { return }
+                    if handle.isRemote {
+                        HostFiles.open(url.path, of: handle, session: session) { preview = $0 }
+                    } else {
+                        open(url)
+                    }
                 }
             },
-            askPaths: { [handle] directory, paths, answer in
-                answer(PrintedPaths.resolve(paths, in: directory, fallback: handle.directory))
+            askPaths: { [session, handle] directory, paths, answer in
+                guard handle.isRemote else {
+                    answer(PrintedPaths.resolve(paths, in: directory, fallback: handle.directory))
+                    return
+                }
+                // While the shell runs ssh to yet another host, what it prints is that host's: nothing is found
+                // (sdterm.md §2.13).
+                guard handle.info.remote.isEmpty else {
+                    answer(paths.map { _ in "" })
+                    return
+                }
+                session.findRemotePaths(handle, directory: directory.isEmpty ? handle.directory : directory,
+                                        paths: paths, answer: answer)
             },
-            // A pane on a host takes no drop yet: a Mac's path means nothing there, and uploading the file to the
-            // host comes with SFTP (Docs/DESIGN.md §5.5).
-            drop: handle.isRemote ? nil : TerminalDropHandler(types: [.fileURL]) { [session, handle] providers in
-                typeDroppedFiles(providers, into: handle, session: session)
-            })
+            drop: handle.isRemote
+                ? TerminalDropHandler(types: [.fileURL, .data]) { [session, handle] providers in
+                    uploadDroppedFiles(providers, to: handle, session: session)
+                }
+                : TerminalDropHandler(types: [.fileURL]) { [session, handle] providers in
+                    typeDroppedFiles(providers, into: handle, session: session)
+                })
+    }
+
+    /// Files dropped on a pane on a host go into the user's Downloads there, and their paths are typed once there.
+    private func uploadDroppedFiles(_ providers: [NSItemProvider], to handle: TerminalHandle,
+                                    session: TerminalSession) -> Bool {
+        let taken = providers.filter { provider in
+            provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+                || provider.registeredTypeIdentifiers.compactMap(UTType.init).contains {
+                    $0.conforms(to: .data) && !$0.conforms(to: .text)
+                }
+        }
+        guard !taken.isEmpty else { return false }
+        Task { @MainActor in
+            HostFiles.upload(await HostFiles.stage(taken), to: handle, session: session)
+        }
+        return true
     }
 
     /// Files dropped on a local pane are typed as their paths, quoted for the shell, as macOS Terminal does
@@ -132,6 +175,47 @@ struct PaneContent: View {
 
     private func open(_ url: URL) {
         openURL(url)
+    }
+}
+
+/// The pane's files on their way to or from its host: each with its progress and Cancel; one that failed says why,
+/// until dismissed.
+private struct TransfersLine: View {
+    let handle: TerminalHandle
+    let session: TerminalSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(handle.transfers) { transfer in
+                HStack(spacing: 8) {
+                    Image(systemName: transfer.isUpload ? "arrow.up.circle" : "arrow.down.circle")
+                        .foregroundStyle(.secondary)
+                    Text(transfer.name).lineLimit(1).truncationMode(.middle)
+                    switch transfer.state {
+                    case .failed(let reason):
+                        Text(reason).foregroundStyle(.red).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Button("Dismiss") { session.dismiss(transfer, from: handle) }
+                            .linkButton()
+                    default:
+                        if let fraction = transfer.fraction {
+                            ProgressView(value: fraction).frame(maxWidth: 160)
+                            Text(ByteCountFormatter.string(fromByteCount: transfer.total, countStyle: .file))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                        Spacer(minLength: 0)
+                        Button("Cancel") { session.cancel(transfer) }
+                            .linkButton()
+                    }
+                }
+            }
+        }
+        .font(.caption)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(.bar)
     }
 }
 
