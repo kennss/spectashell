@@ -3,8 +3,9 @@
 //  @file        Package.swift
 //  @description sdTermKit — sdTerm's app layer below its user interface (Docs/DESIGN.md §3.2): SDCoreBridge, which
 //               links SDCore (the Go core, SDCore.xcframework) and speaks its messages; Layout, the windows' tabs and
-//               panes and how they are saved; Identity, this device's SSH key; Hosts, the hosts the app keeps; and
-//               Sync, which syncs the hosts and trusted host keys through iCloud (DESIGN.md §6.7).
+//               panes and how they are saved; Identity, this device's SSH key; Hosts, the hosts the app keeps;
+//               Snippets, the user's saved commands; Triggers, the patterns looked for in what shells print; and
+//               Sync, which syncs the hosts, snippets, triggers and trusted host keys through iCloud (DESIGN.md §6.7).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -25,6 +26,8 @@ let package = Package(
         .library(name: "Layout", targets: ["Layout"]),
         .library(name: "Identity", targets: ["Identity"]),
         .library(name: "Hosts", targets: ["Hosts"]),
+        .library(name: "Snippets", targets: ["Snippets"]),
+        .library(name: "Triggers", targets: ["Triggers"]),
         .library(name: "Sync", targets: ["Sync"]),
     ],
     dependencies: [
@@ -53,8 +56,12 @@ let package = Package(
         .testTarget(name: "IdentityTests", dependencies: ["Identity"]),
         .target(name: "Hosts"),
         .testTarget(name: "HostsTests", dependencies: ["Hosts"]),
-        .target(name: "Sync", dependencies: ["Hosts"]),
-        .testTarget(name: "SyncTests", dependencies: ["Sync", "Hosts"]),
+        .target(name: "Snippets"),
+        .testTarget(name: "SnippetsTests", dependencies: ["Snippets"]),
+        .target(name: "Triggers"),
+        .testTarget(name: "TriggersTests", dependencies: ["Triggers"]),
+        .target(name: "Sync", dependencies: ["Hosts", "Snippets", "Triggers"]),
+        .testTarget(name: "SyncTests", dependencies: ["Sync", "Hosts", "Snippets", "Triggers"]),
         .testTarget(
             name: "SDCoreBridgeTests",
             dependencies: ["SDCoreBridge", .product(name: "TerminalKit", package: "TerminalKit")]

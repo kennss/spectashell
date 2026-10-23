@@ -1,6 +1,9 @@
 # sdTerm
 
 > Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-23
+>
+> The app is shown to its users as **SpectaShell**, of the Specta family; sdTerm is the name of
+> the code ([AGENTS.md](AGENTS.md)).
 
 A terminal for the Mac, the iPad and the iPhone, made from SiliconDesk's sdterm. On the Mac it opens
 local shells; anywhere it reaches any machine over SSH; and on a machine where it may put its small

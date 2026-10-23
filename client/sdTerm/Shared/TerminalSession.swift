@@ -32,6 +32,8 @@ import Identity
 import Observation
 import os
 import SDCoreBridge
+import Snippets
+import Triggers
 import TerminalKit
 #if os(macOS)
 import AppKit
@@ -73,6 +75,10 @@ final class TerminalHandle: Identifiable {
     var hostKeyChanged: SCHostKeyChanged?
     /// The host's boot when its keeper was last reached (Opened.host_boot), saved with the layout.
     var hostBoot = ""
+    /// The host's system as it names it ("Linux", "Darwin"; Opened.host_system), for its kind.
+    var hostSystem = ""
+    /// The login's home folder on the host (Opened.host_home), for writing its folders from ~; empty until known.
+    var hostHome = ""
     /// Why the keeper this pane was to attach to on a host is gone.
     enum Gone { case hostRestarted, ended }
     var gone: Gone?
@@ -99,14 +105,21 @@ final class TerminalHandle: Identifiable {
         var parts: [String] = []
         if !info.program.isEmpty { parts.append(info.program) }
         let directory = info.directory.isEmpty ? self.directory : info.directory
-        if !directory.isEmpty { parts.append(Self.tilde(directory)) }
+        if !directory.isEmpty { parts.append(tilde(directory)) }
         if !info.branch.isEmpty { parts.append(info.branch) }
         return parts.joined(separator: " · ")
     }
 
-    /// The home folder written as ~.
-    static func tilde(_ path: String) -> String {
-        let home = NSHomeDirectory()
+    /// A folder of this pane's shell with its home written as ~: the host's home for a shell on a host (shown whole
+    /// until the host says it), this Mac's for a local shell. The app's own home is not a host's: an iPad's is its app
+    /// container, so a host's folders were never shortened there (2026-10-23).
+    func tilde(_ path: String) -> String {
+        Self.tilde(path, home: isRemote ? hostHome : NSHomeDirectory())
+    }
+
+    /// `path` with `home` written as ~; whole when `home` is empty.
+    static func tilde(_ path: String, home: String) -> String {
+        guard !home.isEmpty, home != "/" else { return path }
         if path == home { return "~" }
         if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
         return path
@@ -116,29 +129,6 @@ final class TerminalHandle: Identifiable {
         self.id = id
         self.destination = destination
         self.model = TerminalModel(id: TerminalID(id))
-    }
-
-    /// The line under an ended terminal saying why it ended, or nil while it runs (sdterm.md §1).
-    var endLine: String? {
-        switch state {
-        case .opening, .running:
-            return nil
-        case .reconnecting:
-            return "Reconnecting to \(hostLabel)…"
-        case .exited(let code, let signal):
-            return signal.isEmpty ? "Process exited with code \(code)" : "Process ended by \(signal)"
-        case .lost(let takenOver, let reason):
-            if isRemote { return "The connection to \(hostLabel) ended" + (reason.isEmpty ? "." : ": \(reason)") }
-            return takenOver ? "Another device took this shell over. It still runs there."
-                : "The connection to this shell's keeper ended" + (reason.isEmpty ? "." : ": \(reason)")
-        case .failed(let reason):
-            switch gone {
-            case .hostRestarted: return "\(hostLabel) restarted, and this shell ended with it."
-            case .ended: return "This shell on \(hostLabel) has ended."
-            case nil: break
-            }
-            return isRemote ? "Could not connect to \(hostLabel): \(reason)" : "Could not start the shell: \(reason)"
-        }
     }
 }
 
@@ -159,10 +149,26 @@ final class TerminalSession {
     /// Called once the core is ready, with this Mac's keepers waiting to be attached again, and why local shells
     /// cannot run (empty when they can).
     var onReady: ((_ kept: [TKKeptTerminal], _ localUnavailable: String) -> Void)?
+    /// A terminal opened (again, after a reconnect too); on a host, with its system when it was read
+    /// (TerminalHandle.hostSystem).
+    var onOpened: ((TerminalHandle) -> Void)?
     /// Whether new local shells start with shell integration (the setting).
     var shellIntegration = true
     /// Where programs' notifications, bells, status and finished commands go.
     var attention: Attention?
+    /// This device's key as loaded when the core started; nil when it could not be.
+    private(set) var identity: DeviceIdentity?
+    /// A host presented a key other than the one trusted, and the connection was refused (KeyRecords); the pane
+    /// connecting, when one was.
+    var onHostKeyChanged: ((SCHostKeyChanged, TerminalHandle?) -> Void)?
+    /// A host's trusted key is being forgotten, here or for another device (KeyRecords).
+    var onHostKeyForgotten: ((String) -> Void)?
+    /// A forward's state (ForwardsModel).
+    var onForward: ((SCForward) -> Void)?
+    /// The device key was put on a host (KeyRecords); the pane whose connection asked, when one did.
+    var onDeviceKeyInstalled: ((SCDeviceKeyInstalled, TerminalHandle?) -> Void)?
+    /// A command shell integration reported ended, in a pane: for the History (CommandHistory).
+    var onCommandFinished: ((TKTerminalCommandFinished, TerminalHandle) -> Void)?
     /// Called when a terminal's program exited normally (status 0): its window closes (sdterm.md §1).
     var onFinished: ((TerminalHandle) -> Void)?
     /// A connection asks the user something (a host key, a password, a code, putting the device key on a host); the
@@ -178,6 +184,11 @@ final class TerminalSession {
     /// Answers awaited for lists of a host's kept shells, by request.
     private var keptRequests: [UInt64: (SCKeptOnHost) -> Void] = [:]
     private var pathRequests: [UInt64: ([String]) -> Void] = [:]
+    private var folderRequests: [UInt64: (SCSSHFolder) -> Void] = [:]
+    private var patternRequests: [UInt64: (String) -> Void] = [:]
+    /// The triggers as every TerminalOpen carries them, and their names by id for their notifications.
+    private var triggerMessages: [TKTerminalTrigger] = []
+    private var triggerNames: [String: String] = [:]
     private var nextRequest: UInt64 = 1
     /// Transfers running, by id, with the pane each is for and what is done when it ends.
     private var transfers: [UInt64: (transfer: FileTransfer, handle: TerminalHandle, ended: (FileTransfer) -> Void)] = [:]
@@ -202,6 +213,7 @@ final class TerminalSession {
         core.start(SCStart.with {
             $0.appName = "sdTerm"
             $0.appVersion = version
+            $0.deviceName = Self.deviceName
             $0.keeperPath = AppFolders.keeper?.path ?? ""
             $0.keepersFolder = "sdTerm"
             $0.keepersOverride = "SDTERM_RUNTIME_DIR"
@@ -219,6 +231,7 @@ final class TerminalSession {
             }
             do {
                 let identity = try identityStore.loadOrCreate()
+                self.identity = identity
                 $0.deviceKey = identity.authorizedKeysLine
                 $0.retiredDeviceKeys = identity.retired
             } catch {
@@ -234,6 +247,16 @@ final class TerminalSession {
               let id = try? String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
               !id.isEmpty else { return nil }
         return id
+    }
+
+    /// This device's name ("Kennt's MacBook Pro"; on the iPad and iPhone the model's, which is all iOS gives an app),
+    /// told to keepers so another device can say who holds a shell (KEEPER.md §3).
+    static var deviceName: String {
+        #if os(macOS)
+        Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+        #else
+        UIDevice.current.name
+        #endif
     }
 
     /// The comment on this device's key in a host's authorized_keys: "sdTerm on <this device's name>".
@@ -260,6 +283,7 @@ final class TerminalSession {
         core.send(SCAppToCore.with {
             $0.openLocal = TKTerminalOpen.with { open in
                 open.terminalID = handle.id
+                open.triggers = triggerMessages
                 if let adopt {
                     open.adopt = adopt
                     handle.keeperID = adopt
@@ -287,6 +311,7 @@ final class TerminalSession {
             $0.openHost = SCOpenHost.with { open in
                 open.terminal = TKTerminalOpen.with {
                     $0.terminalID = handle.id
+                    $0.triggers = triggerMessages
                     $0.adopt = adopt
                     $0.shellIntegration = integration
                     if let directory { $0.workingDirectory = directory }
@@ -298,8 +323,66 @@ final class TerminalSession {
         return handle
     }
 
-    /// Lists the shells kept on the host `destination` goes to, without taking any over.
-    func listKept(_ destination: SCDestination, _ answer: @escaping (SCKeptOnHost) -> Void) {
+    // MARK: Triggers (DESIGN.md §6.3)
+
+    /// The triggers every terminal gets, the user's that do something (TriggersModel): in each TerminalOpen, so output
+    /// replayed when a shell is adopted is highlighted too, and again in every open terminal when they change.
+    func setTriggers(_ triggers: [Trigger]) {
+        triggerMessages = triggers.map { trigger in
+            TKTerminalTrigger.with {
+                $0.id = trigger.id
+                $0.pattern = trigger.pattern
+                $0.highlight = trigger.highlight
+                $0.notify = trigger.notify
+            }
+        }
+        triggerNames = Dictionary(triggers.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+        for id in terminals.keys {
+            core.send(SCAppToCore.with {
+                $0.triggers = TKTerminalTriggers.with { message in
+                    message.terminalID = id
+                    message.triggers = triggerMessages
+                }
+            })
+        }
+    }
+
+    // MARK: Port forwarding (DESIGN.md §5.7)
+
+    /// Opens `remotePort` of `destination`'s host here, at `localPort` (0: the same number, or the next free one); its
+    /// states come to onForward under `id`.
+    func startForward(_ id: UInt64, to destination: SCDestination, remotePort: Int, localPort: Int) {
+        core.send(SCAppToCore.with {
+            $0.startForward = SCStartForward.with {
+                $0.forwardID = id
+                $0.destination = destination
+                $0.remotePort = UInt32(remotePort)
+                $0.localPort = UInt32(localPort)
+            }
+        })
+    }
+
+    func stopForward(_ id: UInt64) {
+        core.send(SCAppToCore.with { $0.stopForward = SCStopForward.with { $0.forwardID = id } })
+    }
+
+    /// Whether RE2 reads `pattern` (the core's own regexp, which the terminals match with): `answer` gets why not, or
+    /// "" when it does.
+    func checkPattern(_ pattern: String, _ answer: @escaping (String) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        patternRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.checkPattern = SCCheckPattern.with {
+                $0.requestID = id
+                $0.pattern = pattern
+            }
+        })
+    }
+
+    /// Lists the shells kept on the host `destination` goes to, without taking any over; `quiet`: asking the user
+    /// nothing, so a host that needs a login answers with an error (the Hosts view's Running section).
+    func listKept(_ destination: SCDestination, quiet: Bool = false, _ answer: @escaping (SCKeptOnHost) -> Void) {
         let id = nextRequest
         nextRequest += 1
         keptRequests[id] = answer
@@ -307,6 +390,7 @@ final class TerminalSession {
             $0.listKept = SCListKept.with {
                 $0.requestID = id
                 $0.destination = destination
+                $0.quiet = quiet
             }
         })
     }
@@ -433,6 +517,14 @@ final class TerminalSession {
         core.send(SCAppToCore.with { $0.answer = answer })
     }
 
+    /// Reads the user's SSH folder and agent (the Mac's; empty elsewhere), for the Keys and Known Hosts screens.
+    func readSSHFolder(_ answer: @escaping (SCSSHFolder) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        folderRequests[id] = answer
+        core.send(SCAppToCore.with { $0.readSshFolder = SCReadSSHFolder.with { $0.requestID = id } })
+    }
+
     /// Reads the host book of ~/.ssh/config again; it comes to onHosts.
     func listHosts() {
         core.send(SCAppToCore.with { $0.listHosts = SCListHosts() })
@@ -441,6 +533,7 @@ final class TerminalSession {
     /// Forgets the keys trusted for a host (as known_hosts names it), or only `key` ("ssh-ed25519 AAAA…"); the keys
     /// left come to onTrustedHostKeys, answering `request`.
     func forgetHostKey(_ host: String, key: String = "", request: UInt64 = 0) {
+        onHostKeyForgotten?(host)
         core.send(SCAppToCore.with {
             $0.forgetHostKey = SCForgetHostKey.with {
                 $0.host = host
@@ -489,11 +582,22 @@ final class TerminalSession {
 
     private func flushTypeAhead(_ id: UInt64) {
         guard let text = typeAhead.removeValue(forKey: id) else { return }
+        write(text, paste: true, to: id)
+    }
+
+    /// Sends a snippet to `handle`'s program as one paste (bracketed when the program asked), then Return when `run`
+    /// and the snippet says so (sdterm.md §2.12).
+    func send(_ snippet: Snippet, to handle: TerminalHandle, run: Bool) {
+        write(snippet.text, paste: true, to: handle.id)
+        if run && snippet.pressReturn { write("\r", paste: false, to: handle.id) }
+    }
+
+    private func write(_ text: String, paste: Bool, to id: UInt64) {
         core.send(SCAppToCore.with {
             $0.write = TKTerminalWrite.with { write in
                 write.terminalID = id
                 write.data = Data(text.utf8)
-                write.paste = true
+                write.paste = paste
             }
         })
     }
@@ -533,6 +637,9 @@ final class TerminalSession {
             guard let handle = terminals[opened.terminalID] else { return }
             handle.keeperID = opened.keeperID
             if !opened.hostBoot.isEmpty { handle.hostBoot = opened.hostBoot }
+            if !opened.hostHome.isEmpty { handle.hostHome = opened.hostHome }
+            if !opened.hostSystem.isEmpty { handle.hostSystem = opened.hostSystem }
+            onOpened?(handle)
             switch handle.state {
             case .reconnecting, .lost: handle.state = .running // back on a new link
             default: break
@@ -580,6 +687,15 @@ final class TerminalSession {
             onHosts?(hosts)
         case .hostKeyChanged(let changed):
             terminals[changed.terminalID]?.hostKeyChanged = changed
+            onHostKeyChanged?(changed, terminals[changed.terminalID])
+        case .deviceKeyInstalled(let installed):
+            onDeviceKeyInstalled?(installed, terminals[installed.terminalID])
+        case .sshFolder(let folder):
+            folderRequests.removeValue(forKey: folder.requestID)?(folder)
+        case .forward(let forward):
+            onForward?(forward)
+        case .patternChecked(let checked):
+            patternRequests.removeValue(forKey: checked.requestID)?(checked.error)
         case .trustedHostKeys(let trusted):
             onTrustedHostKeys?(trusted.keys, trusted.requestID)
         case .transfer(let transfer):
@@ -620,9 +736,14 @@ final class TerminalSession {
             attention?.status(status, in: handle)
         case .commandFinished(let command):
             attention?.commandFinished(command, in: handle)
+            onCommandFinished?(command, handle)
         case .info(let info):
             handle.info = info
-        case .triggered, nil:
+        case .triggered(let triggered):
+            // Only a trigger that notifies is heard of; it is told as a program's notification is (sdterm.md §2.14).
+            let name = triggerNames[triggered.id] ?? "A trigger"
+            attention?.notification(TKTerminalNotification.with { $0.title = name; $0.body = triggered.line }, in: handle)
+        case nil:
             break
         }
     }

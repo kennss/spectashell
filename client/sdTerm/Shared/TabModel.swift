@@ -10,7 +10,8 @@
 //
 //  Moved out of the Mac's TerminalWindowController.swift on 2026-10-23, so the iPad's windows hold their tabs alike.
 //
-//  A tab is named after its pane in use — the title its program set (OSC 0/2), else its folder's name, else its host —
+//  A tab is named after its pane in use — the title its program set (OSC 0/2), else its folder's name, else its host as
+//  the user named it (a saved host's name: "GPU Box", not "stan@100.88.12.4") —
 //  unless the user named it (Rename Tab…, as cmux renames a tab; Kennt, 2026-10-23): then it keeps that name whatever
 //  runs in it, until the user clears it. The name is the tab's, saved with the layout; it stays on this device.
 //
@@ -42,17 +43,19 @@ final class TabModel {
         focusRequests[id, default: 0] += 1
     }
 
-    /// The tab's title, with `focused` its pane in use: the user's name, else the pane's (see the header).
-    func title(focused: TerminalHandle?) -> String {
-        name.isEmpty ? Self.automaticTitle(focused) : name
+    /// The tab's title, with `focused` its pane in use and `hostName` its host's name: the user's name for the tab,
+    /// else the pane's (see the header).
+    func title(focused: TerminalHandle?, hostName: String) -> String {
+        name.isEmpty ? Self.automaticTitle(focused, hostName: hostName) : name
     }
 
-    /// What the pane in use names the tab, which an empty name goes back to.
-    static func automaticTitle(_ focused: TerminalHandle?) -> String {
-        guard let handle = focused else { return "sdTerm" }
+    /// What the pane in use names the tab, which an empty name goes back to; `hostName` is its host's name, a saved
+    /// host's or as it was connected to.
+    static func automaticTitle(_ focused: TerminalHandle?, hostName: String) -> String {
+        guard let handle = focused else { return AppName.shown }
         var title = handle.title.isEmpty ? (handle.directory as NSString).lastPathComponent : handle.title
-        if title.isEmpty { title = handle.hostLabel }
-        return title.isEmpty ? "sdTerm" : title
+        if title.isEmpty { title = hostName.isEmpty ? handle.hostLabel : hostName }
+        return title.isEmpty ? AppName.shown : title
     }
 }
 

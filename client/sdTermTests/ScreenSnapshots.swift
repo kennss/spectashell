@@ -1,0 +1,226 @@
+//
+//  @file        ScreenSnapshots.swift
+//  @description Pictures of sdTerm's screens drawn with sample data, in dark and light, for checking them against the
+//               design handoff (Docs/design_handoff_sdterm_app) without running the app on the user's own shells.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-23
+//  @lastUpdated 2026-10-23
+//
+//  Runs only when SDTERM_SNAPSHOT_DIR names a folder; each screen is drawn in an off-screen window, as AppKit draws it,
+//  and written there as a PNG. The app is these tests' host, which opens nothing of the user's (AppDelegate.isTestHost).
+//
+
+import AppKit
+import CryptoKit
+import Foundation
+import Hosts
+@testable import Identity
+import SDCoreBridge
+import Snippets
+import Sync
+import Triggers
+import TerminalKit
+import SwiftUI
+import Testing
+@testable import sdTerm
+
+@MainActor
+struct ScreenSnapshots {
+    nonisolated static let folder = ProcessInfo.processInfo.environment["SDTERM_SNAPSHOT_DIR"]
+
+    /// Draws `view` at `size` in `appearance` and writes it as `name`.png.
+    private func snapshot(_ name: String, size: NSSize, dark: Bool, @ViewBuilder _ view: () -> some View) throws {
+        guard let folder = Self.folder else { return }
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let host = NSHostingView(rootView: view())
+        host.frame = NSRect(origin: .zero, size: size)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        host.layoutSubtreeIfNeeded()
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let data = try #require(bitmap.representation(using: .png, properties: [:]))
+        try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"))
+    }
+
+    /// A shell kept on a host with no pane here, running for `hours`.
+    private static func elsewhere(_ name: String, host: String, folder: String, hours: Double) -> RunningShell {
+        RunningShell(id: name + folder, name: name, host: host, folder: folder,
+                     state: .atPrompt(since: Date.now.addingTimeInterval(-hours * 3600)), preview: [], handle: nil,
+                     destination: nil, kept: nil, hostBoot: "", kind: .macOS, colour: .gray)
+    }
+
+    /// The design's sample snippets (ROUND3.md §3.1), the first two for gpu-box only.
+    private static func sampleSnippets(_ connect: ConnectModel) -> SnippetsModel {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("snippets-\(UUID().uuidString).json")
+        let model = SnippetsModel(store: SnippetBookStore(url: url))
+        let gpu = connect.book.hosts[0].id
+        model.save(Snippet(name: "Watch GPU memory", text: "watch -n1 nvidia-smi \\\n  --query-gpu=name,memory.used \\\n  --format=csv",
+                           hosts: [.saved(gpu)], group: "GPU"))
+        model.save(Snippet(name: "Stop ComfyUI, free VRAM", text: "pkill -f \"main.py --listen\"", hosts: [.saved(gpu)],
+                           group: "GPU"))
+        model.save(Snippet(name: "Undo last commit", text: "git reset --soft HEAD~1", pressReturn: false, group: "Git"))
+        model.save(Snippet(name: "Clean Docker", text: "docker system prune -f", group: "Docker"))
+        model.save(Snippet(name: "", text: "tail -f /var/log/syslog"))
+        return model
+    }
+
+    @Test(.enabled(if: folder != nil)) func snippetsAndPanel() throws {
+        for dark in [true, false] {
+            let connect = PreviewHosts.model()
+            let snippets = Self.sampleSnippets(connect)
+            try snapshot("snippets", size: NSSize(width: 1000, height: 640), dark: dark) {
+                SnippetsView(snippets: snippets, connect: connect, syncing: true, search: .constant(""))
+            }
+            let empty = SnippetsModel(store: SnippetBookStore(url: FileManager.default.temporaryDirectory
+                .appendingPathComponent("snippets-\(UUID().uuidString).json")))
+            try snapshot("snippets-empty", size: NSSize(width: 800, height: 500), dark: dark) {
+                SnippetsView(snippets: empty, connect: connect, syncing: true, search: .constant(""))
+            }
+            try snapshot("snippet-editor", size: NSSize(width: 560, height: 700), dark: dark) {
+                SnippetEditorSheet(snippets: snippets, connect: connect, snippet: snippets.book.snippets[0], isNew: false,
+                                   done: {})
+            }
+            let session = TerminalSession()
+            let handle = TerminalHandle(id: 7, destination: connect.destination(connect.book.hosts[0]))
+            handle.keeperID = "abc"
+            handle.hostHome = "/home/stan"
+            handle.state = .running
+            handle.info = TKTerminalInfo.with {
+                $0.program = "python main.py --listen"
+                $0.directory = "/home/stan/comfy-pipeline"
+                $0.branch = "main"
+                $0.resume = "claude --resume 1b2c"
+                $0.ports = [TKTerminalPort.with { $0.port = 8188; $0.process = "python3" },
+                            TKTerminalPort.with { $0.port = 6006; $0.process = "tensorboard"; $0.everywhere = true }]
+            }
+            let history = CommandHistory(url: FileManager.default.temporaryDirectory
+                .appendingPathComponent("history-\(UUID().uuidString).json"))
+            for (command, code, ms) in [("git pull", 0, 1400), ("pytest tests/", 3, 3200), ("ls -la", 0, 40)] {
+                history.add(TKTerminalCommandFinished.with { $0.command = command; $0.exitCode = Int32(code)
+                    $0.durationMs = UInt64(ms) }, in: handle, host: "gpu-box", hostID: nil)
+            }
+            for segment in SidePanelSegment.allCases {
+                try snapshot("panel-\(segment.rawValue)", size: NSSize(width: 310, height: 520), dark: dark) {
+                    TerminalSidePanel(handle: handle, session: session, snippets: snippets, connect: connect,
+                                      history: history, segment: .constant(segment))
+                }
+            }
+        }
+    }
+
+    @Test(.enabled(if: folder != nil)) func keysAndKnownHosts() throws {
+        for dark in [true, false] {
+            let connect = PreviewHosts.model()
+            let session = TerminalSession()
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("keys-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let records = KeyRecords(url: folder.appendingPathComponent("key-records.json"))
+            let old = Curve25519.Signing.PrivateKey()
+            var oldBlob = Data()
+            for field in [Data("ssh-ed25519".utf8), old.publicKey.rawRepresentation] {
+                oldBlob.append(contentsOf: withUnsafeBytes(of: UInt32(field.count).bigEndian, Array.init))
+                oldBlob.append(field)
+            }
+            let identity = DeviceIdentity(kind: .ed25519, key: .ed25519(Curve25519.Signing.PrivateKey()),
+                                          comment: "sdTerm on Kennt's iPad", retired: [oldBlob.base64EncodedString()],
+                                          made: Date(timeIntervalSince1970: 1_792_700_000),
+                                          replaced: [oldBlob.base64EncodedString(): Date(timeIntervalSince1970: 1_791_000_000)])
+            let gpu = connect.book.hosts[0]
+            records.installed(oldBlob.base64EncodedString(), retired: [], on: "stan@gpu-box", hostID: gpu.id)
+            records.installed(oldBlob.base64EncodedString(), retired: [], on: "stan@nas", hostID: nil)
+            records.installed(identity.keyBlob, retired: identity.retired, on: "stan@gpu-box", hostID: gpu.id)
+            try snapshot("keys", size: NSSize(width: 860, height: 640), dark: dark) {
+                KeysView(identity: identity, session: session, records: records, connect: connect)
+            }
+            connect.trustedKeys = [TrustedKey(host: "gpu-box", key: "ssh-ed25519 " + oldBlob.base64EncodedString()),
+                                   TrustedKey(host: "[nas]:2222", key: "ssh-ed25519 " + oldBlob.base64EncodedString())]
+            records.refusedKey(SCHostKeyChanged.with {
+                $0.host = "[nas]:2222"
+                $0.algorithm = "ssh-ed25519"
+                $0.fingerprint = "SHA256:presented"
+                $0.trustedFingerprint = "SHA256:trusted"
+            }, destination: "stan@nas:2222")
+            try snapshot("known-hosts", size: NSSize(width: 900, height: 520), dark: dark) {
+                KnownHostsView(session: session, connect: connect, sync: nil, records: records, search: .constant(""))
+            }
+        }
+    }
+
+    @Test(.enabled(if: folder != nil)) func settingsAndHistory() throws {
+        for dark in [true, false] {
+            let session = TerminalSession()
+            let temp = FileManager.default.temporaryDirectory.appendingPathComponent("settings-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+            let triggers = TriggersModel(store: TriggerBookStore(url: temp.appendingPathComponent("triggers.json")),
+                                         session: session)
+            let store = TerminalSettingsStore(defaults: UserDefaults(suiteName: "snapshots-\(UUID().uuidString)")!)
+            for pane in [SettingsPane.text, .colours, .shell, .triggers] {
+                try snapshot("settings-\(pane.rawValue)", size: NSSize(width: 700, height: 640), dark: dark) {
+                    SettingsView(store: store, sync: nil, triggers: triggers, panes: [pane])
+                }
+            }
+            let history = CommandHistory(url: temp.appendingPathComponent("history.json"))
+            let handle = TerminalHandle(id: 3)
+            handle.keeperID = "k1"
+            handle.directory = NSHomeDirectory() + "/comfy-pipeline"
+            for (command, code, ms) in [("git pull --rebase", 0, 1400), ("python train.py --epochs 3", 1, 3_725_000),
+                                        ("pytest tests/", 3, 3200), ("ls -la", 0, 40)] {
+                history.add(TKTerminalCommandFinished.with { $0.command = command; $0.exitCode = Int32(code)
+                    $0.durationMs = UInt64(ms) }, in: handle, host: "gpu-box", hostID: nil)
+            }
+            try snapshot("history", size: NSSize(width: 960, height: 560), dark: dark) {
+                HistoryView(history: history, search: .constant(""), paneInUse: { nil }) { _, _ in }
+            }
+        }
+    }
+
+    @Test(.enabled(if: folder != nil)) func hosts() throws {
+        for dark in [true, false] {
+            let model = PreviewHosts.model()
+            let session = TerminalSession()
+            let running = RunningShells(session: session, connect: model)
+            try snapshot("hosts", size: NSSize(width: 1060, height: 720), dark: dark) {
+                HostsView(model: model, running: running, session: session,
+                          actions: HostsActions(connect: { _ in }, openRunning: { _ in }), search: .constant(""))
+            }
+            try snapshot("sidebar", size: NSSize(width: 220, height: 500), dark: dark) {
+                AppSidebar(hostCount: 6, running: running, snippetCount: 5, knownHostCount: 9, forwardCount: 2,
+                           selection: .hosts, sync: nil, open: { _ in },
+                           openSettings: {})
+                    .background(SD.side)
+            }
+            // Short Running cards at the iPad's three-column width (321 pt), where "MacBook pro" and "3 h 53 m" were cut
+            // short beside empty space (2026-10-23).
+            try snapshot("running-cards", size: NSSize(width: 321, height: 180), dark: dark) {
+                VStack(spacing: 10) {
+                    RunningCard(shell: Self.elsewhere("zsh", host: "MacBook pro", folder: "~", hours: 7.15), height: 52) {}
+                    RunningCard(shell: Self.elsewhere("claude", host: "MacBook pro", folder: "~/Desktop/Developments",
+                                                      hours: 3.9), height: 52) {}
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(SD.bg)
+            }
+            try snapshot("host-editor", size: NSSize(width: 560, height: 760), dark: dark) {
+                HostEditorSheet(model: model, host: model.book.hosts[0], isNew: false, done: {})
+            }
+            try snapshot("dialog-keep", size: NSSize(width: 470, height: 400), dark: dark) {
+                SDDialog(content: Dialogs.keepShells(host: "gpu-box", account: "stan@100.88.12.4", tile: ("L", .hue(160)),
+                                                     answer: { _ in }), dismiss: {})
+            }
+            try snapshot("dialog-password", size: NSSize(width: 470, height: 260), dark: dark) {
+                let q = SCQuestion.with {
+                    $0.id = 1
+                    $0.host = "stan@db-replica"
+                    $0.secret = SCSecretQuestion.with { $0.kind = .password }
+                }
+                SDDialog(content: Dialogs.question(q, tile: ("D", .hue(250)), answer: { _, _ in })!, dismiss: {})
+            }
+        }
+    }
+}

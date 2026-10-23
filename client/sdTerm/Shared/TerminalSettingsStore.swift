@@ -41,6 +41,14 @@ final class TerminalSettingsStore {
     /// A line under each pane: the program in front, its folder, its branch and its ports (View ▸ Show Status Line).
     var showStatusLine: Bool { didSet { defaults.set(showStatusLine, forKey: Self.statusLineKey) } }
     static let statusLineKey = "terminal.statusLine"
+    /// The iPad's and iPhone's key row, in the palette's order, and whether it shows with a hardware keyboard too
+    /// (TerminalPreferences' keys).
+    var keyRow: [TerminalRowKey] {
+        didSet { defaults.set(TerminalRowKey.stored(keyRow), forKey: TerminalPreferences.keyRowKey) }
+    }
+    var keyRowWithKeyboard: Bool {
+        didSet { defaults.set(keyRowWithKeyboard, forKey: TerminalPreferences.keyRowWithKeyboardKey) }
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -55,12 +63,14 @@ final class TerminalSettingsStore {
         shellIntegration = defaults.object(forKey: Self.shellIntegrationKey) as? Bool ?? true
         commandNotice = defaults.string(forKey: CommandNotice.key).flatMap(CommandNotice.init(rawValue:)) ?? .default
         showStatusLine = defaults.object(forKey: Self.statusLineKey) as? Bool ?? true
+        keyRow = TerminalRowKey.resolved(defaults.string(forKey: TerminalPreferences.keyRowKey))
+        keyRowWithKeyboard = defaults.bool(forKey: TerminalPreferences.keyRowWithKeyboardKey)
     }
 
     /// What the panes draw with.
     var settings: TerminalSettings {
         TerminalSettings(fontSize: fontSize, font: font, colorScheme: colorScheme, optionAsMeta: optionAsMeta,
-                         bell: bell, scrollBar: scrollBar)
+                         bell: bell, scrollBar: scrollBar, keyRow: keyRow, keyRowWithKeyboard: keyRowWithKeyboard)
     }
 
     // MARK: Text size (View menu)

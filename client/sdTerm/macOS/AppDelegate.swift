@@ -30,6 +30,8 @@ import Hosts
 import Network
 import Observation
 import SDCoreBridge
+import Snippets
+import Triggers
 import SwiftUI
 import TerminalKit
 
@@ -40,17 +42,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private let session = TerminalSession()
     private let settings = TerminalSettingsStore()
-    private lazy var windows = TerminalWindows(session: session, settings: settings)
+    private lazy var windows = TerminalWindows(session: session, settings: settings, context: context)
+    private lazy var running = RunningShells(session: session, connect: connectModel)
+    private lazy var history = CommandHistory(url: AppFolders.support.appendingPathComponent("history.json"))
+    private lazy var keyRecords = KeyRecords(url: AppFolders.support.appendingPathComponent("key-records.json"))
+    private lazy var forwards = ForwardsModel(session: session, connect: connectModel)
+    private lazy var snippetsMenu = SnippetsMenu(snippets: snippets, connect: connectModel, session: session) {
+        [unowned self] in windows.show(.snippets, besides: NSApp.keyWindow)
+    }
+    private lazy var context = makeContext()
     private var appearanceObservation: NSKeyValueObservation?
     private var settingsWindow: NSWindow?
     private let attention = Attention()
     private let questions = HostQuestions()
-    private var connectWindow: NSWindow?
     private let network = NWPathMonitor()
     private lazy var connectModel = ConnectModel(
         store: HostBookStore(url: AppFolders.support.appendingPathComponent("hosts.json")))
-    private lazy var sync = AppSync(connect: connectModel, session: session, folder: AppFolders.support,
-                                    allowed: !AppDelegate.isTestHost)
+    private lazy var snippets: SnippetsModel = {
+        let snippets = SnippetsModel(store: SnippetBookStore(url: AppFolders.support.appendingPathComponent("snippets.json")))
+        connectModel.onHostsRemoved = { ids in for id in ids { snippets.forgetHost(.saved(id)) } }
+        return snippets
+    }()
+    private lazy var triggers = TriggersModel(
+        store: TriggerBookStore(url: AppFolders.support.appendingPathComponent("triggers.json")), session: session)
+    private lazy var sync = AppSync(connect: connectModel, snippets: snippets, triggers: triggers, session: session,
+                                    folder: AppFolders.support, allowed: !AppDelegate.isTestHost)
 
     static func main() {
         let app = NSApplication.shared
@@ -65,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !AppDelegate.isTestHost else { return }
-        NSApp.mainMenu = MainMenu.build()
+        NSApp.mainMenu = MainMenu.build(snippets: snippetsMenu.menu)
         session.onReady = { [weak self] kept, localUnavailable in
             self?.ready(kept: kept, localUnavailable: localUnavailable)
         }
@@ -78,9 +94,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         session.attention = attention
         windows.attention = attention
         questions.window = { [unowned self] in windows.window(of: $0) }
+        questions.tile = { [unowned self] handle in
+            guard let destination = handle?.destination else { return ("M", .gray) }
+            if let host = connectModel.savedHost(destination) { return (host.shownKind.letter(for: host.title), host.shownColour) }
+            return (HostKind.other.letter(for: destination.host), HostKind.other.colour)
+        }
         questions.answer = { [unowned self] id, fill in session.answer(id, fill) }
         session.onQuestion = { [unowned self] question, handle in questions.ask(question, for: handle) }
         session.onQuestionWithdrawn = { [unowned self] id in questions.withdraw(id) }
+        session.onOpened = { [unowned self] handle in
+            guard let destination = handle.destination else { return }
+            connectModel.noteSystem(handle.hostSystem, of: destination)
+            keyRecords.opened(ConnectModel.key(destination))
+            forwards.hostOpened(destination)
+        }
+        session.onHostKeyChanged = { [unowned self] changed, handle in
+            keyRecords.refusedKey(changed, destination: handle?.destination.map(ConnectModel.key) ?? "")
+        }
+        session.onHostKeyForgotten = { [unowned self] host in keyRecords.forgot(host) }
+        session.onDeviceKeyInstalled = { [unowned self] installed, handle in
+            guard let identity = session.identity else { return }
+            keyRecords.installed(identity.keyBlob, retired: identity.retired, on: installed.host,
+                                 hostID: handle?.destination.flatMap { connectModel.savedHost($0)?.id })
+        }
+        session.onCommandFinished = { [unowned self] command, handle in
+            let saved = handle.destination.flatMap { connectModel.savedHost($0) }
+            let host = handle.destination == nil ? "this Mac" : saved?.title ?? handle.hostLabel
+            history.add(command, in: handle, host: host, hostID: saved?.id)
+        }
         session.onHosts = { [unowned self] hosts in
             connectModel.configHosts = hosts.hosts
             connectModel.configError = hosts.error
@@ -166,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillTerminate(_ notification: Notification) {
         guard !AppDelegate.isTestHost else { return }
         windows.saveNow()
+        history.saveNow()
         session.stop()
     }
 
@@ -177,58 +219,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func showSettings(_ sender: Any?) {
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: settings, sync: sync)))
-            window.title = "Settings"
-            window.styleMask = [.titled, .closable]
-            window.isReleasedWhenClosed = false
-            window.center()
-            settingsWindow = window
+            settingsWindow = MacSettings.window(store: settings, sync: AppDelegate.isTestHost ? nil : sync, triggers: triggers)
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
     /// New Connection: the hosts to connect to, and a field for any other; the shell opens in a new tab.
+    /// New Connection (⇧⌘K): the Hosts tab, beside the window in front.
     @objc func newConnection(_ sender: Any?) {
-        session.listHosts()
-        if connectWindow == nil {
-            let front = { NSApp.orderedWindows.first { $0.tabbingIdentifier == "sdTerm.terminal" } }
-            let view = ConnectView(model: connectModel, connect: { [unowned self] destination in
-                connectWindow?.close()
-                var destination = destination
-                destination.keeper = keepsShells(on: destination)
-                windows.openHost(destination, besides: front())
-            }, cancel: { [unowned self] in
-                connectWindow?.close()
-            }, session: session, openKept: { [unowned self] destination, kept, boot in
-                connectWindow?.close()
-                windows.adoptHost(destination, kept, hostBoot: boot, besides: front())
-            })
-            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-            window.title = "New Connection"
-            window.styleMask = [.titled, .closable, .resizable]
-            window.isReleasedWhenClosed = false
-            window.setContentSize(NSSize(width: 520, height: 400))
-            window.center()
-            connectWindow = window
-        }
-        connectWindow?.makeKeyAndOrderFront(nil)
+        windows.show(.hosts, besides: NSApp.keyWindow)
     }
 
-    /// Whether to keep shells running on the host: the user's choice, asked the first time (DESIGN.md §5.3).
-    private func keepsShells(on destination: SCDestination) -> Bool {
-        if let keep = connectModel.keepsShells(destination) { return keep }
-        let host = ConnectModel.key(destination)
-        let alert = NSAlert()
-        alert.messageText = "Keep shells running on \(host)?"
-        alert.informativeText = "sdTerm can put a small program, sdterm-keeper, in ~/.local/share/sdterm on \(host). "
-            + "Its shells then keep running when the connection drops, the Mac sleeps or sdTerm quits, and come back "
-            + "with their screen. Without it, a shell there ends with its connection.\n\n"
-            + "You can change this in New Connection, in the host's menu."
-        alert.addButton(withTitle: "Keep Shells Running")
-        alert.addButton(withTitle: "Plain Shells")
-        let keep = alert.runModal() == .alertFirstButtonReturn
-        connectModel.setKeepsShells(keep, destination)
-        return keep
+    /// What the windows' sidebar and the Hosts tab ask of the app.
+    private func makeContext() -> MacContext {
+        let context = MacContext(connect: connectModel, running: running, session: session,
+                                 sync: AppDelegate.isTestHost ? nil : sync, settings: settings, snippets: snippets,
+                                 history: history, records: keyRecords, forwards: forwards)
+        context.connectTo = { [unowned self] destination, window in
+            keepsShells(on: destination, window: window) { [unowned self] keep in
+                var destination = destination
+                destination.keeper = keep
+                windows.openHost(destination, besides: window)
+            }
+        }
+        context.openRunning = { [unowned self] shell, window in
+            if let handle = shell.handle {
+                windows.show(handle)
+            } else if let destination = shell.destination, let kept = shell.kept {
+                var destination = destination
+                destination.keeper = true
+                windows.adoptHost(destination, kept, hostBoot: shell.hostBoot, besides: window)
+            }
+        }
+        context.show = { [unowned self] page, window in windows.show(page, besides: window) }
+        context.openSettings = { [unowned self] in showSettings(nil) }
+        context.paneInUse = { [unowned self] in windows.paneInUse }
+        context.showPane = { [unowned self] handle in windows.show(handle) }
+        return context
+    }
+
+    /// Whether to keep shells running on the host: the user's choice, asked the first time (DESIGN.md §5.3) in
+    /// sdTerm's dialog on `window`; `then` gets it, and is not called when the user cancels.
+    private func keepsShells(on destination: SCDestination, window: NSWindow?, then: @escaping (Bool) -> Void) {
+        if let keep = connectModel.keepsShells(destination) {
+            then(keep)
+            return
+        }
+        let saved = connectModel.savedHost(destination)
+        let tile = saved.map { ($0.shownKind.letter(for: $0.title), $0.shownColour) }
+            ?? (HostKind.other.letter(for: destination.host), HostKind.other.colour)
+        let content = Dialogs.keepShells(host: saved?.title ?? destination.host, account: ConnectModel.key(destination),
+                                         tile: tile) { [unowned self] keep in
+            guard let keep else { return }
+            connectModel.setKeepsShells(keep, destination)
+            then(keep)
+        }
+        MacDialog.show(content, on: window ?? NSApp.keyWindow)
     }
 
     @objc func goToNextWaiting(_ sender: Any?) { attention.goToNextWaiting() }

@@ -46,11 +46,54 @@ final class TerminalWindows {
     /// Windows a restart took, kept until the user answers.
     private var pending: [SavedWindow] = []
     private let saveDelay: TimeInterval = 0.3
+    /// What every window's sidebar and the Hosts tab ask of the app.
+    private let context: MacContext
+    /// The Hosts tab, while it is open.
+    private var hosts: HostsWindowController?
+    /// The terminal tab last in front: its pane in use is the one History's Run Again types into.
+    private weak var lastTerminal: TerminalWindowController?
 
-    init(session: TerminalSession, settings: TerminalSettingsStore) {
+    /// A terminal tab came to the front.
+    func becameKey(_ controller: TerminalWindowController) {
+        lastTerminal = controller
+    }
+
+    /// The pane in use of the terminal tab last in front; nil when none is open.
+    var paneInUse: TerminalHandle? {
+        guard let lastTerminal, controllers.contains(where: { $0 === lastTerminal }) else { return nil }
+        return lastTerminal.focused
+    }
+
+    init(session: TerminalSession, settings: TerminalSettingsStore, context: MacContext) {
         self.session = session
         self.settings = settings
+        self.context = context
         self.store = LayoutStore(url: AppFolders.support.appendingPathComponent("layout.json"))
+    }
+
+    /// Shows the Hosts tab on `page`: brought to the front where it is, else added beside `window` (or in a window of
+    /// its own).
+    func show(_ page: SidebarDestination, besides window: NSWindow?) {
+        session.listHosts()
+        if let existing = hosts, let existingWindow = existing.window {
+            existing.show(page)
+            NSApp.activate()
+            existingWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        let controller = HostsWindowController(context: context)
+        controller.show(page)
+        controller.onClose = { [weak self] in self?.hosts = nil }
+        hosts = controller
+        guard let new = controller.window else { return }
+        if let window = window ?? NSApp.keyWindow, window.tabbingIdentifier == new.tabbingIdentifier {
+            window.addTabbedWindow(new, ordered: .above)
+            new.makeKeyAndOrderFront(nil)
+        } else {
+            new.center()
+            controller.showWindow(nil)
+        }
+        NSApp.activate()
     }
 
     var isEmpty: Bool { controllers.isEmpty }
@@ -186,7 +229,7 @@ final class TerminalWindows {
         let agents = shells.filter { !$0.resume.isEmpty }.count
         let alert = NSAlert()
         alert.messageText = "Your Mac restarted"
-        var text = "Before it did, sdTerm had \(Self.count(pending.count, "window")) with "
+        var text = "Before it did, \(AppName.shown) had \(Self.count(pending.count, "window")) with "
             + "\(Self.count(shells.count, "shell")) open. Reopen them, each shell in the folder it was in?"
         if agents > 0 {
             text += " A coding agent ran in \(agents == 1 ? "one of them" : "\(agents) of them"): the command that "
@@ -247,7 +290,7 @@ final class TerminalWindows {
     private func add(tree: PaneTree<UInt64>, focus: UInt64, handles: [UInt64: TerminalHandle])
         -> TerminalWindowController {
         let controller = TerminalWindowController(tree: tree, focus: focus, handles: handles, session: session,
-                                                  settings: settings, windows: self)
+                                                  settings: settings, windows: self, context: context)
         controller.attention = attention
         controllers.append(controller)
         return controller

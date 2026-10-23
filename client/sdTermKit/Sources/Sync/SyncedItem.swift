@@ -1,21 +1,25 @@
 //
 //  @file        SyncedItem.swift
-//  @description What syncs through iCloud (Docs/DESIGN.md §6.7) — the app's hosts, the choices of keeping shells on a
-//               host, the trusted host keys — one CloudKit record each, and how each is written to its record and read
-//               back.
+//  @description What syncs through iCloud (Docs/DESIGN.md §6.7) — the app's hosts and their groups, the choices of
+//               keeping shells on a host, the trusted host keys with when and where each was trusted, the snippets,
+//               triggers and saved port forwards —
+//               one CloudKit record each, and how each is written to its record and read back.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-23
 //
 //  Records live in one zone of the private database (`zoneID`), so CKSyncEngine follows its changes. A record's name
-//  says what it is, the same on every device: a host by its id ("host-<uuid>"), a choice and a key by a SHA-256 of
+//  says what it is, the same on every device: a host, a group and a snippet by its id ("host-<uuid>"), a choice and a
+//  key by a SHA-256 of
 //  what they are about ("keep-<hex>", "key-<hex>"), since a host as ssh names it ("[nas]:2222") or a key can hold
 //  characters a record name cannot, and a name has 255 bytes at most.
 //
 //  A host key is never changed, only added or forgotten: its record's name is made from its host and key together,
-//  so the same key trusted on two devices is one record. Hosts and choices carry `modified`, and of two devices'
-//  changes the later wins (SyncLedger).
+//  so the same key trusted on two devices is one record. It records when and on which device it was first trusted
+//  (KeyTrust; DESIGN.md §6, round 3), which a known_hosts line has no room for; a key trusted before that carries
+//  neither. Hosts, groups, choices and snippets carry `modified`, and of two devices' changes the later wins
+//  (SyncLedger).
 //
 //  A field this build does not know (one a later build adds) is left alone: a record is written on the server's copy
 //  (its system fields), and only the fields set here are sent.
@@ -25,6 +29,8 @@ import CloudKit
 import CryptoKit
 import Foundation
 import Hosts
+import Snippets
+import Triggers
 
 /// A host key sdTerm trusts, as the core lists it (TrustedHostKey): one line of its known_hosts.
 public struct TrustedKey: Codable, Hashable, Sendable {
@@ -39,12 +45,30 @@ public struct TrustedKey: Codable, Hashable, Sendable {
     }
 }
 
+/// When and on which device a host key was first trusted.
+public struct KeyTrust: Codable, Hashable, Sendable {
+    public var trusted: Date
+    /// The device's name ("Kennt's iPad").
+    public var device: String
+
+    public init(trusted: Date, device: String) {
+        self.trusted = trusted
+        self.device = device
+    }
+}
+
 /// One thing that syncs.
 public enum SyncedItem: Codable, Hashable, Sendable {
     case host(SavedHost)
+    case group(HostGroup)
     /// The user's choice of keeping shells running on a host, by the host as the app connects to it.
     case keepShells(host: String, choice: KeepChoice)
-    case hostKey(TrustedKey)
+    /// A trusted host key, with when and where it was trusted when that is known.
+    case hostKey(TrustedKey, trust: KeyTrust?)
+    case snippet(Snippet)
+    case trigger(Trigger)
+    /// A saved port forward, with its host's id.
+    case forward(SavedForward)
 
     /// The zone every record is in.
     public static let zoneID = CKRecordZone.ID(zoneName: "sdTerm", ownerName: CKCurrentUserDefaultName)
@@ -53,8 +77,12 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     public var name: String {
         switch self {
         case .host(let host): "host-" + host.id.uuidString
+        case .group(let group): "group-" + group.id.uuidString
         case .keepShells(let host, _): "keep-" + Self.digest(host)
-        case .hostKey(let key): "key-" + Self.digest(key.host + "\n" + key.key)
+        case .hostKey(let key, _): "key-" + Self.digest(key.host + "\n" + key.key)
+        case .snippet(let snippet): "snippet-" + snippet.id.uuidString
+        case .trigger(let trigger): "trigger-" + trigger.id
+        case .forward(let forward): "forward-" + forward.id.uuidString
         }
     }
 
@@ -64,8 +92,12 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     public var modified: Date? {
         switch self {
         case .host(let host): host.modified
+        case .group(let group): group.modified
         case .keepShells(_, let choice): choice.modified
         case .hostKey: nil
+        case .snippet(let snippet): snippet.modified
+        case .trigger(let trigger): trigger.modified
+        case .forward(let forward): forward.modified
         }
     }
 
@@ -76,7 +108,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     // MARK: Records
 
     private enum Kind: String {
-        case host = "Host", keepShells = "KeepShells", hostKey = "HostKey"
+        case host = "Host", group = "HostGroup", keepShells = "KeepShells", hostKey = "HostKey", snippet = "Snippet",
+             trigger = "Trigger", forward = "Forward"
     }
 
     /// Its record, written on `base` — the server's copy, rebuilt from its system fields — or new.
@@ -92,13 +125,49 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["forwardAgent"] = host.forwardAgent
             record["created"] = host.created
             record["modified"] = host.modified
+            record["kind"] = host.kind?.rawValue
+            record["system"] = host.system
+            record["colour"] = host.colour.map(Self.colourField)
+            record["group"] = host.groupID?.uuidString
+        case .group(let group):
+            record["name"] = group.name
+            record["colour"] = Self.colourField(group.colour)
+            record["jump"] = group.jump
+            record["created"] = group.created
+            record["modified"] = group.modified
         case .keepShells(let host, let choice):
             record["host"] = host
             record["keep"] = choice.keep
             record["modified"] = choice.modified
-        case .hostKey(let key):
+        case .hostKey(let key, let trust):
             record["host"] = key.host
             record["key"] = key.key
+            record["trusted"] = trust?.trusted
+            record["device"] = trust?.device
+        case .snippet(let snippet):
+            record["name"] = snippet.name
+            record["text"] = snippet.text
+            record["pressReturn"] = snippet.pressReturn
+            record["hosts"] = snippet.hosts.map(\.field)
+            record["group"] = snippet.group
+            record["order"] = snippet.order
+            record["created"] = snippet.created
+            record["modified"] = snippet.modified
+        case .trigger(let trigger):
+            record["name"] = trigger.name
+            record["pattern"] = trigger.pattern
+            record["highlight"] = trigger.highlight
+            record["notify"] = trigger.notify
+            record["created"] = trigger.created
+            record["modified"] = trigger.modified
+        case .forward(let forward):
+            record["host"] = forward.hostID.uuidString
+            record["remotePort"] = forward.remotePort
+            record["localPort"] = forward.localPort
+            record["label"] = forward.label
+            record["startsWithConnection"] = forward.startsWithConnection
+            record["created"] = forward.created
+            record["modified"] = forward.modified
         }
         return record
     }
@@ -106,8 +175,12 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     private var kind: Kind {
         switch self {
         case .host: .host
+        case .group: .group
         case .keepShells: .keepShells
         case .hostKey: .hostKey
+        case .snippet: .snippet
+        case .trigger: .trigger
+        case .forward: .forward
         }
     }
 
@@ -124,19 +197,81 @@ public enum SyncedItem: Codable, Hashable, Sendable {
                                    address: record["address"] as? String ?? "", user: record["user"] as? String ?? "",
                                    port: record["port"] as? Int ?? 0, jump: record["jump"] as? String ?? "",
                                    forwardAgent: record["forwardAgent"] as? Bool ?? false,
-                                   created: created, modified: modified))
+                                   created: created, modified: modified,
+                                   kind: (record["kind"] as? String).flatMap(HostKind.init(rawValue:)),
+                                   system: record["system"] as? String ?? "",
+                                   colour: (record["colour"] as? String).flatMap(Self.colour),
+                                   groupID: (record["group"] as? String).flatMap(UUID.init(uuidString:))))
+        case .group:
+            let prefix = "group-"
+            guard record.recordID.recordName.hasPrefix(prefix),
+                  let id = UUID(uuidString: String(record.recordID.recordName.dropFirst(prefix.count))),
+                  let name = record["name"] as? String,
+                  let created = record["created"] as? Date, let modified = record["modified"] as? Date
+            else { return nil }
+            self = .group(HostGroup(id: id, name: name,
+                                    colour: (record["colour"] as? String).flatMap(Self.colour) ?? .hue(160),
+                                    jump: record["jump"] as? String ?? "", created: created, modified: modified))
         case .keepShells:
             guard let host = record["host"] as? String, let keep = record["keep"] as? Bool,
                   let modified = record["modified"] as? Date else { return nil }
             self = .keepShells(host: host, choice: KeepChoice(keep: keep, modified: modified))
         case .hostKey:
             guard let host = record["host"] as? String, let key = record["key"] as? String else { return nil }
-            self = .hostKey(TrustedKey(host: host, key: key))
+            let trust = (record["trusted"] as? Date).map { KeyTrust(trusted: $0, device: record["device"] as? String ?? "") }
+            self = .hostKey(TrustedKey(host: host, key: key), trust: trust)
+        case .snippet:
+            let prefix = "snippet-"
+            guard record.recordID.recordName.hasPrefix(prefix),
+                  let id = UUID(uuidString: String(record.recordID.recordName.dropFirst(prefix.count))),
+                  let text = record["text"] as? String,
+                  let created = record["created"] as? Date, let modified = record["modified"] as? Date
+            else { return nil }
+            self = .snippet(Snippet(id: id, name: record["name"] as? String ?? "", text: text,
+                                    pressReturn: record["pressReturn"] as? Bool ?? true,
+                                    hosts: (record["hosts"] as? [String] ?? []).compactMap(SnippetHost.init(field:)),
+                                    group: record["group"] as? String ?? "", order: record["order"] as? Double ?? 0,
+                                    created: created, modified: modified))
+        case .trigger:
+            let prefix = "trigger-"
+            let name = record.recordID.recordName
+            guard name.hasPrefix(prefix), name.count > prefix.count, let pattern = record["pattern"] as? String,
+                  let created = record["created"] as? Date, let modified = record["modified"] as? Date
+            else { return nil }
+            self = .trigger(Trigger(id: String(name.dropFirst(prefix.count)), name: record["name"] as? String ?? "",
+                                    pattern: pattern, highlight: record["highlight"] as? Bool ?? true,
+                                    notify: record["notify"] as? Bool ?? true, created: created, modified: modified))
+        case .forward:
+            let prefix = "forward-"
+            guard record.recordID.recordName.hasPrefix(prefix),
+                  let id = UUID(uuidString: String(record.recordID.recordName.dropFirst(prefix.count))),
+                  let host = (record["host"] as? String).flatMap(UUID.init(uuidString:)),
+                  let remotePort = record["remotePort"] as? Int,
+                  let created = record["created"] as? Date, let modified = record["modified"] as? Date
+            else { return nil }
+            self = .forward(SavedForward(id: id, hostID: host, remotePort: remotePort,
+                                         localPort: record["localPort"] as? Int ?? 0,
+                                         label: record["label"] as? String ?? "",
+                                         startsWithConnection: record["startsWithConnection"] as? Bool ?? true,
+                                         created: created, modified: modified))
         case nil:
             return nil
         }
         // A record under another item's name (written by hand, or by a build with a bug) is not taken.
         guard name == record.recordID.recordName else { return nil }
+    }
+
+    /// A colour as a record field: the hue's number, or "gray".
+    static func colourField(_ colour: TileColour) -> String {
+        switch colour {
+        case .hue(let hue): String(hue)
+        case .gray: "gray"
+        }
+    }
+
+    static func colour(_ field: String) -> TileColour? {
+        if field == "gray" { return .gray }
+        return Int(field).map { .hue($0) }
     }
 
     // MARK: System fields

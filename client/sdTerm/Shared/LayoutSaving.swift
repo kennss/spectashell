@@ -52,7 +52,7 @@ extension SavedPane {
         }
         guard destination.keeper else { return nil }
         self.init(keeper: handle.keeperID, host: SavedDestination(destination), hostBoot: handle.hostBoot,
-                  directory: directory, resume: resume)
+                  hostHome: handle.hostHome, directory: directory, resume: resume)
     }
 }
 
@@ -62,6 +62,7 @@ extension TerminalSession {
     func reopen(_ pane: SavedPane) -> TerminalHandle? {
         guard let host = pane.host else { return nil }
         let handle = openHost(SCDestination(host), adopt: pane.keeper, hostBoot: pane.hostBoot)
+        handle.hostHome = pane.hostHome
         handle.savedDirectory = pane.directory
         handle.savedResume = pane.resume
         return handle

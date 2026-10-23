@@ -1,8 +1,9 @@
 //
 //  @file        AppSync.swift
-//  @description What the app syncs through iCloud and how (Docs/DESIGN.md §6.7): the host book (ConnectModel) and the
-//               core's trusted host keys, handed to Sync's CloudSync as its source; another device's changes put back
-//               into them; the switch in Settings; and whether this build may reach iCloud at all.
+//  @description What the app syncs through iCloud and how (Docs/DESIGN.md §6.7): the host book (ConnectModel), the
+//               snippets (SnippetsModel), the triggers (TriggersModel) and the core's trusted host keys with when and where each was trusted, handed
+//               to Sync's CloudSync as its source; another device's changes put back into them; the switch in
+//               Settings; and whether this build may reach iCloud at all.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -14,6 +15,11 @@
 //  otherwise look like the key forgotten here, and its record would be deleted on every device. Forgetting is the same.
 //  Nothing syncs before the core's first list: an empty list would read as every key forgotten.
 //
+//  When and on which device a key was trusted (KeyTrust) is kept beside the core's list, in key-trust.json: a key that
+//  appears in the core's list after its first, and did not come from another device, was trusted here just now; one
+//  from another device brings its own. Keys trusted before this was kept, and those in the core's first list, carry
+//  none (DESIGN.md §6, round 3).
+//
 //  Reaching iCloud needs the container in the app's signature: `CKContainer(identifier:)` raises otherwise, and a build
 //  can lack it unnoticed (2026-10-23: XcodeGen had emptied the entitlements files, and both apps were signed with the
 //  wildcard profile and no iCloud). So `isEntitled` reads the signature: on the Mac the running app's entitlements; on the iPad and iPhone, which
@@ -23,13 +29,16 @@
 //  Key declared values:
 //    containerID   iCloud.ai.calidalab.sdterm, as in both entitlements files.
 //    enabledKey    the Settings switch (on unless turned off).
+//    trustFile     key-trust.json in the app's folder: [{key, trust}], mode 0600.
 //
 
 import Foundation
 import Hosts
 import Observation
 import SDCoreBridge
+import Snippets
 import Sync
+import Triggers
 #if os(macOS)
 import Security
 #endif
@@ -42,20 +51,32 @@ final class AppSync: SyncSource {
     /// The engine; nil in a build not signed with iCloud.
     let cloud: CloudSync?
     @ObservationIgnored private let connect: ConnectModel
+    @ObservationIgnored private let snippets: SnippetsModel
+    @ObservationIgnored private let triggers: TriggersModel
     @ObservationIgnored private let session: TerminalSession
+    /// When and where each key was trusted, where known.
+    private(set) var trust: [TrustedKey: KeyTrust] = [:]
+    @ObservationIgnored private let trustFile: URL
     /// The core's known_hosts as it last sent it; nil until it first did.
     @ObservationIgnored private var coreKeys: [TrustedKey]?
     /// Keys sent to the core to trust or forget, by request, until its answer shows them.
     @ObservationIgnored private var requests: [UInt64: (trust: [TrustedKey], forget: [TrustedKey])] = [:]
     @ObservationIgnored private var nextRequest: UInt64 = 1
 
-    init(connect: ConnectModel, session: TerminalSession, folder: URL, allowed: Bool = true) {
+    init(connect: ConnectModel, snippets: SnippetsModel, triggers: TriggersModel, session: TerminalSession, folder: URL,
+         allowed: Bool = true) {
         self.connect = connect
+        self.snippets = snippets
+        self.triggers = triggers
         self.session = session
+        trustFile = folder.appendingPathComponent("key-trust.json")
         UserDefaults.standard.register(defaults: [Self.enabledKey: true])
         cloud = allowed && Self.isEntitled
             ? CloudSync(containerID: Self.containerID, ledgerURL: folder.appendingPathComponent("sync.plist")) : nil
+        trust = Self.loadTrust(trustFile)
         connect.onChange = { [weak self] in self?.cloud?.localChanged() }
+        snippets.onChange = { [weak self] in self?.cloud?.localChanged() }
+        triggers.onChange = { [weak self] in self?.cloud?.localChanged() }
         session.onTrustedHostKeys = { [weak self] keys, request in self?.coreSent(keys, answering: request) }
     }
 
@@ -70,6 +91,9 @@ final class AppSync: SyncSource {
             if newValue { startIfReady() } else { cloud?.stop() }
         }
     }
+
+    /// Whether what syncs is syncing: this build reaches iCloud and the switch is on.
+    var isSyncing: Bool { cloud != nil && isEnabled }
 
     /// The app came forward (pushes are best effort).
     func cameForward() {
@@ -90,9 +114,14 @@ final class AppSync: SyncSource {
 
     private func coreSent(_ keys: [SCTrustedHostKey], answering request: UInt64) {
         let first = coreKeys == nil
+        let before = Set(trustedKeys)
+        // Read before the answered requests go: a key another device trusted is in one until the core shows it.
+        let fromElsewhere = Set(requests.values.flatMap(\.trust))
         coreKeys = keys.map { TrustedKey(host: $0.host, key: $0.key) }
         // The core answers in order: an answer covers every request before it.
         if request != 0 { requests = requests.filter { $0.key > request } }
+        noteTrust(new: first ? [] : Set(coreKeys ?? []).subtracting(before).subtracting(fromElsewhere))
+        connect.trustedKeys = trustedKeys
         if first { startIfReady() } else { cloud?.localChanged() }
     }
 
@@ -111,40 +140,114 @@ final class AppSync: SyncSource {
 
     var syncedItems: [SyncedItem] {
         connect.book.hosts.map { .host($0) }
+            + connect.book.groups.map { .group($0) }
             + connect.book.keepShells.map { .keepShells(host: $0.key, choice: $0.value) }
-            + trustedKeys.map { .hostKey($0) }
+            + trustedKeys.map { .hostKey($0, trust: trust[$0]) }
+            + snippets.book.snippets.map { .snippet($0) }
+            + triggers.book.triggers.map { .trigger($0) }
+            + connect.book.forwards.map { .forward($0) }
     }
 
     func receive(changed: [SyncedItem], removed: [SyncedItem]) {
         var hosts: [SavedHost] = []
         var removedHosts: [UUID] = []
+        var groups: [HostGroup] = []
+        var removedGroups: [UUID] = []
         var choices: [String: KeepChoice?] = [:]
-        var trust: [TrustedKey] = []
+        var toTrust: [TrustedKey] = []
         var forget: [TrustedKey] = []
+        var trusted: [TrustedKey: KeyTrust] = [:]
+        var changedSnippets: [Snippet] = []
+        var removedSnippets: [UUID] = []
+        var changedTriggers: [Trigger] = []
+        var removedTriggers: [String] = []
+        var forwards: [SavedForward] = []
+        var removedForwards: [UUID] = []
         for item in changed {
             switch item {
             case .host(let host): hosts.append(host)
+            case .group(let group): groups.append(group)
             case .keepShells(let host, let choice): choices[host] = choice
-            case .hostKey(let key): trust.append(key)
+            case .hostKey(let key, let when):
+                toTrust.append(key)
+                if let when { trusted[key] = when }
+            case .snippet(let snippet): changedSnippets.append(snippet)
+            case .trigger(let trigger): changedTriggers.append(trigger)
+            case .forward(let forward): forwards.append(forward)
             }
         }
         for item in removed {
             switch item {
             case .host(let host): removedHosts.append(host.id)
+            case .group(let group): removedGroups.append(group.id)
             case .keepShells(let host, _): choices[host] = .some(nil)
-            case .hostKey(let key): forget.append(key)
+            case .hostKey(let key, _): forget.append(key)
+            case .snippet(let snippet): removedSnippets.append(snippet.id)
+            case .trigger(let trigger): removedTriggers.append(trigger.id)
+            case .forward(let forward): removedForwards.append(forward.id)
             }
         }
-        if !hosts.isEmpty || !removedHosts.isEmpty || !choices.isEmpty {
-            connect.receive(hosts: hosts, removing: removedHosts, choices: choices)
+        if !changedTriggers.isEmpty || !removedTriggers.isEmpty {
+            triggers.receive(changedTriggers, removing: removedTriggers)
         }
-        if !trust.isEmpty {
-            let id = takeRequest(trust: trust, forget: [])
-            session.trustHostKeys(trust.map { key in SCTrustedHostKey.with { $0.host = key.host; $0.key = key.key } },
+        if !changedSnippets.isEmpty || !removedSnippets.isEmpty {
+            snippets.receive(changedSnippets, removing: removedSnippets)
+        }
+        if !trusted.isEmpty {
+            trust.merge(trusted) { here, _ in here }
+            saveTrust()
+        }
+        if !hosts.isEmpty || !removedHosts.isEmpty || !groups.isEmpty || !removedGroups.isEmpty || !choices.isEmpty
+            || !forwards.isEmpty || !removedForwards.isEmpty {
+            connect.receive(hosts: hosts, removing: removedHosts, groups: groups, removingGroups: removedGroups,
+                            choices: choices, forwards: forwards, removingForwards: removedForwards)
+        }
+        if !toTrust.isEmpty {
+            let id = takeRequest(trust: toTrust, forget: [])
+            session.trustHostKeys(toTrust.map { key in SCTrustedHostKey.with { $0.host = key.host; $0.key = key.key } },
                                   request: id)
         }
         for key in forget {
             session.forgetHostKey(key.host, key: key.key, request: takeRequest(trust: [], forget: [key]))
+        }
+    }
+
+    // MARK: When keys were trusted
+
+    /// Keys that appeared in the core's list now and were not asked for by another device: trusted here, now. Keys no
+    /// longer trusted lose theirs.
+    private func noteTrust(new: Set<TrustedKey>) {
+        var changed = false
+        for key in new where trust[key] == nil {
+            trust[key] = KeyTrust(trusted: .now, device: TerminalSession.deviceName)
+            changed = true
+        }
+        let current = Set(trustedKeys)
+        for key in trust.keys where !current.contains(key) {
+            trust[key] = nil
+            changed = true
+        }
+        if changed { saveTrust() }
+    }
+
+    private struct TrustEntry: Codable {
+        var key: TrustedKey
+        var trust: KeyTrust
+    }
+
+    private static func loadTrust(_ url: URL) -> [TrustedKey: KeyTrust] {
+        guard let data = try? Data(contentsOf: url),
+              let entries = try? JSONDecoder().decode([TrustEntry].self, from: data) else { return [:] }
+        return Dictionary(entries.map { ($0.key, $0.trust) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func saveTrust() {
+        let entries = trust.map { TrustEntry(key: $0.key, trust: $0.value) }.sorted { ($0.key.host, $0.key.key) < ($1.key.host, $1.key.key) }
+        do {
+            try JSONEncoder().encode(entries).write(to: trustFile, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: trustFile.path)
+        } catch {
+            NSLog("sdTerm: when keys were trusted could not be saved: %@", String(describing: error))
         }
     }
 

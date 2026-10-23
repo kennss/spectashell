@@ -35,6 +35,10 @@
 //  is kept in `retired`, so adding the new key to a host also takes the old one out of its authorized_keys. An Ed25519
 //  key cannot carry presence; the app asks before using it all the same.
 //
+//  For the Keys screen (design ROUND3.md §4.1) the record keeps when the key was made (`made`) and when each retired key
+//  was replaced (`replaced`). A record from before they were kept takes its Keychain item's creation date as `made`,
+//  once; when its earlier keys were replaced is not known.
+//
 
 import CryptoKit
 import Foundation
@@ -71,13 +75,20 @@ public struct DeviceIdentity: Sendable {
     /// The public keys this device had before (base64 key blobs, as in authorized_keys): adding this key to a host
     /// takes them out of its authorized_keys.
     public let retired: [String]
+    /// When this key was made; nil when not known.
+    public let made: Date?
+    /// When each retired key was replaced, by its blob; absent when not known.
+    public let replaced: [String: Date]
 
-    init(kind: Kind, key: Key, comment: String, asksForOwner: Bool = false, retired: [String] = []) {
+    init(kind: Kind, key: Key, comment: String, asksForOwner: Bool = false, retired: [String] = [], made: Date? = nil,
+         replaced: [String: Date] = [:]) {
         self.kind = kind
         self.key = key
         self.comment = comment
         self.asksForOwner = asksForOwner
         self.retired = retired
+        self.made = made
+        self.replaced = replaced
     }
 
     /// The SSH algorithm name of the key.
@@ -161,6 +172,9 @@ public struct KeychainIdentityStore: Sendable {
         var asksForOwner: Bool?
         /// The public key blobs of the keys this one replaced.
         var retired: [String]?
+        /// When this key was made, and when each retired one was replaced (nil in a record from before).
+        var made: Date?
+        var replaced: [String: Date]?
     }
 
     public let comment: String
@@ -174,11 +188,16 @@ public struct KeychainIdentityStore: Sendable {
     /// with; without it a key that asks would ask again at its first signature. Its public half needs none.
     public func loadOrCreate(authenticationContext: LAContext? = nil) throws -> DeviceIdentity {
         var record: Record
-        if let data = try read() {
+        if let (data, created) = try read() {
             record = try JSONDecoder().decode(Record.self, from: data)
             if Self.shouldReplace(record) {
                 let old = try Self.identity(record, comment: "", context: nil).keyBlob
+                let replaced = (record.replaced ?? [:]).merging([old: .now]) { _, now in now }
                 record = try Self.makeRecord(retired: (record.retired ?? []) + [old])
+                record.replaced = replaced
+                try update(try JSONEncoder().encode(record))
+            } else if record.made == nil, let created {
+                record.made = created
                 try update(try JSONEncoder().encode(record))
             }
         } else {
@@ -218,10 +237,10 @@ public struct KeychainIdentityStore: Sendable {
             }
             let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: access)
             return Record(kind: .secureEnclaveP256, key: key.dataRepresentation, asksForOwner: asks,
-                          retired: retired.isEmpty ? nil : retired)
+                          retired: retired.isEmpty ? nil : retired, made: .now)
         }
         return Record(kind: .ed25519, key: Curve25519.Signing.PrivateKey().rawRepresentation,
-                      retired: retired.isEmpty ? nil : retired)
+                      retired: retired.isEmpty ? nil : retired, made: .now)
     }
 
     private static func identity(_ record: Record, comment: String, context: LAContext?) throws -> DeviceIdentity {
@@ -233,7 +252,7 @@ public struct KeychainIdentityStore: Sendable {
             .ed25519(try Curve25519.Signing.PrivateKey(rawRepresentation: record.key))
         }
         return DeviceIdentity(kind: record.kind, key: key, comment: comment, asksForOwner: record.asksForOwner == true,
-                              retired: record.retired ?? [])
+                              retired: record.retired ?? [], made: record.made, replaced: record.replaced ?? [:])
     }
 
     private func baseQuery() -> [String: Any] {
@@ -248,14 +267,18 @@ public struct KeychainIdentityStore: Sendable {
         return query
     }
 
-    private func read() throws -> Data? {
+    /// The stored record, and when its Keychain item was created.
+    private func read() throws -> (Data, Date?)? {
         var query = baseQuery()
         query[kSecReturnData as String] = true
+        query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         switch status {
-        case errSecSuccess: return result as? Data
+        case errSecSuccess:
+            guard let item = result as? [String: Any], let data = item[kSecValueData as String] as? Data else { return nil }
+            return (data, item[kSecAttrCreationDate as String] as? Date)
         case errSecItemNotFound: return nil
         default: throw KeychainError(status: status)
         }

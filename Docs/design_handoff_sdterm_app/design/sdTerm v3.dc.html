@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics><meta name="design_doc_mode" content="canvas"><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet"><style>body{margin:0;background:#e6e5e1;font-family:-apple-system,BlinkMacSystemFont,sans-serif}a{color:#2a6f5c}a:hover{color:#174d3e}.dv-turn{padding:36px 44px 36px;border-bottom:1px solid rgba(0,0,0,.08);scroll-margin-top:16px}.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 8px}.dv-tid{font:600 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:#1a1a1a;color:#fff;border-radius:4px;text-decoration:none}.dv-tname{font:600 16px/1.2 -apple-system,sans-serif;color:#1a1a1a}.dv-opts{display:flex;flex-wrap:wrap;gap:44px;align-items:flex-start;margin-top:18px}.dv-opt{flex:none;display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px}.dv-oid{font:600 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:rgba(0,0,0,.08);color:#1a1a1a;border-radius:5px;text-decoration:none}.dv-olabel{display:flex;align-items:baseline;gap:8px;font:400 12px/1.3 -apple-system,sans-serif;color:rgba(0,0,0,.6)}.dv-opt:target .dv-oid{background:#2a78d6;color:#fff}</style></helmet>
+<div style="padding:40px 44px 20px;display:flex;flex-direction:column;gap:14px;position:sticky;top:0;z-index:10;background:#e6e5e1;border-bottom:1px solid rgba(0,0,0,.08)">
+<div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><span style="font:700 28px/1.15 -apple-system,sans-serif;letter-spacing:-0.02em;color:#1a1a1a">sdTerm v3 · round 3</span><span style="font-size:14px;color:#666">Built from ROUND3_REQUESTS.md. Section numbers follow that document.</span></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap">
+<sc-for list="{{ areaChips }}" as="a" hint-placeholder-count="12"><button onClick="{{ a.go }}" style="font:500 12.5px -apple-system,sans-serif;padding:6px 11px;border-radius:8px;border:1px solid rgba(0,0,0,.12);background:{{ a.bg }};color:{{ a.fg }};cursor:pointer">{{ a.label }}</button></sc-for>
+</div>
+<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">
+<div style="display:flex;gap:4px;align-items:center"><span style="font-size:12px;color:#777;margin-right:6px">Theme</span><sc-for list="{{ themeChips }}" as="a" hint-placeholder-count="3"><button onClick="{{ a.go }}" style="font:500 12px -apple-system,sans-serif;padding:5px 10px;border-radius:7px;border:1px solid rgba(0,0,0,.12);background:{{ a.bg }};color:{{ a.fg }};cursor:pointer">{{ a.label }}</button></sc-for></div>
+<div style="display:flex;gap:4px;align-items:center"><span style="font-size:12px;color:#777;margin-right:6px">Devices</span><sc-for list="{{ devChips }}" as="a" hint-placeholder-count="5"><button onClick="{{ a.go }}" style="font:500 12px -apple-system,sans-serif;padding:5px 10px;border-radius:7px;border:1px solid rgba(0,0,0,.12);background:{{ a.bg }};color:{{ a.fg }};cursor:pointer">{{ a.label }}</button></sc-for></div>
+<span style="font-size:12px;color:#888">{{ countText }}</span>
+</div>
+</div>
+<sc-for list="{{ shown }}" as="s" hint-placeholder-count="2">
+<section class="dv-turn" id="{{ s.sid }}">
+<div class="dv-thd"><a class="dv-tid" href="#{{ s.sid }}">{{ s.id }}</a><span class="dv-tname">{{ s.title }}</span></div>
+<div style="font-size:13.5px;line-height:1.5;color:#555;max-width:880px;text-wrap:pretty">{{ s.note }}</div>
+<div class="dv-opts">
+<sc-for list="{{ s.frames }}" as="f" hint-placeholder-count="2">
+<div class="dv-opt" id="{{ f.id }}">
+<div class="dv-olabel"><a class="dv-oid" href="#{{ f.id }}">{{ f.id }}</a>{{ f.label }}</div>
+<div style="width:{{ f.w }};height:{{ f.h }}"><dc-import name="SdTermApp3" key="{{ f.key }}" device="{{ f.device }}" theme="{{ f.theme }}" view="{{ f.view }}" keyboard="{{ f.keyboard }}" sidebar="{{ f.sidebar }}" sheet="{{ f.sheet }}" menu="{{ f.menu }}" pane-state="{{ f.paneState }}" transfer="{{ f.transfer }}" empty="{{ f.empty }}" icloud="{{ f.icloud }}" drag="{{ f.drag }}" tab="{{ f.tab }}" hint-size="100%,100%"></dc-import></div>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-for>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { area: '1', theme: 'both', dev: 'all' };
+  renderVals() {
+    const S = this.state;
+    const SZ = { mac: ['1280px', '800px', 'Mac'], ipad: ['1204px', '844px', 'iPad'], 'ipad-portrait': ['844px', '1204px', 'iPad portrait'], iphone: ['412px', '866px', 'iPhone'] };
+    const ALL = (p) => [['mac', p], ['ipad', p], ['ipad-portrait', { sidebar: false, ...p }], ['iphone', p]];
+    const T = (p) => ({ view: 'terminal', tab: 'term', ...p });
+    const st = (k) => [['mac', T({ paneState: k, sidebar: false })], ['ipad', T({ paneState: k, sidebar: false })], ['iphone', T({ paneState: k })]];
+    const A = [
+      ['1', '1 · Changes to round 2', [
+        ['1.1', 'The Mac’s tabs are the system’s window tabs', 'Each tab is a title starting with the host tile at 14 pt, and one accessory on the right: the status dot (amber waiting, tint running in a keeper, faint idle). Hosts is an ordinary tab, closable and not pinned; ⇧⌘K or the sidebar brings it back. The + is the system’s New Tab. Right-click a tab for its menu.',
+          [['mac', T({ sidebar: false })], ['mac', { view: 'hosts', tab: 'home' }], ['mac', T({ menu: 'tab' })]]],
+        ['1.2', 'Running cards: open here, and not open here', 'Tall cards show the screen of a shell open on this device. Short cards, for shells kept on a host with no pane here or held by another device, show what runs now, where, how long, and who holds it (“on Mac”, “on iPhone”), or that it ended. Two short cards stack beside one tall card, so mixed rows stay even. Amber appears only on cards for shells open here.',
+          [['mac', {}], ['ipad', {}], ['ipad-portrait', { sidebar: false }], ['iphone', {}]]],
+        ['1.4', 'Rename Tab… and Send to Host', 'Send to Host goes in the terminal’s ⋯ menu (iPad toolbar, iPhone header), beside Rename Tab…; the SFTP view keeps its own Upload. The tab’s menu (long press on iPad, right-click on Mac) also has Rename Tab….',
+          [['ipad', T({ menu: 'term', sidebar: false })], ['ipad-portrait', T({ menu: 'term' })], ['iphone', T({ menu: 'term' })], ['ipad', T({ menu: 'tab', sidebar: false })], ['mac', T({ sheet: 'renameTab', sidebar: false })], ['ipad', T({ sheet: 'renameTab', sidebar: false })], ['iphone', T({ sheet: 'renameTab' })]]],
+        ['1.4b', 'The transfer line under a pane', 'One line per file above the status line: direction, name, progress, size and Cancel; a failed one says why and offers Dismiss.',
+          [['mac', T({ transfer: true, sidebar: false })], ['ipad', T({ transfer: true, sidebar: false })], ['ipad-portrait', T({ transfer: true })], ['iphone', T({ transfer: true })]]],
+      ]],
+      ['2', '2 · Hosts', [
+        ['2.1', 'New Host', 'A sheet on Mac and iPad, a pushed screen on iPhone. Save stays disabled until Address (and User, on iOS) is filled in.', ALL({ sheet: 'hostNew' })],
+        ['2.1b', 'Edit Host', 'Forward the SSH agent is on here, so its warning shows. The trusted host key is read-only. Remove Host is at the bottom.', ALL({ sheet: 'hostEdit' })],
+        ['2.2', 'The host card’s ⋯ menu', 'Connect · Running Shells… (only when the host keeps shells) · Keep Shells Running ✓ · Edit… · Copy SSH Command · Remove. On iOS the same items show as the system context menu on a long press.', [['mac', { menu: 'host' }], ['ipad', { menu: 'host' }], ['ipad-portrait', { menu: 'host', sidebar: false }]]],
+        ['2.3', 'Kinds, letters and hues', 'L Linux 160 · M macOS gray · N NAS 250 · R Router 30 · D Database 250 · π Raspberry Pi 30 · first letter for Other, 300. These appear on every host card: db-replica is now D, bastion (Other) is B.', [['ipad', { sidebar: false }]]],
+        ['2.4', 'A group, opened', 'Its hosts, in the same grid as Hosts, under the group’s name and colour, with Edit Group…. A dashed card at the end takes dropped hosts.', ALL({ view: 'group' })],
+        ['2.4b', 'Group editor', 'Name, colour, a host to go through for all of the group’s hosts, and the hosts in it. Deleting the group keeps its hosts, ungrouped.', ALL({ sheet: 'groupEditor' })],
+        ['2.4c', 'New Group, and dragging a host onto a group', 'On Mac and iPad, a host card dragged onto a group card moves the host into the group. Groups sync through iCloud with the hosts.', [['mac', { sheet: 'groupNew' }], ['iphone', { sheet: 'groupNew' }], ['mac', { drag: true }], ['ipad', { drag: true }]]],
+        ['2.5', 'Hosts from ~/.ssh/config (Mac)', 'A section of their own at the bottom of Hosts, with dashed cards and a “config” mark. Their menu has Connect, Running Shells…, Keep Shells Running and Copy SSH Command, and no Edit. They do not sync.', [['mac', { sidebar: false }]]],
+        ['2.6', 'The keep-shells question', 'Asked on the first connection to a host. The copy is the document’s; what is put where is listed below it.', ALL({ sheet: 'keepShells' })],
+        ['2.7', 'Running Shells… for one host', 'The host’s keepers, oldest first, each with what runs in it, its folder, how long it has run, and where it is held. Choosing one opens it here and takes it from whoever held it.', ALL({ sheet: 'runningShells' })],
+        ['2.7b', 'Running Shells…: listing and error', 'A progress row while sdTerm asks the host; if it cannot connect, the error shows in place of the list, with Try Again.', [['mac', { sheet: 'runningShellsError' }], ['ipad', { sheet: 'runningShellsLoading' }], ['ipad', { sheet: 'runningShellsError' }], ['iphone', { sheet: 'runningShellsLoading' }], ['iphone', { sheet: 'runningShellsError' }]]],
+      ]],
+      ['3', '3 · Snippets', [
+        ['3.1', 'The library', 'Grouped, searchable, and reorderable by the ≡ handle (one row is shown mid-drag). Each row shows the hosts it shows on and whether Run presses Return.', ALL({ view: 'snippets' })],
+        ['3.2', 'The editor', 'Name; Text (several lines, monospace); Press Return after it; Hosts (All Hosts, or Chosen Hosts with chips); Group.', ALL({ view: 'snippets', sheet: 'snippetEditor' })],
+        ['3.3', 'The iPhone’s snippets sheet', 'Opened from the key row’s { } key, over the terminal. A snippet expands to Run, Paste and Edit.', [['iphone', T({ sheet: 'snippetsSheet' })]]],
+        ['3.4', 'Empty states: the library and the panel', '', [['mac', { view: 'snippets', empty: 'snippets' }], ['ipad', { view: 'snippets', empty: 'snippets' }], ['iphone', { view: 'snippets', empty: 'snippets' }], ['mac', T({ empty: 'snippets', sidebar: false })], ['ipad', T({ empty: 'snippets', sidebar: false })]]],
+      ]],
+      ['4', '4 · Keys and Known Hosts', [
+        ['4.1', 'Keys', 'This device’s key, made in its Secure Enclave, with Copy and Share Public Key; this device’s earlier keys below it, for reference. On the Mac, the keys in ~/.ssh and the agent are listed read-only. There is no import and no vault.', ALL({ view: 'keys' })],
+        ['4.2', 'Known Hosts', 'Trusted keys, synced, each with Forget Key. A host whose key changed is flagged at the top, with a banner linking to the question in 7.2. On the Mac, ~/.ssh/known_hosts is listed read-only.', ALL({ view: 'known' })],
+      ]],
+      ['5', '5 · Port Forwarding', [['5', 'Running and saved forwards', 'Running now: the host port, the local address (another port when that one is taken), how long, Open in Browser and Stop. Saved forwards start with the host’s first connection. iPad and iPhone say that forwards stop when sdTerm leaves the screen.', ALL({ view: 'forwards' })]]],
+      ['6', '6 · History', [['6', 'Commands run in every shell', 'From shell integration’s marks, newest first: the command, its host and folder, ✓ ✗ or ●, duration and time. Filter by host or Failed; selecting a row shows Run Again (types it into the pane in use) and Copy.', ALL({ view: 'history' })]]],
+      ['7', '7 · Questions a connection asks', [
+        ['7.1', 'A host key never seen', '', ALL({ sheet: 'trustHost' })],
+        ['7.2', 'A host key that changed', 'Cancel is the default. Forget Old Key… leads to the confirmation in 7.2b.', ALL({ sheet: 'keyChanged' })],
+        ['7.2b', 'Forget the old key: confirmation', '', ALL({ sheet: 'forgetConfirm' })],
+        ['7.3', 'Password', '', ALL({ sheet: 'password' })],
+        ['7.3b', 'A key’s passphrase', '', ALL({ sheet: 'passphrase' })],
+        ['7.3c', 'A host’s own prompts (keyboard-interactive)', 'The host’s name and instruction above, then each prompt, hidden or shown as the host asks.', ALL({ sheet: 'kbInteractive' })],
+        ['7.4', 'Putting this device’s key on the host', '', ALL({ sheet: 'addKey' })],
+        ['7.5', 'Face ID', 'The system’s prompt; sdTerm only supplies the reason text.', [['ipad', { sheet: 'faceId' }], ['iphone', { sheet: 'faceId' }]]],
+      ]],
+      ['8', '8 · A pane’s states', [
+        ['8.1', 'Connecting', 'An empty pane with the line under it.', st('connecting')],
+        ['8.2', 'Reconnecting (a keeper’s pane)', 'The last screen stays, dimmed, until the keeper replays it.', st('reconnecting')],
+        ['8.3', 'Taken by another device', 'Take Back moves the shell to this device again.', st('taken')],
+        ['8.4', 'Connection lost (plain shell)', '', st('lost')],
+        ['8.5', 'Host key changed', '', st('keyChanged')],
+        ['8.6', 'The shell ended', 'With an exit code, or a signal (8.6b).', st('exited')],
+        ['8.6b', 'Ended by a signal', '', st('signal')],
+        ['8.7', 'The keeper ended', '', st('keeperEnded')],
+        ['8.8', 'The keeper is gone after a host restart', 'Reopen opens the shell again in its folder and resumes Claude Code where it was.', st('restarted')],
+        ['8.9', 'Could not open', '', st('failed')],
+      ]],
+      ['9', '9 · Settings', [
+        ['9.1', 'Settings', 'The Mac’s Settings window has toolbar tabs; on iPad it is a sheet, on iPhone the Settings tab. On iPhone, Keys, Known Hosts, Port Forwarding and History are reached from here.', ALL({ sheet: 'settings' }).map(([d, p]) => d === 'iphone' ? [d, { view: 'settings' }] : [d, p])],
+        ['9.2', 'Triggers', 'Each with its pattern, Highlight and Notify.', [['mac', { sheet: 'triggers' }], ['ipad', { sheet: 'triggers' }], ['iphone', { view: 'triggers' }]]],
+        ['9.3', 'iCloud status', 'Syncing…, Not signed in, a problem’s sentence, and Off. Scroll to the iCloud section in each frame.', [['ipad', { sheet: 'settings', icloud: 'syncing' }], ['ipad', { sheet: 'settings', icloud: 'error' }], ['iphone', { view: 'settings', icloud: 'signedOut' }], ['iphone', { view: 'settings', icloud: 'off' }]]],
+      ]],
+      ['10', '10 · Trial and purchase (iPad and iPhone)', [
+        ['10.1', 'Before the trial starts', '', [['ipad', { sheet: 'trialStart' }], ['ipad-portrait', { sheet: 'trialStart', sidebar: false }], ['iphone', { sheet: 'trialStart' }]]],
+        ['10.2', 'The purchase sheet', 'Opened from Settings. The price comes from the App Store. The word “lifetime” is never used.', [['ipad', { sheet: 'purchase' }], ['iphone', { sheet: 'purchase' }]]],
+        ['10.3', 'After the trial ends', 'Offered only when the user asks for a new shell or connection; open panes and kept shells stay usable.', [['ipad', T({ sheet: 'purchaseEnded', sidebar: false })], ['iphone', T({ sheet: 'purchaseEnded' })]]],
+        ['10.4', 'Bought', 'Settings says so; nothing else changes.', [['ipad', { sheet: 'settingsBought' }], ['ipad-portrait', { sheet: 'settingsBought', sidebar: false }]]],
+      ]],
+      ['11', '11 · iPhone', [
+        ['11.1', 'The tab switcher', 'Tabs open here show their screen; the others show where they run and who holds them.', [['iphone', { view: 'switcher' }]]],
+        ['11.2', 'Panes in a tab, and the terminal’s menu', 'A strip of pane chips under the header; tap one or swipe the terminal sideways. The ⋯ menu has Rename Tab… and Send to Host.', [['iphone', T({})], ['iphone', T({ keyboard: true })], ['iphone', T({ menu: 'term' })]]],
+      ]],
+      ['12', '12 · Empty and first-launch states', [
+        ['12.1', 'No hosts yet', 'On iPad and iPhone (the Mac lists its ~/.ssh/config hosts instead).', [['ipad', { empty: 'hosts' }], ['ipad-portrait', { empty: 'hosts', sidebar: false }], ['iphone', { empty: 'hosts' }]]],
+        ['12.2', 'No shells running', '', [['mac', { empty: 'running' }], ['ipad', { empty: 'running' }]]],
+        ['12.3', 'iCloud not signed in', 'Said in the sidebar’s device row and under the empty Hosts view. Nothing is blocked.', [['ipad', { icloud: 'signedOut' }], ['iphone', { empty: 'hosts', icloud: 'signedOut' }]]],
+      ]],
+    ];
+    const L = 'abcdefghijklmnopqrstuvwxyz';
+    const themes = S.theme === 'both' ? ['dark', 'light'] : [S.theme];
+    let total = 0;
+    const area = A.find(a => a[0] === S.area) || A[0];
+    const shown = area[2].map(([id, title, note, variants]) => {
+      const frames = [];
+      variants.forEach(([dev, p], vi) => ['dark', 'light'].forEach((th, ti) => {
+        const fid = id + L[vi * 2 + ti];
+        if (!themes.includes(th) || (S.dev !== 'all' && S.dev !== dev)) return;
+        const [w, h, dl] = SZ[dev];
+        frames.push({ id: fid, key: fid + S.theme + S.dev, label: dl + ' · ' + (th === 'dark' ? 'Dark' : 'Light'), w, h, device: dev, theme: th, view: p.view || 'hosts', keyboard: !!p.keyboard, sidebar: p.sidebar ?? true,
+          sheet: p.sheet || '', menu: p.menu || '', paneState: p.paneState || 'running', transfer: !!p.transfer, empty: p.empty || '', icloud: p.icloud || 'ok', drag: !!p.drag, tab: p.tab || (p.view === 'terminal' ? 'term' : 'home') });
+      }));
+      total += frames.length;
+      return { id, sid: 's' + id.replace('.', '-'), title, note, frames };
+    }).filter(s => s.frames.length);
+    const chip = (on) => ({ bg: on ? '#1a1a1a' : '#fff', fg: on ? '#fff' : '#1a1a1a' });
+    return {
+      shown, countText: total + ' frames', areaChips: A.map(a => ({ label: a[1], go: () => this.setState({ area: a[0] }), ...chip(S.area === a[0]) })),
+      themeChips: [['both', 'Both'], ['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => ({ label: l, go: () => this.setState({ theme: k }), ...chip(S.theme === k) })),
+      devChips: [['all', 'All'], ['mac', 'Mac'], ['ipad', 'iPad'], ['ipad-portrait', 'iPad portrait'], ['iphone', 'iPhone']].map(([k, l]) => ({ label: l, go: () => this.setState({ dev: k }), ...chip(S.dev === k) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

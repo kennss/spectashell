@@ -1,17 +1,19 @@
 //
 //  @file        KeptShellsView.swift
-//  @description The shells kept running on a host (Docs/DESIGN.md §5.3): each keeper there with what runs in it and
-//               its folder, to open in a new tab — taking it over from the device or pane that holds it, as moving a
-//               shell from the Mac to the iPad does.
+//  @description Running Shells… for one host (Docs/DESIGN.md §5.3; design ROUND3.md §2.7): the shells kept there, oldest
+//               first, each with what runs in it, its folder, how long it has run and who holds it, to open here —
+//               taking it from the device or pane that holds it, as moving a shell from the Mac to the iPad does.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-23
 //
 //  The list is read with the keepers' descriptions, so listing takes nothing over; opening one does, and the pane that
-//  held it says another device took it (with Take Back).
+//  held it says another device took it (with Take Back). Listing may log in (it is asked for), unlike the Hosts view's
+//  quiet listing.
 //
 
+import Hosts
 import SDCoreBridge
 import SwiftUI
 import TerminalKit
@@ -19,57 +21,101 @@ import TerminalKit
 struct KeptShellsView: View {
     let destination: SCDestination
     let session: TerminalSession
+    /// The host's name and tile.
+    var hostName = ""
+    var tile: (String, TileColour) = ("$", HostKind.other.colour)
     /// Opens a kept shell: the keeper's id and the host's boot.
     let open: (SCDestination, TKKeptTerminal, String) -> Void
     let done: () -> Void
     @State private var answer: SCKeptOnHost?
 
+    private var name: String { hostName.isEmpty ? destination.host : hostName }
+
     var body: some View {
-        Group {
-            if let answer {
-                if !answer.error.isEmpty {
-                    ContentUnavailableView("Could Not List the Shells", systemImage: "exclamationmark.triangle",
-                                           description: Text(answer.error))
-                } else if answer.kept.isEmpty {
-                    ContentUnavailableView("No Shells Running", systemImage: "terminal",
-                                           description: Text("No shell is kept running on \(ConnectModel.key(destination))."))
-                } else {
-                    List(answer.kept, id: \.keeperID) { kept in
-                        Button {
-                            var destination = destination
-                            destination.keeper = true
-                            open(destination, kept, answer.hostBoot)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(name(kept))
-                                    .lineLimit(1)
-                                Text(kept.exited ? "Ended — \(kept.workingDirectory)" : kept.workingDirectory)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
+        SDSheet(title: "Shells on \(name)", confirm: "Done", canConfirm: true, onConfirm: done, onCancel: done) {
+            FormSection(footer: answer?.error.isEmpty == false ? ""
+                        : "Oldest first. Choosing one opens it here and takes it from the device that holds it.") {
+                if let answer {
+                    if !answer.error.isEmpty {
+                        VStack(spacing: 10) {
+                            Text("Could not connect to \(name): \(answer.error)")
+                                .font(.system(size: 13)).foregroundStyle(SD.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("Try Again") { list() }.buttonStyle(.sdSecondary)
                         }
+                        .padding(14)
+                        .background(SD.redSoft)
+                    } else if answer.kept.isEmpty {
+                        Text("No shell is kept running on \(name).").font(.system(size: 13.5)).foregroundStyle(SD.sub)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    } else {
+                        ForEach(answer.kept, id: \.keeperID) { kept in row(kept, answer: answer) }
                     }
+                } else {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Asking \(name) for its shells…").font(.system(size: 13.5)).foregroundStyle(SD.sub)
+                        Spacer()
+                    }
+                    .padding(14)
                 }
-            } else {
-                ProgressView("Listing the shells on \(ConnectModel.key(destination))…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 380, minHeight: 280)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Done", action: done) }
-        }
-        .task {
-            session.listKept(destination) { answer = $0 }
-        }
+        .task { list() }
     }
 
-    /// What a shell is called in the list: the program running in it now ("btop"), which tells apart two shells in one
-    /// folder that share a title (2026-10-23); else its title; else its folder's name.
-    private func name(_ kept: TKKeptTerminal) -> String {
+    private func list() {
+        answer = nil
+        session.listKept(destination) { answer = $0 }
+    }
+
+    private func row(_ kept: TKKeptTerminal, answer: SCKeptOnHost) -> some View {
+        Button {
+            var destination = destination
+            destination.keeper = true
+            open(destination, kept, answer.hostBoot)
+        } label: {
+            HStack(spacing: 11) {
+                if kept.exited {
+                    HostTile(letter: "■", colour: .gray, size: 30, radius: 8)
+                } else {
+                    HostTile(letter: "$", colour: tile.1, size: 30, radius: 8)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(program(kept)).font(.system(size: FormRow<EmptyView>.textSize)).lineLimit(1)
+                    Text(detail(kept, home: answer.hostHome)).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(SD.sub).lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 8)
+                Text(state(kept)).font(.system(size: 12)).foregroundStyle(isHere(kept) ? SD.tint : SD.faint)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(SD.faint)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// What runs in it now, else its title, else its folder's name.
+    private func program(_ kept: TKKeptTerminal) -> String {
         if !kept.program.isEmpty { return kept.program }
         return kept.title.isEmpty ? (kept.workingDirectory as NSString).lastPathComponent : kept.title
+    }
+
+    private func detail(_ kept: TKKeptTerminal, home: String) -> String {
+        var parts = [TerminalHandle.tilde(kept.workingDirectory, home: home)].filter { !$0.isEmpty }
+        if kept.started > 0 { parts.append(durationText(since: Date(timeIntervalSince1970: TimeInterval(kept.started)))) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func isHere(_ kept: TKKeptTerminal) -> Bool {
+        kept.attached && kept.heldBy == TerminalSession.deviceName
+    }
+
+    private func state(_ kept: TKKeptTerminal) -> String {
+        if kept.exited { return kept.exitSignal.isEmpty ? "exit \(kept.exitCode)" : kept.exitSignal }
+        if isHere(kept) { return "open here" }
+        if kept.attached && !kept.heldBy.isEmpty { return "on \(kept.heldBy)" }
+        return ["bash", "zsh", "fish", "sh", "-bash", "-zsh"].contains(kept.program) ? "at prompt" : ""
     }
 }

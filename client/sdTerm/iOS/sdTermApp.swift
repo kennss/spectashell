@@ -29,6 +29,9 @@ struct SDTermApp: App {
             WindowView()
                 .environment(app)
                 .environment(app.settings)
+                // sdTerm's own colour for every control and the sheets shown from here (DESIGN.md §6), not the
+                // system's blue.
+                .tint(SD.tint)
         }
         .commands { TerminalCommands(app: app) }
     }
@@ -72,6 +75,24 @@ private struct TerminalCommands: Commands {
             Divider()
             Button("Go to Next Waiting") { app.attention.goToNextWaiting() }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
+        }
+        // The snippets for the host of the pane in use, the first nine with Control-Option-1 … 9 (sdterm.md §2.12).
+        CommandMenu("Snippets") {
+            let handle = window?.focused
+            let shown = app.snippets.shown(for: handle, connect: app.connect)
+            ForEach(Array(shown.prefix(9).enumerated()), id: \.element.id) { index, snippet in
+                Button(snippet.title) {
+                    if let handle { app.session.send(snippet, to: handle, run: true) }
+                }
+                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.control, .option])
+                .disabled(handle == nil)
+            }
+            if !shown.isEmpty { Divider() }
+            Button("Edit Snippets…") {
+                guard let window else { return }
+                window.page = .snippets
+                window.showsHosts = true
+            }
         }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") {

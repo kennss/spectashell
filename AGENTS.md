@@ -7,7 +7,8 @@ document for the part you touch. [`CLAUDE.md`](CLAUDE.md) only points here.
 
 ## What this is
 
-sdTerm is a terminal for macOS, iPadOS and iOS, made from the terminal of
+sdTerm — shown to its users as **SpectaShell**, of the Specta family (Kennt, 2026-10-23) — is a
+terminal for macOS, iPadOS and iOS, made from the terminal of
 [SiliconDesk](https://github.com/kennss/SiliconDesk) (its built-in app sdterm). It reuses
 SiliconDesk's design and code wherever they fit, and every decision it inherits keeps its evidence
 in SiliconDesk's `Docs/apps/sdterm.md` and `Docs/SDTERM-2.md`. Read those before changing a part
@@ -29,11 +30,20 @@ The direction agreed with Kennt on 2026-10-23:
 
 Decided with Kennt on 2026-10-23, after the direction:
 
+- **The app is called SpectaShell where the user sees it** — the Home Screen, the Dock, the menus,
+  the windows, every sentence that names the app (`AppName.shown`, from the bundle's display name in
+  `client/project.yml`). sdTerm stays the name of what depends on it: the code, its modules and the
+  repository, the bundle id and iCloud container (a new one would start the synced data and the
+  device key anew), the keepers' owner and `TERM_PROGRAM`, `sdterm-keeper` and its folder on hosts,
+  and the device key's comment in hosts' authorized_keys.
+
 - **The Mac opens local shells, so the Mac app is distributed directly** (Developer ID,
   notarized, not sandboxed), as iTerm2 and Ghostty are: a sandboxed shell cannot reach the user's
   own files. The iPad and iPhone app goes out through the App Store and TestFlight, remote only.
 - **The look is the platform's own.** Windows, tabs, menus and settings are native macOS, iPadOS
-  and iOS; SiliconDesk's CDE colours stay as one of the terminal's colour schemes.
+  and iOS; SiliconDesk's CDE colours stay as one of the terminal's colour schemes. The screens
+  follow the design handoff in `Docs/design_handoff_sdterm_app/` — the platform's controls in
+  sdTerm's own colours (DESIGN.md §6).
 - **The code is copied from SiliconDesk, not shared.** sdTerm takes the files it needs and they
   evolve here on their own; SiliconDesk is not changed for sdTerm. A bug fixed here that the
   SiliconDesk original also has is pointed out to Kennt, so he can decide about the other copy.
@@ -49,7 +59,7 @@ The design is [Docs/DESIGN.md](Docs/DESIGN.md); read the section for the part yo
 | `engine/` | The terminal engine (DESIGN.md §3.2): the emulator (`term`), a terminal on a link with its frames and pacing (`termhost`), the keeper (`keeper`, its protocol in `Docs/KEEPER.md`), shell integration (`shellinteg`); its messages in `proto/terminal/v1` | Go |
 | `core/` | The app layer's Go: SDCore's message layer (`internal/bus`), its C interface (`cmd/sdcore`), the keeper program (`cmd/sdterm-keeper`); its messages in `proto/sdterm/core/v1` | Go |
 | `client/TerminalKit/` | The engine's Swift side: the terminal model and views, renderer, fonts, themes, find, links, key row | Swift 6 |
-| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Sync` (iCloud, DESIGN.md §6.7) | Swift 6 |
+| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, DESIGN.md §6.7) | Swift 6 |
 | `client/sdTerm/` | The app: Mac and iOS targets (XcodeGen, `client/project.yml`) | Swift 6 |
 | `scripts/` | Builds (`build-core.sh`, `build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
 | `Docs/` | The design (`DESIGN.md`), the keeper protocol (`KEEPER.md`) | Markdown |
@@ -72,6 +82,13 @@ cd client/sdTermKit && xcrun swift test
 
 # The app, and its tests (the app is their host; it opens nothing of the user's then)
 cd client && xcodegen generate && xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-macOS test
+
+# A walk through the iPad's screens on a real device, on that device's own data (it makes one
+# snippet and deletes it; it cancels what restored tabs ask at launch): only when asked, and only on
+# the older iPad Pro, never the M5, which SiliconDesk's UI tests use. Its pictures are attachments:
+# `xcrun xcresulttool export attachments --path <result> --output-path <folder>`
+cd client && TEST_RUNNER_SDTERM_WALKTHROUGH=1 xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-iOS \
+  -destination 'id=<the iPad>' -allowProvisioningUpdates -resultBundlePath <result> test
 ```
 
 Two things the build relies on, both learned the hard way:
@@ -93,6 +110,7 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
 | `core/gen/` | `core/proto/` (imports the engine's) | `cd core && go generate ./gen` |
 | `client/TerminalKit/Sources/TerminalKit/Generated/`, `client/sdTermKit/Sources/SDCoreBridge/Generated/` | `engine/proto/`, `core/proto/` | `scripts/gen-swift.sh` |
 | `client/sdTerm.xcodeproj` (not committed) | `client/project.yml` | `cd client && xcodegen generate` |
+| `client/sdTerm/{iOS,macOS}/Assets.xcassets/AppIcon.appiconset/` | `client/Icon/` (the designer's 1024-pixel pictures) | `xcrun swift scripts/make-app-icons.swift` |
 
 ## Conventions
 

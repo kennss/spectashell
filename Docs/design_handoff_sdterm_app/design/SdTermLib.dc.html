@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="flex:1;min-height:0;display:flex;flex-direction:column;background:{{ c.bg }};color:{{ c.text }};font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;-webkit-font-smoothing:antialiased;position:relative">
+<sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+<dc-import name="SdTermSheet" kind="{{ settingsKind }}" device="{{ device }}" c="{{ c }}" dark="{{ dark }}" icloud="{{ icloud }}" embedded="{{ true }}" on-nav="{{ onNav }}" style="flex:1;min-height:0;position:relative" hint-size="100%,100%"></dc-import>
+</sc-if>
+
+<sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ isPhone }}" hint-placeholder-val="{{ false }}">
+<div style="height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 12px;box-sizing:border-box;flex:none">
+<span onClick="{{ backGo }}" style="color:{{ c.tint }};font-size:17px;cursor:pointer;min-width:60px">{{ back }}</span>
+<sc-if value="{{ hasPrimary }}" hint-placeholder-val="{{ false }}"><span onClick="{{ primaryGo }}" style="width:32px;height:32px;border-radius:16px;background:{{ c.field }};display:grid;place-items:center;color:{{ c.tint }};font-size:22px;font-weight:300;cursor:pointer">+</span></sc-if>
+</div>
+<div style="padding:0 20px 2px;font-weight:700;font-size:32px;letter-spacing:-0.02em;flex:none">{{ title }}</div>
+<div style="padding:0 20px 12px;font-size:13px;color:{{ c.sub }};flex:none">{{ sub }}</div>
+<sc-if value="{{ search }}" hint-placeholder-val="{{ false }}"><div style="margin:0 16px 14px;height:36px;border-radius:10px;background:{{ c.field }};display:flex;align-items:center;gap:8px;padding:0 10px;color:{{ c.faint }};font-size:16px;flex:none"><span style="width:12px;height:12px;border-radius:6px;border:1.6px solid {{ c.faint }};box-sizing:border-box"></span>{{ search }}</div></sc-if>
+</sc-if>
+<sc-if value="{{ notPhone }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:center;gap:12px;padding:18px 22px 4px;flex:none">
+<sc-if value="{{ hasTitleTile }}" hint-placeholder-val="{{ false }}"><span style="width:40px;height:40px;border-radius:11px;background:{{ titleTile.tileBg }};display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:10px;box-sizing:border-box;flex:none"><span style="background:{{ titleTile.tileFg }};border-radius:2px"></span><span style="background:{{ titleTile.tileFg }};opacity:.4;border-radius:2px"></span><span style="background:{{ titleTile.tileFg }};opacity:.4;border-radius:2px"></span><span style="background:{{ titleTile.tileFg }};border-radius:2px"></span></span></sc-if>
+<div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1"><span style="font-size:22px;font-weight:700;letter-spacing:-0.01em">{{ title }}</span><span style="font-size:13px;color:{{ c.sub }}">{{ sub }}</span></div>
+<sc-if value="{{ search }}" hint-placeholder-val="{{ false }}"><div style="width:240px;height:34px;border-radius:9px;background:{{ c.field }};display:flex;align-items:center;gap:8px;padding:0 10px;color:{{ c.faint }};font-size:13.5px;flex:none"><span style="width:11px;height:11px;border-radius:6px;border:1.5px solid {{ c.faint }};box-sizing:border-box"></span>{{ search }}</div></sc-if>
+<sc-if value="{{ hasPrimary }}" hint-placeholder-val="{{ false }}"><div onClick="{{ primaryGo }}" style="height:34px;padding:0 14px;border-radius:9px;background:{{ c.tint }};color:{{ c.onTint }};display:flex;align-items:center;font-size:13.5px;font-weight:600;cursor:pointer;flex:none;white-space:nowrap">{{ primary }}</div></sc-if>
+</div>
+</sc-if>
+
+<div style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:{{ bodyPad }};display:flex;flex-direction:column;gap:20px">
+<sc-if value="{{ hasChips }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:8px;flex-wrap:wrap"><sc-for list="{{ chips }}" as="ch" hint-placeholder-count="4"><span onClick="{{ ch.go }}" style="height:30px;padding:0 13px;border-radius:15px;background:{{ ch.bg }};color:{{ ch.fg }};display:flex;align-items:center;font-size:13px;font-weight:500;cursor:pointer">{{ ch.label }}</span></sc-for></div></sc-if>
+<sc-if value="{{ hasBanner }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;background:{{ banner.bg }};border:1px solid {{ banner.bd }}"><span style="width:24px;height:24px;border-radius:12px;color:{{ banner.fg }};display:grid;place-items:center;font:700 13px 'JetBrains Mono',monospace;flex:none">{{ banner.icon }}</span><span style="flex:1;font-size:13px;line-height:1.45;text-wrap:pretty">{{ banner.text }}</span><sc-if value="{{ banner.action }}" hint-placeholder-val="{{ false }}"><span onClick="{{ banner.go }}" style="font-size:13px;font-weight:600;color:{{ banner.fg }};cursor:pointer;white-space:nowrap">{{ banner.action }}</span></sc-if></div>
+</sc-if>
+<sc-if value="{{ hasFeature }}" hint-placeholder-val="{{ false }}">
+<div style="border-radius:14px;background:{{ c.card }};border:1px solid {{ c.cardBd }};padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:12px"><span style="width:44px;height:44px;border-radius:12px;background:{{ c.tintSoft }};color:{{ c.tint }};display:grid;place-items:center;font:700 17px 'JetBrains Mono',monospace;flex:none">⚷</span><div style="min-width:0;flex:1"><div style="font-size:16px;font-weight:600">{{ feat.title }}</div><div style="font-size:12.5px;color:{{ c.sub }}">{{ feat.sub }}</div></div><span style="font-size:11.5px;font-weight:600;color:{{ c.tint }};padding:3px 8px;border-radius:6px;background:{{ c.tintSoft }};white-space:nowrap">This device</span></div>
+<div style="display:flex;flex-direction:column;border-radius:10px;background:{{ c.field }};padding:2px 12px"><sc-for list="{{ feat.details }}" as="x" hint-placeholder-count="3"><div style="display:flex;gap:12px;padding:8px 0;border-top:{{ x.border }}"><span style="width:84px;flex:none;font-size:12.5px;color:{{ c.sub }}">{{ x.k }}</span><span style="flex:1;min-width:0;font:12px/1.5 'JetBrains Mono',monospace;word-break:break-all">{{ x.v }}</span></div></sc-for></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><sc-for list="{{ feat.acts }}" as="a" hint-placeholder-count="2"><span style="height:32px;padding:0 14px;border-radius:8px;background:{{ a.bg }};color:{{ a.fg }};display:flex;align-items:center;font-size:13px;font-weight:600;cursor:pointer">{{ a.label }}</span></sc-for></div>
+<div style="font-size:12.5px;color:{{ c.sub }};line-height:1.45;text-wrap:pretty">{{ feat.note }}</div>
+</div>
+</sc-if>
+<sc-if value="{{ hasGrid }}" hint-placeholder-val="{{ false }}">
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<sc-for list="{{ grid }}" as="h" hint-placeholder-count="5">
+<div style="height:60px;border-radius:12px;background:{{ c.card }};border:1px solid {{ c.cardBd }};display:flex;align-items:center;gap:11px;padding:0 10px 0 12px;min-width:0">
+<span style="width:36px;height:36px;border-radius:10px;background:{{ h.tileBg }};color:{{ h.tileFg }};display:grid;place-items:center;font:700 13px 'JetBrains Mono',monospace;flex:none">{{ h.mono }}</span>
+<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</div><div style="font-size:11.5px;color:{{ c.sub }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.sub }}</div></div>
+<span style="color:{{ c.faint }};font-size:14px;letter-spacing:1px">•••</span>
+</div>
+</sc-for>
+<div style="height:60px;border-radius:12px;border:1.5px dashed {{ c.cardBd }};display:flex;align-items:center;justify-content:center;font-size:12.5px;color:{{ c.faint }}">Drag hosts here</div>
+</div>
+</sc-if>
+<sc-for list="{{ sections }}" as="s" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;gap:8px">
+<sc-if value="{{ s.title }}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:baseline;gap:10px;padding:0 4px"><span style="font-size:12px;font-weight:600;color:{{ c.sub }};letter-spacing:.04em">{{ s.title }}</span><span style="font-size:12px;color:{{ c.faint }}">{{ s.note }}</span></div></sc-if>
+<div style="border-radius:12px;background:{{ s.bg }};border:{{ s.bd }}">
+<sc-for list="{{ s.rows }}" as="r" hint-placeholder-count="4">
+<div onClick="{{ r.go }}" style="display:flex;align-items:center;gap:12px;padding:{{ rowPad }};min-height:{{ rowH }};box-sizing:border-box;border-top:{{ r.border }};background:{{ r.bg }};box-shadow:{{ r.shadow }};position:relative;transform:{{ r.tf }};border-radius:{{ r.rad }};z-index:{{ r.z }};cursor:{{ r.cursor }}">
+<sc-if value="{{ r.handle }}" hint-placeholder-val="{{ false }}"><span style="color:{{ c.faint }};font-size:15px;cursor:grab;flex:none">≡</span></sc-if>
+<sc-if value="{{ r.hasLead }}" hint-placeholder-val="{{ true }}"><span style="width:{{ r.leadS }};height:{{ r.leadS }};border-radius:{{ r.leadR }};background:{{ r.leadBg }};color:{{ r.leadFg }};display:grid;place-items:center;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:{{ r.leadFs }};flex:none">{{ r.lead }}</span></sc-if>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:{{ titleFs }};font-weight:{{ r.titleFw }};font-family:{{ r.titleFont }};color:{{ r.titleFg }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.title }}</span><sc-if value="{{ r.sub }}" hint-placeholder-val="{{ true }}"><span style="font-size:12px;font-family:{{ r.subFont }};color:{{ r.subFg }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.sub }}</span></sc-if></div>
+<sc-for list="{{ r.cols }}" as="col" hint-placeholder-count="0"><span style="width:{{ col.w }};flex:none;font-size:12px;font-family:{{ col.font }};color:{{ col.fg }};text-align:{{ col.align }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ col.text }}</span></sc-for>
+<sc-for list="{{ r.acts }}" as="a" hint-placeholder-count="0"><span onClick="{{ a.go }}" style="height:28px;padding:0 11px;border-radius:7px;background:{{ a.bg }};color:{{ a.fg }};display:flex;align-items:center;font-size:12.5px;font-weight:500;flex:none;white-space:nowrap;cursor:pointer">{{ a.label }}</span></sc-for>
+<sc-if value="{{ r.hasToggle }}" hint-placeholder-val="{{ false }}"><span onClick="{{ r.toggle }}" style="width:42px;height:26px;border-radius:13px;background:{{ r.swBg }};position:relative;flex:none;cursor:pointer"><span style="position:absolute;top:2px;left:{{ r.knob }};width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .2s"></span></span></sc-if>
+<sc-if value="{{ r.chev }}" hint-placeholder-val="{{ false }}"><span style="color:{{ c.faint }};font-size:18px;flex:none">›</span></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ isHero }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:40px 28px">
+<div style="max-width:440px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center">
+<span style="width:64px;height:64px;border-radius:18px;background:{{ c.tintSoft }};color:{{ c.tint }};display:grid;place-items:center;font:700 20px 'JetBrains Mono',monospace">{{ hero.icon }}</span>
+<div style="font-size:22px;font-weight:700;letter-spacing:-0.01em">{{ hero.title }}</div>
+<div style="font-size:14.5px;line-height:1.5;color:{{ c.sub }};text-wrap:pretty">{{ hero.text }}</div>
+<div onClick="{{ hero.go }}" style="height:42px;padding:0 22px;border-radius:11px;background:{{ c.tint }};color:{{ c.onTint }};display:flex;align-items:center;font-size:15px;font-weight:600;cursor:pointer;margin-top:4px">{{ hero.action }}</div>
+<sc-if value="{{ hero.foot }}" hint-placeholder-val="{{ false }}"><div style="font-size:12.5px;color:{{ hero.footFg }};line-height:1.45;text-wrap:pretty;max-width:340px">{{ hero.foot }}</div></sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isSwitcher }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;min-height:0;display:flex;flex-direction:column">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 18px 14px;flex:none"><span style="font-weight:700;font-size:22px">5 Tabs</span><span onClick="{{ toTerm }}" style="color:{{ c.tint }};font-size:17px;font-weight:600;cursor:pointer">Done</span></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;padding:0 14px;flex:1;min-height:0;overflow:hidden;align-content:start">
+<sc-for list="{{ swTabs }}" as="t" hint-placeholder-count="5">
+<div onClick="{{ toTerm }}" style="display:flex;flex-direction:column;gap:7px;cursor:pointer;min-width:0">
+<div style="height:{{ t.h }};border-radius:14px;background:{{ t.bg }};border:2px solid {{ t.ring }};padding:10px;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;gap:1px;font:8.5px/1.5 'JetBrains Mono',monospace;color:{{ c.termDim }}">
+<sc-for list="{{ t.lines }}" as="l" hint-placeholder-count="0"><div style="white-space:nowrap;overflow:hidden">{{ l }}</div></sc-for>
+<sc-if value="{{ t.info }}" hint-placeholder-val="{{ false }}"><div style="margin-top:auto;display:flex;flex-direction:column;gap:2px;font-family:-apple-system,sans-serif"><span style="font-size:12px;font-weight:600;color:{{ c.text }}">{{ t.infoTitle }}</span><span style="font-size:11px;color:{{ c.sub }}">{{ t.infoSub }}</span></div></sc-if>
+</div>
+<div style="display:flex;align-items:center;gap:6px;padding:0 3px;min-width:0"><span style="width:16px;height:16px;border-radius:4px;background:{{ t.iconBg }};color:{{ t.iconFg }};display:grid;place-items:center;font:700 8px 'JetBrains Mono',monospace;flex:none">{{ t.icon }}</span><span style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1">{{ t.name }}</span><span style="width:7px;height:7px;border-radius:4px;background:{{ t.dot }};flex:none"></span></div>
+</div>
+</sc-for>
+</div>
+<div style="padding:12px 18px 34px;display:flex;justify-content:space-between;align-items:center;border-top:.5px solid {{ c.sep }};background:{{ c.chrome }};flex:none"><span style="color:{{ c.sub }};font-size:13.5px">Swipe a tab away to close it</span><span style="height:34px;padding:0 14px;border-radius:17px;background:{{ c.field }};color:{{ c.tint }};display:flex;align-items:center;font-size:15px;font-weight:600">+ New Tab</span></div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { tg: {}, chip: 'All hosts', hover: 1 };
+  renderVals() {
+    const P = this.props, S = this.state, c = P.c || {};
+    const dark = P.dark !== false;
+    const dev = P.device || 'ipad', isMac = dev === 'mac', isPhone = dev === 'iphone';
+    const view = P.view || 'snippets', empty = P.empty || '';
+    const nav = (v) => () => P.onNav && P.onNav(v);
+    const sheet = (k) => () => P.onSheet && P.onSheet(k);
+    const mono = "'JetBrains Mono',monospace";
+    const tile = (h) => h == null ? { tileBg: dark ? '#2c2e33' : '#e8e8ec', tileFg: dark ? '#c7c7cc' : '#48484d' } : dark ? { tileBg: `oklch(0.32 0.06 ${h})`, tileFg: `oklch(0.84 0.11 ${h})` } : { tileBg: `oklch(0.93 0.045 ${h})`, tileFg: `oklch(0.45 0.12 ${h})` };
+    const deviceName = isMac ? 'Kennt’s MacBook Pro' : isPhone ? 'Kennt’s iPhone' : 'Kennt’s iPad';
+    const row = (o, i) => {
+      const r = { title: o.title, sub: o.sub || '', titleFont: o.mono ? mono : 'inherit', subFont: o.subMono ? mono : 'inherit', titleFw: o.fw || '500', titleFg: o.titleFg || c.text, subFg: o.subFg || c.sub,
+        border: i ? `.5px solid ${c.sep}` : 'none', bg: 'transparent', shadow: 'none', tf: 'none', rad: '0', z: '0', cursor: o.go ? 'pointer' : 'default', go: o.go || null,
+        handle: !!o.handle && !isPhone, hasLead: o.lead != null, lead: o.lead, leadS: o.leadS || '30px', leadR: o.leadR || '8px', leadBg: o.leadBg || 'transparent', leadFg: o.leadFg || c.text, leadFs: o.leadFs || '11px',
+        cols: isPhone ? [] : (o.cols || []).map(([text, w, fg, m, align]) => ({ text, w, fg: fg || c.sub, font: m ? mono : 'inherit', align: align || 'left' })),
+        acts: (o.acts || []).filter(a => !isPhone || a[2]).map(([label, k]) => ({ label, bg: k === 'p' ? c.tintSoft : k === 'd' ? 'transparent' : c.field, fg: k === 'p' ? c.tint : k === 'd' ? c.red : c.text, go: (e) => e.stopPropagation() })),
+        hasToggle: o.toggle != null, chev: !!o.chev };
+      if (isPhone && o.cols && o.phoneSub) r.sub = o.phoneSub;
+      if (o.toggle != null) { const on = S.tg[o.key] ?? o.toggle; r.swBg = on ? c.tint : (dark ? '#3a3c41' : '#e3e3e8'); r.knob = on ? '18px' : '2px'; r.toggle = () => this.setState(s => ({ tg: { ...s.tg, [o.key]: !on } })); }
+      if (o.lifted && !isPhone) { r.bg = c.card; r.shadow = '0 14px 32px rgba(0,0,0,.25), 0 0 0 1px ' + c.tint; r.tf = 'translateX(10px) rotate(-.6deg)'; r.rad = '10px'; r.z = '3'; r.border = 'none'; }
+      return r;
+    };
+    const sec = (title, rows, o = {}) => ({ title, note: o.note || '', bg: o.ro ? 'transparent' : c.card, bd: o.ro ? `1px dashed ${c.cardBd}` : `1px solid ${c.cardBd}`, rows: rows.map(row) });
+    let H = { title: '', sub: '', search: '', primary: '', primaryGo: null, back: '', backGo: null };
+    let sections = [], banner = null, feat = null, grid = null, chips = null, hero = null;
+    const backSettings = isPhone ? { back: '‹ Settings', backGo: nav('settings') } : {};
+    const snipLead = { lead: '{ }', leadBg: c.tintSoft, leadFg: c.tint, leadFs: '10.5px' };
+
+    if (view === 'snippets') {
+      H = { title: 'Snippets', sub: '24 snippets · synced through iCloud', search: 'Search snippets', primary: 'New Snippet', primaryGo: sheet('snippetEditor'), back: isPhone ? 'Edit' : '' };
+      const S1 = (t, code, hosts, ret, x = {}) => ({ title: t, sub: code, subMono: true, ...snipLead, handle: true, cols: [[hosts, '150px', c.sub], [ret ? '↵ Run' : 'Paste only', '84px', ret ? c.tint : c.faint]], acts: [['Edit', 'n']], chev: isPhone, go: sheet('snippetEditor'), ...x });
+      if (empty === 'snippets') hero = { icon: '{ }', title: 'No snippets yet', text: 'Save the commands you type often. Run one from the terminal’s side panel or the key row’s { } key. Snippets sync to your other devices.', action: 'New Snippet', go: sheet('snippetEditor') };
+      sections = [
+        sec('GPU', [S1('Watch GPU memory', 'watch -n1 nvidia-smi --query-gpu=name,memory.used', 'gpu-box, build-01', true), S1('Stop ComfyUI, free VRAM', 'pkill -f "main.py --listen"', 'gpu-box', true, { lifted: true }), S1('Tail the LoRA run', 'tail -f ~/lora/train.log', 'gpu-box', false)], { note: '9' }),
+        sec('DOCKER', [S1('Prune everything unused', 'docker system prune -af', 'All hosts', true), S1('Compose logs, follow', 'docker compose logs -f --tail 100', 'All hosts', true)], { note: '6' }),
+        sec('GIT', [S1('Undo last commit, keep changes', 'git reset --soft HEAD~1', 'All hosts', false), S1('Log graph', 'git log --oneline --graph -20', 'All hosts', true)], { note: '5' }),
+      ];
+    }
+    if (view === 'keys') {
+      H = { title: 'Keys', sub: 'This device’s key never leaves it', ...backSettings };
+      feat = { title: 'sdTerm on ' + deviceName, sub: 'ECDSA P-256 · ' + (isMac ? 'Secure Enclave of this Mac' : 'Secure Enclave'),
+        details: [['Fingerprint', isMac ? 'SHA256:Mb7qT3kW9xR2vN5cP8hL1sY4eF6uJ0aD3iGzKoVnQe' : 'SHA256:Xk2pD9vQ4mN7rT1wB8cL3hY6sF0eJ5aU2iGzKoVnRt'], ['Made', 'Oct 23, 2026'], ['On hosts', 'gpu-box, nas, build-01, staging-api']].map(([k, v], i) => ({ k, v, border: i ? `.5px solid ${c.sep}` : 'none' })),
+        acts: [['Copy Public Key', c.tint, c.onTint], ['Share Public Key', c.field, c.text]].map(([label, bg, fg]) => ({ label, bg, fg })),
+        note: 'A host learns this key after one password login; sdTerm then offers to add it to the host’s authorized_keys.' };
+      const K = (t, fp, when, where) => ({ title: t, sub: fp, subMono: true, lead: '⚷', leadBg: c.field, leadFg: c.faint, cols: [[when, '150px'], [where, '150px']], phoneSub: when + ' · ' + where });
+      sections = [sec('EARLIER KEYS OF THIS DEVICE', [K('ECDSA P-256', 'SHA256:9cRt2wPq7LmV4nB1xK8sH3yD6fJ0eZaU5iGoTbNvQw', 'Replaced Oct 2, 2026', 'removed from 3 of 4 hosts'), K('ECDSA P-256', 'SHA256:Hy4kM1zQ8tN6pR3vC9wL2sX7bF5eD0aJuGiTnKoYqE', 'Replaced Jun 11, 2026', 'removed from all hosts')], { note: 'kept for reference' })];
+      if (isMac) sections.push(sec('IN ~/.SSH AND THE SSH AGENT', [['id_ed25519', 'ED25519', 'SHA256:Pa3vT8qW1xN5mR7cK2hL9sY4eF0uJ6dD3iGzBoVnQs', '~/.ssh'], ['id_rsa', 'RSA 3072', 'SHA256:Rn6wQ2kT9vM4xP8cL1hS5yD7eF3uJ0aB2iGzKoVtEw', '~/.ssh'], ['work (1Password)', 'ED25519', 'SHA256:Wq1eR4tY7uI0oP3aS6dF9gH2jK5lZ8xC1vB4nM7qWe', 'SSH agent']].map(([n, ty, fp, w]) => ({ title: n, mono: true, sub: fp, subMono: true, lead: '⚷', leadBg: 'transparent', leadFg: c.faint, cols: [[ty, '90px'], [w, '90px'], ['read-only', '76px', c.faint]] })), { ro: true, note: 'used by sdTerm, owned by you' }));
+    }
+    if (view === 'known') {
+      H = { title: 'Known Hosts', sub: 'Host keys sdTerm trusts · synced to your devices', search: 'Search hosts', ...backSettings };
+      banner = { icon: '!', text: '[nas]:2222 presented a different key at 16:40 and was refused.', action: 'Review…', go: sheet('keyChanged'), bg: c.redSoft, bd: c.redBd, fg: c.red };
+      const KH = (h, alg, fp, x = {}) => ({ title: h, mono: true, sub: fp, subMono: true, lead: x.changed ? '!' : '✓', leadBg: x.changed ? c.redSoft : c.tintSoft, leadFg: x.changed ? c.red : c.tint, cols: [[alg, '96px'], [x.changed ? 'key changed' : x.when || 'synced', '100px', x.changed ? c.red : c.faint]], acts: [['Forget Key', 'd']], chev: isPhone, phoneSub: x.changed ? 'Key changed · refused at 16:40' : alg + ' · ' + fp.slice(0, 22) + '…', subFg: x.changed && isPhone ? c.red : c.sub, ...x });
+      sections = [sec('TRUSTED BY SDTERM', [KH('[nas]:2222', 'ED25519', 'SHA256:7Fh2mQx9LpR4vT1nC8kW3sYzB6eD0uJaG5iHoNbVtE', { changed: true }), KH('gpu-box', 'ED25519', 'SHA256:q3Vb9kTzR8m1W0xJpLc4dE7uYfH2sNaQ6iGvB5oKtXw'), KH('router', 'RSA 3072', 'SHA256:Lk8vR2xNq7cT0pYmW4hJ9sZb3eG6uDaF1oKiQ5nVtXc'), KH('[bastion]:2222', 'ED25519', 'SHA256:Bv5nM8qW2eR6tY0uI3oP7aS1dF4gH9jK2lZ5xC8vNq'), KH('build-01', 'ECDSA', 'SHA256:Ce4rT7yU0iO3pA6sD9fG2hJ5kL8zX1cV4bN7mQ0wEr'), KH('staging-api', 'ED25519', 'SHA256:St2aR5tY8uI1oP4aS7dF0gH3jK6lZ9xC2vB5nM8qWd')], { note: '9' })];
+      if (isMac) sections.push(sec('~/.SSH/KNOWN_HOSTS', [['github.com', 'ED25519', 'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU'], ['lab-gpu', 'ECDSA', 'SHA256:Lg7aT2yU5iO8pA1sD4fG7hJ0kL3zX6cV9bN2mQ5wEt'], ['10.0.0.12', 'ED25519', 'SHA256:Ip1eR4tY7uI0oP3aS6dF9gH2jK5lZ8xC1vB4nM7qWa']].map(([h, alg, fp]) => ({ title: h, mono: true, sub: fp, subMono: true, lead: '·', leadBg: 'transparent', leadFg: c.faint, cols: [[alg, '96px'], ['read-only', '100px', c.faint]] })), { ro: true, note: 'your file · read, never written' }));
+    }
+    if (view === 'forwards') {
+      H = { title: 'Port Forwarding', sub: 'Ports on your hosts, opened on this device', primary: 'New Forward', primaryGo: null, ...backSettings };
+      if (!isMac) banner = { icon: 'i', text: 'Forwards run only while sdTerm is on screen. They stop when you switch away, and start again when you come back.', bg: c.amberSoft, bd: c.amberBd, fg: c.amber };
+      const F = (t, sub, local, dur, note) => ({ title: t, mono: true, sub, lead: ':', leadBg: c.tintSoft, leadFg: c.tint, cols: [['→ ' + local, '170px', c.tint, true], [dur, '64px', c.faint, false, 'right']], acts: [['Open in Browser', 'p', true], ['Stop', 'n']], phoneSub: '→ ' + local + ' · ' + dur });
+      const SV = (t, sub, on, key) => ({ title: t, mono: true, sub, lead: '⇄', leadBg: c.field, leadFg: c.sub, toggle: on, key });
+      sections = [
+        sec('RUNNING NOW', [F('gpu-box :8188', 'ComfyUI · python', 'localhost:8188', '12 min'), F('gpu-box :6006', 'tensorboard · 6006 was in use here', 'localhost:6007', '3 min')], { note: 'from the Info panel or the status line' }),
+        sec('SAVED', [SV('gpu-box → localhost:8188', 'opens at localhost:8188 · starts with the first connection', true, 's1'), SV('staging-api → db-replica:5432', 'opens at localhost:15432', false, 's2'), SV('build-01 → localhost:3000', 'opens at localhost:3000', true, 's3')], { note: 'start with each host’s first connection' }),
+      ];
+    }
+    if (view === 'history') {
+      H = { title: 'History', sub: 'Commands run in every shell, from shell integration', search: 'Search commands', ...backSettings };
+      chips = ['All hosts', 'gpu-box', 'build-01', 'Failed'].map(l => ({ label: l, bg: S.chip === l ? c.text : c.field, fg: S.chip === l ? c.bg : c.text, go: () => this.setState({ chip: l }) }));
+      const red = c.red, tint = c.tint;
+      const HI = (m, col, cmd, where, dur, when, i) => ({ title: cmd, mono: true, sub: where, lead: m, leadFg: col, leadS: '18px', leadFs: '12px', cols: [[dur, '70px', c.faint, false, 'right'], [when, '56px', c.faint, false, 'right']], acts: S.hover === i ? [['Run Again', 'p'], ['Copy', 'n']] : [], go: () => this.setState({ hover: i }), phoneSub: where + ' · ' + dur + ' · ' + when });
+      const all = [['●', c.amber, 'claude', 'gpu-box · ~/comfy-pipeline', 'running', '16:35'], ['✗', red, 'python -m pytest tests/test_tiles.py -q', 'gpu-box · ~/comfy-pipeline', '3.2 s', '16:34'], ['✓', tint, 'git pull --rebase', 'gpu-box · ~/comfy-pipeline', '2.1 s', '16:33'], ['✗', red, 'npm run build', 'build-01 · ~/web', '48 s', '15:58'], ['✓', tint, 'docker compose up -d comfy', 'gpu-box · ~/ComfyUI', '8.9 s', '15:47'], ['✓', tint, 'nvidia-smi', 'gpu-box · ~', '0.4 s', '15:46'], ['✓', tint, 'ls -la /volume1/backup', 'nas · ~', '0.1 s', '15:20']];
+      const f = all.filter(x => S.chip === 'All hosts' || (S.chip === 'Failed' ? x[0] === '✗' : x[3].startsWith(S.chip)));
+      sections = [sec('TODAY', f.map((x, i) => HI(...x, i))), sec('YESTERDAY', [HI('✓', tint, 'tail -f ~/lora/train.log', 'gpu-box · ~/lora', '6 h 2 m', '22:10', 99), HI('✓', tint, 'sudo apt upgrade -y', 'pi-garden · ~', '1 m 12 s', '19:41', 98)])];
+    }
+    if (view === 'group') {
+      H = { title: 'Work', sub: '5 hosts · via bastion', primary: 'Edit Group…', primaryGo: sheet('groupEditor'), back: isPhone ? '‹ Hosts' : '', backGo: nav('hosts') };
+      const gh = [['build-01', 'L', 160, 'ci · via bastion'], ['staging-api', 'L', 160, 'deploy · via bastion'], ['db-replica', 'D', 250, 'postgres · via bastion'], ['ci-runner-2', 'L', 160, 'ci · via bastion'], ['grafana', 'G', 300, 'admin · via bastion']];
+      if (isPhone) sections = [sec('', gh.map(([name, mono, h, sub]) => ({ title: name, sub, lead: mono, leadBg: tile(h).tileBg, leadFg: tile(h).tileFg, leadS: '36px', leadR: '10px', leadFs: '13px', chev: true })))];
+      else grid = gh.map(([name, mono, h, sub]) => ({ name, mono, sub, ...tile(h) }));
+    }
+    if (view === 'emptyHosts') {
+      const ic = P.icloud || 'ok';
+      hero = { icon: '$_', title: 'Add your first host', text: 'sdTerm opens shells on your servers, NAS and routers over SSH. Where it may keep them, shells keep running when you leave and come back with their screen.', action: 'New Host', go: sheet('hostNew'),
+        foot: ic === 'signedOut' ? 'Not signed in to iCloud: hosts you add on your other devices will not arrive here. Sign in from the system’s Settings; sdTerm works without it.' : 'Hosts you add on your other devices arrive here through iCloud.', footFg: ic === 'signedOut' ? c.amber : c.faint };
+    }
+    let swTabs = [];
+    if (view === 'switcher') {
+      const t160 = tile(160), tg = tile(null), t245 = tile(245);
+      swTabs = [
+        { name: 'claude — gpu-box', icon: 'L', ...t160, dot: c.amber, ring: c.amber, bg: c.termBg, h: '170px', lines: ['$ claude', 'Read tests/test_tiles.py', 'Edited tile_sampler.py', 'Tests pass now.', 'Run the upscale test?', '❯ 1. Yes, run it', '  2. Wait until train.py'] },
+        { name: 'train.py — gpu-box', icon: 'L', ...t160, dot: c.tint, ring: c.sep, bg: c.termBg, h: '170px', lines: ['epoch 41/120 loss 0.041', 'step 310/760 2.1 it/s', 'step 320/760 2.1 it/s', 'step 330/760 2.1 it/s', 'step 340/760 2.0 it/s'] },
+        { name: 'zsh — MacBook Pro', icon: 'M', ...tg, dot: c.faint, ring: c.sep, bg: c.card, h: '96px', lines: [], info: true, infoTitle: 'On Mac', infoSub: '~/sdTerm · 2 h · opening takes it here' },
+        { name: 'SFTP — gpu-box', icon: '⇅', ...t245, dot: 'transparent', ring: c.sep, bg: c.card, h: '96px', lines: [], info: true, infoTitle: '/home/stan', infoSub: '9 items · 1 upload' },
+        { name: 'bash — staging-api', icon: 'L', ...t160, dot: c.tint, ring: c.sep, bg: c.card, h: '96px', lines: [], info: true, infoTitle: 'Kept on staging-api', infoSub: '~/app · at prompt · 3 d' },
+      ].map(t => ({ ...t, iconBg: t.tileBg, iconFg: t.tileFg }));
+    }
+    const isSettings = view === 'settings' || view === 'triggers';
+    const isHero = !!hero, isSwitcher = view === 'switcher';
+    const isList = !isSettings && !isHero && !isSwitcher;
+    return {
+      c, dark, device: dev, icloud: P.icloud || 'ok', onNav: P.onNav, isPhone, notPhone: !isPhone, isSettings, settingsKind: view === 'triggers' ? 'triggers' : 'settings',
+      isList, isHero, isSwitcher, hero: hero || {}, swTabs, toTerm: nav('terminal'),
+      ...H, hasPrimary: !!H.primary, hasTitleTile: view === 'group' && !isPhone, titleTile: tile(250),
+      sections, hasBanner: !!banner, banner: banner || {}, hasFeature: !!feat, feat: feat || { details: [], acts: [] }, hasGrid: !!grid, grid: grid || [], hasChips: !!chips, chips: chips || [],
+      bodyPad: isPhone ? '0 16px 100px' : '14px 22px 28px', rowPad: isPhone ? '9px 14px' : '9px 14px', rowH: isPhone ? '58px' : '54px', titleFs: isPhone ? '15.5px' : '13.5px',
+    };
+  }
+}
+</script>
+</body>
+</html>

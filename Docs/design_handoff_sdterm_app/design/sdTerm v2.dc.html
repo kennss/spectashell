@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics><meta name="design_doc_mode" content="canvas"><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet"><style>body{margin:0;background:#e6e5e1;font-family:-apple-system,BlinkMacSystemFont,sans-serif}a{color:#2a6f5c}a:hover{color:#174d3e}.dv-turn{padding:40px 44px 36px;border-bottom:1px solid rgba(0,0,0,.08)}.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 22px}.dv-tid{font:600 10px ui-monospace,Menlo,monospace;padding:3px 7px;background:#1a1a1a;color:#fff;border-radius:4px;text-decoration:none}.dv-tname{font:600 15px/1.2 -apple-system,sans-serif;color:#1a1a1a}.dv-opts{display:flex;flex-wrap:wrap;gap:44px;align-items:flex-start}.dv-opt{flex:none;display:flex;flex-direction:column;gap:12px}.dv-oid{font:600 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:rgba(0,0,0,.08);color:#1a1a1a;border-radius:5px;text-decoration:none}.dv-olabel{display:flex;align-items:baseline;gap:8px;font:400 12px/1.3 -apple-system,sans-serif;color:rgba(0,0,0,.6)}.dv-opt:target .dv-oid{background:#2a78d6;color:#fff}.dv-next{margin:26px 0 0;font:12px/1.5 -apple-system,sans-serif;color:rgba(0,0,0,.5)}</style></helmet>
+<div style="padding:40px 44px 8px;max-width:900px;display:flex;flex-direction:column;gap:10px"><div style="font:700 28px/1.15 -apple-system,sans-serif;letter-spacing:-0.02em;color:#1a1a1a">sdTerm v2 — Mac, iPad, iPhone · Dark &amp; Light</div><div style="font-size:14px;line-height:1.5;color:#555;text-wrap:pretty">A refined version of round 2. Every frame can be clicked: the sidebar button (▯) opens and closes the left pane, the tabs switch screens, the right-pane button opens and closes the panel, and the ⌨ key on the iPad and iPhone shows or hides the soft keyboard. Green means a shell is kept running by a keeper; amber means a shell is waiting for you.</div></div>
+<section class="dv-turn" id="t1">
+<div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Mac — sidebar open / collapsed (toolbar ▯ button)</span></div>
+<div class="dv-opts">
+<div class="dv-opt" id="1a"><div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Hosts · Dark</div><dc-import name="SdTermApp" device="mac" theme="dark" view="hosts" keyboard="{{ false }}" sidebar="{{ true }}" hint-size="1280px,800px"></dc-import></div>
+<div class="dv-opt" id="1b"><div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Hosts · Light</div><dc-import name="SdTermApp" device="mac" theme="light" view="hosts" keyboard="{{ false }}" sidebar="{{ true }}" hint-size="1280px,800px"></dc-import></div>
+<div class="dv-opt" id="1c"><div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>Terminal · Dark · sidebar collapsed</div><dc-import name="SdTermApp" device="mac" theme="dark" view="terminal" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="1280px,800px"></dc-import></div>
+<div class="dv-opt" id="1d"><div class="dv-olabel"><a class="dv-oid" href="#1d">1d</a>Terminal · Light · sidebar collapsed</div><dc-import name="SdTermApp" device="mac" theme="light" view="terminal" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="1280px,800px"></dc-import></div>
+<div class="dv-opt" id="1e"><div class="dv-olabel"><a class="dv-oid" href="#1e">1e</a>SFTP · Dark</div><dc-import name="SdTermApp" device="mac" theme="dark" view="files" keyboard="{{ false }}" sidebar="{{ true }}" hint-size="1280px,800px"></dc-import></div>
+<div class="dv-opt" id="1f"><div class="dv-olabel"><a class="dv-oid" href="#1f">1f</a>SFTP · Light</div><dc-import name="SdTermApp" device="mac" theme="light" view="files" keyboard="{{ false }}" sidebar="{{ true }}" hint-size="1280px,800px"></dc-import></div>
+</div>
+</section>
+<section class="dv-turn" id="t2">
+<div class="dv-thd"><a class="dv-tid" href="#t2">2</a><span class="dv-tname">iPad landscape — sidebar open / collapsed</span></div>
+<div class="dv-opts">
+<div class="dv-opt" id="2a"><div class="dv-olabel"><a class="dv-oid" href="#2a">2a</a>Hosts · Dark</div><dc-import name="SdTermApp" device="ipad" theme="dark" view="hosts" keyboard="{{ false }}" sidebar="{{ true }}" hint-size="1204px,844px"></dc-import></div>
+<div class="dv-opt" id="2b"><div class="dv-olabel"><a class="dv-oid" href="#2b">2b</a>Hosts · Light</div><dc-import name="SdTermApp" device="ipad" theme="light" view="hosts" keyboard="{{ false }}" sidebar="{{ true }}" hint-size="1204px,844px"></dc-import></div>
+<div class="dv-opt" id="2c"><div class="dv-olabel"><a class="dv-oid" href="#2c">2c</a>Terminal · Dark · sidebar collapsed</div><dc-import name="SdTermApp" device="ipad" theme="dark" view="terminal" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="1204px,844px"></dc-import></div>
+<div class="dv-opt" id="2d"><div class="dv-olabel"><a class="dv-oid" href="#2d">2d</a>Terminal · Light · sidebar collapsed</div><dc-import name="SdTermApp" device="ipad" theme="light" view="terminal" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="1204px,844px"></dc-import></div>
+</div>
+</section>
+<section class="dv-turn" id="t3">
+<div class="dv-thd"><a class="dv-tid" href="#t3">3</a><span class="dv-tname">iPad portrait — soft keyboard hidden / shown; the sidebar slides over the content</span></div>
+<div class="dv-opts">
+<div class="dv-opt" id="3a"><div class="dv-olabel"><a class="dv-oid" href="#3a">3a</a>Terminal · Dark · keyboard hidden</div><dc-import name="SdTermApp" device="ipad-portrait" theme="dark" view="terminal" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="844px,1204px"></dc-import></div>
+<div class="dv-opt" id="3b"><div class="dv-olabel"><a class="dv-oid" href="#3b">3b</a>Terminal · Dark · keyboard shown</div><dc-import name="SdTermApp" device="ipad-portrait" theme="dark" view="terminal" keyboard="{{ true }}" sidebar="{{ false }}" hint-size="844px,1204px"></dc-import></div>
+<div class="dv-opt" id="3c"><div class="dv-olabel"><a class="dv-oid" href="#3c">3c</a>Terminal · Light · keyboard hidden</div><dc-import name="SdTermApp" device="ipad-portrait" theme="light" view="terminal" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="844px,1204px"></dc-import></div>
+<div class="dv-opt" id="3d"><div class="dv-olabel"><a class="dv-oid" href="#3d">3d</a>Terminal · Light · keyboard shown</div><dc-import name="SdTermApp" device="ipad-portrait" theme="light" view="terminal" keyboard="{{ true }}" sidebar="{{ false }}" hint-size="844px,1204px"></dc-import></div>
+<div class="dv-opt" id="3e"><div class="dv-olabel"><a class="dv-oid" href="#3e">3e</a>Hosts · Dark · sidebar open</div><dc-import name="SdTermApp" device="ipad-portrait" theme="dark" view="hosts" keyboard="{{ false }}" sidebar="{{ true }}" hint-size="844px,1204px"></dc-import></div>
+<div class="dv-opt" id="3f"><div class="dv-olabel"><a class="dv-oid" href="#3f">3f</a>Hosts · Light · sidebar open</div><dc-import name="SdTermApp" device="ipad-portrait" theme="light" view="hosts" keyboard="{{ false }}" sidebar="{{ true }}" hint-size="844px,1204px"></dc-import></div>
+</div>
+</section>
+<section class="dv-turn" id="t4">
+<div class="dv-thd"><a class="dv-tid" href="#t4">4</a><span class="dv-tname">iPhone — soft keyboard hidden / shown</span></div>
+<div class="dv-opts">
+<div class="dv-opt" id="4a"><div class="dv-olabel"><a class="dv-oid" href="#4a">4a</a>Hosts · Dark</div><dc-import name="SdTermApp" device="iphone" theme="dark" view="hosts" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="412px,866px"></dc-import></div>
+<div class="dv-opt" id="4b"><div class="dv-olabel"><a class="dv-oid" href="#4b">4b</a>Hosts · Light</div><dc-import name="SdTermApp" device="iphone" theme="light" view="hosts" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="412px,866px"></dc-import></div>
+<div class="dv-opt" id="4c"><div class="dv-olabel"><a class="dv-oid" href="#4c">4c</a>Terminal · Dark · keyboard hidden</div><dc-import name="SdTermApp" device="iphone" theme="dark" view="terminal" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="412px,866px"></dc-import></div>
+<div class="dv-opt" id="4d"><div class="dv-olabel"><a class="dv-oid" href="#4d">4d</a>Terminal · Dark · keyboard shown</div><dc-import name="SdTermApp" device="iphone" theme="dark" view="terminal" keyboard="{{ true }}" sidebar="{{ false }}" hint-size="412px,866px"></dc-import></div>
+<div class="dv-opt" id="4e"><div class="dv-olabel"><a class="dv-oid" href="#4e">4e</a>Terminal · Light · keyboard hidden</div><dc-import name="SdTermApp" device="iphone" theme="light" view="terminal" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="412px,866px"></dc-import></div>
+<div class="dv-opt" id="4f"><div class="dv-olabel"><a class="dv-oid" href="#4f">4f</a>Terminal · Light · keyboard shown</div><dc-import name="SdTermApp" device="iphone" theme="light" view="terminal" keyboard="{{ true }}" sidebar="{{ false }}" hint-size="412px,866px"></dc-import></div>
+<div class="dv-opt" id="4g"><div class="dv-olabel"><a class="dv-oid" href="#4g">4g</a>SFTP · Dark</div><dc-import name="SdTermApp" device="iphone" theme="dark" view="files" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="412px,866px"></dc-import></div>
+<div class="dv-opt" id="4h"><div class="dv-olabel"><a class="dv-oid" href="#4h">4h</a>SFTP · Light</div><dc-import name="SdTermApp" device="iphone" theme="light" view="files" keyboard="{{ false }}" sidebar="{{ false }}" hint-size="412px,866px"></dc-import></div>
+</div>
+</section>
+<p class="dv-next" style="padding:0 44px 40px">Try next: "Settings and the trial screen" · "the host editor" · "the iPhone snippets sheet"</p>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

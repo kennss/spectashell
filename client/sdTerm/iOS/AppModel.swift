@@ -29,6 +29,8 @@ import Layout
 import Network
 import Observation
 import SDCoreBridge
+import Snippets
+import Triggers
 import SwiftUI
 import TerminalKit
 
@@ -38,7 +40,17 @@ final class AppModel {
     let settings = TerminalSettingsStore()
     @ObservationIgnored let attention = Attention()
     let connect: ConnectModel
+    let snippets: SnippetsModel
+    let triggers: TriggersModel
     let sync: AppSync
+    /// The Hosts view's Running section, shared by the windows.
+    @ObservationIgnored private(set) lazy var running = RunningShells(session: session, connect: connect)
+    /// The commands run in this device's panes (local only, 30 days).
+    let history = CommandHistory(url: AppFolders.support.appendingPathComponent("history.json"))
+    /// The hosts the device key went on, and the host keys refused (local only).
+    let keyRecords = KeyRecords(url: AppFolders.support.appendingPathComponent("key-records.json"))
+    /// The ports of hosts open here; stopped while the app is away (iOS suspends it), started again when it is back.
+    @ObservationIgnored private(set) lazy var forwards = ForwardsModel(session: session, connect: connect)
     let questions = QuestionCenter()
     /// Open windows, by id.
     private(set) var windows: [String: WindowModel] = [:]
@@ -53,7 +65,11 @@ final class AppModel {
     init() {
         let support = AppFolders.support
         connect = ConnectModel(store: HostBookStore(url: support.appendingPathComponent("hosts.json")))
-        sync = AppSync(connect: connect, session: session, folder: support)
+        snippets = SnippetsModel(store: SnippetBookStore(url: support.appendingPathComponent("snippets.json")))
+        triggers = TriggersModel(store: TriggerBookStore(url: support.appendingPathComponent("triggers.json")),
+                                 session: session)
+        sync = AppSync(connect: connect, snippets: snippets, triggers: triggers, session: session, folder: support)
+        connect.onHostsRemoved = { [snippets] ids in for id in ids { snippets.forgetHost(.saved(id)) } }
         store = LayoutStore(url: support.appendingPathComponent("layout.json"))
         saved = store.load()
         attention.isInView = { [unowned self] handle in
@@ -72,6 +88,25 @@ final class AppModel {
             windows.values.first { $0.holds(handle) }?.closePane(handle.id)
         }
         questions.answer = { [unowned self] id, fill in session.answer(id, fill) }
+        session.onOpened = { [unowned self] handle in
+            guard let destination = handle.destination else { return }
+            connect.noteSystem(handle.hostSystem, of: destination)
+            keyRecords.opened(ConnectModel.key(destination))
+            forwards.hostOpened(destination)
+        }
+        session.onHostKeyChanged = { [unowned self] changed, handle in
+            keyRecords.refusedKey(changed, destination: handle?.destination.map(ConnectModel.key) ?? "")
+        }
+        session.onHostKeyForgotten = { [unowned self] host in keyRecords.forgot(host) }
+        session.onDeviceKeyInstalled = { [unowned self] installed, handle in
+            guard let identity = session.identity else { return }
+            keyRecords.installed(identity.keyBlob, retired: identity.retired, on: installed.host,
+                                 hostID: handle?.destination.flatMap { connect.savedHost($0)?.id })
+        }
+        session.onCommandFinished = { [unowned self] command, handle in
+            let saved = handle.destination.flatMap { connect.savedHost($0) }
+            history.add(command, in: handle, host: saved?.title ?? handle.hostLabel, hostID: saved?.id)
+        }
         PushDelegate.onPush = { [unowned self] userInfo in sync.receivedPush(userInfo) }
         // After the sync is made: the core's first list of trusted keys goes to it.
         session.start()
@@ -102,6 +137,7 @@ final class AppModel {
 
     func becameActive(_ id: String) {
         activeWindow = id
+        forwards.resume()
         session.checkConnections()
         sync.cameForward()
         if let handle = windows[id]?.focused { attention.seen(handle) }
@@ -117,10 +153,17 @@ final class AppModel {
         DispatchQueue.main.asyncAfter(deadline: .now() + saveDelay, execute: work)
     }
 
+    /// The app went to the background: its forwards stop (iOS would suspend their ports) and what it holds is saved.
+    func wentAway() {
+        forwards.suspend()
+        saveNow()
+    }
+
     func saveNow() {
         pendingSave?.cancel()
         pendingSave = nil
         save()
+        history.saveNow()
     }
 
     private func save() {

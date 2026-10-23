@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="width:{{ W }};height:{{ H }};border:{{ bezel }};border-radius:{{ radius }};box-shadow:{{ shadow }};overflow:hidden;position:relative;background:{{ c.bg }};color:{{ c.text }};display:flex;flex-direction:column;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;-webkit-font-smoothing:antialiased;flex:none">
+<sc-if value="{{ isTouch }}" hint-placeholder-val="{{ true }}">
+<div style="height:{{ sbH }};flex:none;display:flex;align-items:{{ sbAlign }};justify-content:space-between;padding:{{ sbPad }};box-sizing:border-box;font-weight:600;font-size:{{ sbFont }};background:{{ sbBg }};position:relative;z-index:5">
+<span>{{ sbTime }}</span>
+<sc-if value="{{ isPhone }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;top:11px;left:50%;transform:translateX(-50%);width:122px;height:35px;border-radius:20px;background:#000"></span></sc-if>
+<span style="display:flex;gap:6px;align-items:center"><span style="display:flex;gap:1.5px;align-items:flex-end;height:11px"><span style="width:3px;height:4px;background:{{ c.text }};border-radius:1px"></span><span style="width:3px;height:6px;background:{{ c.text }};border-radius:1px"></span><span style="width:3px;height:8px;background:{{ c.text }};border-radius:1px"></span><span style="width:3px;height:11px;background:{{ c.text }};border-radius:1px"></span></span><span style="width:24px;height:12px;border-radius:4px;border:1.3px solid {{ c.faint }};box-sizing:border-box;padding:1.5px"><span style="display:block;width:80%;height:100%;background:{{ c.text }};border-radius:1.5px"></span></span></span>
+</div>
+</sc-if>
+
+<sc-if value="{{ notPhone }}" hint-placeholder-val="{{ true }}">
+<div style="flex:1;display:flex;min-height:0;position:relative">
+<sc-if value="{{ backdrop }}" hint-placeholder-val="{{ false }}"><div onClick="{{ toggleSide }}" style="position:absolute;inset:0;background:rgba(0,0,0,.28);z-index:19"></div></sc-if>
+<sc-if value="{{ sideOpen }}" hint-placeholder-val="{{ true }}">
+<div style="width:{{ sideW }};flex:none;background:{{ c.side }};border-right:1px solid {{ c.sep }};display:flex;flex-direction:column;padding:0 10px 12px;box-sizing:border-box;position:{{ sidePos }};top:0;bottom:0;left:0;z-index:20;box-shadow:{{ sideShadow }}">
+<div style="height:{{ sideHeadH }};display:flex;align-items:center;gap:8px;padding:0 4px;flex:none">
+<sc-if value="{{ isMac }}" hint-placeholder-val="{{ false }}"><span style="display:flex;gap:8px;margin-right:auto"><span style="width:12px;height:12px;border-radius:6px;background:#ff5f57"></span><span style="width:12px;height:12px;border-radius:6px;background:#febc2e"></span><span style="width:12px;height:12px;border-radius:6px;background:#28c840"></span></span></sc-if>
+<sc-if value="{{ isIpad }}" hint-placeholder-val="{{ true }}"><span style="font-weight:700;font-size:20px;letter-spacing:-0.01em;margin-right:auto">sdTerm</span></sc-if>
+<div onClick="{{ toggleSide }}" style="width:32px;height:28px;border-radius:7px;display:grid;place-items:center;cursor:pointer" style-hover="background:{{ c.hover }}"><span style="width:17px;height:13px;border:1.6px solid {{ c.tint }};border-radius:3.5px;box-sizing:border-box;display:flex"><span style="width:5px;border-right:1.6px solid {{ c.tint }}"></span></span></div>
+</div>
+<sc-for list="{{ sideSections }}" as="sec" hint-placeholder-count="2">
+<div style="font-size:11px;font-weight:600;color:{{ c.faint }};padding:12px 8px 5px">{{ sec.title }}</div>
+<sc-for list="{{ sec.items }}" as="s" hint-placeholder-count="4">
+<div onClick="{{ s.go }}" style="height:{{ sideRowH }};display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:7px;background:{{ s.bg }};cursor:pointer;font-size:{{ sideFont }};color:{{ s.fg }}" style-hover="background:{{ c.hover }}">
+<span style="width:20px;text-align:center;font:600 13px 'JetBrains Mono',ui-monospace,monospace;color:{{ s.ic }}">{{ s.icon }}</span><span style="flex:1">{{ s.label }}</span><span style="font-size:11.5px;color:{{ c.faint }}">{{ s.count }}</span>
+</div>
+</sc-for>
+</sc-for>
+<div style="flex:1"></div>
+<sc-if value="{{ showTrial }}" hint-placeholder-val="{{ false }}">
+<div style="border-radius:11px;background:{{ c.card }};border:1px solid {{ c.cardBd }};padding:11px 12px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600"><span>Trial</span><span style="color:{{ c.sub }};font-weight:400">12 days left</span></div>
+<div style="height:4px;border-radius:2px;background:{{ c.sep }}"><div style="width:14%;height:100%;border-radius:2px;background:{{ c.tint }}"></div></div>
+<div style="font-size:11px;color:{{ c.sub }};line-height:1.4;text-wrap:pretty">Shells already running keep working after it ends.</div>
+</div>
+</sc-if>
+<div onClick="{{ openSettings }}" style="display:flex;align-items:center;gap:9px;padding:12px 6px 0;cursor:pointer"><span style="width:28px;height:28px;border-radius:14px;background:{{ c.tintSoft }};color:{{ c.tint }};display:grid;place-items:center;font-weight:700;font-size:11.5px">KK</span><div style="display:flex;flex-direction:column;min-width:0"><span style="font-size:13px">{{ deviceName }}</span><span style="font-size:11px;color:{{ syncFg }}">{{ syncText }}</span></div></div>
+</div>
+</sc-if>
+
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;background:{{ c.win }}">
+<sc-if value="{{ isMac }}" hint-placeholder-val="{{ false }}">
+<div style="height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid {{ c.sep }};background:{{ c.chrome }}">
+<sc-if value="{{ sideClosed }}" hint-placeholder-val="{{ false }}"><span style="display:flex;gap:8px;margin-right:6px"><span style="width:12px;height:12px;border-radius:6px;background:#ff5f57"></span><span style="width:12px;height:12px;border-radius:6px;background:#febc2e"></span><span style="width:12px;height:12px;border-radius:6px;background:#28c840"></span></span><div onClick="{{ toggleSide }}" style="width:32px;height:28px;border-radius:7px;display:grid;place-items:center;cursor:pointer" style-hover="background:{{ c.hover }}"><span style="width:17px;height:13px;border:1.6px solid {{ c.sub }};border-radius:3.5px;box-sizing:border-box;display:flex"><span style="width:5px;border-right:1.6px solid {{ c.sub }}"></span></span></div></sc-if>
+<div style="display:flex;flex-direction:column;min-width:0"><span style="font-weight:700;font-size:14px">{{ macTitle }}</span><span style="font-size:11px;color:{{ c.sub }}">{{ macSub }}</span></div>
+<span style="flex:1"></span>
+<div style="width:220px;height:28px;border-radius:7px;background:{{ c.field }};display:flex;align-items:center;gap:7px;padding:0 9px;color:{{ c.faint }};font-size:13px"><span style="width:10px;height:10px;border-radius:5px;border:1.5px solid {{ c.faint }};box-sizing:border-box"></span>Search</div>
+<div onClick="{{ openHostEditor }}" style="width:30px;height:28px;border-radius:7px;display:grid;place-items:center;color:{{ c.sub }};font-size:20px;font-weight:300;cursor:pointer" style-hover="background:{{ c.hover }}">+</div>
+<div onClick="{{ togglePanel }}" style="width:32px;height:28px;border-radius:7px;display:grid;place-items:center;cursor:pointer" style-hover="background:{{ c.hover }}"><span style="width:17px;height:13px;border:1.6px solid {{ panelIc }};border-radius:3.5px;box-sizing:border-box;display:flex;justify-content:flex-end"><span style="width:5px;border-left:1.6px solid {{ panelIc }}"></span></span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isIpad }}" hint-placeholder-val="{{ true }}">
+<div style="height:{{ stripH }};flex:none;display:flex;align-items:center;gap:{{ stripGap }};padding:{{ stripPad }};border-bottom:1px solid {{ c.sep }};background:{{ stripBg }};box-sizing:border-box">
+<sc-if value="{{ ipadClosed }}" hint-placeholder-val="{{ false }}"><div onClick="{{ toggleSide }}" style="width:38px;height:34px;border-radius:9px;display:grid;place-items:center;cursor:pointer;flex:none" style-hover="background:{{ c.hover }}"><span style="width:19px;height:15px;border:1.7px solid {{ c.tint }};border-radius:4px;box-sizing:border-box;display:flex"><span style="width:6px;border-right:1.7px solid {{ c.tint }}"></span></span></div></sc-if>
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
+<div onClick="{{ t.go }}" onContextMenu="{{ t.ctx }}" style="height:{{ tabH }};flex:{{ t.flex }};min-width:0;max-width:{{ t.max }};display:flex;align-items:center;gap:7px;padding:0 10px;border-radius:{{ tabR }};background:{{ t.bg }};color:{{ t.fg }};font-size:{{ tabFont }};cursor:pointer;box-sizing:border-box;border:1px solid {{ t.bd }}" style-hover="background:{{ c.hover }}">
+<span style="width:18px;height:18px;border-radius:5px;background:{{ t.iconBg }};color:{{ t.iconFg }};display:grid;place-items:center;font:700 9.5px 'JetBrains Mono',monospace;flex:none">{{ t.icon }}</span>
+<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1">{{ t.name }}</span>
+<span style="width:7px;height:7px;border-radius:4px;background:{{ t.dot }};flex:none"></span>
+</div>
+</sc-for>
+<div style="width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:{{ c.sub }};font-size:20px;font-weight:300;flex:none">+</div>
+<sc-if value="{{ isIpad }}" hint-placeholder-val="{{ true }}">
+<span style="flex:1"></span>
+<sc-if value="{{ vTerm }}" hint-placeholder-val="{{ false }}"><div onClick="{{ toggleTermMenu }}" style="width:38px;height:34px;border-radius:9px;display:grid;place-items:center;cursor:pointer;flex:none;color:{{ c.tint }};font-size:13px;letter-spacing:1px" style-hover="background:{{ c.hover }}">•••</div></sc-if>
+<sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}"><div onClick="{{ togglePanel }}" style="width:38px;height:34px;border-radius:9px;display:grid;place-items:center;cursor:pointer;flex:none" style-hover="background:{{ c.hover }}"><span style="width:19px;height:15px;border:1.7px solid {{ panelIc }};border-radius:4px;box-sizing:border-box;display:flex;justify-content:flex-end"><span style="width:6px;border-left:1.7px solid {{ panelIc }}"></span></span></div></sc-if>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ isMac }}" hint-placeholder-val="{{ false }}">
+<div style="height:30px;flex:none;display:flex;background:{{ c.macTabBar }};border-bottom:1px solid {{ c.sep }}">
+<sc-for list="{{ macTabs }}" as="t" hint-placeholder-count="5">
+<div onClick="{{ t.go }}" onContextMenu="{{ t.ctx }}" style="flex:1;min-width:0;display:flex;align-items:center;gap:4px;padding:0 6px;background:{{ t.bg }};border-left:1px solid {{ c.sep }};color:{{ t.fg }};font-size:12px;cursor:default" style-hover="background:{{ t.hoverBg }}">
+<span style="width:16px;height:16px;border-radius:4px;display:grid;place-items:center;color:{{ c.sub }};font-size:9px;opacity:{{ t.closeOp }};flex:none">✕</span>
+<span style="flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px"><span style="width:14px;height:14px;border-radius:4px;background:{{ t.iconBg }};color:{{ t.iconFg }};display:grid;place-items:center;font:700 8px 'JetBrains Mono',monospace;flex:none">{{ t.icon }}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:{{ t.fw }}">{{ t.name }}</span></span>
+<span style="width:16px;display:grid;place-items:center;flex:none"><span style="width:7px;height:7px;border-radius:4px;background:{{ t.dot }}"></span></span>
+</div>
+</sc-for>
+<div style="width:30px;flex:none;display:grid;place-items:center;border-left:1px solid {{ c.sep }};color:{{ c.sub }};font-size:16px;font-weight:300">+</div>
+</div>
+</sc-if>
+<sc-if value="{{ vHosts }}" hint-placeholder-val="{{ true }}">
+<div style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:18px 22px 24px;display:flex;flex-direction:column;gap:22px;background:{{ c.bg }}">
+<sc-if value="{{ isIpad }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:center;gap:10px">
+<div style="flex:1;height:38px;border-radius:10px;background:{{ c.field }};display:flex;align-items:center;gap:8px;padding:0 12px;color:{{ c.faint }};font-size:14.5px"><span style="width:12px;height:12px;border-radius:6px;border:1.6px solid {{ c.faint }};box-sizing:border-box"></span>Search hosts, shells, folders</div>
+<div style="height:38px;padding:0 14px;border-radius:10px;background:{{ c.field }};display:flex;align-items:center;font-size:14px;color:{{ c.sub }}">Last used ⌄</div>
+<div onClick="{{ openHostEditor }}" style="height:38px;padding:0 16px;border-radius:10px;background:{{ c.tint }};color:{{ c.onTint }};display:flex;align-items:center;font-size:14.5px;font-weight:600;cursor:pointer">+ New Host</div>
+</div>
+</sc-if>
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:12px;font-weight:600;color:{{ c.sub }};letter-spacing:.04em">RUNNING</span><span style="font-size:12px;color:{{ c.faint }}">open here: its screen · elsewhere: what runs in it</span></div>
+<sc-if value="{{ emptyRunning }}" hint-placeholder-val="{{ false }}">
+<div style="min-height:88px;border-radius:14px;border:1.5px dashed {{ c.cardBd }};display:flex;align-items:center;gap:16px;padding:16px 22px;box-sizing:border-box">
+<span style="width:40px;height:40px;border-radius:11px;background:{{ c.field }};color:{{ c.faint }};display:grid;place-items:center;font:700 14px 'JetBrains Mono',monospace;flex:none">$_</span>
+<div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:14px;font-weight:600">No shells running</span><span style="font-size:12.5px;color:{{ c.sub }};line-height:1.4;text-wrap:pretty">Shells you open on a host that keeps them show here, and stay here after you leave.</span></div>
+</div>
+</sc-if>
+<sc-if value="{{ hasRunning }}" hint-placeholder-val="{{ true }}">
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:62px;grid-auto-flow:dense;gap:12px">
+<sc-for list="{{ running }}" as="r" hint-placeholder-count="3">
+<div onClick="{{ r.go }}" style="grid-row:span {{ r.span }};border-radius:14px;background:{{ r.cardBg }};border:1px solid {{ r.bd }};overflow:hidden;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-end" style-hover="border-color:{{ c.tint }}">
+<sc-if value="{{ r.open }}" hint-placeholder-val="{{ true }}"><div style="flex:1;min-height:0;background:{{ c.termBg }};border-bottom:1px solid {{ c.sep }};padding:9px 11px;font:9.5px/1.6 'JetBrains Mono',monospace;color:{{ c.termDim }};overflow:hidden;box-sizing:border-box">
+<sc-for list="{{ r.lines }}" as="l" hint-placeholder-count="4"><div style="white-space:nowrap;overflow:hidden">{{ l }}</div></sc-for>
+</div>
+</sc-if>
+<div style="padding:10px 12px;display:flex;align-items:center;gap:10px;flex:none">
+<span style="width:8px;height:8px;border-radius:4px;background:{{ r.dot }};flex:none"></span>
+<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">{{ r.name }}</div><div style="font:11px 'JetBrains Mono',monospace;color:{{ c.sub }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.sub }}</div></div>
+<span style="font-size:12px;font-weight:600;color:{{ r.stateFg }};white-space:nowrap">{{ r.state }}</span>
+</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:baseline;justify-content:space-between"><span style="font-size:12px;font-weight:600;color:{{ c.sub }};letter-spacing:.04em">GROUPS</span><span onClick="{{ openGroupEditor }}" style="font-size:12.5px;color:{{ c.tint }};font-weight:500;cursor:pointer">New Group</span></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="4">
+<div onClick="{{ g.go }}" style="position:relative;cursor:pointer;height:56px;border-radius:12px;background:{{ g.gbg }};border:1px solid {{ g.gbd }};display:flex;align-items:center;gap:11px;padding:0 12px;min-width:0">
+<span style="width:32px;height:32px;border-radius:9px;background:{{ g.tileBg }};display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:8px;box-sizing:border-box;flex:none"><span style="background:{{ g.tileFg }};border-radius:2px"></span><span style="background:{{ g.tileFg }};opacity:.4;border-radius:2px"></span><span style="background:{{ g.tileFg }};opacity:.4;border-radius:2px"></span><span style="background:{{ g.tileFg }};border-radius:2px"></span></span>
+<div style="min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap">{{ g.name }}</div><div style="font-size:11.5px;color:{{ c.sub }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ g.sub }}</div></div>
+<sc-if value="{{ g.drop }}" hint-placeholder-val="{{ false }}"><span style="margin-left:auto;font-size:11.5px;font-weight:600;color:{{ c.tint }};white-space:nowrap">Move here</span><div style="position:absolute;left:52px;top:30px;width:220px;height:56px;border-radius:12px;background:{{ c.card }};border:1px solid {{ c.cardBd }};box-shadow:0 16px 32px rgba(0,0,0,.28);transform:rotate(-2.5deg);display:flex;align-items:center;gap:10px;padding:0 12px;z-index:5;box-sizing:border-box"><span style="width:32px;height:32px;border-radius:9px;background:{{ dragTile.tileBg }};color:{{ dragTile.tileFg }};display:grid;place-items:center;font:700 12px 'JetBrains Mono',monospace">L</span><div><div style="font-size:13.5px;font-weight:500">build-01</div><div style="font-size:11px;color:{{ c.sub }}">ci · via bastion</div></div></div></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<span style="font-size:12px;font-weight:600;color:{{ c.sub }};letter-spacing:.04em">HOSTS</span>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<sc-for list="{{ hostGrid }}" as="h" hint-placeholder-count="9">
+<div onClick="{{ h.go }}" style="position:relative;height:60px;border-radius:12px;background:{{ c.card }};border:1px solid {{ c.cardBd }};display:flex;align-items:center;gap:11px;padding:0 10px 0 12px;cursor:pointer;min-width:0" style-hover="border-color:{{ c.tint }}">
+<span style="width:36px;height:36px;border-radius:10px;background:{{ h.tileBg }};color:{{ h.tileFg }};display:grid;place-items:center;font:700 13px 'JetBrains Mono',monospace;flex:none;position:relative">{{ h.mono }}<sc-if value="{{ h.keeper }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;right:-3px;bottom:-3px;width:11px;height:11px;border-radius:6px;background:{{ c.tint }};border:2.5px solid {{ c.card }}"></span></sc-if></span>
+<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</div><div style="font-size:11.5px;color:{{ h.subFg }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.sub }}</div></div>
+<span onClick="{{ h.more }}" style="color:{{ c.faint }};font-size:14px;letter-spacing:1px;padding:6px 5px;border-radius:6px;cursor:pointer" style-hover="background:{{ c.hover }}">•••</span>
+<sc-if value="{{ h.menuOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;top:46px;right:-4px;width:240px;z-index:40;border-radius:12px;background:{{ c.menu }};box-shadow:{{ c.menuShadow }};padding:5px;display:flex;flex-direction:column;font-size:13.5px;color:{{ c.text }};cursor:default">
+<sc-for list="{{ h.menu }}" as="m" hint-placeholder-count="6">
+<sc-if value="{{ m.sep }}" hint-placeholder-val="{{ false }}"><div style="height:1px;background:{{ c.sep }};margin:4px 8px"></div></sc-if>
+<div onClick="{{ m.go }}" style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;color:{{ m.fg }};cursor:pointer" style-hover="background:{{ c.hover }}"><span style="width:14px;text-align:center;color:{{ c.tint }};font-size:12px">{{ m.check }}</span><span style="flex:1">{{ m.label }}</span><span style="color:{{ c.faint }};font-size:12px">{{ m.key }}</span></div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+<sc-if value="{{ isMac }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:12px;font-weight:600;color:{{ c.sub }};letter-spacing:.04em">FROM ~/.SSH/CONFIG</span><span style="font-size:12px;color:{{ c.faint }}">read from the file, never written · not synced</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<sc-for list="{{ sshHosts }}" as="h" hint-placeholder-count="3">
+<div style="height:60px;border-radius:12px;border:1px dashed {{ c.cardBd }};display:flex;align-items:center;gap:11px;padding:0 10px 0 12px;min-width:0" style-hover="background:{{ c.hover }}">
+<span style="width:36px;height:36px;border-radius:10px;background:{{ h.tileBg }};color:{{ h.tileFg }};display:grid;place-items:center;font:700 13px 'JetBrains Mono',monospace;flex:none">{{ h.mono }}</span>
+<div style="flex:1;min-width:0"><div style="font:500 13px 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</div><div style="font-size:11.5px;color:{{ c.sub }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.sub }}</div></div>
+<span style="font:600 9.5px 'JetBrains Mono',monospace;color:{{ c.faint }};padding:2px 6px;border-radius:4px;border:1px solid {{ c.cardBd }};flex:none">config</span>
+<span style="color:{{ c.faint }};font-size:14px;letter-spacing:1px">•••</span>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ vLib }}" hint-placeholder-val="{{ false }}">
+<dc-import name="SdTermLib" view="{{ libView }}" device="{{ dev }}" c="{{ c }}" dark="{{ dark }}" empty="{{ empty }}" icloud="{{ icloud }}" on-nav="{{ nav }}" on-sheet="{{ openSheet }}" style="flex:1;min-height:0;display:flex;flex-direction:column" hint-size="100%,100%"></dc-import>
+</sc-if>
+<sc-if value="{{ vTerm }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:flex;min-height:0;background:{{ c.termBg }}">
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+<div style="flex:1;padding:14px 18px 12px 0;font-size:{{ termFont }};line-height:1.62;font-family:'JetBrains Mono',ui-monospace,monospace;color:{{ c.termFg }};opacity:{{ termOp }};overflow:hidden;display:grid;grid-template-columns:62px minmax(0,1fr);align-content:start">
+<span style="text-align:right;padding-right:12px;color:{{ c.tint }};font-size:10.5px">✓ 0.4s</span><span><span style="color:{{ c.tint }}">~/comfy-pipeline</span> <span style="color:{{ c.termDim }}">main</span> $ git pull --rebase</span>
+<span></span><span style="color:{{ c.termDim }}">Updating 3f2a91c..8b0de44  Fast-forward</span>
+<span></span><span style="color:{{ c.termDim }}"> nodes/tile_sampler.py | 22 <span style="color:{{ c.tint }}">++++++</span><span style="color:{{ c.red }}">--</span></span>
+<span style="text-align:right;padding-right:12px;color:{{ c.red }};font-size:10.5px;margin-top:10px">✗ 3.2s</span><span style="margin-top:10px"><span style="color:{{ c.tint }}">~/comfy-pipeline</span> <span style="color:{{ c.termDim }}">main</span> $ python -m pytest tests/test_tiles.py -q</span>
+<span></span><span><span style="color:{{ c.red }}">F</span>....</span>
+<span></span><span style="color:{{ c.red }}">E   AssertionError: overlap 64 != 80</span>
+<span></span><span style="color:{{ c.termDim }}">1 failed, 4 passed in 3.18s</span>
+<span style="text-align:right;padding-right:12px;color:{{ c.amber }};font-size:10.5px;margin-top:10px">● 6m</span><span style="margin-top:10px"><span style="color:{{ c.tint }}">~/comfy-pipeline</span> <span style="color:{{ c.termDim }}">main</span> $ claude</span>
+<span></span><span style="margin-top:4px">Read <span style="color:{{ c.tint }}">tests/test_tiles.py</span>, <span style="color:{{ c.tint }}">nodes/tile_sampler.py</span></span>
+<span></span><span>The test expects overlap = round(tile × 0.156).</span>
+<span></span><span>Edited tile_sampler.py <span style="color:{{ c.termDim }}">+3 −1</span>. Tests pass now.</span>
+<span></span><span style="margin-top:8px">Run the upscale test on the 4090? It needs ~11 GB</span>
+<span></span><span>VRAM and train.py holds 14 GB of 24.</span>
+<span></span><span style="margin-top:10px;border:1px solid {{ c.amberBd }};background:{{ c.amberSoft }};border-radius:8px;padding:9px 13px;max-width:440px;display:flex;flex-direction:column"><span style="color:{{ c.amber }};font-weight:500">❯ 1. Yes, run it</span><span>  2. Wait until train.py ends</span><span>  3. No, show me the command</span></span>
+<span></span><span style="margin-top:8px;display:flex;align-items:center;gap:6px"><span style="color:{{ c.amber }}">›</span><span style="width:8px;height:16px;background:{{ c.termFg }};opacity:.8"></span></span>
+</div>
+<sc-if value="{{ showTransfer }}" hint-placeholder-val="{{ false }}">
+<div style="flex:none;display:flex;flex-direction:column;border-top:1px solid {{ c.sep }};background:{{ c.status }}">
+<sc-for list="{{ transfers }}" as="x" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;padding:7px 14px;font-size:12px;border-top:{{ x.border }}">
+<span style="font:700 11px 'JetBrains Mono',monospace;color:{{ x.col }};width:10px;flex:none">{{ x.dir }}</span>
+<span style="font:12px 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto">{{ x.name }}</span>
+<div style="flex:1;min-width:36px;height:4px;border-radius:2px;background:{{ c.sep }}"><div style="width:{{ x.pct }};height:100%;border-radius:2px;background:{{ x.col }}"></div></div>
+<span style="color:{{ x.metaFg }};white-space:nowrap;flex:none">{{ x.meta }}</span>
+<span style="color:{{ c.tint }};font-weight:600;flex:none">{{ x.action }}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ hasBanner }}" hint-placeholder-val="{{ false }}">
+<div style="flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:11px 14px;background:{{ banner.bg }};border-top:1px solid {{ banner.bd }}">
+<span style="width:26px;height:26px;border-radius:13px;background:{{ banner.iconBg }};color:{{ banner.iconFg }};display:grid;place-items:center;font:700 12px 'JetBrains Mono',monospace;flex:none">{{ banner.icon }}</span>
+<div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:2px;font-family:-apple-system,sans-serif"><span style="font-size:13.5px;font-weight:600;color:{{ c.text }}">{{ banner.title }}</span><span style="color:{{ c.sub }};font-size:12px;line-height:1.4;text-wrap:pretty">{{ banner.detail }}</span></div>
+<div style="display:flex;gap:8px;margin-left:auto">
+<sc-for list="{{ banner.actions }}" as="a" hint-placeholder-count="1"><div style="height:30px;padding:0 12px;border-radius:8px;background:{{ a.bg }};color:{{ a.fg }};display:flex;align-items:center;font-size:12.5px;font-weight:600;white-space:nowrap;font-family:-apple-system,sans-serif;cursor:pointer">{{ a.label }}</div></sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ noBanner }}" hint-placeholder-val="{{ true }}">
+<div style="height:28px;display:flex;align-items:center;gap:10px;padding:0 14px;font:11px 'JetBrains Mono',monospace;color:{{ c.sub }};background:{{ c.status }};border-top:1px solid {{ c.sep }};flex:none;white-space:nowrap;overflow:hidden"><span style="width:6px;height:6px;border-radius:3px;background:{{ c.amber }};flex:none"></span><span style="color:{{ c.amber }}">waiting</span><span style="color:{{ c.faint }}">│</span>keeper on gpu-box<span style="color:{{ c.faint }}">│</span>main<span style="color:{{ c.faint }}">│</span>:8188 :6006<span style="flex:1"></span>142 × 38</div>
+</sc-if>
+<sc-if value="{{ keyRowShown }}" hint-placeholder-val="{{ false }}">
+<div style="height:50px;display:flex;gap:7px;align-items:center;padding:0 10px;background:{{ c.krBg }};overflow:hidden;flex:none;border-top:1px solid {{ c.sep }}">
+<sc-for list="{{ keys }}" as="k" hint-placeholder-count="12">
+<div onClick="{{ k.tap }}" style="flex:none;min-width:{{ k.w }};height:36px;padding:0 10px;box-sizing:border-box;border-radius:8px;background:{{ k.bg }};color:{{ k.fg }};display:grid;place-items:center;font:500 13.5px 'JetBrains Mono',monospace;cursor:pointer;box-shadow:{{ c.keyShadow }}">{{ k.label }}</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ kbShown }}" hint-placeholder-val="{{ false }}">
+<div style="flex:none;background:{{ c.kbBg }};padding:10px 6px 34px;display:flex;flex-direction:column;gap:12px">
+<sc-for list="{{ kbRows }}" as="row" hint-placeholder-count="4">
+<div style="display:flex;gap:9px;padding:0 4px">
+<sc-for list="{{ row.keys }}" as="k" hint-placeholder-count="10">
+<div style="flex:{{ k.f }};height:58px;border-radius:7px;background:{{ k.bg }};box-shadow:{{ k.sh }};display:grid;place-items:center;font-size:{{ k.fs }};color:{{ c.keyFg }}">{{ k.l }}</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{ showPanel }}" hint-placeholder-val="{{ false }}">
+<div style="width:310px;flex:none;background:{{ c.side }};border-left:1px solid {{ c.sep }};display:flex;flex-direction:column;min-height:0;color:{{ c.text }}">
+<div style="height:46px;display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid {{ c.sep }};flex:none">
+<sc-for list="{{ panelTabs }}" as="p" hint-placeholder-count="3">
+<div onClick="{{ p.go }}" style="height:30px;padding:0 10px;border-radius:8px;background:{{ p.bg }};color:{{ p.fg }};display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;cursor:pointer"><span style="font:700 11.5px 'JetBrains Mono',monospace">{{ p.icon }}</span>{{ p.label }}</div>
+</sc-for>
+</div>
+<sc-if value="{{ pSnipEmpty }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center">
+<span style="width:44px;height:44px;border-radius:12px;background:{{ c.tintSoft }};color:{{ c.tint }};display:grid;place-items:center;font:700 14px 'JetBrains Mono',monospace">{ }</span>
+<span style="font-size:14px;font-weight:600">No snippets for gpu-box</span>
+<span style="font-size:12.5px;color:{{ c.sub }};line-height:1.45;text-wrap:pretty">Save a command you type often, then run it from here.</span>
+<span onClick="{{ openSnippetEditor }}" style="height:32px;padding:0 14px;border-radius:8px;background:{{ c.tint }};color:{{ c.onTint }};display:flex;align-items:center;font-size:13px;font-weight:600;cursor:pointer;margin-top:4px">New Snippet</span>
+</div>
+</sc-if>
+<sc-if value="{{ pSnipFull }}" hint-placeholder-val="{{ true }}">
+<div style="flex:1;overflow:hidden;padding:12px;display:flex;flex-direction:column;gap:8px">
+<div style="height:32px;border-radius:8px;background:{{ c.field }};display:flex;align-items:center;gap:8px;padding:0 10px;color:{{ c.faint }};font-size:13px;margin-bottom:4px"><span style="width:10px;height:10px;border-radius:5px;border:1.5px solid {{ c.faint }};box-sizing:border-box"></span>Search snippets</div>
+<sc-for list="{{ snips }}" as="s" hint-placeholder-count="5">
+<div onClick="{{ s.go }}" style="border-radius:11px;background:{{ s.bg }};border:1px solid {{ s.bd }};overflow:hidden;cursor:pointer">
+<div style="display:flex;gap:10px;padding:9px 11px;align-items:center">
+<span style="width:28px;height:28px;border-radius:7px;background:{{ c.tintSoft }};color:{{ c.tint }};display:grid;place-items:center;font:700 10.5px 'JetBrains Mono',monospace;flex:none">{ }</span>
+<div style="min-width:0;flex:1"><div style="font-size:13px;font-weight:500;color:{{ s.titleFg }}">{{ s.name }}</div><div style="font:10.5px 'JetBrains Mono',monospace;color:{{ c.faint }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.g }} · {{ s.preview }}</div></div>
+</div>
+<sc-if value="{{ s.open }}" hint-placeholder-val="{{ false }}">
+<div style="margin:0 8px;padding:9px 11px;border-radius:8px;background:{{ c.termBg }};font:11.5px/1.6 'JetBrains Mono',monospace;color:{{ c.termFg }};white-space:pre-wrap">{{ s.code }}</div>
+<div style="display:flex;gap:6px;padding:8px">
+<span style="flex:1;height:30px;border-radius:8px;background:{{ c.tint }};color:{{ c.onTint }};display:grid;place-items:center;font-size:12.5px;font-weight:600">▶ Run</span>
+<span style="flex:1;height:30px;border-radius:8px;background:{{ c.field }};display:grid;place-items:center;font-size:12.5px">Paste</span>
+<span style="flex:1;height:30px;border-radius:8px;background:{{ c.field }};display:grid;place-items:center;font-size:12.5px">Edit</span>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ pHist }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;overflow:hidden;padding:8px 12px;display:flex;flex-direction:column">
+<div style="font-size:11.5px;color:{{ c.faint }};padding:4px 4px 8px">Commands in this shell, from shell integration</div>
+<sc-for list="{{ history }}" as="h" hint-placeholder-count="6">
+<div style="display:flex;gap:10px;padding:9px 4px;border-bottom:1px solid {{ c.sep }};align-items:flex-start">
+<span style="font:700 11px 'JetBrains Mono',monospace;color:{{ h.col }};width:12px;padding-top:2px">{{ h.m }}</span>
+<div style="flex:1;min-width:0"><div style="font:12px 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.cmd }}</div><div style="font-size:11px;color:{{ c.faint }}">{{ h.meta }}</div></div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ pInfo }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;overflow:hidden;padding:12px;display:flex;flex-direction:column;gap:12px">
+<div style="border-radius:11px;background:{{ c.card }};border:1px solid {{ c.cardBd }};overflow:hidden">
+<sc-for list="{{ info }}" as="i" hint-placeholder-count="6">
+<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-bottom:1px solid {{ c.sep }};font-size:12.5px"><span style="color:{{ c.sub }}">{{ i.k }}</span><span style="font:11.5px 'JetBrains Mono',monospace;text-align:right">{{ i.v }}</span></div>
+</sc-for>
+</div>
+<div style="font-size:11px;font-weight:600;color:{{ c.sub }};padding:0 4px;letter-spacing:.04em">LISTENING PORTS</div>
+<div style="border-radius:11px;background:{{ c.card }};border:1px solid {{ c.cardBd }};overflow:hidden">
+<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid {{ c.sep }}"><span style="font:600 12.5px 'JetBrains Mono',monospace;color:{{ c.tint }}">:8188</span><span style="font-size:12.5px;flex:1">ComfyUI</span><span style="font-size:12px;color:{{ c.tint }}">Forward</span></div>
+<div style="display:flex;align-items:center;gap:10px;padding:10px 12px"><span style="font:600 12.5px 'JetBrains Mono',monospace;color:{{ c.tint }}">:6006</span><span style="font-size:12.5px;flex:1">tensorboard</span><span style="font-size:12px;color:{{ c.tint }}">Forward</span></div>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ vFiles }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:flex;flex-direction:column;min-height:0;background:{{ c.bg }}">
+<div style="height:52px;display:flex;align-items:center;gap:9px;padding:0 20px;flex:none">
+<span style="font-size:14px;color:{{ c.sub }}">gpu-box</span><span style="color:{{ c.faint }}">›</span><span style="font-size:14px;color:{{ c.sub }}">home</span><span style="color:{{ c.faint }}">›</span><span style="font-size:14px;color:{{ c.tint }};font-weight:600">stan</span>
+<span style="flex:1"></span>
+<div style="width:220px;height:32px;border-radius:8px;background:{{ c.field }};display:flex;align-items:center;gap:8px;padding:0 10px;color:{{ c.faint }};font-size:13px"><span style="width:10px;height:10px;border-radius:5px;border:1.5px solid {{ c.faint }};box-sizing:border-box"></span>Search in stan</div>
+<div style="height:32px;padding:0 12px;border-radius:8px;background:{{ c.tint }};color:{{ c.onTint }};display:flex;align-items:center;font-size:13px;font-weight:600">↑ Upload</div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 120px 80px 150px;gap:0 14px;padding:4px 34px 8px;font-size:11.5px;color:{{ c.faint }};flex:none"><span>Name</span><span>Permissions</span><span style="text-align:right">Size</span><span style="text-align:right">Modified</span></div>
+<div style="flex:1;overflow:hidden;margin:0 20px;border-radius:12px;background:{{ c.card }};border:1px solid {{ c.cardBd }}">
+<sc-for list="{{ files }}" as="f" hint-placeholder-count="9">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 120px 80px 150px;gap:0 14px;align-items:center;padding:0 14px;height:44px;border-top:{{ f.border }};background:{{ f.bg }}" style-hover="background:{{ c.hover }}">
+<span style="display:flex;align-items:center;gap:11px;min-width:0"><span style="width:26px;height:20px;border-radius:4px;background:{{ f.iconBg }};color:{{ f.iconFg }};display:grid;place-items:center;font:700 7.5px 'JetBrains Mono',monospace;flex:none">{{ f.icon }}</span><span style="font-size:13.5px;color:{{ f.fg }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ f.name }}</span></span>
+<span style="font:11px 'JetBrains Mono',monospace;color:{{ c.faint }}">{{ f.perm }}</span>
+<span style="font-size:12px;color:{{ c.sub }};text-align:right">{{ f.size }}</span>
+<span style="font-size:12px;color:{{ c.sub }};text-align:right">{{ f.date }}</span>
+</div>
+</sc-for>
+</div>
+<div style="margin:12px 20px 16px;border-radius:12px;background:{{ c.card }};border:1px solid {{ c.cardBd }};padding:10px 14px;display:flex;align-items:center;gap:14px;flex:none">
+<span style="font:700 12px 'JetBrains Mono',monospace;color:{{ c.tint }}">↑</span>
+<div style="flex:1;display:flex;flex-direction:column;gap:5px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>IMG_2041.jpg → ~/Downloads</span><span style="color:{{ c.sub }}">3.1 of 4.8 MB · 64%</span></div><div style="height:4px;border-radius:2px;background:{{ c.sep }}"><div style="width:64%;height:100%;border-radius:2px;background:{{ c.tint }}"></div></div></div>
+<span style="font-size:13px;color:{{ c.tint }}">Cancel</span>
+</div>
+</div>
+</sc-if>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ phoneHosts }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 16px 0"><span style="color:{{ c.tint }};font-size:17px">Edit</span><span style="width:32px;height:32px;border-radius:16px;background:{{ c.field }};display:grid;place-items:center;color:{{ c.tint }};font-size:22px;font-weight:300">+</span></div>
+<div style="padding:2px 20px 10px;font-weight:700;font-size:34px;letter-spacing:-0.02em">Hosts</div>
+<div style="margin:0 16px 12px;height:36px;border-radius:10px;background:{{ c.field }};display:flex;align-items:center;gap:8px;padding:0 10px;color:{{ c.faint }};font-size:16px"><span style="width:12px;height:12px;border-radius:6px;border:1.6px solid {{ c.faint }};box-sizing:border-box"></span>Search</div>
+<div style="padding:4px 32px 7px;color:{{ c.sub }};font-size:13px">RUNNING</div>
+<div style="margin:0 16px 18px;border-radius:12px;background:{{ c.card }};overflow:hidden;flex:none">
+<sc-for list="{{ running }}" as="r" hint-placeholder-count="3">
+<div onClick="{{ r.go }}" style="display:flex;gap:12px;padding:10px 14px;align-items:center;cursor:pointer;background:{{ r.cardBg }};border-bottom:.5px solid {{ c.sep }}">
+<span style="width:8px;height:8px;border-radius:4px;background:{{ r.dot }};flex:none;margin:0 4px"></span>
+<div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600">{{ r.name }}</div><div style="font:12px 'JetBrains Mono',monospace;color:{{ c.sub }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.sub }}</div></div>
+<span style="font-size:13px;font-weight:600;color:{{ r.stateFg }}">{{ r.state }}</span>
+</div>
+</sc-for>
+</div>
+<div style="padding:0 32px 7px;color:{{ c.sub }};font-size:13px">HOSTS</div>
+<div style="margin:0 16px;border-radius:12px;background:{{ c.card }};overflow:hidden">
+<sc-for list="{{ hostGrid }}" as="h" hint-placeholder-count="6">
+<div onClick="{{ h.go }}" style="display:flex;align-items:center;gap:12px;padding:9px 14px;border-top:{{ h.border }};cursor:pointer">
+<span style="width:36px;height:36px;border-radius:10px;background:{{ h.tileBg }};color:{{ h.tileFg }};display:grid;place-items:center;font:700 13px 'JetBrains Mono',monospace;flex:none;position:relative">{{ h.mono }}<sc-if value="{{ h.keeper }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;right:-3px;bottom:-3px;width:11px;height:11px;border-radius:6px;background:{{ c.tint }};border:2.5px solid {{ c.card }}"></span></sc-if></span>
+<div style="flex:1;min-width:0"><div style="font-size:16px">{{ h.name }}</div><div style="font-size:12.5px;color:{{ h.subFg }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.sub }}</div></div>
+<span style="color:{{ c.faint }};font-size:18px">›</span>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ phoneFiles }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 12px 0"><span onClick="{{ goHosts }}" style="color:{{ c.tint }};font-size:17px;display:flex;align-items:center;gap:2px;cursor:pointer"><span style="font-size:26px;line-height:1;margin-top:-3px">‹</span>home</span><span style="display:flex;gap:8px"><span style="width:32px;height:32px;border-radius:16px;background:{{ c.field }};display:grid;place-items:center;color:{{ c.tint }};font-size:15px">↑</span><span style="width:32px;height:32px;border-radius:16px;background:{{ c.field }};display:grid;place-items:center;color:{{ c.tint }};font-size:12px;letter-spacing:1px">•••</span></span></div>
+<div style="padding:2px 20px 0;font-weight:700;font-size:34px;letter-spacing:-0.02em">stan</div>
+<div style="padding:0 20px 12px;font:12px 'JetBrains Mono',monospace;color:{{ c.sub }}">gpu-box · /home/stan · 9 items</div>
+<div style="margin:0 16px;border-radius:12px;background:{{ c.card }};overflow:hidden">
+<sc-for list="{{ files }}" as="f" hint-placeholder-count="9">
+<div style="display:flex;align-items:center;gap:12px;padding:8px 14px;border-top:{{ f.border }}">
+<span style="width:32px;height:26px;border-radius:5px;background:{{ f.iconBg }};color:{{ f.iconFg }};display:grid;place-items:center;font:700 8px 'JetBrains Mono',monospace;flex:none">{{ f.icon }}</span>
+<div style="flex:1;min-width:0"><div style="font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ f.name }}</div><div style="font:11px 'JetBrains Mono',monospace;color:{{ c.sub }}">{{ f.perm }}  {{ f.meta }}</div></div>
+</div>
+</sc-for>
+</div>
+<div style="margin:12px 16px 0;border-radius:14px;background:{{ c.card }};padding:11px 14px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;font-size:13.5px"><span>Uploading IMG_2041.jpg</span><span style="color:{{ c.tint }}">Cancel</span></div>
+<div style="height:4px;border-radius:2px;background:{{ c.sep }}"><div style="width:64%;height:100%;border-radius:2px;background:{{ c.tint }}"></div></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ phoneTerm }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;min-height:0;display:flex;flex-direction:column;background:{{ c.termBg }}">
+<div style="height:48px;display:flex;align-items:center;gap:8px;padding:0 10px;background:{{ c.chrome }};border-bottom:.5px solid {{ c.sep }};flex:none">
+<div onClick="{{ goHosts }}" style="display:flex;align-items:center;gap:2px;color:{{ c.tint }};font-size:17px;cursor:pointer;width:76px"><span style="font-size:26px;line-height:1;margin-top:-3px">‹</span>Hosts</div>
+<div style="flex:1;text-align:center;min-width:0"><div style="font-weight:600;font-size:15px">claude</div><div style="font:11px 'JetBrains Mono',monospace;color:{{ c.sub }}">gpu-box · keeper</div></div>
+<div style="width:76px;display:flex;justify-content:flex-end;gap:8px;align-items:center"><div onClick="{{ toggleTermMenu }}" style="width:28px;height:28px;border-radius:14px;background:{{ c.field }};display:grid;place-items:center;color:{{ c.tint }};font-size:10px;letter-spacing:1px;cursor:pointer;flex:none">•••</div><div onClick="{{ goSwitcher }}" style="cursor:pointer;height:28px;min-width:28px;padding:0 7px;box-sizing:border-box;border-radius:7px;border:1.6px solid {{ c.text }};display:grid;place-items:center;font-size:12px;font-weight:600;position:relative">4<span style="position:absolute;top:-4px;right:-4px;width:9px;height:9px;border-radius:5px;background:{{ c.amber }};border:2px solid {{ c.chrome }}"></span></div></div>
+</div>
+<div style="height:40px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;background:{{ c.chrome }};border-bottom:.5px solid {{ c.sep }}">
+<sc-for list="{{ panes }}" as="p" hint-placeholder-count="2">
+<div onClick="{{ p.go }}" style="height:28px;padding:0 11px;border-radius:14px;background:{{ p.bg }};color:{{ p.fg }};display:flex;align-items:center;gap:6px;font:12px 'JetBrains Mono',monospace;cursor:pointer;white-space:nowrap"><span style="width:6px;height:6px;border-radius:3px;background:{{ p.dot }}"></span>{{ p.label }}</div>
+</sc-for>
+<span style="margin-left:auto;font-size:11.5px;color:{{ c.faint }}">swipe to move</span>
+</div>
+<div style="flex:1;min-height:0;overflow:hidden;padding:10px 12px;font:11.5px/1.55 'JetBrains Mono',ui-monospace,monospace;color:{{ c.termFg }};display:flex;flex-direction:column;justify-content:flex-end">
+<div style="color:{{ c.red }}">E   AssertionError: overlap 64 != 80</div>
+<div style="color:{{ c.termDim }}">1 failed, 4 passed in 3.18s</div>
+<div style="margin-top:8px"><span style="color:{{ c.tint }}">~/comfy-pipeline</span> <span style="color:{{ c.termDim }}">main</span> $ claude</div>
+<div style="margin-top:4px">Read <span style="color:{{ c.tint }}">tests/test_tiles.py</span></div>
+<div>Edited tile_sampler.py <span style="color:{{ c.termDim }}">+3 −1</span>. Tests pass.</div>
+<div style="margin-top:6px">Run the upscale test on the 4090? It needs ~11 GB and train.py holds 14 GB of 24.</div>
+<div style="margin-top:8px;border:1px solid {{ c.amberBd }};background:{{ c.amberSoft }};border-radius:7px;padding:8px 10px;display:flex;flex-direction:column"><span style="color:{{ c.amber }};font-weight:500">❯ 1. Yes, run it</span><span>  2. Wait until train.py ends</span><span>  3. No, show me the command</span></div>
+<div style="margin-top:8px;display:flex;align-items:center;gap:5px"><span style="color:{{ c.amber }}">›</span><span style="width:7px;height:14px;background:{{ c.termFg }};opacity:.8"></span></div>
+</div>
+<sc-if value="{{ showTransfer }}" hint-placeholder-val="{{ false }}">
+<div style="flex:none;display:flex;flex-direction:column;border-top:1px solid {{ c.sep }};background:{{ c.status }}">
+<sc-for list="{{ transfers }}" as="x" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:10px;padding:7px 14px;font-size:12px;border-top:{{ x.border }}">
+<span style="font:700 11px 'JetBrains Mono',monospace;color:{{ x.col }};width:10px;flex:none">{{ x.dir }}</span>
+<span style="font:12px 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto">{{ x.name }}</span>
+<div style="flex:1;min-width:36px;height:4px;border-radius:2px;background:{{ c.sep }}"><div style="width:{{ x.pct }};height:100%;border-radius:2px;background:{{ x.col }}"></div></div>
+<span style="color:{{ x.metaFg }};white-space:nowrap;flex:none">{{ x.meta }}</span>
+<span style="color:{{ c.tint }};font-weight:600;flex:none">{{ x.action }}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ hasBanner }}" hint-placeholder-val="{{ false }}">
+<div style="flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:11px 14px;background:{{ banner.bg }};border-top:1px solid {{ banner.bd }}">
+<span style="width:26px;height:26px;border-radius:13px;background:{{ banner.iconBg }};color:{{ banner.iconFg }};display:grid;place-items:center;font:700 12px 'JetBrains Mono',monospace;flex:none">{{ banner.icon }}</span>
+<div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:2px;font-family:-apple-system,sans-serif"><span style="font-size:13.5px;font-weight:600;color:{{ c.text }}">{{ banner.title }}</span><span style="color:{{ c.sub }};font-size:12px;line-height:1.4;text-wrap:pretty">{{ banner.detail }}</span></div>
+<div style="display:flex;gap:8px;margin-left:auto">
+<sc-for list="{{ banner.actions }}" as="a" hint-placeholder-count="1"><div style="height:30px;padding:0 12px;border-radius:8px;background:{{ a.bg }};color:{{ a.fg }};display:flex;align-items:center;font-size:12.5px;font-weight:600;white-space:nowrap;font-family:-apple-system,sans-serif;cursor:pointer">{{ a.label }}</div></sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ noBanner }}" hint-placeholder-val="{{ true }}">
+<div style="height:24px;display:flex;align-items:center;gap:8px;padding:0 12px;font:10.5px 'JetBrains Mono',monospace;color:{{ c.sub }};background:{{ c.status }};border-top:.5px solid {{ c.sep }};flex:none"><span style="width:6px;height:6px;border-radius:3px;background:{{ c.amber }}"></span><span style="color:{{ c.amber }}">waiting</span><span style="color:{{ c.faint }}">·</span>keeper<span style="color:{{ c.faint }}">·</span>main<span style="margin-left:auto">:8188</span></div>
+</sc-if>
+<div style="height:46px;display:flex;gap:6px;align-items:center;padding:0 8px;background:{{ c.krBg }};overflow:hidden;flex:none">
+<sc-for list="{{ keys }}" as="k" hint-placeholder-count="10">
+<div onClick="{{ k.tap }}" style="flex:none;min-width:{{ k.w }};height:34px;padding:0 9px;box-sizing:border-box;border-radius:7px;background:{{ k.bg }};color:{{ k.fg }};display:grid;place-items:center;font:500 13px 'JetBrains Mono',monospace;cursor:pointer;box-shadow:{{ c.keyShadow }}">{{ k.label }}</div>
+</sc-for>
+</div>
+<sc-if value="{{ kbShown }}" hint-placeholder-val="{{ false }}">
+<div style="flex:none;background:{{ c.kbBg }};padding:8px 3px 30px;display:flex;flex-direction:column;gap:11px">
+<sc-for list="{{ kbRows }}" as="row" hint-placeholder-count="4">
+<div style="display:flex;gap:6px;padding:0 3px">
+<sc-for list="{{ row.keys }}" as="k" hint-placeholder-count="10">
+<div style="flex:{{ k.f }};height:43px;border-radius:5px;background:{{ k.bg }};box-shadow:{{ k.sh }};display:grid;place-items:center;font-size:{{ k.fs }};color:{{ c.keyFg }}">{{ k.l }}</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ phoneKbHidden }}" hint-placeholder-val="{{ true }}"><div style="height:28px;background:{{ c.krBg }};flex:none"></div></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ phoneLib }}" hint-placeholder-val="{{ false }}">
+<dc-import name="SdTermLib" view="{{ libView }}" device="{{ dev }}" c="{{ c }}" dark="{{ dark }}" empty="{{ empty }}" icloud="{{ icloud }}" on-nav="{{ nav }}" on-sheet="{{ openSheet }}" style="flex:1;min-height:0;display:flex;flex-direction:column" hint-size="100%,100%"></dc-import>
+</sc-if>
+<sc-if value="{{ phoneTabBar }}" hint-placeholder-val="{{ false }}">
+<div style="height:84px;flex:none;background:{{ c.chrome }};border-top:.5px solid {{ c.sep }};display:grid;grid-template-columns:repeat(4,1fr);padding-top:8px;box-sizing:border-box;margin-top:auto">
+<div onClick="{{ goHosts }}" style="display:flex;flex-direction:column;align-items:center;gap:3px;color:{{ tbHosts }};font-size:10.5px;cursor:pointer;position:relative"><span style="font:700 17px 'JetBrains Mono',monospace">▤</span>Hosts<span style="position:absolute;top:0;right:30px;width:8px;height:8px;border-radius:4px;background:{{ c.amber }}"></span></div>
+<div onClick="{{ goFiles }}" style="display:flex;flex-direction:column;align-items:center;gap:3px;color:{{ tbFiles }};font-size:10.5px;cursor:pointer"><span style="font:700 17px 'JetBrains Mono',monospace">⇅</span>SFTP</div>
+<div onClick="{{ goSnippets }}" style="display:flex;flex-direction:column;align-items:center;gap:3px;color:{{ tbSnip }};font-size:10.5px;cursor:pointer"><span style="font:700 17px 'JetBrains Mono',monospace">{ }</span>Snippets</div>
+<div onClick="{{ goSettings }}" style="display:flex;flex-direction:column;align-items:center;gap:3px;color:{{ tbSet }};font-size:10.5px;cursor:pointer"><span style="font:700 17px 'JetBrains Mono',monospace">⚙</span>Settings</div>
+</div>
+</sc-if>
+<sc-if value="{{ isPhone }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:{{ homeInd }};z-index:30"></div></sc-if>
+<sc-if value="{{ isIpad }}" hint-placeholder-val="{{ true }}"><div style="position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:160px;height:5px;border-radius:3px;background:{{ homeInd }};opacity:.7;z-index:30"></div></sc-if>
+<sc-if value="{{ floatMenu }}" hint-placeholder-val="{{ false }}">
+<div onClick="{{ closeMenu }}" style="position:absolute;inset:0;z-index:44"></div>
+<div style="position:absolute;top:{{ fmTop }};left:{{ fmLeft }};right:{{ fmRight }};width:256px;z-index:45;border-radius:12px;background:{{ c.menu }};box-shadow:{{ c.menuShadow }};padding:5px;display:flex;flex-direction:column;font-size:13.5px;color:{{ c.text }}">
+<sc-for list="{{ fmItems }}" as="m" hint-placeholder-count="6">
+<sc-if value="{{ m.sep }}" hint-placeholder-val="{{ false }}"><div style="height:1px;background:{{ c.sep }};margin:4px 8px"></div></sc-if>
+<div onClick="{{ m.go }}" style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:7px;color:{{ m.fg }};cursor:pointer" style-hover="background:{{ c.hover }}"><span style="width:16px;text-align:center;color:{{ m.icFg }};font-size:12px">{{ m.icon }}</span><span style="flex:1">{{ m.label }}</span><span style="color:{{ c.faint }};font-size:12px">{{ m.key }}</span></div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ hasSheet }}" hint-placeholder-val="{{ false }}">
+<dc-import name="SdTermSheet" kind="{{ sheet }}" device="{{ dev }}" c="{{ c }}" dark="{{ dark }}" icloud="{{ icloud }}" on-close="{{ closeSheet }}" on-nav="{{ nav }}" style="position:absolute;inset:0;z-index:60" hint-size="100%,100%"></dc-import>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:&quot;1204px&quot;,&quot;height&quot;:&quot;844px&quot;},&quot;device&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;mac&quot;,&quot;ipad&quot;,&quot;ipad-portrait&quot;,&quot;iphone&quot;],&quot;default&quot;:&quot;ipad&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;dark&quot;,&quot;light&quot;],&quot;default&quot;:&quot;dark&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;view&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;hosts&quot;,&quot;terminal&quot;,&quot;files&quot;,&quot;snippets&quot;,&quot;keys&quot;,&quot;known&quot;,&quot;forwards&quot;,&quot;history&quot;,&quot;group&quot;,&quot;settings&quot;,&quot;triggers&quot;,&quot;switcher&quot;],&quot;default&quot;:&quot;hosts&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;keyboard&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;},&quot;sidebar&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;sheet&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;&quot;,&quot;hostNew&quot;,&quot;hostEdit&quot;,&quot;groupNew&quot;,&quot;groupEditor&quot;,&quot;keepShells&quot;,&quot;runningShells&quot;,&quot;runningShellsLoading&quot;,&quot;runningShellsError&quot;,&quot;snippetEditor&quot;,&quot;snippetsSheet&quot;,&quot;trustHost&quot;,&quot;keyChanged&quot;,&quot;forgetConfirm&quot;,&quot;password&quot;,&quot;passphrase&quot;,&quot;kbInteractive&quot;,&quot;addKey&quot;,&quot;faceId&quot;,&quot;renameTab&quot;,&quot;settings&quot;,&quot;settingsBought&quot;,&quot;triggers&quot;,&quot;trialStart&quot;,&quot;purchase&quot;,&quot;purchaseEnded&quot;],&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;menu&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;&quot;,&quot;host&quot;,&quot;term&quot;,&quot;tab&quot;],&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;paneState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;running&quot;,&quot;connecting&quot;,&quot;reconnecting&quot;,&quot;taken&quot;,&quot;lost&quot;,&quot;keyChanged&quot;,&quot;exited&quot;,&quot;signal&quot;,&quot;keeperEnded&quot;,&quot;restarted&quot;,&quot;failed&quot;],&quot;default&quot;:&quot;running&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;transfer&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;},&quot;empty&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;&quot;,&quot;hosts&quot;,&quot;running&quot;,&quot;snippets&quot;],&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;icloud&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;ok&quot;,&quot;off&quot;,&quot;signedOut&quot;,&quot;syncing&quot;,&quot;error&quot;],&quot;default&quot;:&quot;ok&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;drag&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;},&quot;tab&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;home&quot;,&quot;term&quot;,&quot;train&quot;,&quot;files&quot;,&quot;zsh&quot;],&quot;default&quot;:&quot;home&quot;,&quot;tsType&quot;:&quot;string&quot;}}">
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = this.init(p);
+  }
+  componentDidUpdate(prev) {
+    const ks = ['device', 'view', 'sheet', 'menu', 'paneState', 'sidebar', 'keyboard', 'tab', 'empty', 'drag', 'transfer'];
+    if (ks.some(k => prev[k] !== this.props[k])) this.setState(this.init(this.props));
+  }
+  init(p) {
+    const dev = p.device ?? 'ipad';
+    const st = { side: p.sidebar ?? (dev === 'mac' || dev === 'ipad'), view: p.view ?? 'hosts', tab: p.view === 'files' ? 'files' : (p.view === 'terminal' ? 'term' : 'home'), panel: 'snip', panelOpen: true, kb: p.keyboard ?? false, snip: 'Watch GPU memory', sel: p.view === 'files' ? 'files' : 'hosts', ctrl: false };
+    return Object.assign(st, { menu: p.menu ?? null, sheet: p.sheet ?? null, pane: 0, transfer: false, sel: { files: 'files', snippets: 'snip', keys: 'keys', known: 'known', forwards: 'fwd', history: 'hist' }[p.view] || 'hosts', ...(p.tab ? { tab: p.tab } : {}) });
+  }
+  set = (o) => () => this.setState(o);
+  renderVals() {
+    const P = this.props, S = this.state;
+    const dev = P.device ?? 'ipad', dark = (P.theme ?? 'dark') !== 'light';
+    const isMac = dev === 'mac', isPhone = dev === 'iphone', isPortrait = dev === 'ipad-portrait', isIpad = dev === 'ipad' || isPortrait;
+    const c = dark ? {
+      bg: '#121316', win: '#16171a', side: '#1b1d21', sel: '#2b2e34', card: '#1d1f23', cardBd: '#2a2d32', hover: 'rgba(255,255,255,.06)', text: '#ecedf0', sub: '#9aa0aa', faint: '#6e737c', sep: '#25282d', chrome: '#1a1c1f', field: '#24272c',
+      termBg: '#141518', termFg: '#d9dbe0', termDim: '#7d828c', status: '#101114', tint: 'oklch(0.78 0.14 160)', onTint: '#062a1e', tintSoft: 'oklch(0.78 0.14 160 / .14)', amber: 'oklch(0.82 0.14 75)', amberBd: 'oklch(0.82 0.14 75 / .5)', amberSoft: 'oklch(0.82 0.14 75 / .08)', red: 'oklch(0.72 0.15 25)',
+      menu: 'rgba(46,48,54,.98)', kbBg: '#2a2b2e', key: '#5b5d62', keySp: '#3e4044', keyFg: '#fff', keyShadow: '0 1px 0 rgba(0,0,0,.5)', krBg: '#1f2023', krKey: '#34363b', folder: 'oklch(0.62 0.11 245)', fileBg: '#2c2e33', chip: '#24272c', chipOn: '#ecedf0', chipOnFg: '#000'
+    } : {
+      bg: '#f5f5f7', win: '#ffffff', side: '#f0f0f2', sel: '#dedee3', card: '#ffffff', cardBd: '#e3e3e8', hover: 'rgba(0,0,0,.045)', text: '#1d1d1f', sub: '#6e6e73', faint: '#8e8e93', sep: '#e5e5ea', chrome: '#fbfbfc', field: '#ececf0',
+      termBg: '#fdfdfc', termFg: '#26272b', termDim: '#8a8d93', status: '#f4f4f6', tint: 'oklch(0.54 0.13 160)', onTint: '#ffffff', tintSoft: 'oklch(0.54 0.13 160 / .11)', amber: 'oklch(0.6 0.15 62)', amberBd: 'oklch(0.66 0.15 65 / .55)', amberSoft: 'oklch(0.75 0.14 75 / .1)', red: 'oklch(0.55 0.19 25)',
+      menu: 'rgba(252,252,253,.98)', kbBg: '#d2d5db', key: '#ffffff', keySp: '#abb0bb', keyFg: '#000', keyShadow: '0 1px 0 rgba(0,0,0,.3)', krBg: '#e7e8ec', krKey: '#ffffff', folder: 'oklch(0.7 0.13 245)', fileBg: '#eeeef1', chip: '#ececf0', chipOn: '#1d1d1f', chipOnFg: '#fff'
+    };
+    Object.assign(c, dark ? { macTabBar: '#111215', menuShadow: '0 12px 36px rgba(0,0,0,.5), 0 0 0 .5px rgba(255,255,255,.1)', redSoft: 'oklch(0.72 0.15 25 / .12)', redBd: 'oklch(0.72 0.15 25 / .45)' } : { macTabBar: '#e4e4e8', menuShadow: '0 12px 36px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.1)', redSoft: 'oklch(0.55 0.19 25 / .08)', redBd: 'oklch(0.55 0.19 25 / .35)' });
+    const tile = (h, gray) => gray ? { tileBg: dark ? '#2c2e33' : '#e8e8ec', tileFg: dark ? '#c7c7cc' : '#48484d' } : dark ? { tileBg: `oklch(0.32 0.06 ${h})`, tileFg: `oklch(0.84 0.11 ${h})` } : { tileBg: `oklch(0.93 0.045 ${h})`, tileFg: `oklch(0.45 0.12 ${h})` };
+    const dims = { mac: ['1280px', '800px'], ipad: ['1180px', '820px'], 'ipad-portrait': ['820px', '1180px'], iphone: ['390px', '844px'] }[dev];
+    const view = S.view, isTerm = view === 'terminal';
+    const sideOpen = S.side && !isPhone, wide = !isPortrait && !isPhone;
+    const kbShown = (isPortrait || isPhone) && S.kb && isTerm;
+    const go = (view, tab, sel) => this.set({ view, tab, ...(sel ? { sel } : {}), ...(isPortrait ? { side: false } : {}) });
+
+    const tabDefs = [
+      { k: 'home', name: 'Hosts', icon: '▤', ic: [0, 1], dot: 'transparent', flex: 'none', max: '110px', v: 'hosts' },
+      { k: 'term', name: 'claude — gpu-box', icon: 'L', ic: [160], dot: c.amber, v: 'terminal' },
+      { k: 'train', name: 'train.py — gpu-box', icon: 'L', ic: [160], dot: c.tint, v: 'terminal' },
+      { k: 'files', name: 'SFTP — gpu-box', icon: '⇅', ic: [245], dot: 'transparent', v: 'files' },
+      { k: 'zsh', name: 'zsh — MacBook Pro', icon: 'M', ic: [0, 1], dot: c.faint, v: 'terminal' },
+    ];
+    const tabs = tabDefs.map(t => { const a = S.tab === t.k; const ti = tile(t.ic[0], t.ic[1]); return { name: t.name, icon: t.icon, iconBg: ti.tileBg, iconFg: ti.tileFg, dot: t.dot, flex: t.flex || '1', max: t.max || (isMac ? '260px' : '210px'),
+      bg: a ? (isMac ? c.win : c.sel) : 'transparent', bd: a && isMac ? c.sep : 'transparent', fg: a ? c.text : c.sub, go: this.set({ tab: t.k, view: t.v }) }; });
+
+    const sideDefs = [
+      { title: 'Connections', items: [['hosts', '▤', 'Hosts', '12', 'hosts'], ['run', '●', 'Running', '4', 'hosts'], ['files', '⇅', 'SFTP', '', 'files'], ['fwd', '⇄', 'Port Forwarding', '3']] },
+      { title: 'Library', items: [['snip', '{}', 'Snippets', '24'], ['keys', '⚷', 'Keys', '5'], ['known', '✓', 'Known Hosts', '9'], ['hist', '↺', 'History', '']] },
+    ];
+    const sideSections = sideDefs.map(sec => ({ title: sec.title, items: sec.items.map(([k, icon, label, count, v]) => { const a = S.sel === k; return { icon, label, count, bg: a ? c.sel : 'transparent', fg: c.text, ic: k === 'run' ? c.tint : (a ? c.tint : c.sub),
+      go: v ? go(v, v === 'files' ? 'files' : 'home', k) : this.set({ sel: k }) }; }) }));
+
+    const running = [
+      { name: 'claude', sub: 'gpu-box · ~/comfy-pipeline', state: 'Waiting', stateFg: c.amber, dot: c.amber, bd: c.amberBd, lines: ['Tests pass now.', 'Run the upscale test on the 4090?', '❯ 1. Yes, run it', '  2. Wait until train.py ends'], go: go('terminal', 'term') },
+      { name: 'train.py', sub: 'gpu-box · ~/lora', state: '6 h 12 m', stateFg: c.sub, dot: c.tint, bd: c.cardBd, lines: ['epoch 41/120  loss 0.0412', 'step 310/760  2.1 it/s', 'step 320/760  2.1 it/s', 'step 330/760  2.1 it/s'], go: go('terminal', 'train') },
+      { name: 'zsh', sub: 'MacBook Pro · ~/sdTerm', state: 'on Mac', stateFg: c.sub, dot: c.faint, bd: c.cardBd, lines: ['~/sdTerm (m5-iphone) %', 'go test ./engine/...', 'ok   term     1.82s', 'ok   keeper   0.94s'], go: go('terminal', 'zsh') },
+    ].map(r => ({ ...r, cardBg: r.dot === c.amber ? c.amberSoft : c.card }));
+    const groups = [['Home lab', '4 hosts', 160], ['Work', '5 · via bastion', 250], ['Cloud', '3 hosts', 300], ['Routers', '2 hosts', 30]].map(([name, sub, h]) => ({ name, sub, ...tile(h) }));
+    const hd = [
+      ['gpu-box', 'L', 160, 0, true, '2 shells running', true], ['nas', 'N', 250, 0, false, 'stan · nas.local'], ['router', 'R', 30, 0, false, 'admin · RSA key'],
+      ['MacBook Pro', 'M', 0, 1, true, 'this Mac · 1 shell'], ['bastion', 'B', 300, 0, false, 'jump host'], ['build-01', 'L', 160, 0, false, 'ci · via bastion'],
+      ['staging-api', 'L', 160, 0, true, 'deploy · via bastion'], ['db-replica', 'P', 250, 0, false, 'postgres · via bastion'], ['pi-garden', 'π', 30, 0, false, 'pi · 192.168.1.40'],
+    ];
+    const hostGrid = hd.map(([name, mono, h, gray, keeper, sub, live], i) => ({ name, mono, keeper, sub, subFg: live ? c.tint : c.sub, border: i ? `.5px solid ${c.sep}` : 'none', ...tile(h, gray), go: name === 'gpu-box' ? go('terminal', 'term') : this.set({}) }));
+
+    const panelTabs = [['snip', '{}', 'Snippets'], ['hist', '↺', 'History'], ['info', 'i', 'Info']].map(([k, icon, label]) => { const a = S.panel === k; return { icon, label, bg: a ? c.tintSoft : 'transparent', fg: a ? c.tint : c.sub, go: this.set({ panel: k }) }; });
+    const snips = [
+      { g: 'GPU', name: 'Watch GPU memory', preview: 'watch -n1 nvidia-smi …', code: 'watch -n1 nvidia-smi \\\n  --query-gpu=name,memory.used \\\n  --format=csv' },
+      { g: 'GPU', name: 'Stop ComfyUI, free VRAM', preview: 'pkill -f "main.py --listen"', code: 'pkill -f "main.py --listen"' },
+      { g: 'GPU', name: 'Tail the LoRA run', preview: 'tail -f ~/lora/train.log', code: 'tail -f ~/lora/train.log' },
+      { g: 'Docker', name: 'Prune everything unused', preview: 'docker system prune -af', code: 'docker system prune -af' },
+      { g: 'Git', name: 'Undo last commit', preview: 'git reset --soft HEAD~1', code: 'git reset --soft HEAD~1' },
+    ].map(s => { const o = S.snip === s.name; return { ...s, open: o, bg: o ? c.tintSoft : c.card, bd: o ? c.tint : c.cardBd, titleFg: o ? c.tint : c.text, go: this.set({ snip: o ? null : s.name }) }; });
+    const history = [['●', c.amber, 'claude', 'running · 6 min'], ['✗', c.red, 'python -m pytest tests/test_tiles.py -q', 'exit 1 · 3.2 s'], ['✓', c.tint, 'git pull --rebase', '2.1 s'], ['✓', c.tint, 'cd ~/comfy-pipeline', '0.0 s'], ['✓', c.tint, 'nvidia-smi', '0.4 s · 16:02'], ['✓', c.tint, 'docker compose up -d comfy', '8.9 s · 15:47']].map(([m, col, cmd, meta]) => ({ m, col, cmd, meta }));
+    const info = [['Program', 'claude · pid 48211'], ['Folder', '~/comfy-pipeline'], ['Branch', 'main'], ['Keeper', 'a91f04c2 · 6 h'], ['Held by', isMac ? 'this Mac' : (isPhone ? 'this iPhone' : 'this iPad')], ['Resume', 'claude --resume 7c1e…']].map(([k, v]) => ({ k, v }));
+
+    const fd = [['ComfyUI', 'drwxr-xr-x', '—', 'Oct 21, 9:12 PM'], ['comfy-pipeline', 'drwxrwxr-x', '—', 'Today, 4:18 PM'], ['lora', 'drwxr-xr-x', '—', 'Today, 10:04 AM'], ['models', 'drwxr-xr-x', '—', 'Sep 30, 2:40 PM'], ['outputs', 'drwxr-xr-x', '—', 'Today, 4:11 PM'], ['Downloads', 'drwxr-xr-x', '—', 'Today, 4:20 PM'],
+      ['train.log', '-rw-r--r--', '2.1 MB', 'Today, 4:20 PM', 'LOG'], ['upscale_test.png', '-rw-r--r--', '14.2 MB', 'Today, 4:11 PM', 'PNG'], ['requirements.txt', '-rw-rw-r--', '1 KB', 'Oct 12, 11:30 AM', 'TXT']];
+    const files = fd.map(([name, perm, size, date, ext], i) => ({ name, perm, size, date, icon: ext || '', iconBg: ext ? c.fileBg : c.folder, iconFg: c.sub, bg: i === 1 ? c.tintSoft : 'transparent', fg: i === 1 ? c.tint : c.text, border: i ? `.5px solid ${c.sep}` : 'none', meta: ext ? `${size} · ${date}` : date }));
+
+    const kbRows = [
+      'qwertyuiop'.split('').map(l => ({ l, f: '1', bg: c.key })),
+      [{ l: '', f: '0.5', bg: 'transparent', sh: 'none' }, ...'asdfghjkl'.split('').map(l => ({ l, f: '1', bg: c.key })), { l: '', f: '0.5', bg: 'transparent', sh: 'none' }],
+      [{ l: '⇧', f: '1.4', bg: c.keySp }, { l: '', f: '0.15', bg: 'transparent', sh: 'none' }, ...'zxcvbnm'.split('').map(l => ({ l, f: '1', bg: c.key })), { l: '', f: '0.15', bg: 'transparent', sh: 'none' }, { l: '⌫', f: '1.4', bg: c.keySp }],
+      [{ l: '123', f: '1.3', bg: c.keySp }, { l: '🌐', f: '1.1', bg: c.keySp }, { l: 'space', f: '5.2', bg: c.key }, { l: 'return', f: '2.4', bg: c.keySp }],
+    ].map(keys => ({ keys: keys.map(k => ({ ...k, sh: k.sh || c.keyShadow, fs: k.l.length > 1 ? (isPhone ? '14px' : '15px') : (isPhone ? '21px' : '22px') })) }));
+    const keyLabels = ['⌨', 'esc', 'tab', 'ctrl', '↑', '↓', '←', '→', '{ }', '|', '~', '/', '-'];
+    const keys = keyLabels.map(l => { const on = l === 'ctrl' && S.ctrl; const sp = l === '⌨' || l === '{ }';
+      return { label: l, w: l.length > 2 ? '50px' : '40px', bg: on ? c.tint : c.krKey, fg: on ? c.onTint : (sp ? c.tint : c.text),
+        tap: l === '⌨' ? () => this.setState(s => ({ kb: !s.kb })) : l === 'ctrl' ? () => this.setState(s => ({ ctrl: !s.ctrl })) : this.set({ ctrl: false }) }; });
+
+    const P3 = { empty: P.empty || '', icloud: P.icloud || 'ok', pane: P.paneState || 'running' };
+    const libViews = ['snippets', 'keys', 'known', 'forwards', 'history', 'group', 'settings', 'triggers', 'switcher', 'emptyHosts'];
+    const effView = (P3.empty === 'hosts' && view === 'hosts') ? 'emptyHosts' : view;
+    const isLib = libViews.includes(effView);
+    const kinds = { Linux: ['L', 160], macOS: ['M', -1], NAS: ['N', 250], Router: ['R', 30], Database: ['D', 250], Pi: ['π', 30] };
+    const kt = (kind, name) => { const k = kinds[kind] || [name[0].toUpperCase(), 300]; return { mono: k[0], ...(k[1] < 0 ? tile(0, 1) : tile(k[1])) }; };
+    const stop = (fn) => (e) => { if (e && e.stopPropagation) e.stopPropagation(); fn(); };
+    const macTabs = [['term', 'claude — gpu-box', 'L', 160, c.amber, 'terminal'], ['train', 'train.py — gpu-box', 'L', 160, c.tint, 'terminal'], ['home', 'Hosts', '▤', -1, 'transparent', 'hosts'], ['files', 'SFTP — gpu-box', '⇅', 245, 'transparent', 'files'], ['zsh', 'zsh — ~/sdTerm', 'M', -1, c.faint, 'terminal']].map(([k, name, icon, h, dot, v]) => {
+      const a = S.tab === k; const ti = h < 0 ? tile(0, 1) : tile(h);
+      return { name, icon, iconBg: ti.tileBg, iconFg: ti.tileFg, dot, bg: a ? c.chrome : c.macTabBar, hoverBg: a ? c.chrome : c.hover, fg: a ? c.text : c.sub, fw: a ? '600' : '400', closeOp: a ? '1' : '0',
+        go: this.set({ tab: k, view: v, menu: null }), ctx: (e) => { e.preventDefault(); this.setState({ menu: 'tab', tab: k }); } };
+    });
+    const run3 = [
+      { name: 'claude', sub: 'gpu-box · ~/comfy-pipeline', open: true, waiting: true, state: 'Waiting', lines: ['Tests pass now.', 'Run the upscale test on the 4090?', '❯ 1. Yes, run it', '  2. Wait until train.py ends'], tab: 'term' },
+      { name: 'train.py', sub: 'gpu-box · ~/lora', open: true, state: '6 h 12 m', lines: ['epoch 41/120  loss 0.0412', 'step 310/760  2.1 it/s', 'step 320/760  2.1 it/s', 'step 330/760  2.1 it/s'], tab: 'train' },
+      isMac ? { name: 'zsh', sub: 'this Mac · ~/sdTerm', open: true, state: '2 h', lines: ['~/sdTerm (m5-iphone) %', 'go test ./engine/...', 'ok   term     1.82s', 'ok   keeper   0.94s'], tab: 'zsh' } : { name: 'zsh', sub: 'MacBook Pro · ~/sdTerm · 2 h', state: 'on Mac', tab: 'zsh' },
+      { name: 'btop', sub: 'gpu-box · ~ · 1 d', state: isPhone ? 'on iPad' : 'on iPhone', tab: 'term' },
+      { name: 'bash', sub: 'staging-api · ~/app · 3 d', state: 'at prompt', tab: 'term' },
+      { name: 'python eval.py', sub: 'gpu-box · ~/lora · 5 h', state: 'ended · exit 0', ended: true, tab: 'term' },
+    ].map(r => ({ ...r, lines: r.lines || [], open: !!r.open, span: r.open ? 2 : 1, dot: r.waiting ? c.amber : (r.ended ? c.faint : c.tint), stateFg: r.waiting ? c.amber : c.sub,
+      cardBg: r.waiting ? c.amberSoft : c.card, bd: r.waiting ? c.amberBd : c.cardBd, go: this.set({ view: 'terminal', tab: r.tab, ...(isPortrait ? { side: false } : {}) }) }));
+    const hostDefs = [
+      ['gpu-box', 'Linux', true, '2 shells kept', true, 'term'], ['nas', 'NAS', false, 'stan · nas.local', false, 'keepShells'], ['router', 'Router', false, 'admin · 192.168.1.1', false, 'trustHost'],
+      isMac ? ['mac-mini', 'macOS', true, 'stan · via Tailscale', false, 'term'] : ['MacBook Pro', 'macOS', true, 'this Mac · 1 shell', false, 'term'],
+      ['bastion', 'Other', false, 'jump host · 2222', false, 'kbInteractive'], ['build-01', 'Linux', false, 'ci · via bastion', false, 'passphrase'],
+      ['staging-api', 'Linux', true, 'deploy · via bastion', false, 'term'], ['db-replica', 'Database', false, 'postgres · via bastion', false, 'password'], ['pi-garden', 'Pi', false, 'pi · 192.168.1.40', false, 'term'],
+    ];
+    const hostMenu = [['Connect', '', 'connect'], ['Running Shells…', '', 'runningShells'], ['Keep Shells Running', '✓', ''], ['sep'], ['Edit…', isMac ? '⌘I' : '', 'hostEdit'], ['Copy SSH Command', '', ''], ['sep'], ['Remove', '', '', true]];
+    const mkMenu = (defs) => { let sep = false; const out = []; defs.forEach(d => { if (d[0] === 'sep') { sep = true; return; }
+      out.push({ label: d[0], check: d[1] === '✓' ? '✓' : '', key: d[1] === '✓' ? '' : d[1], sep, fg: d[3] ? c.red : c.text,
+        go: stop(() => d[2] === 'connect' ? this.setState({ menu: null, view: 'terminal', tab: 'term' }) : d[2] ? this.setState({ menu: null, sheet: d[2] }) : this.setState({ menu: null })) }); sep = false; }); return out; };
+    const hostGrid3 = hostDefs.map(([name, kind, keeper, sub, live, act], i) => ({ name, keeper, sub, subFg: live ? c.tint : c.sub, border: i ? `.5px solid ${c.sep}` : 'none', ...kt(kind, name),
+      menuOpen: S.menu === 'host' && i === 0, menu: mkMenu(hostMenu), more: stop(() => this.setState(s => ({ menu: s.menu === 'host' ? null : 'host' }))),
+      go: act === 'term' ? this.set({ view: 'terminal', tab: 'term', menu: null }) : this.set({ sheet: act, menu: null }) }));
+    const sshHosts = [['lab-gpu', 'Linux', '10.0.0.12 · stan'], ['old-vps', 'Linux', '203.0.113.7 · deploy'], ['work-jump', 'Other', 'bastion.corp · ProxyJump']].map(([name, kind, sub]) => ({ name, sub, ...kt(kind, name) }));
+    const groups3 = [['Home lab', '4 hosts', 160], ['Work', '5 · via bastion', 250], ['Cloud', '3 hosts', 300], ['Routers', '2 hosts', 30]].map(([name, sub, h], i) => { const drop = !!P.drag && i === 1; return { name, sub, ...tile(h), drop, gbg: drop ? c.tintSoft : c.card, gbd: drop ? c.tint : c.cardBd, go: this.set({ view: 'group' }) }; });
+    const BS = {
+      connecting: ['◌', 'n', 'Connecting to gpu-box…', 'stan@100.88.12.4 · via Tailscale', [], '0'],
+      reconnecting: ['↻', 'n', 'Reconnecting to gpu-box…', 'The connection dropped. The shell keeps running there and comes back with its screen.', [], '.4'],
+      taken: ['⇆', 'n', isMac ? 'Another device took this shell over' : 'The connection to gpu-box ended', isMac ? 'It still runs here on this Mac, shown on Kennt’s iPad.' : 'Kennt’s MacBook Pro opened this shell. It still runs on gpu-box.', [['Take Back', 'p']], '.4'],
+      lost: ['!', 'w', 'The connection to nas ended', 'Network is unreachable. Nothing on nas kept this shell.', [['Reconnect', 'p']], '.4'],
+      keyChanged: ['✕', 'e', 'Could not connect to gpu-box', 'Its host key changed, so sdTerm refused the connection.', [['Forget Old Key…', 'd'], ['Reconnect', 'n']], '.25'],
+      exited: ['■', 'n', 'Process exited with code 3', 'python -m pytest tests/ · after 3.2 s', [['Reconnect', 'p']], '.55'],
+      signal: ['■', 'n', 'Process ended by SIGHUP', 'Its shell on gpu-box was hung up.', [['Reconnect', 'p']], '.55'],
+      keeperEnded: ['■', 'n', 'This shell on gpu-box has ended', 'Its program ended and its keeper closed.', [], '.55'],
+      restarted: ['↺', 'w', 'gpu-box restarted, and this shell ended with it', 'Reopen starts a shell in ~/comfy-pipeline and resumes Claude Code where it was.', [['Reopen', 'p']], '.4'],
+      failed: ['!', 'e', 'Could not connect to gpu-box', 'Connection timed out after 15 seconds.', [['Reconnect', 'p']], '0'],
+    };
+    const tone = { n: [c.status, c.sep, c.field, c.text], w: [c.amberSoft, c.amberBd, 'transparent', c.amber], e: [c.redSoft, c.redBd, 'transparent', c.red] };
+    const bs = isTerm && P3.pane !== 'running' ? BS[P3.pane] : null;
+    const banner = bs ? { icon: bs[0], title: bs[2], detail: bs[3], bg: tone[bs[1]][0], bd: tone[bs[1]][1], iconBg: tone[bs[1]][2], iconFg: tone[bs[1]][3],
+      actions: bs[4].map(([label, k]) => ({ label, bg: k === 'p' ? c.tint : (k === 'd' ? 'transparent' : c.field), fg: k === 'p' ? c.onTint : (k === 'd' ? c.red : c.text) })) } : { actions: [] };
+    const transfers = [{ dir: '↑', name: 'IMG_2041.jpg → ~/Downloads', pct: '64%', meta: isPhone ? '3.1/4.8 MB' : '3.1 of 4.8 MB', action: 'Cancel', col: c.tint, metaFg: c.sub }, { dir: '↑', name: 'dataset.zip', pct: '38%', meta: isPhone ? 'Disk full' : 'Failed: no space left on gpu-box', action: 'Dismiss', col: c.red, metaFg: c.red }].map((x, i) => ({ ...x, border: i ? `1px solid ${c.sep}` : 'none' }));
+    const termMenu = [['Rename Tab…', isMac ? '⇧⌘R' : '', 'renameTab', '✎'], ['Send File to Host…', '', 'send', '↑'], ['Send Photo to Host…', '', 'send', '▣'], ['sep'], ...(isPhone ? [] : [['Split Left and Right', '⌘D', '', '◫'], ['Split Top and Bottom', '⇧⌘D', '', '⊟']]), ['Find…', isPhone ? '' : '⌘F', '', '⌕'], ['Open Folder in SFTP', '', 'sftp', '⇅'], ['sep'], ['Close Pane', isPhone ? '' : '⌘W', '', '✕', true]];
+    const tabMenu = [['Rename Tab…', isMac ? '⇧⌘R' : '', 'renameTab', '✎'], ['Move Tab to New Window', '', '', '⧉'], ['sep'], ['Close Tab', '⌘W', '', '✕'], ['Close Other Tabs', '', '', '']];
+    const fmDefs = S.menu === 'term' ? termMenu : S.menu === 'tab' ? tabMenu : null;
+    let sepF = false; const fmItems = [];
+    (fmDefs || []).forEach(d => { if (d[0] === 'sep') { sepF = true; return; } fmItems.push({ label: d[0], key: d[1], icon: d[3] || '', icFg: d[4] ? c.red : c.tint, fg: d[4] ? c.red : c.text, sep: sepF,
+      go: () => this.setState(d[2] === 'send' ? { menu: null, transfer: true } : d[2] === 'sftp' ? { menu: null, view: 'files', tab: 'files' } : d[2] ? { menu: null, sheet: d[2] } : { menu: null }) }); sepF = false; });
+    const fmPos = isMac ? ['84px', ((sideOpen ? 220 : 0) + 24) + 'px', 'auto'] : isPhone ? ['104px', 'auto', '12px'] : (S.menu === 'tab' ? ['80px', ((sideOpen && !isPortrait ? 270 : 50) + 120) + 'px', 'auto'] : ['80px', 'auto', '12px']);
+    const sideDefs3 = [
+      { title: 'Connections', items: [['hosts', '▤', 'Hosts', '12', 'hosts'], ['run', '●', 'Running', '6', 'hosts'], ['files', '⇅', 'SFTP', '', 'files'], ['fwd', '⇄', 'Port Forwarding', '2', 'forwards']] },
+      { title: 'Library', items: [['snip', '{}', 'Snippets', '24', 'snippets'], ['keys', '⚷', 'Keys', '', 'keys'], ['known', '✓', 'Known Hosts', '9', 'known'], ['hist', '↺', 'History', '', 'history']] },
+    ];
+    const sideSections3 = sideDefs3.map(sec => ({ title: sec.title, items: sec.items.map(([k, icon, label, count, v]) => { const a = S.sel === k; return { icon, label, count, bg: a ? c.sel : 'transparent', fg: c.text, ic: k === 'run' ? c.tint : (a ? c.tint : c.sub),
+      go: this.set({ view: v, sel: k, tab: v === 'files' ? 'files' : (v === 'hosts' ? 'home' : S.tab), menu: null, ...(isPortrait ? { side: false } : {}) }) }; }) }));
+    const libTitles = { snippets: ['Snippets', '24 snippets · synced'], keys: ['Keys', 'This device’s key and the keys sdTerm uses'], known: ['Known Hosts', 'Host keys sdTerm trusts'], forwards: ['Port Forwarding', '2 running'], history: ['History', 'Commands in every shell'], group: ['Work', '5 hosts · via bastion'] };
+    const R3 = {
+      dev, dark, macTabs, running: isPhone ? run3.slice(0, 4) : run3, hasRunning: P3.empty !== 'running', emptyRunning: P3.empty === 'running',
+      hostGrid: hostGrid3, sshHosts, groups: groups3, dragTile: tile(160), sideSections: sideSections3,
+      vHosts: effView === 'hosts', vLib: isLib && !isPhone, phoneLib: isLib && isPhone, libView: effView, phoneHosts: isPhone && effView === 'hosts', phoneTabBar: isPhone && !isTerm && effView !== 'switcher',
+      hasBanner: !!bs, noBanner: !bs, banner, termOp: bs ? bs[5] : '1', showTransfer: isTerm && !bs && (!!P.transfer || !!S.transfer), transfers,
+      floatMenu: !!fmDefs, fmItems, fmTop: fmPos[0], fmLeft: fmPos[1], fmRight: fmPos[2], closeMenu: this.set({ menu: null }), toggleTermMenu: () => this.setState(s => ({ menu: s.menu === 'term' ? null : 'term' })),
+      hasSheet: !!S.sheet, sheet: S.sheet, closeSheet: () => this.setState({ sheet: null }), openSheet: (k) => this.setState({ sheet: k, menu: null }), nav: (v) => this.setState({ view: v, menu: null, sheet: null }),
+      openHostEditor: this.set({ sheet: 'hostNew' }), openGroupEditor: this.set({ sheet: 'groupNew' }), openSnippetEditor: this.set({ sheet: 'snippetEditor' }), openSettings: isPhone ? this.set({ view: 'settings' }) : this.set({ sheet: 'settings' }),
+      showTrial: !isMac, syncText: { ok: 'iCloud · synced 1 min ago', off: 'iCloud sync is off', signedOut: 'Not signed in to iCloud' }[P3.icloud] || 'iCloud', syncFg: P3.icloud === 'signedOut' ? c.amber : c.faint,
+      empty: P3.empty, icloud: P3.icloud,
+      panes: [['1  claude', c.amber], ['2  nvidia-smi', c.tint]].map(([label, dot], i) => ({ label, dot, bg: S.pane === i ? c.sel : 'transparent', fg: S.pane === i ? c.text : c.sub, go: this.set({ pane: i }) })),
+      goSwitcher: this.set({ view: 'switcher' }), goSnippets: this.set({ view: 'snippets' }), goSettings: this.set({ view: 'settings' }),
+      tbSnip: effView === 'snippets' ? c.tint : c.faint, tbSet: ['settings', 'keys', 'known', 'forwards', 'history', 'triggers'].includes(effView) ? c.tint : c.faint,
+      tbHosts: ['hosts', 'emptyHosts', 'group'].includes(effView) ? c.tint : c.faint,
+      pSnipEmpty: S.panel === 'snip' && P3.empty === 'snippets', pSnipFull: S.panel === 'snip' && P3.empty !== 'snippets',
+      ...(isLib && libTitles[effView] ? { macTitle: libTitles[effView][0], macSub: libTitles[effView][1] } : {}),
+    };
+    const titles = { home: ['Hosts', '12 hosts · 4 shells running'], term: ['claude — gpu-box', 'keeper · ~/comfy-pipeline'], train: ['train.py — gpu-box', 'keeper · ~/lora'], zsh: ['zsh — MacBook Pro', 'local · ~/sdTerm'], files: ['SFTP — gpu-box', '/home/stan'] }[S.tab] || ['Hosts', ''];
+    const panelIc = S.panelOpen && wide ? c.tint : c.sub;
+    return {
+      c, W: dims[0], H: dims[1],
+      bezel: isMac ? 'none' : (isPhone ? '11px solid #0c0c0d' : '12px solid #0c0c0d'), radius: isMac ? '12px' : (isPhone ? '62px' : '30px'),
+      shadow: isMac ? (dark ? '0 0 0 .5px rgba(0,0,0,.8), 0 30px 70px rgba(0,0,0,.35)' : '0 0 0 .5px rgba(0,0,0,.18), 0 30px 70px rgba(0,0,0,.18)') : '0 0 0 1.5px #3a3a3c, 0 30px 70px rgba(0,0,0,.25)',
+      isMac, isPhone, isIpad, isPortrait, notPhone: !isPhone, isTouch: !isMac, wide,
+      sbH: isPhone ? '54px' : '26px', sbAlign: 'center', sbPad: isPhone ? '6px 30px 0 44px' : '0 24px', sbFont: isPhone ? '16px' : '12.5px', sbTime: isPhone ? '9:41' : '9:41  Fri Oct 23', sbBg: isPhone ? (isTerm ? c.chrome : c.bg) : (sideOpen && !isPortrait ? c.side : c.win),
+      sideOpen, sideClosed: !sideOpen, ipadClosed: isIpad && (!sideOpen || isPortrait), backdrop: isPortrait && sideOpen,
+      sideW: isMac ? '220px' : '270px', sidePos: isPortrait ? 'absolute' : 'relative', sideShadow: isPortrait ? '0 0 40px rgba(0,0,0,.3)' : 'none', sideHeadH: isMac ? '52px' : '52px', sideRowH: isMac ? '30px' : '40px', sideFont: isMac ? '13px' : '15px',
+      deviceName: isMac ? 'Kennt’s MacBook Pro' : 'Kennt’s iPad',
+      toggleSide: () => this.setState(s => ({ side: !s.side })), togglePanel: () => this.setState(s => ({ panelOpen: !s.panelOpen })), panelIc,
+      macTitle: titles[0], macSub: titles[1],
+      stripH: isMac ? '36px' : '52px', stripGap: isMac ? '0' : '6px', stripPad: isMac ? '0' : '0 10px', stripBg: isMac ? c.chrome : c.win, tabH: isMac ? '36px' : '36px', tabR: isMac ? '0' : '10px', tabFont: isMac ? '12.5px' : '13.5px',
+      tabs, sideSections, running, groups, hostGrid, panelTabs, snips, history, info, files, kbRows, keys,
+      vHosts: view === 'hosts', vTerm: isTerm, vFiles: view === 'files',
+      showPanel: wide && S.panelOpen && isTerm, pSnip: S.panel === 'snip', pHist: S.panel === 'hist', pInfo: S.panel === 'info',
+      kbShown, keyRowShown: (isPortrait || isPhone) && isTerm, termFont: isPhone ? '11.5px' : (isMac ? '13px' : '13.5px'), gutterW: isPhone ? '0px' : '62px', showGutter: !isPhone,
+      goHosts: go('hosts', 'home', 'hosts'), goTerm: go('terminal', 'term'), goFiles: go('files', 'files', 'files'),
+      phoneKbHidden: isPhone && !kbShown, tbHosts: view === 'hosts' ? c.tint : c.faint, tbFiles: view === 'files' ? c.tint : c.faint, homeInd: dark ? '#fff' : '#000',
+      phoneHosts: isPhone && view === 'hosts', phoneTerm: isPhone && isTerm, phoneFiles: isPhone && view === 'files', phoneTabBar: isPhone && !isTerm,
+      ...R3,
+    };
+  }
+}
+</script>
+</body>
+</html>

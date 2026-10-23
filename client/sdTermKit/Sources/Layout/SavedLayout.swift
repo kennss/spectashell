@@ -61,6 +61,9 @@ public struct SavedPane: Codable, Hashable, Sendable {
     /// The host the shell is on, and that host's boot when the pane was saved; nil for a shell on this Mac.
     public var host: SavedDestination?
     public var hostBoot: String
+    /// The login's home folder on the host, for writing its folders from ~ before it is reached again; empty when not
+    /// known.
+    public var hostHome: String
     /// The pane's folder, and the command that resumes what ran in it (after a restart).
     public var directory: String
     public var resume: String
@@ -68,11 +71,13 @@ public struct SavedPane: Codable, Hashable, Sendable {
     public var children: [SavedPane]
     public var fractions: [Double]
 
-    public init(keeper: String = "", host: SavedDestination? = nil, hostBoot: String = "", directory: String = "",
-                resume: String = "", axis: SplitAxis? = nil, children: [SavedPane] = [], fractions: [Double] = []) {
+    public init(keeper: String = "", host: SavedDestination? = nil, hostBoot: String = "", hostHome: String = "",
+                directory: String = "", resume: String = "", axis: SplitAxis? = nil, children: [SavedPane] = [],
+                fractions: [Double] = []) {
         self.keeper = keeper
         self.host = host
         self.hostBoot = hostBoot
+        self.hostHome = hostHome
         self.directory = directory
         self.resume = resume
         self.axis = axis
@@ -81,7 +86,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case keeper, host, hostBoot, directory, resume, axis, children, fractions
+        case keeper, host, hostBoot, hostHome, directory, resume, axis, children, fractions
     }
 
     public init(from decoder: Decoder) throws {
@@ -89,6 +94,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
         keeper = try c.decodeIfPresent(String.self, forKey: .keeper) ?? ""
         host = try c.decodeIfPresent(SavedDestination.self, forKey: .host)
         hostBoot = try c.decodeIfPresent(String.self, forKey: .hostBoot) ?? ""
+        hostHome = try c.decodeIfPresent(String.self, forKey: .hostHome) ?? ""
         directory = try c.decodeIfPresent(String.self, forKey: .directory) ?? ""
         resume = try c.decodeIfPresent(String.self, forKey: .resume) ?? ""
         axis = try c.decodeIfPresent(SplitAxis.self, forKey: .axis)
@@ -101,6 +107,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
         if !keeper.isEmpty { try c.encode(keeper, forKey: .keeper) }
         try c.encodeIfPresent(host, forKey: .host)
         if !hostBoot.isEmpty { try c.encode(hostBoot, forKey: .hostBoot) }
+        if !hostHome.isEmpty { try c.encode(hostHome, forKey: .hostHome) }
         if !directory.isEmpty { try c.encode(directory, forKey: .directory) }
         if !resume.isEmpty { try c.encode(resume, forKey: .resume) }
         try c.encodeIfPresent(axis, forKey: .axis)

@@ -48,6 +48,16 @@ final class WindowModel {
     let id: String
     private(set) var tabs: [WindowTab] = []
     var selected = 0
+    /// The Hosts tab is in front (design round 2: the iPad's first tab, always there); with no tab open it always is.
+    var showsHosts = false
+    /// The sidebar's page that tab shows: Hosts (Running is its section), or Snippets.
+    var page = SidebarDestination.hosts
+    /// The terminal's right-hand panel is open (landscape), and its segment.
+    var panelOpen = false
+    var panelSegment = SidePanelSegment.snippets
+
+    /// Whether the window shows Hosts rather than a terminal tab.
+    var hostsInFront: Bool { showsHosts || tabs.isEmpty }
     @ObservationIgnored private unowned let app: AppModel
 
     init(id: String, app: AppModel) {
@@ -68,15 +78,21 @@ final class WindowModel {
 
     /// A tab's title: the user's name for it, else its pane in use's (TabModel.title).
     func title(of tab: WindowTab) -> String {
-        tab.tab.title(focused: tab.focused)
+        tab.tab.title(focused: tab.focused, hostName: hostName(of: tab.focused))
+    }
+
+    /// The host of a pane as the user names it: a saved host's name, else as it was connected to.
+    func hostName(of handle: TerminalHandle?) -> String {
+        guard let handle else { return "" }
+        return handle.destination.flatMap { app.connect.savedHost($0)?.title } ?? handle.hostLabel
     }
 
     /// The tab Rename Tab… asks a name for (WindowView shows the question); nil: none is asked.
     var renaming: WindowTab?
 
     /// What `tab`'s pane in use names it, shown in Rename Tab…'s empty field.
-    static func automaticTitle(_ tab: WindowTab?) -> String {
-        TabModel.automaticTitle(tab?.focused)
+    func automaticTitle(_ tab: WindowTab?) -> String {
+        TabModel.automaticTitle(tab?.focused, hostName: hostName(of: tab?.focused))
     }
 
     /// Names `tab` as the user typed it; an empty name names it after its pane in use again.
@@ -92,6 +108,7 @@ final class WindowModel {
         let handle = session.openHost(destination)
         tabs.append(WindowTab(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle]))
         selected = tabs.count - 1
+        showsHosts = false
         app.changed()
     }
 
@@ -101,6 +118,7 @@ final class WindowModel {
         handle.savedDirectory = kept.workingDirectory
         tabs.append(WindowTab(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle]))
         selected = tabs.count - 1
+        showsHosts = false
         app.changed()
     }
 
@@ -154,6 +172,7 @@ final class WindowModel {
     func selectTab(_ index: Int) {
         guard tabs.indices.contains(index) else { return }
         selected = index
+        showsHosts = false
         if let handle = focused { app.attention.seen(handle) }
         app.changed()
     }
@@ -167,6 +186,7 @@ final class WindowModel {
     func show(_ handle: TerminalHandle) {
         guard let index = tabs.firstIndex(where: { $0.handles[handle.id] === handle }) else { return }
         selected = index
+        showsHosts = false
         tabs[index].tab.requestFocus(handle.id)
     }
 

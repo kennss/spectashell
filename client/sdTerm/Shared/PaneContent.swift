@@ -39,53 +39,46 @@ struct PaneContent: View {
     var forgetHostKey: () -> Void = {}
     /// Opens the shell again on its host, after the host restarted.
     var reopen: () -> Void = {}
+    /// The pane's host as the user names it ("gpu-box"); empty: as it was connected to.
+    var hostName = ""
+    /// Opens a port of the pane's host here (the status line's ports; Port Forwarding).
+    var forwardPort: (TKTerminalPort) -> Void = { _ in }
+    /// The key row's { } menu (the snippets for the pane's host), made when it opens.
+    var snippetMenu: @MainActor () -> [TerminalMenuItem] = { [] }
     /// A host's file downloaded to be shown.
     @State private var preview: URL?
 
     var body: some View {
+        let host = hostName.isEmpty ? handle.hostLabel : hostName
+        let state = PaneState.of(handle, hostName: host)
         VStack(spacing: 0) {
             TerminalPaneView(model: handle.model, settings: store.settings, find: find, focusRequest: focusRequest,
                              hooks: hooks)
-                // A pane that wants the user is ringed in the accent colour until it is looked at (DESIGN.md §6.5).
+                // A pane that wants the user is ringed in amber until it is looked at (DESIGN.md §6.5).
                 .overlay {
                     if handle.attention.waiting {
-                        Rectangle().strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false)
+                        Rectangle().strokeBorder(SD.amber, lineWidth: 2).allowsHitTesting(false)
                     }
                 }
-            if !handle.transfers.isEmpty {
-                TransfersLine(handle: handle, session: session)
-            }
-            if store.showStatusLine && handle.endLine == nil && !handle.summary.isEmpty {
-                StatusLine(handle: handle, open: open)
-            }
-            if let line = handle.endLine {
-                HStack(spacing: 12) {
-                    Text(line)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                    Spacer(minLength: 0)
-                    if handle.isRemote {
-                        switch (handle.gone, handle.state) {
-                        case (.hostRestarted, _):
-                            Button("Reopen", action: reopen)
-                        case (.ended, _), (nil, .reconnecting):
-                            EmptyView()
-                        case (nil, .lost(takenOver: true, _)):
-                            Button("Take Back", action: takeBack)
-                        default:
-                            if handle.hostKeyChanged != nil {
-                                Button("Forget Old Key…", action: forgetHostKey)
-                            }
-                            Button("Reconnect", action: takeBack)
-                        }
-                    } else if case .lost(takenOver: true, _) = handle.state {
-                        Button("Take Back", action: takeBack)
+                // Behind a state line, the last screen dims (round 3 §8).
+                .overlay {
+                    if let state, state.dim > 0 {
+                        Rectangle().fill(SD.termBg.opacity(state.dim)).allowsHitTesting(state.dim >= 1)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(.bar)
+            if let state {
+                StateLine(state: state) { action in
+                    switch action {
+                    case .takeBack, .reconnect: takeBack()
+                    case .reopen: reopen()
+                    case .forgetKey: forgetHostKey()
+                    }
+                }
+            } else {
+                if !handle.transfers.isEmpty { TransfersLine(handle: handle, session: session) }
+                if store.showStatusLine && !handle.summary.isEmpty {
+                    StatusLine(handle: handle, place: place(host), open: open, forward: forwardPort)
+                }
             }
         }
         .quickLookPreview($preview)
@@ -122,6 +115,11 @@ struct PaneContent: View {
                 }
                 session.findRemotePaths(handle, directory: directory.isEmpty ? handle.directory : directory,
                                         paths: paths, answer: answer)
+            },
+            snippets: snippetMenu,
+            // Control-Option-1 … 9 run the snippets (the app's Snippets menu), not the program's keys.
+            isAppShortcut: { key, modifiers in
+                modifiers == [.control, .option] && key.count == 1 && "123456789".contains(key)
             },
             drop: handle.isRemote
                 ? TerminalDropHandler(types: [.fileURL, .data]) { [session, handle] providers in
@@ -173,85 +171,13 @@ struct PaneContent: View {
         return true
     }
 
+    /// Where the pane runs, for its status line: "keeper on gpu-box", "gpu-box", "this Mac".
+    private func place(_ host: String) -> String {
+        guard handle.isRemote else { return "this Mac" }
+        return handle.keeperID.isEmpty ? host : "keeper on \(host)"
+    }
+
     private func open(_ url: URL) {
         openURL(url)
-    }
-}
-
-/// The pane's files on their way to or from its host: each with its progress and Cancel; one that failed says why,
-/// until dismissed.
-private struct TransfersLine: View {
-    let handle: TerminalHandle
-    let session: TerminalSession
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(handle.transfers) { transfer in
-                HStack(spacing: 8) {
-                    Image(systemName: transfer.isUpload ? "arrow.up.circle" : "arrow.down.circle")
-                        .foregroundStyle(.secondary)
-                    Text(transfer.name).lineLimit(1).truncationMode(.middle)
-                    switch transfer.state {
-                    case .failed(let reason):
-                        Text(reason).foregroundStyle(.red).lineLimit(1)
-                        Spacer(minLength: 0)
-                        Button("Dismiss") { session.dismiss(transfer, from: handle) }
-                            .linkButton()
-                    default:
-                        if let fraction = transfer.fraction {
-                            ProgressView(value: fraction).frame(maxWidth: 160)
-                            Text(ByteCountFormatter.string(fromByteCount: transfer.total, countStyle: .file))
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ProgressView().controlSize(.small)
-                        }
-                        Spacer(minLength: 0)
-                        Button("Cancel") { session.cancel(transfer) }
-                            .linkButton()
-                    }
-                }
-            }
-        }
-        .font(.caption)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(.bar)
-    }
-}
-
-/// A pane's status line (sdterm's, SDTERM-2.md §6): what runs in it, then each port it listens on — on this Mac a link
-/// to http://localhost:<port>; on a host only its number, since localhost here is not the host.
-private struct StatusLine: View {
-    let handle: TerminalHandle
-    let open: (URL) -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Text(handle.summary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-            ForEach(handle.info.ports, id: \.port) { port in
-                if handle.isRemote {
-                    // The host's port, not this device's: localhost here is another machine. Opening it needs the
-                    // port carried over SSH, which is not there yet.
-                    Text(":" + String(port.port))
-                        .foregroundStyle(.secondary)
-                        .help(port.process.isEmpty ? "Listens on \(handle.hostLabel)"
-                              : "\(port.process) listens on \(handle.hostLabel)")
-                } else {
-                    Button(":" + String(port.port)) {
-                        if let url = URL(string: "http://localhost:\(port.port)") { open(url) }
-                    }
-                    .linkButton()
-                    .help(port.process.isEmpty ? "Open in the browser" : "\(port.process) — open in the browser")
-                }
-            }
-        }
-        .font(.caption)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 3)
-        .background(.bar)
     }
 }

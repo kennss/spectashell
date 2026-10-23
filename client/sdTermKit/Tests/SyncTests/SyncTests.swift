@@ -1,7 +1,8 @@
 //
 //  @file        SyncTests.swift
 //  @description What syncs and how it is weighed (SyncedItem.swift, SyncLedger.swift), without CloudKit's servers:
-//               each kind written to its record and read back under the same name on every device; what is sent; a
+//               each kind (snippets and a key's trust among them) written to its record and read back under the same
+//               name on every device; what is sent; a
 //               record from another device taken, or this device's later change kept; deletions both ways; a read of
 //               the whole zone catching up on a missed change and a deletion while leaving alone what changed during
 //               it; and the ledger surviving its file, private to the user.
@@ -18,6 +19,8 @@ import CloudKit
 import Foundation
 import Testing
 @testable import Hosts
+@testable import Snippets
+@testable import Triggers
 @testable import Sync
 
 /// Writes `tag` as the change tag of the records it archives.
@@ -50,7 +53,18 @@ struct SyncTests {
         let items: [SyncedItem] = [
             .host(host("nas")),
             .keepShells(host: "me@[fe80::1]:2222", choice: KeepChoice(keep: true, modified: day)),
-            .hostKey(TrustedKey(host: "[nas]:2222", key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA")),
+            .hostKey(TrustedKey(host: "[nas]:2222", key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA"), trust: nil),
+            .host(SavedHost(label: "nas", address: "nas.local", created: day, modified: day, kind: .nas, system: "Linux",
+                            colour: .gray, groupID: UUID())),
+            .group(HostGroup(name: "Work", colour: .hue(250), jump: "bastion", created: day, modified: day)),
+            .hostKey(TrustedKey(host: "gpu", key: "ssh-ed25519 AAAAB"), trust: KeyTrust(trusted: day, device: "Kennt's iPad")),
+            .snippet(Snippet(name: "Watch GPU", text: "watch -n1 \\\n  nvidia-smi", pressReturn: false,
+                             hosts: [.saved(UUID()), .named("lab")], group: "GPU", order: 2.5, created: day, modified: day)),
+            .trigger(Trigger.defaults[0]),
+            .forward(SavedForward(hostID: UUID(), remotePort: 8188, localPort: 18188, label: "ComfyUI",
+                                  startsWithConnection: false, created: day, modified: day)),
+            .trigger(Trigger(name: "Disk full", pattern: "No space left", highlight: false, notify: true, created: day,
+                             modified: day)),
         ]
         for item in items {
             let record = serverRecord(item, tag: "t1")
@@ -60,10 +74,12 @@ struct SyncTests {
         }
         // The same key, or choice, is the same record on every device.
         #expect(items[2].name == SyncedItem.hostKey(TrustedKey(host: "[nas]:2222",
-                                                               key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA")).name)
-        #expect(items[2].name != SyncedItem.hostKey(TrustedKey(host: "nas", key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA")).name)
+                                                               key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA"),
+                                                               trust: KeyTrust(trusted: day, device: "Mac")).name)
+        #expect(items[2].name != SyncedItem.hostKey(TrustedKey(host: "nas", key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA"),
+                                                               trust: nil).name)
         // A kind this build does not know, or a record under another item's name, is not taken.
-        #expect(SyncedItem(CKRecord(recordType: "Snippet", recordID: CKRecord.ID(recordName: "snippet-1",
+        #expect(SyncedItem(CKRecord(recordType: "Trigger", recordID: CKRecord.ID(recordName: "trigger-1",
                                                                                  zoneID: SyncedItem.zoneID))) == nil)
         let misnamed = items[1].record(on: CKRecord(recordType: "KeepShells",
                                                      recordID: CKRecord.ID(recordName: "keep-x", zoneID: SyncedItem.zoneID)))
@@ -113,7 +129,7 @@ struct SyncTests {
         // The same on both: nothing to do. A record never seen: taken.
         copy = ledger
         #expect(copy.receive(serverRecord(there, tag: "2"), current: there) == .nothing)
-        let key = SyncedItem.hostKey(TrustedKey(host: "nas", key: "ssh-ed25519 AAAA"))
+        let key = SyncedItem.hostKey(TrustedKey(host: "nas", key: "ssh-ed25519 AAAA"), trust: nil)
         #expect(copy.receive(serverRecord(key, tag: "1"), current: nil) == .take(key))
     }
 
@@ -135,7 +151,7 @@ struct SyncTests {
 
     @Test func readingTheZoneCatchesUpButLeavesWhatChangedDuringIt() {
         let a = SyncedItem.host(host("a")), b = SyncedItem.host(host("b")), c = SyncedItem.host(host("c"))
-        let key = SyncedItem.hostKey(TrustedKey(host: "nas", key: "ssh-ed25519 AAAA"))
+        let key = SyncedItem.hostKey(TrustedKey(host: "nas", key: "ssh-ed25519 AAAA"), trust: nil)
         guard case .host(var a2) = a, case .host(var c2) = c else { return }
         a2.label = "changed there"
         a2.modified = day + 60

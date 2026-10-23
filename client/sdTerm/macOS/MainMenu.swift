@@ -1,6 +1,7 @@
 //
 //  @file        MainMenu.swift
-//  @description The Mac's menu bar (Docs/DESIGN.md §6.2): sdTerm, Shell, Edit, View and Window. The terminal's own
+//  @description The Mac's menu bar (Docs/DESIGN.md §6.2): sdTerm, Shell, Edit, Snippets (SnippetsMenu), View and
+//               Window. The terminal's own
 //               commands — Find, prompts, a command's output, Paste from History — come from TerminalKit's
 //               TerminalAction and go through the responder chain to the terminal view in use.
 //  @author      Kennt Kim
@@ -19,11 +20,12 @@ import TerminalKit
 
 @MainActor
 enum MainMenu {
-    static func build() -> NSMenu {
+    static func build(snippets: NSMenu) -> NSMenu {
         let bar = NSMenu()
         bar.addItem(submenu(appMenu()))
         bar.addItem(submenu(shellMenu()))
         bar.addItem(submenu(editMenu()))
+        bar.addItem(submenu(snippets))
         bar.addItem(submenu(viewMenu()))
         let window = windowMenu()
         bar.addItem(submenu(window))
@@ -45,8 +47,8 @@ enum MainMenu {
     }
 
     private static func appMenu() -> NSMenu {
-        let menu = NSMenu(title: "sdTerm")
-        menu.addItem(item("About sdTerm", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        let menu = NSMenu(title: AppName.shown)
+        menu.addItem(item("About \(AppName.shown)", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
         menu.addItem(.separator())
         menu.addItem(item("Settings…", #selector(AppDelegate.showSettings(_:)), ","))
         menu.addItem(.separator())
@@ -55,11 +57,11 @@ enum MainMenu {
         menu.addItem(servicesItem)
         NSApp.servicesMenu = services
         menu.addItem(.separator())
-        menu.addItem(item("Hide sdTerm", #selector(NSApplication.hide(_:)), "h"))
+        menu.addItem(item("Hide \(AppName.shown)", #selector(NSApplication.hide(_:)), "h"))
         menu.addItem(item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
         menu.addItem(item("Show All", #selector(NSApplication.unhideAllApplications(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Quit sdTerm", #selector(NSApplication.terminate(_:)), "q"))
+        menu.addItem(item("Quit \(AppName.shown)", #selector(NSApplication.terminate(_:)), "q"))
         return menu
     }
 
@@ -104,6 +106,8 @@ enum MainMenu {
         menu.addItem(item("Actual Size", #selector(AppDelegate.makeTextActualSize(_:)), "0"))
         menu.addItem(.separator())
         menu.addItem(item("Show Status Line", #selector(AppDelegate.toggleStatusLine(_:))))
+        // The terminal's right-hand panel: the split view's inspector (MacChrome).
+        menu.addItem(item("Show Side Panel", #selector(NSSplitViewController.toggleInspector(_:)), "i", [.command, .option]))
         menu.addItem(item("Go to Next Waiting", #selector(AppDelegate.goToNextWaiting(_:)), "u", [.command, .shift]))
         return menu
     }

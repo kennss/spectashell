@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="position:absolute;inset:0;display:flex;justify-content:center;align-items:{{ align }};padding:{{ pad }};background:{{ dim }};box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;color:{{ c.text }};-webkit-font-smoothing:antialiased">
+<sc-if value="{{ isDialog }}" hint-placeholder-val="{{ false }}">
+<div style="width:{{ cardW }};max-width:100%;max-height:100%;overflow-y:auto;box-sizing:border-box;background:{{ dialogBg }};border-radius:{{ cardR }};box-shadow:{{ cardShadow }};padding:{{ dPad }};display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;align-items:center;gap:13px">
+<span style="width:44px;height:44px;border-radius:12px;background:{{ d.iconBg }};color:{{ d.iconFg }};display:grid;place-items:center;font:700 16px 'JetBrains Mono',monospace;flex:none">{{ d.icon }}</span>
+<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:18px;font-weight:700;letter-spacing:-0.01em;line-height:1.25;text-wrap:pretty">{{ d.title }}</span><sc-if value="{{ d.kicker }}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px;color:{{ c.sub }}">{{ d.kicker }}</span></sc-if></div>
+</div>
+<sc-for list="{{ d.paras }}" as="p" hint-placeholder-count="1"><div style="font-size:14px;line-height:1.5;color:{{ p.fg }};text-wrap:pretty">{{ p.text }}</div></sc-for>
+<sc-if value="{{ d.hasBox }}" hint-placeholder-val="{{ false }}"><div style="border-radius:10px;background:{{ d.boxBg }};border:1px solid {{ d.boxBd }};padding:10px 12px;font-size:13px;line-height:1.5;color:{{ d.boxFg }};display:flex;flex-direction:column;gap:3px"><sc-for list="{{ d.box }}" as="b" hint-placeholder-count="1"><span style="font-family:{{ b.font }};color:{{ b.fg }}">{{ b.text }}</span></sc-for></div></sc-if>
+<sc-if value="{{ d.hasDetails }}" hint-placeholder-val="{{ false }}"><div style="border-radius:10px;background:{{ fieldBg }};padding:2px 12px;display:flex;flex-direction:column">
+<sc-for list="{{ d.details }}" as="x" hint-placeholder-count="2"><div style="display:flex;gap:12px;padding:8px 0;border-top:{{ x.border }};align-items:baseline"><span style="width:88px;flex:none;font-size:12.5px;color:{{ c.sub }}">{{ x.k }}</span><span style="flex:1;min-width:0;font:12px/1.5 'JetBrains Mono',monospace;word-break:break-all;color:{{ x.fg }}">{{ x.v }}</span></div></sc-for>
+</div></sc-if>
+<sc-for list="{{ d.fields }}" as="f" hint-placeholder-count="0">
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12.5px;color:{{ c.sub }}">{{ f.label }}</span><div style="height:42px;border-radius:10px;background:{{ fieldBg }};border:{{ f.bd }};display:flex;align-items:center;padding:0 12px;font-family:{{ f.font }};font-size:{{ f.fs }};color:{{ f.fg }};letter-spacing:{{ f.ls }};gap:2px;box-sizing:border-box">{{ f.value }}<sc-if value="{{ f.caret }}" hint-placeholder-val="{{ false }}"><span style="width:2px;height:18px;background:{{ c.tint }};margin-left:1px"></span></sc-if></div></div>
+</sc-for>
+<div style="display:flex;flex-direction:{{ btnDir }};gap:8px;margin-top:4px;justify-content:{{ btnJustify }}">
+<sc-for list="{{ d.buttons }}" as="b" hint-placeholder-count="2"><div onClick="{{ b.go }}" style="height:{{ btnH }};padding:0 16px;border-radius:{{ btnR }};background:{{ b.bg }};color:{{ b.fg }};display:grid;place-items:center;font-size:{{ btnFs }};font-weight:{{ b.fw }};cursor:pointer;white-space:nowrap">{{ b.label }}</div></sc-for>
+</div>
+<sc-if value="{{ d.foot }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;line-height:1.45;color:{{ c.faint }};text-align:center;text-wrap:pretty">{{ d.foot }}</div></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ isForm }}" hint-placeholder-val="{{ true }}">
+<div style="width:{{ cardW }};height:{{ cardH }};max-width:100%;max-height:100%;box-sizing:border-box;background:{{ formBg }};border-radius:{{ cardR }};box-shadow:{{ cardShadow }};display:flex;flex-direction:column;overflow:hidden">
+<sc-if value="{{ macSettings }}" hint-placeholder-val="{{ false }}">
+<div style="flex:none;background:{{ navBg }};border-bottom:1px solid {{ c.sep }}">
+<div style="height:30px;display:flex;align-items:center;padding:0 12px;gap:8px;position:relative"><span onClick="{{ close }}" style="width:12px;height:12px;border-radius:6px;background:#ff5f57;cursor:pointer"></span><span style="width:12px;height:12px;border-radius:6px;background:{{ c.sep }}"></span><span style="width:12px;height:12px;border-radius:6px;background:{{ c.sep }}"></span><span style="position:absolute;left:0;right:0;text-align:center;font-size:13px;font-weight:700;pointer-events:none">{{ navTitle }}</span></div>
+<div style="display:flex;justify-content:center;gap:4px;padding:2px 0 8px">
+<sc-for list="{{ macTabs }}" as="t" hint-placeholder-count="6"><div onClick="{{ t.go }}" style="width:74px;height:50px;border-radius:8px;background:{{ t.bg }};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:{{ t.fg }};cursor:pointer"><span style="font:600 16px 'JetBrains Mono',monospace">{{ t.icon }}</span><span style="font-size:11px">{{ t.label }}</span></div></sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ showNav }}" hint-placeholder-val="{{ true }}">
+<div style="height:54px;flex:none;display:flex;align-items:center;padding:0 16px;border-bottom:.5px solid {{ c.sep }};background:{{ navBg }};gap:10px">
+<span onClick="{{ navLeftGo }}" style="flex:1;color:{{ c.tint }};font-size:16px;cursor:pointer;white-space:nowrap">{{ navLeft }}</span>
+<span style="font-weight:600;font-size:16.5px;white-space:nowrap">{{ navTitle }}</span>
+<span onClick="{{ close }}" style="flex:1;text-align:right;color:{{ navRightFg }};font-weight:600;font-size:16px;cursor:pointer;white-space:nowrap">{{ navRight }}</span>
+</div>
+</sc-if>
+<sc-if value="{{ macHeader }}" hint-placeholder-val="{{ false }}"><div style="padding:18px 20px 2px;font-weight:700;font-size:15px;flex:none">{{ navTitle }}</div></sc-if>
+<sc-if value="{{ largeTitle }}" hint-placeholder-val="{{ false }}"><div style="padding:8px 20px 4px;font-weight:700;font-size:34px;letter-spacing:-0.02em;flex:none">{{ navTitle }}</div></sc-if>
+<div style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:{{ bodyPad }};display:flex;flex-direction:column;gap:20px">
+<sc-for list="{{ sections }}" as="s" hint-placeholder-count="3">
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-if value="{{ s.title }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;font-weight:600;color:{{ c.sub }};letter-spacing:.04em;padding:0 4px">{{ s.title }}</span></sc-if>
+<div style="border-radius:12px;background:{{ cardBg }};overflow:hidden;border:{{ cardBd }}">
+<sc-for list="{{ s.rows }}" as="r" hint-placeholder-count="3">
+<div onClick="{{ r.tap }}" style="display:flex;align-items:{{ r.align }};gap:12px;padding:{{ r.pad }};min-height:{{ rowH }};box-sizing:border-box;border-top:{{ r.border }};cursor:{{ r.cursor }};background:{{ r.bg }}">
+<sc-if value="{{ r.hasLead }}" hint-placeholder-val="{{ false }}"><span style="width:30px;height:30px;border-radius:8px;background:{{ r.leadBg }};color:{{ r.leadFg }};display:grid;place-items:center;font:700 12px 'JetBrains Mono',monospace;flex:none">{{ r.lead }}</span></sc-if>
+<sc-if value="{{ r.hasLabel }}" hint-placeholder-val="{{ true }}"><div style="width:{{ r.labelW }};flex:{{ r.labelFlex }};min-width:0;display:flex;flex-direction:column;gap:2px;padding:{{ r.labelPad }}"><span style="font-size:{{ fs }};color:{{ r.labelFg }}">{{ r.label }}</span><sc-if value="{{ r.sub }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;line-height:1.4;color:{{ c.sub }};font-family:{{ r.subFont }};word-break:break-all">{{ r.sub }}</span></sc-if></div></sc-if>
+<sc-if value="{{ r.isValue }}" hint-placeholder-val="{{ true }}"><span style="flex:1;min-width:0;font-size:{{ fs }};font-family:{{ r.font }};color:{{ r.fg }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:1px">{{ r.value }}<sc-if value="{{ r.caret }}" hint-placeholder-val="{{ false }}"><span style="width:2px;height:18px;background:{{ c.tint }}"></span></sc-if></span></sc-if>
+<sc-if value="{{ r.isToggle }}" hint-placeholder-val="{{ false }}"><span style="width:46px;height:28px;border-radius:14px;background:{{ r.swBg }};position:relative;flex:none;transition:background .2s"><span style="position:absolute;top:2px;left:{{ r.knob }};width:24px;height:24px;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .2s"></span></span></sc-if>
+<sc-if value="{{ r.isSeg }}" hint-placeholder-val="{{ false }}"><div style="flex:1;display:flex;height:30px;border-radius:8px;background:{{ segBg }};padding:2px;box-sizing:border-box;min-width:0"><sc-for list="{{ r.opts }}" as="o" hint-placeholder-count="3"><div onClick="{{ o.go }}" style="flex:1;min-width:0;border-radius:6px;background:{{ o.bg }};box-shadow:{{ o.sh }};display:grid;place-items:center;font-size:12.5px;font-weight:{{ o.fw }};white-space:nowrap;overflow:hidden;cursor:pointer;padding:0 6px">{{ o.label }}</div></sc-for></div></sc-if>
+<sc-if value="{{ r.isHues }}" hint-placeholder-val="{{ false }}"><div style="flex:1;display:flex;gap:11px;flex-wrap:wrap;padding:4px 0"><sc-for list="{{ r.hues }}" as="h" hint-placeholder-count="7"><span onClick="{{ h.go }}" style="width:24px;height:24px;border-radius:12px;background:{{ h.bg }};box-shadow:{{ h.ring }};cursor:pointer"></span></sc-for></div></sc-if>
+<sc-if value="{{ r.isChips }}" hint-placeholder-val="{{ false }}"><div style="flex:1;display:flex;gap:6px;flex-wrap:wrap;padding:4px 0"><sc-for list="{{ r.chips }}" as="ch" hint-placeholder-count="2"><span style="height:26px;padding:0 10px;border-radius:13px;background:{{ ch.bg }};color:{{ ch.fg }};border:{{ ch.bd }};display:flex;align-items:center;font:12px 'JetBrains Mono',monospace">{{ ch.label }}</span></sc-for></div></sc-if>
+<sc-if value="{{ r.isArea }}" hint-placeholder-val="{{ false }}"><div style="flex:1;min-width:0;border-radius:8px;background:{{ c.termBg }};border:1px solid {{ c.sep }};padding:10px 12px;font:12.5px/1.6 'JetBrains Mono',monospace;color:{{ c.termFg }};white-space:pre-wrap">{{ r.area }}</div></sc-if>
+<sc-if value="{{ r.isSwatch }}" hint-placeholder-val="{{ false }}"><div style="flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px"><sc-for list="{{ r.swatches }}" as="w" hint-placeholder-count="5"><div onClick="{{ w.go }}" style="display:flex;flex-direction:column;gap:6px;align-items:center;cursor:pointer;min-width:0"><div style="width:100%;height:50px;border-radius:9px;background:{{ w.bg }};box-shadow:{{ w.ring }};padding:7px 8px;box-sizing:border-box;font:8.5px/1.45 'JetBrains Mono',monospace;color:{{ w.fg }};overflow:hidden;white-space:nowrap">{{ w.sample }}<br><span style="color:{{ w.acc }}">~/src</span> main $</div><span style="font-size:11.5px;color:{{ w.labelFg }};font-weight:{{ w.fw }};white-space:nowrap">{{ w.name }}</span></div></sc-for></div></sc-if>
+<sc-if value="{{ r.isStepper }}" hint-placeholder-val="{{ false }}"><span style="flex:1;font-size:{{ fs }}">{{ r.value }}</span><div style="display:flex;height:30px;border-radius:8px;background:{{ segBg }};overflow:hidden;flex:none"><span style="width:40px;display:grid;place-items:center;font-size:18px">−</span><span style="width:1px;background:{{ c.sep }};margin:6px 0"></span><span style="width:40px;display:grid;place-items:center;font-size:18px">+</span></div></sc-if>
+<sc-if value="{{ r.isNote }}" hint-placeholder-val="{{ false }}"><div style="flex:1;font-size:12.5px;line-height:1.45;color:{{ r.fg }};text-wrap:pretty">{{ r.value }}</div></sc-if>
+<sc-if value="{{ r.isAction }}" hint-placeholder-val="{{ false }}"><span style="flex:1;font-size:{{ fs }};color:{{ r.fg }};font-weight:{{ r.fw }};text-align:{{ r.valAlign }}">{{ r.value }}</span></sc-if>
+<sc-if value="{{ r.isSpin }}" hint-placeholder-val="{{ false }}"><span style="width:16px;height:16px;border-radius:9px;border:2px solid {{ c.sep }};border-top-color:{{ c.tint }};flex:none"></span><span style="flex:1;color:{{ c.sub }};font-size:{{ fs }}">{{ r.value }}</span></sc-if>
+<sc-if value="{{ r.isBtns }}" hint-placeholder-val="{{ false }}"><div style="flex:1;display:flex;gap:8px"><sc-for list="{{ r.btns }}" as="b" hint-placeholder-count="2"><div style="flex:1;height:34px;border-radius:9px;background:{{ b.bg }};color:{{ b.fg }};display:grid;place-items:center;font-size:13.5px;font-weight:600">{{ b.label }}</div></sc-for></div></sc-if>
+<sc-if value="{{ r.hasTrail }}" hint-placeholder-val="{{ false }}"><span style="color:{{ r.trailFg }};font-size:{{ r.trailFs }};flex:none;font-weight:{{ r.trailFw }};white-space:nowrap">{{ r.trail }}</span></sc-if>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{ s.footer }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;line-height:1.45;color:{{ c.faint }};padding:0 4px;text-wrap:pretty">{{ s.footer }}</span></sc-if>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{ macFooter }}" hint-placeholder-val="{{ false }}">
+<div style="height:58px;flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 18px;border-top:1px solid {{ c.sep }}">
+<div onClick="{{ close }}" style="height:30px;padding:0 16px;border-radius:8px;background:{{ fieldBg }};display:grid;place-items:center;font-size:13.5px;cursor:pointer">{{ macCancel }}</div>
+<div onClick="{{ close }}" style="height:30px;padding:0 16px;border-radius:8px;background:{{ macOkBg }};color:{{ macOkFg }};display:grid;place-items:center;font-size:13.5px;font-weight:600;cursor:pointer">{{ navRight }}</div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { tg: {}, seg: {}, hue: {}, tab: 'text', page: null, sw: 'Automatic', k: null };
+  set = (o) => () => this.setState(o);
+  renderVals() {
+    const P = this.props, S = this.state, c = P.c || {};
+    const dark = P.dark !== false;
+    const dev = P.device || 'ipad', isMac = dev === 'mac', isPhone = dev === 'iphone';
+    const embedded = !!P.embedded;
+    let kind = S.k || P.kind || 'hostNew';
+    let page = S.page;
+    if (kind === 'triggers') { kind = 'settings'; page = page || (isMac ? null : 'triggers'); }
+    const macTab = P.kind === 'triggers' && isMac && !S.tabSet ? 'triggers' : S.tab;
+    const close = () => { if (S.k && !P.kind?.startsWith('purchase') && S.k !== P.kind) { this.setState({ k: null }); return; } P.onClose && P.onClose(); };
+    const dialogBg = dark ? '#25272b' : '#ffffff', formBg = dark ? '#1a1b1e' : '#f2f2f6', cardBg = dark ? '#25272b' : '#ffffff';
+    const fieldBg = dark ? '#2e3035' : '#f0f0f3', segBg = dark ? '#2e3035' : '#e4e4e8', segOn = dark ? '#5d6066' : '#ffffff';
+    const tile = (h) => h == null ? { bg: dark ? '#2c2e33' : '#e8e8ec', fg: dark ? '#c7c7cc' : '#48484d' } : dark ? { bg: `oklch(0.32 0.06 ${h})`, fg: `oklch(0.84 0.11 ${h})` } : { bg: `oklch(0.93 0.045 ${h})`, fg: `oklch(0.45 0.12 ${h})` };
+    const mono = "'JetBrains Mono',monospace";
+    const here = isMac ? 'Kennt’s MacBook Pro' : isPhone ? 'Kennt’s iPhone' : 'Kennt’s iPad';
+    const HUES = [160, 250, 300, 30, 75, 200, 340, 'gray'];
+    const LW = isPhone ? '98px' : '124px';
+    const tgOn = (k, d) => S.tg[k] ?? d;
+    const segSel = (k, d) => S.seg[k] ?? d;
+
+    const norm = (rows) => rows.filter(Boolean).map((r, i) => {
+      const t = r.t;
+      const o = { label: r.label || '', sub: r.sub || '', border: i ? `.5px solid ${c.sep}` : 'none', align: 'center', pad: '0 16px', cursor: r.go ? 'pointer' : 'default', tap: r.go || null, bg: 'transparent',
+        hasLead: r.lead != null, lead: r.lead, leadBg: r.leadBg || tile(r.leadHue).bg, leadFg: r.leadFg || tile(r.leadHue).fg,
+        hasLabel: !!r.label, labelFg: c.text, labelW: 'auto', labelFlex: '1', labelPad: '0', subFont: r.mono2 ? mono : 'inherit',
+        isValue: t === 'v', isToggle: t === 'tg', isSeg: t === 'seg', isHues: t === 'hues', isChips: t === 'chips', isArea: t === 'area', isSwatch: t === 'sw', isStepper: t === 'step', isNote: t === 'note', isAction: t === 'act', isSpin: t === 'spin', isBtns: t === 'btns',
+        hasTrail: !!r.trail || !!r.chev, trail: (r.trail || '') + (r.chev ? (r.trail ? '  ›' : '›') : ''), trailFg: r.trailFg || c.faint, trailFs: r.chev && !r.trail ? '18px' : '14px', trailFw: '400', valAlign: 'left', fw: '400', caret: !!r.caret };
+      if (['v', 'seg', 'hues', 'chips', 'area'].includes(t) && r.label) { o.labelW = LW; o.labelFlex = 'none'; }
+      if (t === 'v') { const e = !r.value; o.value = e ? (r.ph || '') : r.value; o.fg = e ? c.faint : c.text; o.font = r.mono ? mono : 'inherit'; if (r.req && e) o.value = r.ph || 'Required'; }
+      if (t === 'tg') { const on = tgOn(r.key, !!r.on); o.swBg = on ? c.tint : (dark ? '#3a3c41' : '#e3e3e8'); o.knob = on ? '20px' : '2px'; o.tap = () => this.setState(s => ({ tg: { ...s.tg, [r.key]: !on } })); o.cursor = 'pointer'; o.pad = '8px 16px'; }
+      if (t === 'seg') { const sel = segSel(r.key, r.sel); o.opts = r.opts.map(l => ({ label: l, bg: l === sel ? segOn : 'transparent', sh: l === sel ? '0 1px 3px rgba(0,0,0,.18)' : 'none', fw: l === sel ? '600' : '400', go: () => this.setState(s => ({ seg: { ...s.seg, [r.key]: l } })) })); o.pad = '8px 16px'; }
+      if (t === 'hues') { const sel = S.hue[r.key] ?? r.sel; o.hues = HUES.map(h => { const col = h === 'gray' ? 'oklch(0.66 0 0)' : `oklch(0.7 0.13 ${h})`; return { bg: col, ring: h === sel ? `0 0 0 2px ${cardBg}, 0 0 0 4px ${col}` : 'none', go: () => this.setState(s => ({ hue: { ...s.hue, [r.key]: h } })) }; }); o.pad = '8px 16px'; }
+      if (t === 'chips') { o.chips = r.chips.map(l => { const add = l.startsWith('+'); return { label: l, bg: add ? 'transparent' : c.tintSoft, fg: c.tint, bd: add ? `1px dashed ${c.tint}` : 'none' }; }); o.pad = '8px 16px'; }
+      if (t === 'area') { o.align = 'flex-start'; o.pad = '12px 16px'; o.labelPad = '6px 0 0'; o.area = r.area; }
+      if (t === 'sw') { o.pad = '14px 16px'; o.swatches = SW.map(w => ({ ...w, ring: w.name === S.sw ? `0 0 0 2px ${cardBg}, 0 0 0 4px ${c.tint}` : `0 0 0 1px ${c.sep}`, labelFg: w.name === S.sw ? c.tint : c.sub, fw: w.name === S.sw ? '600' : '400', go: () => this.setState({ sw: w.name }) })); }
+      if (t === 'step') { o.value = r.value; o.hasLabel = false; o.pad = '8px 16px'; o.value = r.label + '   ' + r.value; }
+      if (t === 'note') { o.fg = r.warn ? c.amber : (r.err ? c.red : c.sub); o.pad = '11px 16px'; o.value = r.value; o.bg = r.warn ? c.amberSoft : (r.err ? c.redSoft : 'transparent'); }
+      if (t === 'act') { o.fg = r.danger ? c.red : (r.disabled ? c.faint : c.tint); o.fw = '500'; o.valAlign = r.center ? 'center' : 'left'; o.value = r.value; o.cursor = 'pointer'; }
+      if (t === 'spin') { o.value = r.value; o.pad = '14px 16px'; }
+      if (t === 'btns') { o.btns = r.btns.map(b => ({ label: b[0], bg: b[1] ? c.tint : fieldBg, fg: b[1] ? c.onTint : c.text })); o.pad = '4px 16px 12px'; }
+      if (t === 'item' || t === 'key' || t === 'link') { o.pad = '9px 16px'; }
+      return o;
+    });
+    const SW = [
+      { name: 'Automatic', bg: dark ? 'linear-gradient(135deg,#141518 50%,#fdfdfc 50%)' : 'linear-gradient(135deg,#fdfdfc 50%,#141518 50%)', fg: dark ? '#d9dbe0' : '#26272b', acc: 'oklch(0.7 0.13 160)', sample: 'stan@gpu-box' },
+      { name: 'Night', bg: '#141518', fg: '#d9dbe0', acc: 'oklch(0.78 0.14 160)', sample: 'stan@gpu-box' },
+      { name: 'Paper', bg: '#fdfdfc', fg: '#26272b', acc: 'oklch(0.54 0.13 160)', sample: 'stan@gpu-box' },
+      { name: 'CDE', bg: '#4a6b7c', fg: '#f0efe4', acc: '#f2d36b', sample: 'stan@gpu-box' },
+      { name: 'Solarized', bg: '#002b36', fg: '#93a1a1', acc: '#b58900', sample: 'stan@gpu-box' },
+    ];
+
+    const icloudStatus = { ok: ['Up to date · 16:41', c.tint], syncing: ['Syncing…', c.sub], off: ['Off', c.faint], signedOut: ['Not signed in to iCloud', c.amber], error: ['iCloud is full, so changes stay on this device', c.red] }[P.icloud || 'ok'];
+    const triggers = [['Build failed', '/(error|FAILED)\\b/', true, true], ['Agent waiting', '/Do you want to|❯ 1\\./', false, true], ['Disk almost full', '/9[0-9]% \\/\\S*$/', true, false]];
+    const trigSections = [
+      ...triggers.map(([name, pat, hl, nt], i) => ({ title: name.toUpperCase(), rows: [{ t: 'v', label: 'Pattern', value: pat, mono: true }, { t: 'tg', label: 'Highlight the line', key: 'h' + i, on: hl }, { t: 'tg', label: 'Notify', key: 'n' + i, on: nt }] })),
+      { rows: [{ t: 'act', value: 'New Trigger' }], footer: 'A trigger watches every line a shell prints. A notification for a pane not in front goes to Notification Centre.' },
+    ];
+    const bought = kind === 'settingsBought';
+    const settingsAll = [
+      isPhone ? { tab: 'x', title: 'CONNECTIONS', rows: [{ t: 'link', label: 'Keys', lead: '⚷', leadHue: 160, chev: true, go: () => P.onNav && P.onNav('keys') }, { t: 'link', label: 'Known Hosts', lead: '✓', leadHue: 250, chev: true, trail: '9', go: () => P.onNav && P.onNav('known') }, { t: 'link', label: 'Port Forwarding', lead: '⇄', leadHue: 300, chev: true, trail: '2 running', go: () => P.onNav && P.onNav('forwards') }, { t: 'link', label: 'History', lead: '↺', leadHue: 30, chev: true, go: () => P.onNav && P.onNav('history') }] } : null,
+      { tab: 'text', title: 'TEXT', rows: [{ t: 'v', label: 'Font', value: 'D2Coding', trail: '⌄' }, { t: 'step', label: 'Size', value: isPhone ? '12 pt' : '14 pt' }, { t: 'area', area: 'stan@gpu-box:~$ ls -la\n한글 입력 · 0O 1lI {}[] ->' }], footer: 'D2Coding is the default when Korean is one of this device’s languages. SIL Open Font License 1.1.' },
+      { tab: 'colours', title: 'COLOURS', rows: [{ t: 'sw' }], footer: 'Automatic follows the system’s light and dark appearance.' },
+      { tab: 'keyboard', title: 'KEYBOARD', rows: isMac ? [{ t: 'tg', label: 'Use Option as Meta', key: 'meta', on: true }] : [{ t: 'link', label: 'Key Row', trail: '13 keys', chev: true }, { t: 'tg', label: 'Show the key row with a hardware keyboard', key: 'hwkr', on: false }, { t: 'tg', label: 'Use Option as Meta', key: 'meta', on: true }] },
+      { tab: 'keyboard', title: 'BELL AND SCROLLING', rows: [{ t: 'tg', label: 'Bell', key: 'bell', on: true }, { t: 'tg', label: 'Show the scroll bar', key: 'sb', on: true }] },
+      { tab: 'shell', title: 'SHELL', rows: [{ t: 'tg', label: 'Shell integration', key: 'si', on: true }, { t: 'link', label: 'Notify when a command ends', trail: 'After 20 seconds ⌄', trailFg: c.sub }], footer: 'Marks prompts and commands and reports the folder. It is injected when a shell starts; your shell files are not changed.' },
+      isMac ? null : { tab: 'triggers', title: 'TRIGGERS', rows: [{ t: 'link', label: 'Triggers', trail: '3', chev: true, go: this.set({ page: 'triggers' }) }] },
+      { tab: 'icloud', title: 'ICLOUD', rows: [{ t: 'tg', label: 'Sync through iCloud', key: 'icloud', on: (P.icloud || 'ok') !== 'off' }, { t: 'link', label: 'Status', trail: icloudStatus[0], trailFg: icloudStatus[1] }, { t: 'act', value: 'Sync Now', disabled: P.icloud === 'signedOut' }], footer: 'Hosts, groups, snippets, triggers and trusted host keys. This device’s key and your passwords never leave it.' },
+      isMac ? null : { tab: 'buy', title: 'SDTERM 1', rows: bought ? [{ t: 'link', label: 'sdTerm 1', trail: 'Bought ✓', trailFg: c.tint }, { t: 'act', value: 'Restore Purchases' }] : [{ t: 'link', label: 'Trial', trail: '12 days left', trailFg: c.sub }, { t: 'act', value: 'Buy sdTerm 1 · $24', go: this.set({ k: 'purchase' }) }, { t: 'act', value: 'Restore Purchases' }], footer: bought ? 'Every 1.x update is included.' : 'When the trial ends, shells already running keep working.' },
+    ].filter(Boolean);
+
+    const run = [['bash', '~/scratch · 3 d', 'at prompt', 160], ['btop', '~ · 1 d', isPhone ? 'on iPad' : 'on iPhone', 160], ['train.py', '~/lora · 6 h 12 m', isMac ? 'on iPad' : 'open here', 160], ['python eval.py', '~/lora · ended 2 h ago', 'exit 0', null], ['claude', '~/comfy-pipeline · 41 min', 'open here', 160]];
+    const runRows = run.map(([p, sub, st, h]) => ({ t: 'item', lead: h == null ? '■' : '$', leadHue: h, label: p, sub, mono2: false, trail: st, trailFg: st === 'open here' ? c.tint : c.faint, chev: true, go: close }));
+    const agentOn = tgOn('agent', kind === 'hostEdit');
+    const hostForm = (edit) => [
+      { rows: [{ t: 'v', label: 'Name', value: edit ? 'gpu-box' : '', ph: 'Optional' }, { t: 'v', label: 'Address', value: edit ? '100.88.12.4' : '', ph: isMac ? 'Host, IP or ~/.ssh/config name' : 'Host name or IP address', caret: !edit }, { t: 'v', label: 'User', value: edit ? 'stan' : '', ph: isMac ? 'stan (yours)' : 'Required', req: !isMac }, { t: 'v', label: 'Port', value: '', ph: '22' }, { t: 'v', label: 'Through', value: '', ph: 'user@host:port, …', mono: true }],
+        footer: 'Empty Name: the address names the host. Through: hosts to go through first, as ProxyJump writes them.' },
+      { title: 'APPEARANCE', rows: [{ t: 'v', label: 'Kind', value: 'Linux', trail: '⌄', lead: 'L', leadHue: S.hue.h ?? 160 }, { t: 'hues', label: 'Colour', sel: 160, key: 'h' }, { t: 'v', label: 'Group', value: edit ? 'Home lab' : 'None', trail: '⌄' }], footer: 'Linux and macOS are set by themselves after the first connection.' },
+      { title: 'SHELLS', rows: [{ t: 'seg', label: 'Keep running', opts: ['Ask First', 'Keep Running', 'Plain Shells'], sel: edit ? 'Keep Running' : 'Ask First', key: 'keep' }], footer: 'Keep Running puts sdterm-keeper on the host, so its shells outlive the connection. Plain shells end with it.' },
+      { title: 'SECURITY', rows: [{ t: 'tg', label: 'Forward the SSH agent', key: 'agent', on: edit }, agentOn ? { t: 'note', warn: true, value: 'Anyone with root on this host can use your keys while you are connected.' } : null] },
+      edit ? { title: 'TRUSTED HOST KEY', rows: [{ t: 'key', label: 'ED25519', sub: 'SHA256:q3Vb9kTzR8m1W0xJpLc4dE7uYfH2sNaQ6iGvB5oKtXw', mono2: true }], footer: 'Trusted on Oct 14, 2026 from Kennt’s MacBook Pro.' } : null,
+      edit ? { rows: [{ t: 'act', value: 'Remove Host', danger: true, center: true }] } : null,
+    ].filter(Boolean);
+    const groupForm = (edit) => [
+      { rows: [{ t: 'v', label: 'Name', value: edit ? 'Work' : '', ph: 'Group name', caret: !edit }, { t: 'hues', label: 'Colour', sel: edit ? 250 : 300, key: 'gh' }, { t: 'v', label: 'Through', value: edit ? 'bastion' : '', ph: 'Optional, for all its hosts', mono: true }], footer: 'Hosts in the group go through this host unless their own Through says otherwise.' },
+      edit ? { title: 'HOSTS', rows: [['build-01', 'L', 160, 'ci'], ['staging-api', 'L', 160, 'deploy'], ['db-replica', 'D', 250, 'postgres'], ['ci-runner-2', 'L', 160, 'ci'], ['grafana', 'G', 300, 'admin']].map(([n, l, h, u]) => ({ t: 'item', lead: l, leadHue: h, label: n, sub: u + ' · via bastion' })), footer: 'Move hosts in from the host editor, or drag a host onto the group.' } : null,
+      edit ? { rows: [{ t: 'act', value: 'Delete Group', danger: true, center: true }], footer: 'Its hosts stay, without a group.' } : null,
+    ].filter(Boolean);
+    const retOn = tgOn('ret', true), chosen = segSel('hosts', 'Chosen Hosts') === 'Chosen Hosts';
+    const snipForm = [
+      { rows: [{ t: 'v', label: 'Name', value: 'Watch GPU memory' }, { t: 'area', label: 'Text', area: 'watch -n1 nvidia-smi \\\n  --query-gpu=name,memory.used \\\n  --format=csv' }] },
+      { rows: [{ t: 'tg', label: 'Press Return after it', key: 'ret', on: true }], footer: retOn ? 'Run sends the text and Return. Paste sends only the text.' : 'Run and Paste both send only the text.' },
+      { title: 'WHERE IT SHOWS', rows: [{ t: 'seg', label: 'Hosts', opts: ['All Hosts', 'Chosen Hosts'], sel: 'Chosen Hosts', key: 'hosts' }, chosen ? { t: 'chips', label: 'Chosen', chips: ['gpu-box', 'build-01', '+ Add'] } : null, { t: 'v', label: 'Group', value: 'GPU', trail: '⌄' }], footer: chosen ? 'Shown only in panes on gpu-box and build-01.' : 'Shown in every pane.' },
+      { rows: [{ t: 'act', value: 'Delete Snippet', danger: true, center: true }] },
+    ];
+    const sheetSnips = [
+      { rows: [{ t: 'v', label: '', value: '', ph: '⌕  Search snippets' }] },
+      { title: 'GPU', rows: [{ t: 'item', lead: '{ }', leadBg: c.tintSoft, leadFg: c.tint, label: 'Watch GPU memory', sub: 'watch -n1 nvidia-smi …', mono2: true }, { t: 'area', area: 'watch -n1 nvidia-smi \\\n  --query-gpu=name,memory.used \\\n  --format=csv' }, { t: 'btns', btns: [['▶ Run', true], ['Paste', false], ['Edit', false]] }, { t: 'item', lead: '{ }', leadBg: c.tintSoft, leadFg: c.tint, label: 'Stop ComfyUI, free VRAM', sub: 'pkill -f "main.py --listen"', mono2: true }, { t: 'item', lead: '{ }', leadBg: c.tintSoft, leadFg: c.tint, label: 'Tail the LoRA run', sub: 'tail -f ~/lora/train.log', mono2: true }] },
+      { title: 'GIT', rows: [{ t: 'item', lead: '{ }', leadBg: c.tintSoft, leadFg: c.tint, label: 'Undo last commit', sub: 'git reset --soft HEAD~1', mono2: true }], footer: 'Snippets for gpu-box and for all hosts.' },
+    ];
+    const settingsPage = page === 'triggers';
+    const forms = {
+      hostNew: { title: 'New Host', right: 'Save', ok: false, sections: hostForm(false) },
+      hostEdit: { title: 'gpu-box', right: 'Save', ok: true, sections: hostForm(true) },
+      groupNew: { title: 'New Group', right: 'Create', ok: false, sections: groupForm(false) },
+      groupEditor: { title: 'Work', right: 'Save', ok: true, sections: groupForm(true) },
+      snippetEditor: { title: 'Edit Snippet', right: 'Save', ok: true, sections: snipForm },
+      runningShells: { title: 'Shells on gpu-box', right: 'Done', ok: true, left: '', sections: [{ rows: runRows, footer: 'Oldest first. Choosing one opens it here and takes it from the device that holds it.' }] },
+      runningShellsLoading: { title: 'Shells on gpu-box', right: 'Done', ok: true, left: '', sections: [{ rows: [{ t: 'spin', value: 'Asking gpu-box for its shells…' }] }] },
+      runningShellsError: { title: 'Shells on gpu-box', right: 'Done', ok: true, left: '', sections: [{ rows: [{ t: 'note', err: true, value: 'Could not connect to gpu-box: connection timed out after 15 seconds.' }, { t: 'act', value: 'Try Again', center: true }] }] },
+      snippetsSheet: { title: 'Snippets', right: 'Done', ok: true, left: '', sections: sheetSnips },
+      settings: { title: settingsPage ? 'Triggers' : 'Settings', right: 'Done', ok: true, left: settingsPage ? '‹ Settings' : '', sections: settingsPage ? trigSections : settingsAll },
+      settingsBought: { title: 'Settings', right: 'Done', ok: true, left: '', sections: settingsAll },
+    };
+    const btn = (label, k, go) => ({ label, k, go: go || close });
+    const D = {
+      keepShells: { icon: 'L', ih: 160, title: 'Keep shells running on gpu-box?', kicker: 'First connection · stan@100.88.12.4', paras: ['sdTerm can put a small program, sdterm-keeper, in ~/.local/share/sdterm on the host. Its shells then keep running when the connection drops or sdTerm leaves the screen, and come back with their screen. Without it, a shell there ends with its connection.'], details: [['Program', 'sdterm-keeper · 2.6 MB'], ['System', 'Linux aarch64'], ['Shell files', 'not changed']], buttons: [btn('Keep Shells Running', 'p'), btn('Plain Shells', 'n')], foot: 'Asked once for this host. Change it in the host’s editor.' },
+      trustHost: { icon: '?', title: 'Trust router?', kicker: 'First connection · admin@192.168.1.1', paras: ['sdTerm has not connected to router before. If you can, check this key against the one router shows for itself.'], details: [['Key type', 'RSA 3072'], ['Fingerprint', 'SHA256:Lk8vR2xNq7cT0pYmW4hJ9sZb3eG6uDaF1oKiQ5nVtXc']], buttons: [btn('Trust and Connect', 'p'), btn('Cancel', 'n')], foot: 'A trusted key syncs to your other devices, so they will not ask again.' },
+      keyChanged: { icon: '✕', tone: 'e', title: 'gpu-box’s host key changed', kicker: 'sdTerm refused the connection', paras: ['Someone between you and gpu-box could be presenting a different key, or the host was reinstalled. If you did not expect this, do not connect; ask whoever runs gpu-box for its fingerprint.'], details: [['Presented', 'ED25519  SHA256:7Fh2mQx9LpR4vT1nC8kW3sYzB6eD0uJaG5iHoNbVtE', c.red], ['Trusted', 'ED25519  SHA256:q3Vb9kTzR8m1W0xJpLc4dE7uYfH2sNaQ6iGvB5oKtXw'], ['Since', 'Oct 14, 2026']], buttons: [btn('Cancel', 'p'), btn('Forget Old Key…', 'd', this.set({ k: 'forgetConfirm' }))] },
+      forgetConfirm: { icon: '✕', tone: 'e', title: 'Forget gpu-box’s old key?', paras: ['The next connection will ask you to trust the key gpu-box presents now. The old key is forgotten on all your devices.'], buttons: [btn('Forget Key', 'D'), btn('Cancel', 'n')] },
+      password: { icon: '•••', title: 'Password for stan@db-replica', kicker: 'via bastion', fields: [['Password', '••••••••', true]], paras: ['Not stored anywhere.'], buttons: [btn('Continue', 'p'), btn('Cancel', 'n')] },
+      passphrase: { icon: '⚷', title: 'Passphrase for id_ed25519', kicker: '~/.ssh/id_ed25519 · build-01 accepts this key', fields: [['Passphrase', '••••••', true]], paras: ['Not stored anywhere.'], buttons: [btn('Continue', 'p'), btn('Cancel', 'n')] },
+      kbInteractive: { icon: '#', title: 'bastion asks', kicker: 'stan@bastion:2222', box: [['Duo two-factor login for stan', c.text], ['Enter a passcode or select one of the following options:', c.sub], [' 1. Duo Push to iPhone', c.sub, true]], fields: [['Passcode or option (1-1):', '1', false]], buttons: [btn('Continue', 'p'), btn('Cancel', 'n')], foot: 'What bastion asks is shown as it sends it. Nothing is stored.' },
+      addKey: { icon: '⚷', ih: 160, title: 'Log in to db-replica with this device’s key from now on?', paras: ['sdTerm adds this device’s public key to ~/.ssh/authorized_keys on db-replica, and removes this device’s earlier keys there.'], details: [['Key', 'ECDSA P-256 · Secure Enclave'], ['Fingerprint', 'SHA256:Xk2pD9vQ4mN7rT1wB8cL3hY6sF0eJ5aU2iGzKoVnRt'], ['Comment', 'sdTerm on ' + here.replace('Kennt’s ', 'Kennt’s ')]], buttons: [btn('Add Key', 'p'), btn('Not Now', 'n')] },
+      faceId: { icon: '◉', title: 'Face ID', kicker: 'sdTerm', paras: ['Connect to gpu-box'], buttons: [btn('Cancel', 'n')], foot: 'The system’s own prompt, shown before this device’s key signs. sdTerm supplies only the reason.' },
+      renameTab: { icon: '✎', title: 'Rename Tab', fields: [['Name', 'comfy fix', false, true]], paras: ['The name stays whatever runs in the tab, until you clear it. Empty: the tab is named after what runs in it.'], buttons: [btn('Rename', 'p'), btn('Clear Name', 'n'), btn('Cancel', 'n')] },
+      trialStart: { icon: '$_', ih: 160, title: 'Try sdTerm for 14 days', paras: ['Try everything for 14 days. When the trial ends, the shells already running keep working; opening a new shell or connection needs sdTerm 1 ($24).'], buttons: [btn('Start Trial', 'p'), btn('Restore Purchases', 'l')] },
+      purchase: { icon: '1', ih: 160, title: 'sdTerm 1', kicker: 'One purchase for iPad and iPhone', paras: ['sdTerm 1: yours to keep, with all 1.x updates; sdTerm 2 at 50% off for owners.'], details: [['Price', '$24 · from the App Store']], buttons: [btn('Buy for $24', 'p'), btn('Restore Purchases', 'l'), btn('Not Now', 'n')] },
+      purchaseEnded: { icon: '1', ih: 160, title: 'Your trial has ended', kicker: 'Opening a new shell needs sdTerm 1', paras: ['Your open panes and the shells kept on your hosts stay usable: you can see them, type in them and close them.', 'sdTerm 1: yours to keep, with all 1.x updates; sdTerm 2 at 50% off for owners.'], details: [['Price', '$24 · from the App Store']], buttons: [btn('Buy for $24', 'p'), btn('Restore Purchases', 'l'), btn('Not Now', 'n')] },
+    };
+    const isDialog = !!D[kind] && !embedded, isForm = !isDialog;
+    const fdef = forms[kind] || forms.settings;
+    const dd = D[kind] || { paras: [], buttons: [] };
+    const ic = dd.tone === 'e' ? { bg: c.redSoft, fg: c.red } : dd.ih ? tile(dd.ih) : { bg: fieldBg, fg: c.text };
+    const bstyle = (k) => k === 'p' ? [c.tint, c.onTint, '600'] : k === 'D' ? [c.red, '#fff', '600'] : k === 'd' ? [fieldBg, c.red, '500'] : k === 'l' ? ['transparent', c.tint, '500'] : [fieldBg, c.text, '500'];
+    const d = {
+      icon: dd.icon, iconBg: ic.bg, iconFg: ic.fg, title: dd.title, kicker: dd.kicker || '',
+      paras: (dd.paras || []).map(t => ({ text: t, fg: c.sub })),
+      hasBox: !!dd.box, boxBg: fieldBg, boxBd: c.sep, boxFg: c.text, box: (dd.box || []).map(([text, fg, m]) => ({ text, fg, font: m ? mono : 'inherit' })),
+      hasDetails: !!dd.details, details: (dd.details || []).map(([k, v, fg], i) => ({ k, v, fg: fg || c.text, border: i ? `.5px solid ${c.sep}` : 'none' })),
+      fields: (dd.fields || []).map(([label, value, secret, caret]) => ({ label, value, font: secret ? 'inherit' : mono, fs: secret ? '20px' : '14px', ls: secret ? '2px' : '0', fg: c.text, bd: `1.5px solid ${c.tint}`, caret: caret || !secret })),
+      buttons: (dd.buttons || []).map(b => { const st = bstyle(b.k); return { label: b.label, bg: st[0], fg: st[1], fw: st[2], go: b.go }; }),
+      foot: dd.foot || '',
+    };
+    const macSettings = isMac && (kind === 'settings' || kind === 'settingsBought') && !embedded;
+    const MT = [['text', 'Aa', 'Text'], ['colours', '◐', 'Colours'], ['keyboard', '⌨', 'Keyboard'], ['shell', '$', 'Shell'], ['triggers', '!', 'Triggers'], ['icloud', '☁', 'iCloud']];
+    let sections = fdef.sections;
+    if (macSettings) sections = macTab === 'triggers' ? trigSections : settingsAll.filter(s => s.tab === macTab);
+    sections = sections.map(s => ({ title: s.title || '', footer: s.footer || '', rows: norm(s.rows) }));
+    const phoneSheetH = kind === 'snippetsSheet' ? '64%' : 'calc(100% - 58px)';
+    const dims = embedded ? { align: 'stretch', pad: '0', dim: 'transparent', cardW: '100%', cardH: '100%', cardR: '0', shadow: 'none' }
+      : isMac ? { align: 'flex-start', pad: macSettings ? '40px 0 0' : '64px 0 0', dim: macSettings ? 'rgba(0,0,0,.08)' : 'rgba(0,0,0,.22)', cardW: macSettings ? '700px' : (isDialog ? '470px' : '560px'), cardH: macSettings ? '640px' : 'auto', cardR: '14px', shadow: dark ? '0 24px 60px rgba(0,0,0,.6), 0 0 0 .5px rgba(255,255,255,.12)' : '0 24px 60px rgba(0,0,0,.25), 0 0 0 .5px rgba(0,0,0,.15)' }
+      : isPhone ? { align: 'flex-end', pad: '0', dim: 'rgba(0,0,0,.4)', cardW: '100%', cardH: isDialog ? 'auto' : phoneSheetH, cardR: '22px 22px 0 0', shadow: '0 -10px 30px rgba(0,0,0,.25)' }
+      : { align: 'center', pad: '30px', dim: 'rgba(0,0,0,.36)', cardW: isDialog ? '450px' : '580px', cardH: isDialog ? 'auto' : 'min(700px, 92%)', cardR: '22px', shadow: '0 30px 80px rgba(0,0,0,.35)' };
+    const showNav = !isMac && (!embedded || settingsPage);
+    return {
+      c, isDialog, isForm, d, sections, ...dims, cardShadow: dims.shadow,
+      dialogBg, formBg, cardBg, fieldBg, segBg, cardBd: dark ? 'none' : 'none', navBg: dark ? '#202226' : '#f8f8fa',
+      dPad: isPhone ? '24px 22px 40px' : '24px', btnDir: isMac ? 'row-reverse' : 'column', btnJustify: isMac ? 'flex-start' : 'flex-start', btnH: isMac ? '32px' : '48px', btnR: isMac ? '8px' : '12px', btnFs: isMac ? '13.5px' : '16px',
+      showNav, macHeader: isMac && isForm && !macSettings && !embedded, largeTitle: embedded && !settingsPage, macFooter: isMac && isForm && !macSettings && !embedded,
+      navTitle: macSettings ? (MT.find(t => t[0] === macTab) || MT[0])[2] : fdef.title, navLeft: fdef.left ?? 'Cancel', navLeftGo: settingsPage ? this.set({ page: null }) : close, navRight: embedded ? '' : fdef.right, navRightFg: fdef.ok ? c.tint : c.faint,
+      macCancel: fdef.left === '' ? 'Close' : 'Cancel', macOkBg: fdef.ok ? c.tint : fieldBg, macOkFg: fdef.ok ? c.onTint : c.faint,
+      macSettings, macTabs: MT.map(([k, icon, label]) => ({ icon, label, bg: k === macTab ? (dark ? '#33363c' : '#e4e4e8') : 'transparent', fg: k === macTab ? c.tint : c.sub, go: this.set({ tab: k, tabSet: true }) })),
+      bodyPad: isMac ? (macSettings ? '18px 24px 24px' : '10px 20px 20px') : (isPhone ? '12px 16px 34px' : '18px 20px 24px'),
+      rowH: isMac ? '38px' : '46px', fs: isMac ? '13.5px' : (isPhone ? '16px' : '15px'), close,
+    };
+  }
+}
+</script>
+</body>
+</html>

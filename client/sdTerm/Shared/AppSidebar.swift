@@ -1,0 +1,166 @@
+//
+//  @file        AppSidebar.swift
+//  @description The window's sidebar (design README §1, ROUND3.md §1.3): Connections and Library rows with their
+//               counts, and at its foot this device with its iCloud state, which opens Settings.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-23
+//  @lastUpdated 2026-10-23
+//
+//  A row is shown only once its screen exists (DESIGN.md §6): Hosts, Running, Port Forwarding, Snippets, Keys, Known
+//  Hosts and History now; SFTP comes with the file manager (M7). The trial card waits for the purchase (§8.3) and is never on
+//  the Mac.
+//
+
+import SwiftUI
+import Sync
+
+/// What the sidebar opens.
+enum SidebarDestination: Hashable {
+    case hosts, running, forwarding, snippets, keys, knownHosts, history
+
+    /// The page showing it: Running is a section of Hosts.
+    var page: SidebarDestination { self == .running ? .hosts : self }
+
+    var title: String {
+        switch self {
+        case .hosts: "Hosts"
+        case .running: "Running"
+        case .forwarding: "Port Forwarding"
+        case .snippets: "Snippets"
+        case .keys: "Keys"
+        case .knownHosts: "Known Hosts"
+        case .history: "History"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .hosts: "server.rack"
+        case .running: "circle.fill"
+        case .forwarding: "arrow.left.arrow.right"
+        case .snippets: "curlybraces"
+        case .keys: "key"
+        case .knownHosts: "checkmark.shield"
+        case .history: "clock.arrow.circlepath"
+        }
+    }
+}
+
+struct AppSidebar: View {
+    let hostCount: Int
+    /// The Running row's count; the sidebar keeps it listed while it shows.
+    let running: RunningShells
+    let snippetCount: Int
+    let knownHostCount: Int
+    /// The forwards running now.
+    let forwardCount: Int
+    var selection: SidebarDestination?
+    let sync: AppSync?
+    let open: (SidebarDestination) -> Void
+    let openSettings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            #if os(iOS)
+            Text(AppName.shown).font(.system(size: 20, weight: .bold)).tracking(-0.2)
+                .padding(.horizontal, 12).frame(height: 52, alignment: .leading)
+            #endif
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    heading("Connections")
+                    row(.hosts, symbol: "server.rack", title: "Hosts", count: hostCount)
+                    row(.running, symbol: "circle.fill", title: "Running", count: running.shells.count, alwaysTint: true)
+                    row(.forwarding, symbol: "arrow.left.arrow.right", title: "Port Forwarding", count: forwardCount)
+                    heading("Library")
+                    row(.snippets, symbol: "curlybraces", title: "Snippets", count: snippetCount)
+                    row(.keys, symbol: "key", title: "Keys", count: 0)
+                    row(.knownHosts, symbol: "checkmark.shield", title: "Known Hosts", count: knownHostCount)
+                    row(.history, symbol: "clock.arrow.circlepath", title: "History", count: 0)
+                }
+                .padding(.horizontal, 10)
+            }
+            Spacer(minLength: 0)
+            deviceRow
+        }
+        .padding(.bottom, 12)
+        .onAppear { running.shown() }
+        .onDisappear { running.hidden() }
+        #if os(iOS)
+        .background(SD.side)
+        #endif
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(SD.faint)
+            .padding(.top, 12).padding(.bottom, 5).padding(.horizontal, 8)
+    }
+
+    private func row(_ destination: SidebarDestination, symbol: String, title: String, count: Int,
+                     alwaysTint: Bool = false) -> some View {
+        let selected = selection == destination
+        return Button { open(destination) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: alwaysTint ? 8 : Self.rowText - 1))
+                    .foregroundStyle(alwaysTint || selected ? SD.tint : SD.sub)
+                    .frame(width: 18)
+                Text(title).font(.system(size: Self.rowText)).foregroundStyle(SD.text)
+                Spacer(minLength: 0)
+                if count > 0 { Text("\(count)").font(.system(size: 11.5)).foregroundStyle(SD.faint) }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: Self.rowHeight)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selected ? SD.sel : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sidebar.\(destination)")
+    }
+
+    private var deviceRow: some View {
+        Button(action: openSettings) {
+            HStack(spacing: 10) {
+                Circle().fill(SD.tintSoft).frame(width: 28, height: 28)
+                    .overlay(Text(Self.initials).font(.system(size: 11, weight: .semibold)).foregroundStyle(SD.tint))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(TerminalSession.deviceName).font(.system(size: 13)).lineLimit(1)
+                    Text(syncLine.text).font(.system(size: 11)).foregroundStyle(syncLine.colour).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.top, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sidebar.device")
+    }
+
+    /// The device row's second line (ROUND3.md §1.3).
+    private var syncLine: (text: String, colour: Color) {
+        guard let sync, let cloud = sync.cloud else { return ("iCloud sync is off", SD.faint) }
+        guard sync.isEnabled else { return ("iCloud sync is off", SD.faint) }
+        switch cloud.phase {
+        case .noAccount: return ("Not signed in to iCloud", SD.amber)
+        case .off: return ("iCloud sync is off", SD.faint)
+        case .problem(let sentence): return (sentence, SD.red)
+        case .working: return ("iCloud · syncing…", SD.faint)
+        case .upToDate:
+            guard let last = cloud.lastSynced else { return ("iCloud · up to date", SD.faint) }
+            return ("iCloud · synced " + last.formatted(.relative(presentation: .named)), SD.faint)
+        }
+    }
+
+    private static var initials: String {
+        let words = TerminalSession.deviceName.split(separator: " ").prefix(2)
+        return words.compactMap(\.first).map { String($0).uppercased() }.joined()
+    }
+
+    #if os(macOS)
+    private static let rowText: CGFloat = 13
+    private static let rowHeight: CGFloat = 30
+    #else
+    private static let rowText: CGFloat = 15
+    private static let rowHeight: CGFloat = 40
+    #endif
+}

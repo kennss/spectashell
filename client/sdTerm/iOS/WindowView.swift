@@ -1,8 +1,10 @@
 //
 //  @file        WindowView.swift
-//  @description An iPad window (Docs/DESIGN.md §6.1, §6.4): its tab strip when it has more than one tab, the tab in
-//               front's panes, a bar with New Connection, the splits, Send to Host and Settings, and what connections
-//               ask; with nothing open yet, a way to connect.
+//  @description An iPad window (Docs/DESIGN.md §6.1, §6.4; design README §1, §3, ROUND3.md §1.4, §3): the sidebar, the
+//               tab strip — the sidebar's page first (Hosts or Snippets), always there, then the terminal tabs with
+//               their host's tile and status dot — and the tab in front: that page, or the tab's panes with the
+//               right-hand panel beside them in landscape; the terminal's ⋯ menu; the key row's snippets; and sdTerm's
+//               dialogs for what connections ask, keeping shells on a host, Rename Tab and a changed host key.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -13,13 +15,19 @@
 //  drag needs a second app on the screen. Photos come in a compatible encoding (JPEG, not HEIC), which a program on
 //  the host, Claude Code among them, can read.
 //
+//  The sidebar is the system's split view: beside the content in landscape, over it in portrait (README §1). Its
+//  toggle sits first in the tab strip, as the navigation bar is hidden. A compact width (the iPhone, M5) shows the
+//  content alone for now.
+//
 //  The window's id lives in its scene storage, so iPadOS's own restoration of the scene brings its tabs back
 //  (AppModel.window). The keys of the window's commands are TerminalCommands', through the focused window.
 //
 
+import Hosts
 import Layout
 import PhotosUI
 import SDCoreBridge
+import Snippets
 import SwiftUI
 import TerminalKit
 
@@ -45,29 +53,26 @@ struct WindowView: View {
         .onChange(of: phase) { _, phase in
             switch phase {
             case .active: app.becameActive(windowID)
-            case .background: app.saveNow()
+            case .background: app.wentAway()
             default: break
             }
         }
     }
 }
 
-/// Which sheet a window shows.
-enum WindowSheet: String, Identifiable {
-    case connect, settings
-    var id: String { rawValue }
-}
-
 private struct WindowContent: View {
     @Environment(AppModel.self) private var app
     @Environment(TerminalSettingsStore.self) private var settings
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @Bindable var model: WindowModel
-    @State private var sheet: WindowSheet?
-    /// A host connected to for the first time: whether to keep its shells running is asked first.
-    @State private var askKeep: SCDestination?
-    @State private var forgetting: UInt64?
-    /// What Rename Tab… holds while the user types.
-    @State private var newName = ""
+    @State private var columns = NavigationSplitViewVisibility.all
+    /// The window is wider than tall: the iPad in landscape, or a wide window beside another app.
+    @State private var isLandscape = false
+    @State private var showsSettings = false
+    @State private var search = ""
+    /// The dialog shown, and the question it answers when it is one.
+    @State private var dialog: DialogContent?
+    @State private var dialogQuestion: UInt64?
     /// Send to Host: the pane the files go to, and the pickers.
     @State private var sendTarget: TerminalHandle?
     @State private var pickingFiles = false
@@ -75,73 +80,32 @@ private struct WindowContent: View {
     @State private var photos: [PhotosPickerItem] = []
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                if model.tabs.count > 1 { TabStrip(model: model) }
-                if let tab = model.currentTab {
-                    panes(tab).id(tab.id)
-                } else {
-                    empty
+        Group {
+            if sizeClass == .compact {
+                detail
+            } else {
+                NavigationSplitView(columnVisibility: $columns) {
+                    sidebar.toolbar(.hidden, for: .navigationBar)
+                } detail: {
+                    detail.toolbar(.hidden, for: .navigationBar)
                 }
-            }
-            .navigationTitle(model.currentTab.map(model.title) ?? "sdTerm")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarTitleMenu {
-                if let tab = model.currentTab {
-                    Button("Rename Tab…", systemImage: "pencil") { model.renaming = tab }
-                }
-            }
-            .toolbar { toolbar }
-        }
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .connect:
-                NavigationStack {
-                    ConnectView(model: app.connect, connect: { destination in
-                        self.sheet = nil
-                        connect(destination)
-                    }, cancel: {
-                        self.sheet = nil
-                    }, session: app.session, openKept: { destination, kept, boot in
-                        self.sheet = nil
-                        model.adopt(destination, kept, hostBoot: boot)
-                    })
-                    .navigationTitle("New Connection")
-                    .navigationBarTitleDisplayMode(.inline)
-                }
-            case .settings:
-                NavigationStack {
-                    SettingsView(store: settings, sync: app.sync)
-                        .navigationTitle("Settings")
-                        .toolbar { Button("Done") { self.sheet = nil } }
-                }
+                .navigationSplitViewStyle(.balanced)
             }
         }
-        .alert(keepTitle, isPresented: Binding(get: { askKeep != nil }, set: { if !$0 { askKeep = nil } })) {
-            Button("Keep Shells Running") { decideKeep(true) }
-            Button("Plain Shells") { decideKeep(false) }
-        } message: {
-            Text("sdTerm can put a small program, sdterm-keeper, in ~/.local/share/sdterm on the host. Its shells then "
-                 + "keep running when the connection drops or sdTerm leaves the screen, and come back with their screen. "
-                 + "Without it, a shell there ends with its connection.")
+        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscape = $0 }
+        .sheet(item: $dialog, onDismiss: dialogDismissed) { content in
+            SDDialog(content: content, dismiss: { dialog = nil })
+                .presentationSizing(.fitted)
+                .presentationDetents(sizeClass == .compact ? [.medium, .large] : [.large])
+                .presentationBackground(SD.sheetCard)
         }
-        .alert("Forget the old key?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } })) {
-            Button("Forget and Reconnect", role: .destructive) {
-                if let id = forgetting { model.forgetHostKeyAndReconnect(id) }
+        .sheet(isPresented: $showsSettings) {
+            NavigationStack {
+                SettingsView(store: settings, sync: app.sync, triggers: app.triggers)
+                    .navigationTitle("Settings")
+                    .toolbar { Button("Done") { showsSettings = false } }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Forget it only if you know why the host's key changed — it was reinstalled, say. Someone between you "
-                 + "and the host would present a different key too.")
         }
-        .alert("Rename Tab", isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } })) {
-            TextField(WindowModel.automaticTitle(model.renaming), text: $newName)
-            Button("Rename") { if let tab = model.renaming { model.rename(tab, to: newName) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Leave it empty to name the tab after what runs in it.")
-        }
-        .onChange(of: model.renaming?.id) { newName = model.renaming?.tab.name ?? "" }
         .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard let handle = sendTarget, case .success(let urls) = result else { return }
             HostFiles.upload(HostFiles.stage(picked: urls), to: handle, session: app.session)
@@ -160,44 +124,82 @@ private struct WindowContent: View {
                 HostFiles.upload(files, to: handle, session: app.session)
             }
         }
-        .modifier(QuestionAlert(center: app.questions, shown: questionIsMine))
+        .onChange(of: app.questions.current?.id, initial: true) { showQuestion() }
+        .onChange(of: model.renaming?.id) {
+            guard let tab = model.renaming else { return }
+            model.renaming = nil
+            rename(tab)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .sdTermNewConnection)) { note in
-            if note.object as? String == model.id { sheet = .connect }
+            if note.object as? String == model.id { model.showsHosts = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: .sdTermSettings)) { note in
-            if note.object as? String == model.id { sheet = .settings }
+            if note.object as? String == model.id { showsSettings = true }
         }
     }
 
-    /// The question in front is this window's: its pane asks, or no window holds the pane and this one is in front.
-    private var questionIsMine: Bool {
-        guard app.questions.current != nil else { return false }
-        if let asker = app.questions.asker, app.windows.values.contains(where: { $0.holds(asker) }) {
-            return model.holds(asker)
+    // MARK: Sidebar and content
+
+    private var sidebar: some View {
+        AppSidebar(hostCount: app.connect.book.hosts.count, running: app.running,
+                   snippetCount: app.snippets.book.snippets.count, knownHostCount: app.connect.trustedKeys.count,
+                   forwardCount: app.forwards.runningCount,
+                   selection: model.hostsInFront ? model.page : nil, sync: app.sync,
+                   open: { destination in
+                       model.page = destination.page
+                       model.showsHosts = true
+                       if UIDevice.current.orientation.isPortrait { columns = .detailOnly }
+                   },
+                   openSettings: { showsSettings = true })
+    }
+
+    private var detail: some View {
+        VStack(spacing: 0) {
+            TabStrip(model: model, app: app, sidebarHidden: columns == .detailOnly || sizeClass == .compact,
+                     toggleSidebar: { columns = columns == .detailOnly ? .all : .detailOnly },
+                     showsPanelToggle: showsPanel,
+                     rename: rename, newTab: newTab, menu: { terminalMenu })
+            if model.hostsInFront {
+                switch model.page {
+                case .snippets:
+                    SnippetsView(snippets: app.snippets, connect: app.connect, syncing: app.sync.isSyncing,
+                                 search: $search)
+                case .forwarding:
+                    PortForwardingView(forwards: app.forwards, connect: app.connect)
+                case .keys:
+                    KeysView(identity: app.session.identity, session: app.session, records: app.keyRecords, connect: app.connect)
+                case .knownHosts:
+                    KnownHostsView(session: app.session, connect: app.connect, sync: app.sync, records: app.keyRecords,
+                                   search: $search)
+                case .history:
+                    HistoryView(history: app.history, search: $search, paneInUse: { model.focused }) { command, pane in
+                        app.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
+                        model.show(pane)
+                    }
+                default:
+                    HostsView(model: app.connect, running: app.running, session: app.session,
+                              actions: HostsActions(connect: connect, openRunning: openRunning), search: $search)
+                }
+            } else if let tab = model.currentTab {
+                HStack(spacing: 0) {
+                    panes(tab).id(tab.id)
+                    if showsPanel && model.panelOpen {
+                        TerminalSidePanel(handle: tab.focused, session: app.session, snippets: app.snippets,
+                                          connect: app.connect, history: app.history, segment: $model.panelSegment,
+                                          forwardPort: { port in
+                                              if let handle = tab.focused { forward(port, of: handle) }
+                                          })
+                    }
+                }
+            }
         }
-        return app.activeWindow == model.id
+        .background(SD.win)
+        .onChange(of: model.page) { search = "" }
     }
 
-    private var keepTitle: String {
-        askKeep.map { "Keep shells running on \(ConnectModel.key($0))?" } ?? ""
-    }
-
-    private func connect(_ destination: SCDestination) {
-        if let keep = app.connect.keepsShells(destination) {
-            var destination = destination
-            destination.keeper = keep
-            model.open(destination)
-        } else {
-            askKeep = destination
-        }
-    }
-
-    private func decideKeep(_ keep: Bool) {
-        guard var destination = askKeep else { return }
-        askKeep = nil
-        app.connect.setKeepsShells(keep, destination)
-        destination.keeper = keep
-        model.open(destination)
+    /// The right-hand panel fits beside the panes: the iPad in landscape (README §3; portrait has the key row only).
+    private var showsPanel: Bool {
+        sizeClass == .regular && isLandscape
     }
 
     private func panes(_ tab: WindowTab) -> some View {
@@ -207,10 +209,150 @@ private struct WindowContent: View {
                             focusRequest: tab.tab.focusRequests[id] ?? 0,
                             focusChanged: { took in if took { model.paneTookKeyboard(id, in: tab) } },
                             takeBack: { model.takeBack(id) },
-                            forgetHostKey: { forgetting = id },
-                            reopen: { model.reopen(id) })
+                            forgetHostKey: { forgetKey(id) },
+                            reopen: { model.reopen(id) },
+                            hostName: model.hostName(of: handle),
+                            forwardPort: { port in forward(port, of: handle) },
+                            snippetMenu: { snippetMenu(for: handle) })
             }
         }
+    }
+
+    /// The terminal's ⋯ menu (ROUND3.md §1.4).
+    @ViewBuilder private var terminalMenu: some View {
+        if let tab = model.currentTab {
+            Button("Rename Tab…", systemImage: "pencil") { rename(tab) }
+            Button("Send File to Host…", systemImage: "doc") { send { pickingFiles = true } }.disabled(!canSend)
+            Button("Send Photo to Host…", systemImage: "photo") { send { pickingPhotos = true } }.disabled(!canSend)
+            Divider()
+            if sizeClass != .compact {
+                Button("Split Left and Right", systemImage: "rectangle.split.2x1") { model.split(along: .horizontal) }
+                    .disabled(model.focused?.destination == nil)
+                Button("Split Top and Bottom", systemImage: "rectangle.split.1x2") { model.split(along: .vertical) }
+                    .disabled(model.focused?.destination == nil)
+            }
+            Button("Find…", systemImage: "magnifyingglass") {
+                UIApplication.shared.sendAction(TerminalAction.find.selector, to: nil, from: nil, for: nil)
+            }
+            Divider()
+            Button("Close Pane", systemImage: "xmark", role: .destructive) { model.closePaneInUse() }
+        }
+    }
+
+    /// A port a pane's program listens on, opened here and the Port Forwarding page shown (ROUND3.md §5).
+    private func forward(_ port: TKTerminalPort, of handle: TerminalHandle) {
+        guard var destination = handle.destination else { return }
+        destination.keeper = false
+        app.forwards.start(destination, remotePort: Int(port.port), process: port.process)
+        model.page = .forwarding
+        model.showsHosts = true
+    }
+
+    /// The key row's { } menu: the snippets for the pane's host, each run in it; then Edit Snippets….
+    private func snippetMenu(for handle: TerminalHandle) -> [TerminalMenuItem] {
+        let shown = app.snippets.shown(for: handle, connect: app.connect)
+        var items = shown.map { snippet in
+            TerminalMenuItem(snippet.title) { app.session.send(snippet, to: handle, run: true) }
+        }
+        if !items.isEmpty { items.append(TerminalMenuItem.divider) }
+        items.append(TerminalMenuItem("Edit Snippets…") {
+            model.page = .snippets
+            model.showsHosts = true
+        })
+        return items
+    }
+
+    // MARK: Actions
+
+    /// Connects to a host in a new tab, asking first whether to keep its shells running (ROUND3.md §2.6).
+    private func connect(_ destination: SCDestination) {
+        if let keep = app.connect.keepsShells(destination) {
+            var destination = destination
+            destination.keeper = keep
+            model.open(destination)
+            return
+        }
+        let saved = app.connect.savedHost(destination)
+        dialogQuestion = nil
+        dialog = Dialogs.keepShells(host: saved?.title ?? destination.host, account: ConnectModel.key(destination),
+                                    tile: tile(destination)) { keep in
+            guard let keep else { return }
+            app.connect.setKeepsShells(keep, destination)
+            var destination = destination
+            destination.keeper = keep
+            model.open(destination)
+        }
+    }
+
+    /// A running shell: its pane, in whichever window holds it; else taken into a new tab here.
+    private func openRunning(_ shell: RunningShell) {
+        if let handle = shell.handle {
+            if let window = app.windows.values.first(where: { $0.holds(handle) }) { window.show(handle) }
+        } else if var destination = shell.destination, let kept = shell.kept {
+            destination.keeper = true
+            model.adopt(destination, kept, hostBoot: shell.hostBoot)
+        }
+    }
+
+    /// "+": a new tab on the host of the pane in use, else Hosts.
+    private func newTab() {
+        if !model.hostsInFront, model.newTabOnSameHost() { return }
+        model.showsHosts = true
+    }
+
+    private func rename(_ tab: WindowTab) {
+        dialogQuestion = nil
+        dialog = Dialogs.renameTab(name: tab.tab.name, automatic: model.automaticTitle(tab)) { name in
+            model.rename(tab, to: name)
+        }
+    }
+
+    private func forgetKey(_ id: UInt64) {
+        guard let handle = model.tabs.lazy.compactMap({ $0.handles[id] }).first, let changed = handle.hostKeyChanged
+        else { return }
+        dialogQuestion = nil
+        dialog = Dialogs.keyChanged(changed) {
+            // The first dialog has gone before its action runs; the confirmation follows it.
+            DispatchQueue.main.async {
+                dialog = Dialogs.forgetConfirm(host: changed.host) { model.forgetHostKeyAndReconnect(id) }
+            }
+        }
+    }
+
+    /// Shows the question in front when it is this window's (its pane asks, or no window holds the pane and this one is
+    /// active), and takes a withdrawn one away.
+    private func showQuestion() {
+        guard let question = app.questions.current else {
+            if dialogQuestion != nil {
+                dialog = nil
+                dialogQuestion = nil
+            }
+            return
+        }
+        guard questionIsMine, dialogQuestion != question.id else { return }
+        guard let content = app.questions.dialog(tile: tile(app.questions.asker?.destination)) else { return }
+        dialogQuestion = question.id
+        dialog = content
+    }
+
+    /// A dialog closed without a button (swiped away): a question is cancelled.
+    private func dialogDismissed() {
+        guard let id = dialogQuestion else { return }
+        dialogQuestion = nil
+        if app.questions.current?.id == id { app.questions.dialog(tile: ("", .gray))?.cancel() }
+    }
+
+    private var questionIsMine: Bool {
+        if let asker = app.questions.asker, app.windows.values.contains(where: { $0.holds(asker) }) {
+            return model.holds(asker)
+        }
+        return app.activeWindow == model.id
+    }
+
+    private func tile(_ destination: SCDestination?) -> (String, TileColour) {
+        guard let destination else { return ("?", HostKind.other.colour) }
+        if let host = app.connect.savedHost(destination) { return (host.shownKind.letter(for: host.title), host.shownColour) }
+        return (HostKind.other.letter(for: destination.host), HostKind.other.colour)
     }
 
     /// Whether the pane in use is a running shell on a host, which files can be sent to.
@@ -224,107 +366,120 @@ private struct WindowContent: View {
         sendTarget = model.focused
         pick()
     }
-
-    private var empty: some View {
-        ContentUnavailableView {
-            Label("No Shells Open", systemImage: "terminal")
-        } description: {
-            Text("Connect to a host to open a shell on it.")
-        } actions: {
-            Button("New Connection…") { sheet = .connect }
-                .buttonStyle(.borderedProminent)
-        }
-    }
-
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Menu {
-                Button("Split Left and Right", systemImage: "rectangle.split.2x1") { model.split(along: .horizontal) }
-                Button("Split Top and Bottom", systemImage: "rectangle.split.1x2") { model.split(along: .vertical) }
-            } label: {
-                Label("Split", systemImage: "rectangle.split.2x1")
-            }
-            .disabled(model.focused?.destination == nil)
-            Menu {
-                Button("From Files…", systemImage: "folder") { send { pickingFiles = true } }
-                Button("From Photos…", systemImage: "photo") { send { pickingPhotos = true } }
-            } label: {
-                Label("Send to Host", systemImage: "arrow.up.doc")
-            }
-            .disabled(!canSend)
-            Button("New Connection", systemImage: "plus") { sheet = .connect }
-            Button("Settings", systemImage: "gearshape") { sheet = .settings }
-        }
-    }
 }
 
-/// The window's tabs, when it has more than one: each named after its pane in use, with a close button.
-private struct TabStrip: View {
+/// The tab strip (README §1): the sidebar toggle when the sidebar is hidden, the sidebar's page (Hosts or Snippets),
+/// then a pill per terminal tab — its host's tile, its title, its status dot — then "+", and at the right the terminal's
+/// ⋯ menu and, in landscape, the right-hand panel's toggle (tint while open).
+private struct TabStrip<Menu: View>: View {
     @Bindable var model: WindowModel
+    let app: AppModel
+    let sidebarHidden: Bool
+    let toggleSidebar: () -> Void
+    let showsPanelToggle: Bool
+    let rename: (WindowTab) -> Void
+    let newTab: () -> Void
+    @ViewBuilder var menu: () -> Menu
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
-                    let waiting = tab.handles.values.contains { $0.attention.waiting }
-                    HStack(spacing: 6) {
-                        if waiting {
-                            Circle().fill(Color.accentColor).frame(width: 7, height: 7)
-                        }
-                        Text(model.title(of: tab)).lineLimit(1)
-                        Button {
-                            model.closeTab(at: index)
-                        } label: {
-                            Image(systemName: "xmark").font(.caption2.weight(.semibold))
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Close Tab")
+        HStack(spacing: 6) {
+            if sidebarHidden {
+                Button(action: toggleSidebar) {
+                    Image(systemName: "sidebar.left").font(.system(size: 17)).foregroundStyle(SD.tint)
+                        .frame(width: 38, height: 34)
+                }
+                .buttonStyle(.plain)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    // A page's name is short and fixed ("Port Forwarding"): it takes its own width, on one line.
+                    pill(selected: model.hostsInFront, maxWidth: nil) {
+                        Image(systemName: model.page.symbol).font(.system(size: 12)).foregroundStyle(SD.sub)
+                        Text(model.page.title).lineLimit(1)
                     }
-                    .font(.callout)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(index == model.selected ? Color.accentColor.opacity(0.18) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 7))
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.selectTab(index) }
-                    .contextMenu {
-                        Button("Rename Tab…", systemImage: "pencil") { model.renaming = tab }
-                        Button("Close Tab", systemImage: "xmark", role: .destructive) { model.closeTab(at: index) }
+                    .onTapGesture { model.showsHosts = true }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("tab.page")
+                    ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
+                        pill(selected: !model.hostsInFront && index == model.selected, maxWidth: 210) {
+                            let (letter, colour) = tile(tab)
+                            HostTile(letter: letter, colour: colour, size: 18, radius: 5)
+                            Text(model.title(of: tab)).lineLimit(1)
+                            StatusDot(colour: dot(tab), size: 7)
+                        }
+                        .onTapGesture { model.selectTab(index) }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityIdentifier("tab.\(index)")
+                        .contextMenu {
+                            Button("Rename Tab…", systemImage: "pencil") { rename(tab) }
+                            Button("Close Tab", systemImage: "xmark", role: .destructive) { model.closeTab(at: index) }
+                            if model.tabs.count > 1 {
+                                Button("Close Other Tabs", role: .destructive) {
+                                    for other in model.tabs.indices.reversed() where other != index { model.closeTab(at: other) }
+                                }
+                            }
+                        }
                     }
+                    Button(action: newTab) {
+                        Image(systemName: "plus").font(.system(size: 15, weight: .medium)).foregroundStyle(SD.sub)
+                            .frame(width: 34, height: 34)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            if !model.hostsInFront {
+                SwiftUI.Menu { menu() } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(SD.sub)
+                        .frame(width: 38, height: 34)
+                }
+                if showsPanelToggle {
+                    Button { model.panelOpen.toggle() } label: {
+                        Image(systemName: "sidebar.right").font(.system(size: 17))
+                            .foregroundStyle(model.panelOpen ? SD.tint : SD.sub)
+                            .frame(width: 38, height: 34)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(model.panelOpen ? "Hide Side Panel" : "Show Side Panel")
+                    .accessibilityIdentifier("tab.panel")
+                }
+            }
         }
-        .background(.bar)
+        .padding(.horizontal, 10)
+        .frame(height: 52)
+        .background(SD.win)
+        .overlay(alignment: .bottom) { Rectangle().fill(SD.sep).frame(height: 1) }
     }
-}
 
-/// The question in front, as an alert in the window it belongs to.
-private struct QuestionAlert: ViewModifier {
-    @Bindable var center: QuestionCenter
-    let shown: Bool
+    private func pill(selected: Bool, maxWidth: CGFloat?, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: 7) { content() }
+            .font(.system(size: 14))
+            .foregroundStyle(selected ? SD.text : SD.sub)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: maxWidth, minHeight: 36)
+            .fixedSize(horizontal: true, vertical: false)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? SD.sel : .clear))
+            .contentShape(Rectangle())
+    }
 
-    func body(content: Content) -> some View {
-        content.alert(center.title, isPresented: Binding(get: { shown }, set: { if !$0 && shown { center.reply(false) } })) {
-            if center.asksText {
-                if center.echo {
-                    TextField("", text: $center.text).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } else {
-                    SecureField("", text: $center.text)
-                }
-            }
-            Button(center.yesTitle) { center.reply(true) }
-            Button(center.noTitle, role: .cancel) { center.reply(false) }
-        } message: {
-            Text(center.message)
-        }
+    private func tile(_ tab: WindowTab) -> (String, TileColour) {
+        guard let destination = tab.focused?.destination else { return ("?", .gray) }
+        if let host = app.connect.savedHost(destination) { return (host.shownKind.letter(for: host.title), host.shownColour) }
+        let kind = HostKind(system: tab.focused?.hostSystem ?? "") ?? .other
+        return (kind.letter(for: destination.host), kind.colour)
+    }
+
+    private func dot(_ tab: WindowTab) -> Color {
+        let panes = Array(tab.handles.values)
+        if panes.contains(where: { $0.attention.waiting }) { return SD.amber }
+        if panes.contains(where: { !$0.keeperID.isEmpty && $0.state == .running }) { return SD.tint }
+        return SD.faint
     }
 }
 
 extension Notification.Name {
-    /// Opens New Connection in the window whose id is the notification's object (a command's key).
+    /// Shows Hosts in the window whose id is the notification's object (New Connection's key).
     static let sdTermNewConnection = Notification.Name("sdTerm.newConnection")
     static let sdTermSettings = Notification.Name("sdTerm.settings")
 }

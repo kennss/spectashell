@@ -6,6 +6,11 @@
 # @created     2026-10-23
 # @lastUpdated 2026-10-23
 #
+# The apps are shown as SpectaShell, of the Specta family (Kennt, 2026-10-23): CFBundleName, CFBundleDisplayName and
+# PRODUCT_NAME, so the Mac's app is SpectaShell.app. sdTerm stays the name of everything the user does not see and
+# something else depends on: the code and its module, the bundle id and iCloud container (a new one would start the
+# synced data and the device key anew), the targets and the repository.
+#
 # The Mac app (sdTerm-macOS) is distributed directly — Developer ID, notarized, not sandboxed — because its local
 # shells must reach the user's own files (Docs/DESIGN.md §1.1). The iPad and iPhone app (sdTerm-iOS) goes through the
 # App Store and TestFlight; it runs no local shells, so it carries no keeper of its own, only the keepers for hosts.
@@ -77,12 +82,16 @@ targets:
       - package: sdTermKit
         product: Hosts
       - package: sdTermKit
+        product: Snippets
+      - package: sdTermKit
+        product: Triggers
+      - package: sdTermKit
         product: Sync
     info:
       path: sdTerm/macOS/Info.plist
       properties:
-        CFBundleName: sdTerm
-        CFBundleDisplayName: sdTerm
+        CFBundleName: SpectaShell
+        CFBundleDisplayName: SpectaShell
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
@@ -90,7 +99,7 @@ targets:
         NSPrincipalClass: NSApplication
         NSHumanReadableCopyright: © 2026 Calida Lab
         NSLocalNetworkUsageDescription: >-
-          Shells in sdTerm and its own connections reach machines on your network, such as a NAS or another
+          Shells in SpectaShell and its own connections reach machines on your network, such as a NAS or another
           computer you connect to with ssh.
     entitlements:
       path: sdTerm/macOS/sdTerm.entitlements
@@ -106,8 +115,12 @@ targets:
           - CloudKit
     settings:
       base:
-        PRODUCT_NAME: sdTerm
+        # The name the user sees (Specta family, Kennt 2026-10-23); the code's module stays sdTerm.
+        PRODUCT_NAME: SpectaShell
+        PRODUCT_MODULE_NAME: sdTerm
         PRODUCT_BUNDLE_IDENTIFIER: ai.calidalab.sdterm
+        # sdTerm/macOS/Assets.xcassets, made by scripts/make-app-icons.swift from client/Icon.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_IDENTITY: "Apple Development"
         COMBINE_HIDPI_IMAGES: YES
@@ -152,12 +165,16 @@ targets:
       - package: sdTermKit
         product: Hosts
       - package: sdTermKit
+        product: Snippets
+      - package: sdTermKit
+        product: Triggers
+      - package: sdTermKit
         product: Sync
     info:
       path: sdTerm/iOS/Info.plist
       properties:
-        CFBundleName: sdTerm
-        CFBundleDisplayName: sdTerm
+        CFBundleName: SpectaShell
+        CFBundleDisplayName: SpectaShell
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
@@ -174,9 +191,9 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSFaceIDUsageDescription: sdTerm asks for Face ID before this device's key logs in to a host.
+        NSFaceIDUsageDescription: SpectaShell asks for Face ID before this device's key logs in to a host.
         NSLocalNetworkUsageDescription: >-
-          sdTerm connects to machines on your network that you choose, such as a NAS or a computer you reach with ssh.
+          SpectaShell connects to machines on your network that you choose, such as a NAS or a computer you reach with ssh.
         # Another device's change to the synced hosts arrives as a silent push: without this background mode iOS
         # never wakes the app for one, even with aps-environment (SpectaBooks' sync, 2026-09).
         UIBackgroundModes: [remote-notification]
@@ -192,8 +209,12 @@ targets:
           - CloudKit
     settings:
       base:
-        PRODUCT_NAME: sdTerm
+        # The name the user sees (Specta family, Kennt 2026-10-23); the code's module stays sdTerm.
+        PRODUCT_NAME: SpectaShell
+        PRODUCT_MODULE_NAME: sdTerm
         PRODUCT_BUNDLE_IDENTIFIER: ai.calidalab.sdterm
+        # sdTerm/iOS/Assets.xcassets (with its dark and tinted appearances), made by scripts/make-app-icons.swift.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_IDENTITY: "Apple Development"
     postCompileScripts:
@@ -217,13 +238,31 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.calidalab.sdterm.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/sdTerm.app/Contents/MacOS/sdTerm
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/SpectaShell.app/Contents/MacOS/SpectaShell
         BUNDLE_LOADER: $(TEST_HOST)
+  # A walk through the iPad's screens on a real device, on its own data: it runs only with
+  # TEST_RUNNER_SDTERM_WALKTHROUGH=1 (sdTermUITests/PhaseTwoWalkthrough.swift).
+  sdTermUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: sdTermUITests
+    dependencies:
+      - target: sdTerm-iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.calidalab.sdterm.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: sdTerm-iOS
+        TARGETED_DEVICE_FAMILY: "1,2"
 schemes:
   sdTerm-iOS:
     build:
       targets:
         sdTerm-iOS: all
+    test:
+      targets:
+        - sdTermUITests
   sdTerm-macOS:
     build:
       targets:

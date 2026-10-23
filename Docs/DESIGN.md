@@ -521,6 +521,10 @@ the app's `HostFiles.swift`. What changed from the plan, and why:
   It was given this device's name, so every folder a host's shell reported counted as another
   machine's, its prompts carried none, and no path printed on a host was looked up at all (found
   2026-10-23 when Command-click did nothing; `TestAHostsOwnFolderIsTheTerminals` fails without it).
+- **The app writes a host's folders from that host's home** (`$HOME`, read with its name and
+  system, sent in `Opened.host_home` and `KeptOnHost.host_home`, and saved with a pane). The app's
+  own home is another machine's: an iPad's is its app container, so the iPad showed every folder on
+  a host whole, and the Running cards cut them to "/Users…" (found 2026-10-23 on the iPad).
 - **A host's file opens in Quick Look** on the Mac too, which offers its app, Share and Save; it is
   downloaded first into the app's caches, a folder per download.
 
@@ -556,12 +560,185 @@ undo, name conflicts, Get Info, Quick Look, and dragging files between the host 
   process of its own with its own SSH connections and its own way to reach the device key, so it
   would be a milestone of its own after M7.
 
+### 5.7 Port forwarding
+
+**A port of a host opens on the device, over the host's SSH connection** (design ROUND3.md §5,
+built 2026-10-23, `core/internal/bus/forwards.go`): connections to `127.0.0.1:<port>` here go to
+`localhost:<port>` on the host (`ssh -L`), so ComfyUI's 8188 or TensorBoard's 6006 on a GPU box
+opens in this device's browser. A forward starts from a pane's Info panel, from a port in its status
+line, from New Forward, or with the host's first connection for a saved one.
+
+- **Only 127.0.0.1 is listened on.** The port is the user's; sdTerm runs no network service of its
+  own (AGENTS.md), and a forward offered to the network would make it one.
+- **The connection is the pool's, shared with the host's terminals**, so a forward asks nothing a
+  pane has not asked. It is held while the forward runs; each connection through it takes the
+  pool's client again, quietly, so after the network dropped it comes from a new connection, and one
+  that would need the user fails that connection rather than ask.
+- **Its number here is the host's when free, else the next free one** (at most 20 on), said in the
+  list ("6006 was in use here"); a port the user names is that one or none.
+- **A connection nothing on the host takes is said while the forward runs**, and the next one made
+  clears it: the forward stays, as the program there may be about to start.
+- **Saved forwards belong to their host and sync with it** (§6.7): host, both ports, what listens
+  there, and whether it starts with the host's first connection on each device. A removed host
+  takes its forwards.
+- **On the iPad and iPhone a forward runs only while the app is on screen.** iOS suspends an app
+  away from the screen and its listening sockets with it; the app stops its forwards when it goes
+  to the background and starts them again, at the ports they had, when it comes back, and the list
+  says so in a banner.
+- **On the iPad and iPhone, Open in Browser opens Safari inside the app** (SFSafariViewController,
+  Kennt, 2026-10-23). Safari itself put the app in the background, which stopped the forward: on the
+  M5 iPad, ComfyUI's page gave its title and stayed empty, its scripts and WebSocket cut off. Safari
+  inside the app keeps the app on screen and keeps Safari's downloads, image saving and uploads; a
+  web tab of the app's own (WKWebView) would have to build those again. Safari beside the app in
+  Split View or Stage Manager works too, as the app stays on screen.
+
 ## 6. The app
 
 The look is the platform's (AGENTS.md): what sdterm drew as Motif — its menu bar in the window, the
 scroll bar, the find bar, Terminal Options in the Style Manager — becomes the platform's own menu
 bar, scroller, find interface and Settings. What sdterm *does* stays: its commands, their keys,
 and the rules behind them (sdterm.md §2.3).
+
+**The screens follow the design handoff in `Docs/design_handoff_sdterm_app/`** (Kennt,
+2026-10-23): a sidebar (Hosts, Running, SFTP, Snippets…), a Hosts view of running shells, groups
+and host cards, a terminal with a right-hand panel (Snippets, History, Info), and a status line;
+the platform's controls with sdTerm's own colours (its tokens, dark and light), and two signal
+colours only — tint for a shell alive in a keeper, amber for one waiting for the user. Where the
+handoff and this document disagree on behaviour, this document wins. Settled with Kennt the same
+day, against the handoff's round 2:
+
+- **The Mac keeps the system's window tabs** (§6.1): its tabs carry a title, a small host tile in
+  it and a status dot as the accessory view; Hosts is an ordinary tab, closed like the others and
+  brought back from the sidebar or ⇧⌘K. *Turned down:* a tab strip of sdTerm's own on the Mac for
+  a pinned Hosts tab, which §6.1 turned down for the system tabs' sake.
+- **A Running card shows the last lines only of a shell open on this device.** A keeper holds
+  bytes, not a screen (§5.1); a shell held elsewhere shows what runs in it (`sdterm-keeper list`'s
+  program), its folder and how long it has run. *Turned down:* an emulator in every keeper to keep
+  its last screen, for one preview.
+- **The screens round 2 did not draw** — the host editor with kinds and groups, snippets, keys,
+  known hosts, port forwarding, history, the questions, the panes' states, Settings, the trial and
+  purchase — are asked of the designer in `Docs/design_handoff_sdterm_app/ROUND3_REQUESTS.md`, and
+  built as they come; a sidebar row is shown only once its screen exists.
+
+**Round 3 (`ROUND3.md`) is the design to build** (Kennt, 2026-10-23), with these settled against
+it the same day — what it shows that the app did not know, and what it cannot know:
+
+- **A keeper says who holds it and how its program ended.** Its description grows (KEEPER.md §4):
+  whether a client is attached, that client's name (the device, sent in Meta as `client`), and the
+  program's exit code. So a Running card says "on Mac", a taken-over pane says which device took
+  it, and an ended shell says "exit 0". The protocol only grows, as it always does.
+- **A trusted host key records when and on which device it was trusted**, in its synced record
+  (§6.7); the known_hosts line has no room for it. Keys trusted before carry neither.
+- **The device key's hosts are recorded on the device** when sdTerm puts it in a host's
+  authorized_keys, and so is where an earlier key was taken out, for the Keys screen.
+- **A refused host key is recorded on the device** (host, time, both fingerprints), for Known
+  Hosts' banner, until the user forgets the old key or the host presents the trusted one again.
+- **History is kept on the device only**: the commands shell integration marks in panes open on
+  this device, for 30 days, with Clear History. It never syncs: a command line can hold a token.
+- **The keep-shells question names no system or size**: it is asked before connecting, when the
+  host's system is not known. It shows where the keeper goes and that shell files are not changed.
+- **A connection's detail names only what sdTerm knows**: the account, and the hosts it goes
+  through; not the network under it (round 3's "via Tailscale").
+- **The colour schemes keep the terminal's own names** (Automatic, Basic Dark, Basic Light, CDE,
+  Solarized Dark, Solarized Light), drawn as round 3's swatches.
+- **A group may name a host to go through**, which its hosts use when their own Through is empty.
+- **Saved port forwards sync through iCloud** with the hosts they belong to (§6.7).
+- **The colours are tokens in Swift** (`SDColors`, dynamic for light and dark), not an asset
+  catalog: one reviewed file, the oklch values converted exactly once, and the tile hues computed
+  from the formula rather than stored per hue. They are Display P3 colours, as a browser draws the
+  design's oklch on these devices' screens: the tint and the red lie outside sRGB, and clipping
+  them shifts their hue.
+
+*Phase 1 built 2026-10-23* (`client/sdTerm/Shared/Design`, `HostsView.swift`, `HostEditorSheet.swift`,
+`AppSidebar.swift`, `PaneLines.swift`, `Dialogs.swift`; the Mac's `MacChrome.swift`,
+`HostsWindowController.swift`, `MacDialogs.swift`; the iPad's `WindowView.swift`): the colours, the
+sidebar (Hosts and Running), the Hosts view with both kinds of Running card, groups, host cards
+and `~/.ssh/config`'s hosts, the host and group editors, the dialog and every question in it, the
+state, status and transfer lines, the tab tiles and dots, and Running Shells…. The Hosts view
+replaces New Connection. Its Running section lists hosts quietly (ListKept.quiet): showing it
+never starts a login, so a host that needs the user shows its shells once a pane connects to it.
+The screens are checked against the handoff by pictures drawn in the Mac app's tests
+(`ScreenSnapshots.swift`, with `SDTERM_SNAPSHOT_DIR` set), since a preview of the iPad app timed
+out and running the Mac app would take over the user's own shells.
+
+*Phase 2 built 2026-10-23*: snippets, the terminal's right-hand panel, Keys and Known Hosts —
+sdTermKit's `Snippets` (`SnippetBook.swift`), the app's `SnippetsModel.swift`, `SnippetsView.swift`,
+`SnippetEditorSheet.swift`, `TerminalSidePanel.swift`, `CommandHistory.swift`, `KeyRecords.swift`,
+`KeysView.swift`, `KnownHostsView.swift`, the Mac's `SnippetsMenu.swift`, and the core's
+`sshfolder.go` and DeviceKeyInstalled. Settled while building it:
+
+- **A snippet names its hosts by the app's host id**, so renaming a host keeps its snippets; a
+  host of `~/.ssh/config`, which has none, by its alias. No hosts is every host. A host removed from
+  the book is taken out of the snippets that named it, so none names a host that is gone. sdterm's
+  snippets named hosts as text (SiliconDesk's `snippets.go`), which a rename broke.
+- **The library's order is a number per snippet**, and a snippet dragged between two takes one
+  between theirs: a move changes one record, so two devices reordering different snippets do not
+  overwrite each other; when two numbers meet, every snippet is numbered again. Groups are names,
+  shown in the order of their first snippet.
+- **A snippet is sent as one paste, then Return when Run and it says so** (sdterm.md §2.12), from
+  the right-hand panel, the Snippets menu (Mac and iPad, the first nine with Control-Option-1 … 9),
+  and the key row's { } key.
+- **The right-hand panel is the Mac's inspector**: the split view's own, toggled from the toolbar
+  and View ▸ Show Side Panel (Option-Command-I), 310 pt wide. On the iPad it sits beside the panes
+  when the window is wider than tall, toggled from the tab strip. Its History is the pane's shell's
+  commands as shell integration reports them ended; Info is the keeper's Info frame. A port's
+  Forward waits for Port Forwarding (phase 3).
+- **History is kept by shell, not by pane**: a command is recorded under its keeper's id, the same
+  after a reconnect, on another tab or after a relaunch; a plain shell's under its terminal, for the
+  run. It is the device's only (`history.json`, 0600, 30 days, at most 10,000).
+- **When and where a key was trusted** is stamped by the app when a key appears in the core's list
+  after its first and did not come from another device (`key-trust.json`); one from another device
+  brings its own. The core's first list and keys trusted before carry none.
+- **The device key's hosts and refused keys are the device's** (`key-records.json`, 0600). The core
+  tells the app when it put the device key on a host (DeviceKeyInstalled); the same script took the
+  device's earlier keys out there, so each is marked removed from it. A refused key stays until the
+  user forgets the old key for that host, here or on another device, or a connection to the same
+  place opens again. The device key's record keeps when it was made and when each earlier key was
+  replaced; a key from before takes its Keychain item's creation date.
+- **The user's own `~/.ssh` is read by the core and never written** (ReadSSHFolder): its public
+  keys, the agent's (SSH_AUTH_SOCK), and known_hosts, a hashed host shown as hashed. On the iPad and
+  iPhone there is none.
+- **The Mac's Hosts tab shows the sidebar's pages** — Hosts, Snippets, Keys, Known Hosts — with the
+  toolbar's search and "+" for the page shown; the iPad's first tab does the same.
+
+**The app is shown as SpectaShell** (Kennt, 2026-10-23), a name of the Specta family; the rest
+of the decision, and what keeps the name sdTerm, is in AGENTS.md. *Turned down:* renaming the bundle
+id and the iCloud container too, which before a release costs nothing in the stores but starts every
+device's synced hosts, snippets and trusted keys anew, and its device key, which every host would
+have to be told again.
+
+**The app's icon is the designer's** (2026-10-23): a pair of round glasses whose lenses hold a
+prompt and a cursor, on violet. Its three pictures (default, dark, tinted) are kept as delivered in
+`client/Icon/`, and `scripts/make-app-icons.swift` makes both icon sets from them: the iPad and
+iPhone's single 1024-pixel icon with its dark and tinted appearances, opaque and without an alpha
+channel (the App Store refuses one); and the Mac's at every size on macOS's grid — the picture as
+the rounded body, 824 of 1024 pixels with continuous corners and a shadow, since macOS draws an
+icon as it is and a full square would stand out among the Dock's. The designer's welcome pictures
+are not used: they are a screen flattened into an image, with its text, which the first-launch
+screen (ROUND3.md §12) will draw itself.
+
+*Phase 3 built 2026-10-23*: History, triggers, Settings and port forwarding — the app's
+`HistoryView.swift`, sdTermKit's `Triggers` (`TriggerBook.swift`) with `TriggersModel.swift`, the
+new `SettingsView.swift` and the Mac's `MacSettings.swift`, `ForwardsModel.swift` and
+`PortForwardingView.swift`, and the core's `forwards.go`, CheckPattern and TerminalTriggers.
+Settled while building it:
+
+- **The file manager stays M7** (§5.6): the design's SFTP view is that file manager's, not a
+  phase of round 3.
+- **Triggers are records like snippets, with sdterm's four built in** (CUDA out of memory, a Python
+  traceback, Killed, Segmentation fault) under fixed ids and dated 1970, so every device makes the
+  same ones and any change on any device wins; a default is turned off, never removed, since a new
+  device would make it again. *Turned down:* defaults kept outside the book with only a switch each,
+  which could not be edited.
+- **A pattern is checked by the core before it is kept** (CheckPattern): the terminals match with
+  Go's regexp (RE2), and a pattern it cannot read fails every terminal it is given to; the app's own
+  regular expressions read a different language. Triggers changed while terminals run reach them
+  at once (TerminalTriggers), and a terminal on a host keeps them when it connects again.
+- **The Mac's Settings is AppKit's tab view in its toolbar style** — Text, Colours, Keyboard, Shell,
+  Triggers, iCloud — each tab one part of the same SwiftUI form the iPad shows whole in its sheet.
+  The colour schemes keep the terminal's names, drawn as round 3's swatches.
+- **History's Run Again runs the command in the pane in use**, as a snippet is run, and brings that
+  pane forward; it is off while no pane is open. Clear History is on the History page.
 
 ### 6.1 Windows, tabs and panes
 
@@ -664,10 +841,11 @@ its machine is offered to be reopened (§5.1, §5.3).
 
 | Synced | Stays on the device |
 |---|---|
-| Hosts: name, address, port, user, jump, colour, whether a keeper may be put there | The device key, which cannot leave its Secure Enclave |
-| Snippets and triggers | Passwords and passphrases: never stored anywhere |
-| Trusted host keys (public; once one device has checked a host, the others need not ask) | The Mac's `~/.ssh/config` and `~/.ssh` keys: the Mac's files, read there, never uploaded |
-| | Settings (fonts and sizes differ by device), windows and tabs |
+| Hosts: name, address, port, user, jump, kind, colour, group, whether a keeper may be put there | The device key, which cannot leave its Secure Enclave |
+| Groups: name, colour, the host to go through | Passwords and passphrases: never stored anywhere |
+| Snippets and triggers; saved port forwards | The Mac's `~/.ssh/config` and `~/.ssh` keys: the Mac's files, read there, never uploaded |
+| Trusted host keys (public; once one device has checked a host, the others need not ask), with when and where each was trusted | Settings (fonts and sizes differ by device), windows and tabs |
+| | History (a command line can hold a token), refused keys, where the device key was put |
 
 - **CloudKit's private database through `CKSyncEngine`**, one record per host, snippet, trigger and
   host key, so an edit on one device and another on a second device merge record by record. *Turned
@@ -688,8 +866,9 @@ its machine is offered to be reopened (§5.1, §5.3).
   (`DeviceIdentity.swift`). To be confirmed with a signed build in M4.
 
 *Built in M4 (2026-10-23)*: sdTermKit's `Sync` (`SyncedItem.swift`, `SyncLedger.swift`,
-`CloudSync.swift`) and the app's `AppSync.swift`. Snippets and triggers do not exist yet; each will
-be one more kind of record. Verified the same day between the Mac and the iPad Pro (2nd
+`CloudSync.swift`) and the app's `AppSync.swift`. Snippets became one more kind of record in phase
+2 of the round-3 screens (`snippet-<uuid>`), and a trusted key's record grew `trusted` and `device`
+(§6); triggers will be another. Verified the same day between the Mac and the iPad Pro (2nd
 generation), development environment: the iPad's hosts, choices and trusted keys reached the Mac
 at its launch by the read of the whole zone; a host added on the Mac appeared on the iPad, and its
 deletion followed.

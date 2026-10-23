@@ -3,7 +3,8 @@
 //  @description The app's hosts (HostBook.swift): what a host is called and where it goes, with ssh's defaults left
 //               out; a host saved before a field existed read with it empty, and a choice saved before choices were
 //               dated; adding, changing and removing; changes from another device in their order and with their dates;
-//               and the book surviving its file, private to the user.
+//               kinds, colours and groups (a group's Through for its hosts, a removed group leaving its hosts); and the
+//               book surviving its file, private to the user.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -65,6 +66,33 @@ struct HostBookTests {
         #expect(book.keepsShells(on: "gpu") == nil)
     }
 
+    @Test func kindsColoursAndGroups() {
+        var host = SavedHost(label: "box", address: "10.0.0.2")
+        #expect(host.shownKind == .other && host.shownColour == .hue(300) && HostKind.other.letter(for: host.title) == "B")
+        host.system = "Linux"
+        #expect(host.shownKind == .linux && host.shownColour == .hue(160))
+        host.kind = .nas
+        host.colour = .gray
+        #expect(host.shownKind == .nas && host.shownColour == .gray && HostKind.raspberryPi.letter(for: "") == "π")
+
+        var book = HostBook()
+        let work = HostGroup(name: "Work", colour: .hue(250), jump: "bastion")
+        book.add(work)
+        host.groupID = work.id
+        book.add(host)
+        var own = SavedHost(address: "db", jump: "gate", groupID: work.id)
+        book.add(own)
+        #expect(book.jump(for: book[host.id]!) == "bastion" && book.jump(for: own) == "gate")
+        #expect(book.hosts(in: work.id).count == 2)
+        book.noteSystem("Darwin", of: own.id)
+        own = book[own.id]!
+        #expect(own.system == "Darwin" && own.shownKind == .macOS)
+
+        // A removed group leaves its hosts, without one.
+        book.removeGroup(work.id)
+        #expect(book.groups.isEmpty && book.hosts.allSatisfy { $0.groupID == nil } && book.jump(for: book[host.id]!) == "")
+    }
+
     @Test func theBookChangesAndSurvivesItsFile() throws {
         var book = HostBook()
         let a = SavedHost(address: "a"), b = SavedHost(address: "b")
@@ -85,5 +113,27 @@ struct HostBookTests {
         #expect(store.load() == book)
         let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
         #expect(mode == 0o600)
+    }
+
+    @Test func forwardsBelongToTheirHost() {
+        var book = HostBook()
+        let gpu = SavedHost(label: "gpu", address: "10.0.0.2")
+        let nas = SavedHost(label: "nas", address: "nas.local")
+        book.add(gpu)
+        book.add(nas)
+        let comfy = SavedForward(hostID: gpu.id, remotePort: 8188, label: "ComfyUI")
+        let board = SavedForward(hostID: gpu.id, remotePort: 6006, localPort: 16006)
+        book.add(comfy)
+        book.add(board)
+        book.add(SavedForward(hostID: nas.id, remotePort: 5000))
+        #expect(book.forwards(of: gpu.id).map(\.remotePort) == [8188, 6006])
+        #expect(comfy.wantedHere == 8188 && board.wantedHere == 16006)
+        #expect(!SavedForward(hostID: gpu.id, remotePort: 0).isComplete && comfy.isComplete)
+        book.removeForward(board.id)
+        #expect(book.forwards(of: gpu.id).map(\.id) == [comfy.id])
+        book.remove(gpu.id)
+        #expect(book.forwards.map(\.remotePort) == [5000], "a removed host takes its forwards")
+        let json = #"{"hosts":[]}"#
+        #expect((try? JSONDecoder().decode(HostBook.self, from: Data(json.utf8)))?.forwards == [])
     }
 }
