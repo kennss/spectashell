@@ -1,6 +1,6 @@
 // hosts.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-24
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: terminals on hosts (Docs/DESIGN.md §5.2): OpenHost connects over SSH (core/internal/sshc)
 // and runs the host's shell as the terminal's link; what the connection needs from the user — a
@@ -402,6 +402,100 @@ func (c *Core) reattach(id uint64, rm *remote) error {
 	return nil
 }
 
+// onRemoveKept ends the keeper of a shell that ended, on its host — logging in as opening a shell
+// there does, asking what that asks — or on this Mac, and answers with KeptRemoved.
+func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
+	answer := &cpb.KeptRemoved{RequestId: r.GetRequestId()}
+	defer func() { c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_KeptRemoved{KeptRemoved: answer}}) }()
+	c.mu.Lock()
+	start, dir, localErr := c.start, c.keepersDir, c.localErr
+	c.mu.Unlock()
+	if start == nil {
+		answer.Error = "the core was not started"
+		return
+	}
+	id := r.GetKeeperId()
+	if !keeper.ValidID(id) {
+		answer.Error = "no such shell"
+		return
+	}
+	ended := func(keepers []keeper.Description) error {
+		for _, d := range keepers {
+			if d.KeeperID == id {
+				if !d.Exited {
+					return errors.New("the shell still runs")
+				}
+				return nil
+			}
+		}
+		return errors.New("the shell is no longer there")
+	}
+	if r.GetHere() {
+		if localErr != "" {
+			answer.Error = localErr
+			return
+		}
+		if err := ended(keeper.List(dir)); err != nil {
+			answer.Error = err.Error()
+			return
+		}
+		conn, err := keeper.Dial(keeper.SocketPath(dir, id))
+		if err != nil {
+			answer.Error = err.Error()
+			return
+		}
+		conn.Hangup()
+		return
+	}
+	d := r.GetDestination()
+	hops, err := sshc.Route(sshc.Destination{Host: d.GetHost(), User: d.GetUser(), Port: int(d.GetPort()),
+		Jump: d.GetJump()}, c.routeEnv(start))
+	if err != nil {
+		answer.Error = err.Error()
+		return
+	}
+	asker := &asker{c: c}
+	dialer := c.dialer(start)
+	client, release, err := c.pool.Get(c.ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
+		client, err := dialer.Dial(ctx, hops, asker)
+		if err == nil {
+			c.offerDeviceKey(ctx, asker, client, start)
+		}
+		return client, err
+	})
+	if err != nil {
+		answer.Error = openFailure(err)
+		return
+	}
+	hk := c.hostKeeper(client, start)
+	if hk.err != nil {
+		release()
+		answer.Error = hk.err.Error()
+		return
+	}
+	listed, err := hostkeeper.List(client, hk.build)
+	if err != nil {
+		release()
+		answer.Error = err.Error()
+		return
+	}
+	descriptions := make([]keeper.Description, len(listed.Keepers))
+	for i, k := range listed.Keepers {
+		descriptions[i] = k.Description
+	}
+	if err := ended(descriptions); err != nil {
+		release()
+		answer.Error = err.Error()
+		return
+	}
+	conn, err := hostkeeper.Attach(client, hk.build, id, release)
+	if err != nil {
+		answer.Error = err.Error()
+		return
+	}
+	conn.Hangup()
+}
+
 // hangUpLater hangs up the keeper of a terminal closed while its link was lost, once its host can
 // be reached without asking the user anything.
 func (c *Core) hangUpLater(rm *remote) {
@@ -459,12 +553,28 @@ func (c *Core) onListKept(l *cpb.ListKept) {
 		answer.Error = "the core was not started"
 		return
 	}
+	if l.GetHere() {
+		c.listHere(answer)
+		return
+	}
 	d := l.GetDestination()
 	hops, err := sshc.Route(sshc.Destination{Host: d.GetHost(), User: d.GetUser(), Port: int(d.GetPort()),
 		Jump: d.GetJump()}, c.routeEnv(start))
 	if err != nil {
 		answer.Error = err.Error()
 		return
+	}
+	// Quietly, with no connection to the host: the listing key, which needs no one, then the logins
+	// that need no one either (an agent's key, a key file without a passphrase).
+	if l.GetQuiet() && !c.pool.Holds(sshc.RouteKey(hops)) {
+		if listed, err := c.listWithListingKey(c.ctx, hops, start); err == nil {
+			answer.HostBoot, answer.HostHome = listed.Boot, listed.Home
+			sort.Slice(listed.Keepers, func(i, j int) bool { return listed.Keepers[i].Started < listed.Keepers[j].Started })
+			for _, k := range listed.Keepers {
+				answer.Kept = append(answer.Kept, keptTerminal(k.Description, k.Program))
+			}
+			return
+		}
 	}
 	asker := &asker{c: c}
 	dialer := c.dialer(start)
@@ -495,6 +605,27 @@ func (c *Core) onListKept(l *cpb.ListKept) {
 	}
 	answer.HostBoot = listed.Boot
 	answer.HostHome = c.hostFactsOf(client).home
+	sort.Slice(listed.Keepers, func(i, j int) bool { return listed.Keepers[i].Started < listed.Keepers[j].Started })
+	for _, k := range listed.Keepers {
+		answer.Kept = append(answer.Kept, keptTerminal(k.Description, k.Program))
+	}
+}
+
+// listHere answers with this Mac's own keepers, its local shells, read from their folder as a
+// host's are by its keeper program (hostkeeper.ListFolder).
+func (c *Core) listHere(answer *cpb.KeptOnHost) {
+	c.mu.Lock()
+	dir, localErr := c.keepersDir, c.localErr
+	c.mu.Unlock()
+	if localErr != "" {
+		answer.Error = localErr
+		return
+	}
+	listed := hostkeeper.ListFolder(dir)
+	answer.HostBoot = listed.Boot
+	if home, err := os.UserHomeDir(); err == nil {
+		answer.HostHome = home
+	}
 	sort.Slice(listed.Keepers, func(i, j int) bool { return listed.Keepers[i].Started < listed.Keepers[j].Started })
 	for _, k := range listed.Keepers {
 		answer.Kept = append(answer.Kept, keptTerminal(k.Description, k.Program))
@@ -541,7 +672,14 @@ func (c *Core) cancelConnect(id uint64) {
 // offerDeviceKey asks to put the device key on a host logged in to by password or code alone.
 func (c *Core) offerDeviceKey(ctx context.Context, a *asker, client *sshc.Client, start *cpb.Start) {
 	key := deviceKey(start)
-	if key == nil || !client.Login.TypedOnly() {
+	if key == nil {
+		return
+	}
+	if client.Login.SignedWithKey() {
+		go c.putListingKey(client, start)
+		return
+	}
+	if !client.Login.TypedOnly() {
 		return
 	}
 	answer, err := a.ask(ctx, client.Hop.Label(), &cpb.Question{Kind: &cpb.Question_InstallKey{
@@ -553,8 +691,113 @@ func (c *Core) offerDeviceKey(ctx context.Context, a *asker, client *sshc.Client
 		c.log(cpb.Log_LEVEL_ERROR, err.Error())
 		return
 	}
+	go c.putListingKey(client, start)
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_DeviceKeyInstalled{DeviceKeyInstalled: &cpb.DeviceKeyInstalled{
 		TerminalId: a.terminal, Host: client.Hop.Label()}}})
+}
+
+// putListingKey puts the listing keys of the user's devices — this one's and the others' synced
+// (SetListingKeys) — on client's host, each restricted to listing the keepers (sshc.ListingLine):
+// a host the user logs in to with a key, which the user holds there, gets them, and every device
+// lists the host with no one asked from then on, though it never logged in there itself (Kennt,
+// 2026-10-25: a shell started on the Mac is listed on the iPad). At each key login, and on every
+// connection of a key's login open when the set changes (SetListingKeys). Each set of keys once per
+// host in a run; a line already there is left; any trouble is logged and tried again at the next.
+func (c *Core) putListingKey(client *sshc.Client, start *cpb.Start) {
+	c.mu.Lock()
+	lines := append([]string{start.GetListingKey()}, c.listingKeys...)
+	c.mu.Unlock()
+	var keys []string
+	seen := map[string]bool{}
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		fields := strings.Fields(line)
+		if len(fields) < 2 || seen[fields[1]] {
+			continue
+		}
+		if _, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line)); err != nil {
+			continue
+		}
+		seen[fields[1]] = true
+		keys = append(keys, line)
+	}
+	if len(keys) == 0 {
+		return
+	}
+	host := client.Hop.Label()
+	set := strings.Join(keys, "\n")
+	c.mu.Lock()
+	done := c.listingPut[host] == set
+	c.listingPut[host] = set
+	c.mu.Unlock()
+	if done {
+		return
+	}
+	for _, key := range keys {
+		if err := sshc.InstallKey(client, sshc.ListingLine(key), nil); err != nil {
+			c.mu.Lock()
+			delete(c.listingPut, host)
+			c.mu.Unlock()
+			c.log(cpb.Log_LEVEL_ERROR, "putting the listing keys on "+host+": "+err.Error())
+			return
+		}
+	}
+	c.mu.Lock()
+	delete(c.listingRefused, host)
+	c.mu.Unlock()
+}
+
+// listingKey is Start's listing key, or nil.
+func listingKey(start *cpb.Start) ssh.PublicKey {
+	if start.GetListingKey() == "" {
+		return nil
+	}
+	key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(start.GetListingKey()))
+	if err != nil {
+		return nil
+	}
+	return key
+}
+
+// listWithListingKey lists the keepers on the host hops lead to, logging in to it with only the
+// listing key; a host that turns the key down is not tried again in this run until the key is put
+// there (putListingKey): a login refused every half minute is what fail2ban bans an address for.
+func (c *Core) listWithListingKey(ctx context.Context, hops []sshc.Hop, start *cpb.Start) (hostkeeper.ListAnswer, error) {
+	key := listingKey(start)
+	if key == nil {
+		return hostkeeper.ListAnswer{}, errors.New("no listing key")
+	}
+	host := hops[len(hops)-1].Label()
+	c.mu.Lock()
+	refused := c.listingRefused[host]
+	c.mu.Unlock()
+	if refused {
+		return hostkeeper.ListAnswer{}, errors.New(host + " turned the listing key down")
+	}
+	a := &asker{c: c}
+	client, err := c.dialer(start).DialListing(ctx, hops, silent{}, key, func(data []byte) ([]byte, error) {
+		answer, err := a.ask(ctx, host, &cpb.Question{Kind: &cpb.Question_Sign{Sign: &cpb.SignQuestion{Data: data,
+			Listing: true}}})
+		if err != nil {
+			return nil, err
+		}
+		return answer.GetSignature(), nil
+	})
+	if err != nil {
+		var auth *sshc.LoginRefusedError
+		if errors.As(err, &auth) {
+			c.mu.Lock()
+			c.listingRefused[host] = true
+			c.mu.Unlock()
+		}
+		return hostkeeper.ListAnswer{}, err
+	}
+	defer client.Close()
+	out, err := sshc.RunListing(client)
+	if err != nil {
+		return hostkeeper.ListAnswer{}, err
+	}
+	return hostkeeper.ParseList(out)
 }
 
 // deviceKey is Start's device key, or nil.
@@ -795,9 +1038,45 @@ type hostFactsRead struct {
 
 // hostFacts is what a host says of itself once per connection (hostFactsOf).
 type hostFacts struct {
-	// name is `uname -n`; system is `uname -s` ("Linux", "Darwin"); home is the login's $HOME.
-	name, system, home string
+	// name is `uname -n`; system is `uname -s` ("Linux", "Darwin"); home is the login's $HOME;
+	// platform is the kind of machine beyond its system (platformProbe), "" when none is recognised;
+	// os is its operating system ("ubuntu", "synology", "macos"…), "" when the probe did not run.
+	name, system, home, platform, os string
 }
+
+// platformProbe prints two lines: which of the app's host kinds the host is beyond its system, by
+// what such a machine carries — a container's marker file, a NAS system's config, a router system's
+// release file, a Raspberry Pi's board model, an NVIDIA device, a cloud's firmware vendor — or an
+// empty line; then its operating system, for its logo in the app: a NAS or hypervisor system by its
+// own files, else /etc/os-release's ID ("ubuntu", "debian"…), "linux" without one, "macos", or
+// `uname -s` lowercased ("freebsd"). The second line is never empty, so a missing one says the
+// probe did not run. It runs in sh (sh -c '…', no single quote inside), whatever the login's
+// shell, and ends with printf, so it succeeds when nothing matches. The first line's words are
+// HostKind's raw values in the app. Found 2026-10-24: a Synology NAS said only "Linux", and its
+// tile said L.
+const platformProbe = `sh -c 'p=
+if [ -f /.dockerenv ] || [ -f /run/.containerenv ]; then p=container
+elif [ -f /etc/synoinfo.conf ] || [ -f /etc.defaults/synoinfo.conf ] || [ -f /etc/config/qpkg.conf ] ||
+  [ -f /etc/unraid-version ] || [ -d /etc/openmediavault ] || grep -qi truenas /etc/version 2>/dev/null; then p=nas
+elif [ -f /etc/openwrt_release ] || [ -d /opt/vyatta ] || [ -f /etc/platform ] || [ -d /usr/local/opnsense ]; then p=router
+elif grep -qi raspberry /proc/device-tree/model 2>/dev/null; then p=raspberryPi
+elif [ -e /dev/nvidia0 ] || command -v nvidia-smi >/dev/null 2>&1; then p=gpu
+elif grep -qiE "amazon|google|digitalocean|hetzner|linode|akamai|vultr|oracle|scaleway|ovh" \
+  /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/bios_vendor 2>/dev/null; then p=cloud
+fi
+s=$(uname -s 2>/dev/null)
+if [ "$s" = Darwin ]; then o=macos
+elif [ -f /etc/synoinfo.conf ] || [ -f /etc.defaults/synoinfo.conf ]; then o=synology
+elif [ -f /etc/config/qpkg.conf ]; then o=qnap
+elif [ -f /etc/unraid-version ]; then o=unraid
+elif grep -qi truenas /etc/version 2>/dev/null; then o=truenas
+elif [ -d /etc/openmediavault ]; then o=openmediavault
+elif [ -d /etc/pve ]; then o=proxmox
+elif [ -f /etc/os-release ]; then o=$(sed -n "s/^ID=//p" /etc/os-release | tr -d "\"[:space:]")
+elif [ "$s" = Linux ]; then o=linux
+else o=$(printf "%s" "$s" | tr "[:upper:]" "[:lower:]")
+fi
+printf "%s\n%s\n" "$p" "${o:-linux}"'`
 
 // hostFactsOf is what client's host says of itself, read once per connection. Its name (`uname -n`,
 // which is what the shells' integration reports in OSC 7: bash's $HOSTNAME, zsh's $HOST, fish's
@@ -807,7 +1086,8 @@ type hostFacts struct {
 // own home is another machine's (an iPad's is its app container), so without it every folder on a
 // host was shown whole (2026-10-23). Without the name, every folder a shell on the host reported
 // was another machine's, and its prompts carried none, so no path printed there was ever looked up
-// (2026-10-23). A fact that cannot be read is empty: then folders count as another host's and are
+// (2026-10-23). Its platform tells a NAS, a router, a container… from any other machine of its
+// system, for its kind in the app. A fact that cannot be read is empty: then folders count as another host's and are
 // shown whole, as before.
 func (c *Core) hostFactsOf(client *sshc.Client) hostFacts {
 	c.mu.Lock()
@@ -841,6 +1121,15 @@ func (c *Core) hostFactsOf(client *sshc.Client) hostFacts {
 		}
 		if len(lines) >= 3 && strings.HasPrefix(lines[2], "/") {
 			hn.facts.home = strings.TrimRight(lines[2], "/")
+		}
+		// On a session of its own, so a host where it fails still gives the facts above.
+		if p, err := client.NewSession(); err == nil {
+			defer p.Close()
+			if out, err := p.Output(platformProbe); err == nil {
+				if lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n"); len(lines) == 2 {
+					hn.facts.platform, hn.facts.os = strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1])
+				}
+			}
 		}
 	})
 	return hn.facts

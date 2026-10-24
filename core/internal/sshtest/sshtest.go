@@ -1,12 +1,14 @@
 // sshtest.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-24
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: an SSH server in the test process (x/crypto's server side) for tests of the SSH client
 // (sshc) and of the core's terminals on hosts (bus) to connect to: host keys of the test's choosing, logins by key, password, keyboard-interactive code,
 // a key and then a code (partial success), or none; shells on real pseudo-terminals with their size
 // and environment recorded; commands (exec) run by sh with a home of the test's; SFTP when asked
 // (pkg/sftp's server, from the home); and direct-tcpip, for a jump through it.
+// A key put in the home's authorized_keys with `command="…"` runs that command whatever the client
+// asks, and with `restrict` gets no terminal, as OpenSSH's sshd does (the listing key, sshc).
 //
 // Notes:
 // - For tests only: it runs what it is asked on this machine, with no sandbox.
@@ -25,6 +27,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -137,27 +140,42 @@ func (s *Server) Port() int {
 	return n
 }
 
-func (s *Server) authorized(key ssh.PublicKey) bool {
+// authorized says whether key may log in, and with which of its authorized_keys line's options.
+func (s *Server) authorized(key ssh.PublicKey) (bool, []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, k := range s.Keys {
 		if string(k.Marshal()) == string(key.Marshal()) {
-			return true
+			return true, nil
 		}
 	}
 	// Keys put on the host in the test (InstallKey) count too.
 	b, err := os.ReadFile(s.Home + "/.ssh/authorized_keys")
 	for err == nil && len(b) > 0 {
-		k, _, _, rest, perr := ssh.ParseAuthorizedKey(b)
+		k, _, options, rest, perr := ssh.ParseAuthorizedKey(b)
 		if perr != nil {
 			break
 		}
 		if string(k.Marshal()) == string(key.Marshal()) {
-			return true
+			return true, options
 		}
 		b = rest
 	}
-	return false
+	return false, nil
+}
+
+// permissions are what a key's options allow: "force-command" its command, "restrict" when set.
+func permissions(options []string) *ssh.Permissions {
+	p := &ssh.Permissions{Extensions: map[string]string{}}
+	for _, o := range options {
+		switch {
+		case o == "restrict":
+			p.Extensions["restrict"] = "yes"
+		case strings.HasPrefix(o, `command="`) && strings.HasSuffix(o, `"`):
+			p.Extensions["force-command"] = strings.ReplaceAll(o[len(`command="`):len(o)-1], `\"`, `"`)
+		}
+	}
+	return p
 }
 
 func (s *Server) config() *ssh.ServerConfig {
@@ -173,13 +191,14 @@ func (s *Server) config() *ssh.ServerConfig {
 	}
 	c := &ssh.ServerConfig{NoClientAuth: s.None}
 	c.PublicKeyCallback = func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
-		if !s.authorized(key) {
+		ok, options := s.authorized(key)
+		if !ok {
 			return nil, errors.New("not authorized")
 		}
 		if s.KeyThenCode {
 			return nil, &ssh.PartialSuccessError{Next: ssh.ServerAuthCallbacks{KeyboardInteractiveCallback: codeCallback}}
 		}
-		return nil, nil
+		return permissions(options), nil
 	}
 	if s.Password != "" {
 		c.PasswordCallback = func(_ ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
@@ -216,10 +235,10 @@ func (s *Server) serve(c net.Conn) {
 		case "session":
 			ch, reqs, err := nc.Accept()
 			if err == nil {
-				go s.session(ch, reqs)
+				go s.session(ch, reqs, conn.Permissions)
 			}
 		case "direct-tcpip":
-			if !s.Jumps {
+			if !s.Jumps || restricted(conn.Permissions) {
 				nc.Reject(ssh.Prohibited, "no jumps here")
 				continue
 			}
@@ -252,8 +271,15 @@ func (s *Server) serve(c net.Conn) {
 	}
 }
 
-func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
+// restricted says a key's line had `restrict`: no terminal and no forwarding.
+func restricted(p *ssh.Permissions) bool { return p != nil && p.Extensions["restrict"] != "" }
+
+func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request, perms *ssh.Permissions) {
 	defer ch.Close()
+	forced := ""
+	if perms != nil {
+		forced = perms.Extensions["force-command"]
+	}
 	var ptmx *os.File
 	cols, rows := 80, 24
 	env := append([]string{"HOME=" + s.Home, "PATH=/usr/bin:/bin", "PS1=$ "}, s.Env...)
@@ -280,6 +306,10 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
 	for req := range reqs {
 		switch req.Type {
 		case "pty-req":
+			if restricted(perms) {
+				req.Reply(false, nil)
+				continue
+			}
 			var p struct {
 				Term          string
 				Cols, Rows    uint32
@@ -310,6 +340,10 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
 				pty.Setsize(ptmx, &pty.Winsize{Cols: uint16(c), Rows: uint16(r)})
 			}
 		case "shell":
+			if forced != "" {
+				req.Reply(false, nil) // a forced command's key gets no shell here
+				continue
+			}
 			cmd := exec.Command("/bin/sh")
 			cmd.Env, cmd.Dir = append(env, "TERM=xterm-256color"), s.Home
 			f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
@@ -330,8 +364,12 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
 		case "exec":
 			var e struct{ Command string }
 			ssh.Unmarshal(req.Payload, &e)
-			cmd := exec.Command("/bin/sh", "-c", e.Command)
-			cmd.Env, cmd.Dir = env, s.Home
+			command, cmdEnv := e.Command, env
+			if forced != "" {
+				command, cmdEnv = forced, append(env, "SSH_ORIGINAL_COMMAND="+e.Command)
+			}
+			cmd := exec.Command("/bin/sh", "-c", command)
+			cmd.Env, cmd.Dir = cmdEnv, s.Home
 			cmd.Stdout, cmd.Stderr = ch, ch.Stderr()
 			// The channel's input is copied in by a goroutine Wait does not wait for, as sshd sends
 			// the exit status when the command ends, whether or not the client closed its input:
@@ -358,7 +396,7 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
 		case "subsystem":
 			var sub struct{ Name string }
 			ssh.Unmarshal(req.Payload, &sub)
-			if sub.Name != "sftp" || !s.SFTP {
+			if sub.Name != "sftp" || !s.SFTP || forced != "" {
 				req.Reply(false, nil)
 				continue
 			}

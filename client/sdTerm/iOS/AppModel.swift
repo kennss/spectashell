@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  One core serves every window: a pane moved between windows, or two windows on one host, share its connections.
 //
@@ -91,7 +91,7 @@ final class AppModel {
         questions.answer = { [unowned self] id, fill in session.answer(id, fill) }
         session.onOpened = { [unowned self] handle in
             guard let destination = handle.destination else { return }
-            connect.noteSystem(handle.hostSystem, of: destination)
+            connect.noteSystem(of: handle)
             keyRecords.opened(ConnectModel.key(destination))
             forwards.hostOpened(destination)
         }
@@ -111,6 +111,7 @@ final class AppModel {
         PushDelegate.onPush = { [unowned self] userInfo in sync.receivedPush(userInfo) }
         // After the sync is made: the core's first list of trusted keys goes to it.
         session.start()
+        connect.shareListingKeys(session)
         network.pathUpdateHandler = { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.session.checkConnections() } }
         }

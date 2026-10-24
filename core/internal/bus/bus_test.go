@@ -1,18 +1,21 @@
 // bus_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: SDCore's message layer driven as the app drives it, with real keepers (this test binary
 // re-run as `keep`): Start answers Ready; a local shell opens and its frames show what it prints;
 // a stopped core leaves the shell to its keeper, and the next core finds it in Ready.kept, attaches
 // to it and gets its screen back; Close ends it. Also the LANG a local shell gets, and what of the
-// app's environment it does not get.
+// app's environment it does not get; and this Mac's own shells listed (ListKept.here), as a host's
+// are, for the Running section, with the last lines of their screens; and an ended shell removed,
+// a running one not.
 
 //go:build unix
 
 package bus
 
 import (
+	"crypto/ecdsa"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,6 +27,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	"github.com/kennss/sdTerm/core/internal/hostboot"
 	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
 	"github.com/kennss/sdTerm/engine/keeper"
 )
@@ -81,6 +85,10 @@ type app struct {
 	mu       sync.Mutex
 	messages []*cpb.CoreToApp
 	rows     map[uint64]map[uint32]string
+	// The device key and the listing key, when the test gives them (startWithSSHAndKeepers), and
+	// the known_hosts file it made.
+	device, listing *ecdsa.PrivateKey
+	knownHosts      string
 }
 
 func newApp(t *testing.T) *app {
@@ -344,5 +352,120 @@ func TestAQuietProgramsScreenComesBackEveryTime(t *testing.T) {
 		next.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Resize{Resize: &pb.TerminalResize{TerminalId: id, Columns: 70, Rows: 33}}})
 		next.waitScreen(id, "serving-once")
 		next.core.Stop()
+	}
+}
+
+func TestThisMacsOwnShellsAreListed(t *testing.T) {
+	_, keepers := testKeepers(t)
+	a := newApp(t)
+	a.start(keepers, "")
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 1, Argv: []string{"/bin/sh"}, Persist: true, Columns: 60, Rows: 24}}})
+	opened := a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "echo listed-$((2*3))\n"}}}})
+	a.waitScreen(1, "listed-6")
+
+	// Listed from the keepers' folder, no host and no login: with what runs there, who holds it, and
+	// this Mac's boot in the form its keeper program gives a host's, so one shell is one shell.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListKept{ListKept: &cpb.ListKept{RequestId: 7, Here: true}}})
+	kept := a.find("KeptOnHost", func(m *cpb.CoreToApp) bool { return m.GetKeptOnHost().GetRequestId() == 7 }).GetKeptOnHost()
+	home, _ := os.UserHomeDir()
+	if kept.GetError() != "" || len(kept.GetKept()) != 1 || kept.GetHostBoot() != hostboot.ID() || kept.GetHostBoot() == "" ||
+		kept.GetHostHome() != home {
+		t.Fatalf("KeptOnHost = %v", kept)
+	}
+	if k := kept.GetKept()[0]; k.GetKeeperId() != opened.GetKeeperId() || k.GetProgram() == "" || !k.GetAttached() ||
+		k.GetStarted() == 0 || k.GetExited() {
+		t.Fatalf("kept = %v", k)
+	}
+
+	// With the last lines of its screen, which its keeper writes into its description every few seconds.
+	deadline := time.Now().Add(5 * time.Second)
+	for id := uint64(100); ; id++ {
+		a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListKept{ListKept: &cpb.ListKept{RequestId: id, Here: true}}})
+		kept := a.find("KeptOnHost", func(m *cpb.CoreToApp) bool { return m.GetKeptOnHost().GetRequestId() == id }).GetKeptOnHost()
+		if preview := kept.GetKept()[0].GetPreview(); slices.ContainsFunc(preview, func(l string) bool { return l == "listed-6" }) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no preview with the echo: %q", kept.GetKept()[0].GetPreview())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	// A device without local shells answers so.
+	b := newApp(t)
+	b.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Start{Start: &cpb.Start{AppName: "sdTerm"}}})
+	b.find("Ready", func(m *cpb.CoreToApp) bool { return m.GetReady() != nil })
+	b.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListKept{ListKept: &cpb.ListKept{RequestId: 8, Here: true}}})
+	none := b.find("KeptOnHost", func(m *cpb.CoreToApp) bool { return m.GetKeptOnHost().GetRequestId() == 8 }).GetKeptOnHost()
+	if none.GetError() == "" || len(none.GetKept()) != 0 {
+		t.Fatalf("KeptOnHost without local shells = %v", none)
+	}
+}
+
+func TestAnEndedShellIsRemovedAndARunningOneIsNot(t *testing.T) {
+	_, keepers := testKeepers(t)
+	a := newApp(t)
+	a.start(keepers, "")
+	for id := uint64(1); id <= 2; id++ {
+		a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+			TerminalId: id, Argv: []string{"/bin/sh"}, Persist: true, Columns: 60, Rows: 24}}})
+	}
+	running := a.find("Opened 1", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened().GetKeeperId()
+	ended := a.find("Opened 2", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 2 }).GetOpened().GetKeeperId()
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 2,
+		Kind: &pb.TerminalInput_Text{Text: "exit 3\n"}}}})
+	deadline := time.Now().Add(5 * time.Second)
+	for !slices.ContainsFunc(keeper.List(keepers), func(d keeper.Description) bool { return d.KeeperID == ended && d.Exited }) {
+		if time.Now().After(deadline) {
+			t.Fatal("the shell did not end")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	remove := func(request uint64, id string) *cpb.KeptRemoved {
+		a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_RemoveKept{RemoveKept: &cpb.RemoveKept{RequestId: request, KeeperId: id,
+			Here: true}}})
+		return a.find("KeptRemoved", func(m *cpb.CoreToApp) bool { return m.GetKeptRemoved().GetRequestId() == request }).GetKeptRemoved()
+	}
+	// A shell that still runs stays.
+	if got := remove(1, running); got.GetError() == "" {
+		t.Fatal("a running shell was removed")
+	}
+	// The ended one goes, its keeper ended.
+	if got := remove(2, ended); got.GetError() != "" {
+		t.Fatalf("not removed: %s", got.GetError())
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for slices.ContainsFunc(keeper.List(keepers), func(d keeper.Description) bool { return d.KeeperID == ended }) {
+		if time.Now().After(deadline) {
+			t.Fatal("the ended shell's keeper runs on")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !slices.ContainsFunc(keeper.List(keepers), func(d keeper.Description) bool { return d.KeeperID == running }) {
+		t.Fatal("the running shell's keeper ended")
+	}
+}
+
+// A device renamed tells keepers its new name from then on.
+func TestARenamedDeviceIsTheHolderByItsNewName(t *testing.T) {
+	_, keepers := testKeepers(t)
+	a := newApp(t)
+	a.start(keepers, "")
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetDeviceName{SetDeviceName: &cpb.SetDeviceName{Name: "Kennt's iPad Pro"}}})
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 1, Argv: []string{"/bin/sh"}, Persist: true, Columns: 60, Rows: 24}}})
+	a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 })
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if list := keeper.List(keepers); len(list) == 1 && list[0].Meta.Client == "Kennt's iPad Pro" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the keeper's holder: %+v", keeper.List(keepers))
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

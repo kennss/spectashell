@@ -1,6 +1,6 @@
 # AGENTS.md — working on sdTerm
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-24
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-25
 
 Instructions for coding agents (and people) changing this repository. Read this first, then the
 document for the part you touch. [`CLAUDE.md`](CLAUDE.md) only points here.
@@ -115,6 +115,8 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
 | `client/TerminalKit/Sources/TerminalKit/Generated/`, `client/sdTermKit/Sources/SDCoreBridge/Generated/` | `engine/proto/`, `core/proto/` | `scripts/gen-swift.sh` |
 | `client/sdTerm.xcodeproj` (not committed) | `client/project.yml` | `cd client && xcodegen generate` |
 | `client/sdTerm/{iOS,macOS}/Assets.xcassets/AppIcon.appiconset/` | `client/Icon/` (the designer's 1024-pixel pictures) | `xcrun swift scripts/make-app-icons.swift` |
+| `client/sdTerm/Shared/HostIcons.xcassets/` | `scripts/make-host-icons.py` (the host kinds' icons, drawn there) and `client/Icon/OS/` (the systems' logos, Simple Icons') | `scripts/make-host-icons.py` |
+| `client/sdTerm/Shared/Generated/DeviceModels.swift` | Xcode's Simulator device types (each model's marketing name) | `scripts/make-device-names.py`, with each new Xcode |
 
 ## Conventions
 

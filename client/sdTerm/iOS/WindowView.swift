@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Send to Host uploads files picked from Files or photos from the library into the user's Downloads on the host of
 //  the pane in use, and types their paths there, as a drop does (HostFiles.swift, DESIGN.md §5.5) — on an iPad a
@@ -388,10 +388,9 @@ private struct WindowContent: View {
         return app.activeWindow == model.id
     }
 
-    private func tile(_ destination: SCDestination?) -> (String, TileColour) {
-        guard let destination else { return ("?", HostKind.other.colour) }
-        if let host = app.connect.savedHost(destination) { return (host.shownKind.letter(for: host.title), host.shownColour) }
-        return (HostKind.other.letter(for: destination.host), HostKind.other.colour)
+    private func tile(_ destination: SCDestination?) -> TileLook {
+        guard let destination else { return .kind(.other, HostKind.other.colour) }
+        return app.connect.look(of: destination)
     }
 
     /// Whether the pane in use is a running shell on a host, which files can be sent to.
@@ -442,8 +441,7 @@ private struct TabStrip<Menu: View>: View {
                     .accessibilityIdentifier("tab.page")
                     ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
                         pill(selected: !model.hostsInFront && index == model.selected, maxWidth: 210) {
-                            let (letter, colour) = model.tile(of: tab)
-                            HostTile(letter: letter, colour: colour, size: 18, radius: 5)
+                            HostTile(look: model.tile(of: tab), size: 18, radius: 5)
                             Text(model.title(of: tab)).lineLimit(1)
                             TabMarkView(marks: model.marks(of: tab))
                         }

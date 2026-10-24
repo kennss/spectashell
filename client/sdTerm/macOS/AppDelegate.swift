@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  At launch the windows saved last time come back from the shells still in their keepers (TerminalWindows.restore).
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
@@ -97,16 +97,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         attention.followBadge()
         questions.window = { [unowned self] in windows.window(of: $0) }
         questions.tile = { [unowned self] handle in
-            guard let destination = handle?.destination else { return ("M", .gray) }
-            if let host = connectModel.savedHost(destination) { return (host.shownKind.letter(for: host.title), host.shownColour) }
-            return (HostKind.other.letter(for: destination.host), HostKind.other.colour)
+            connectModel.look(of: handle?.destination, seen: handle?.seen)
         }
         questions.answer = { [unowned self] id, fill in session.answer(id, fill) }
         session.onQuestion = { [unowned self] question, handle in questions.ask(question, for: handle) }
         session.onQuestionWithdrawn = { [unowned self] id in questions.withdraw(id) }
         session.onOpened = { [unowned self] handle in
             guard let destination = handle.destination else { return }
-            connectModel.noteSystem(handle.hostSystem, of: destination)
+            connectModel.noteSystem(of: handle)
             keyRecords.opened(ConnectModel.key(destination))
             forwards.hostOpened(destination)
         }
@@ -131,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Before the core starts: its first list of trusted keys goes to the sync.
         if sync.cloud != nil { NSApp.registerForRemoteNotifications() }
         session.start()
+        connectModel.shareListingKeys(session)
         sendColors()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
                                                           queue: .main) { [weak self] _ in
@@ -207,7 +206,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !AppDelegate.isTestHost && !flag && windows.isEmpty { windows.openNew() }
+        // The Dock's icon with no window open shows Hosts, as a launch does.
+        if !AppDelegate.isTestHost && !flag && windows.isEmpty { windows.show(.hosts, besides: nil) }
         return true
     }
 
@@ -265,6 +265,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 var destination = destination
                 destination.keeper = true
                 windows.adoptHost(destination, kept, hostBoot: shell.hostBoot, besides: window)
+            } else if let kept = shell.kept {
+                windows.adoptLocal(kept, besides: window)
             }
         }
         context.show = { [unowned self] page, window in windows.show(page, besides: window) }
@@ -282,8 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         }
         let saved = connectModel.savedHost(destination)
-        let tile = saved.map { ($0.shownKind.letter(for: $0.title), $0.shownColour) }
-            ?? (HostKind.other.letter(for: destination.host), HostKind.other.colour)
+        let tile = connectModel.look(of: destination)
         let content = Dialogs.keepShells(host: saved?.title ?? destination.host, account: ConnectModel.key(destination),
                                          tile: tile) { [unowned self] keep in
             guard let keep else { return }

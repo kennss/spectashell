@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  The iPad's Hosts view (HostsView) laid out as a phone's lists: the same models, the same editors and dialogs, the
 //  same quick connection (a "user@host" typed in the search is offered as a row). A group opens as a page of its own.
@@ -28,6 +28,8 @@ struct PhoneHostsView: View {
     @State private var editingGroup: GroupEditorItem?
     @State private var listing: PhoneListing?
     @State private var removing: SavedHost?
+    /// A host whose shells to continue, chosen among (more than one kept there).
+    @State private var choosing: HostChoice?
 
     /// The Running rows shown before "All Running Shells" (ROUND3.md §1.2: at most four).
     static let runningRows = 4
@@ -71,17 +73,19 @@ struct PhoneHostsView: View {
         .sheet(item: $editingGroup) { item in
             GroupEditorSheet(model: connect, group: item.group, isNew: item.isNew, done: { editingGroup = nil })
         }
+        .continueChooser($choosing, actions: actions)
+        .dialogSheet(item: Binding(get: { running.removeFailure.map(HostsView.removeFailed) },
+                                   set: { if $0 == nil { running.removeFailure = nil } }))
         .sheet(item: $listing) { item in
             let saved = connect.savedHost(item.destination)
             KeptShellsView(destination: item.destination, session: session, hostName: saved?.title ?? item.destination.host,
-                           tile: saved.map { ($0.shownKind.letter(for: $0.title), $0.shownColour) }
-                               ?? ("$", HostKind.other.colour),
+                           tile: connect.look(of: item.destination),
                            open: { destination, kept, boot in
                 listing = nil
                 actions.openRunning(RunningShell(id: kept.keeperID, name: kept.program, host: "", folder: "",
                                                  state: .running(since: nil), preview: [], handle: nil,
                                                  destination: destination, kept: kept, hostBoot: boot,
-                                                 kind: .other, colour: .gray))
+                                                 look: .kind(.other, .gray)))
             }, done: { listing = nil })
         }
         .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
@@ -98,7 +102,7 @@ struct PhoneHostsView: View {
                 Section {
                     Button { actions.connect(quick) } label: {
                         HStack(spacing: 12) {
-                            HostTile(letter: ">", colour: .hue(160))
+                            HostTile(glyph: ">", colour: .hue(160))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Connect to \(ConnectModel.key(quick))").font(.system(size: 16, weight: .medium))
                                 Text("Or add it as a host to keep it").font(.system(size: 12.5)).foregroundStyle(SD.sub)
@@ -137,7 +141,7 @@ struct PhoneHostsView: View {
         Section("Running") {
             if shells.isEmpty {
                 HStack(spacing: 12) {
-                    HostTile(letter: "$_", colour: .hue(160), size: 36, radius: 10)
+                    HostTile(glyph: "$_", colour: .hue(160), size: 36, radius: 10)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("No shells running").font(.system(size: 15, weight: .semibold))
                         Text("Shells you open on a host that keeps them show here, and stay here after you leave.")
@@ -158,14 +162,15 @@ struct PhoneHostsView: View {
         }
     }
 
-    /// A running shell (README §6): its dot, what runs, host and folder, and its state; a waiting one in amber.
+    /// A running shell (README §6): its host's tile with its dot, its host's name, what runs and its folder, and its
+    /// state; a waiting one in amber.
     private func runningRow(_ shell: RunningShell) -> some View {
         let waiting = shell.state == .waiting
         return Button { actions.openRunning(shell) } label: {
             HStack(spacing: 11) {
-                StatusDot(colour: shell.dotColour, size: 8)
+                RunningTile(shell: shell, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(shell.name).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    Text(shell.host).font(.system(size: 16, weight: .semibold)).lineLimit(1)
                     ViewThatFits(in: .horizontal) {
                         ForEach(Array(shell.detailLines.enumerated()), id: \.offset) { _, line in
                             Text(line).lineLimit(1)
@@ -183,6 +188,14 @@ struct PhoneHostsView: View {
         .foregroundStyle(SD.text)
         // A waiting shell's row is amber (README §6).
         .listRowBackground(waiting ? SD.amberSoft : SD.card)
+        .swipeActions {
+            if shell.canBeRemoved {
+                Button("Remove", systemImage: "trash", role: .destructive) { running.remove(shell) }
+            }
+        }
+        .contextMenu {
+            if shell.canBeRemoved { Button("Remove", systemImage: "trash", role: .destructive) { running.remove(shell) } }
+        }
         .accessibilityIdentifier("running.\(shell.name)")
     }
 
@@ -231,13 +244,23 @@ struct PhoneHostsView: View {
         return ConnectModel.destination(text)
     }
 
+    /// Opens a host as HostsView's card does: its shell continued, a choice among several, or a new one.
+    private func open(_ destination: SCDestination) {
+        let shells = running.continuable(on: destination)
+        switch shells.count {
+        case 0: actions.connect(destination)
+        case 1: actions.openRunning(shells[0])
+        default: choosing = HostChoice(destination: destination, shells: shells)
+        }
+    }
+
     /// A host (README §6): its 36 pt tile with the keeper badge, its name, what it is or how many shells it keeps, and
     /// a chevron; tapped, it connects; the host's menu on a long press, Edit and Remove on a swipe.
     private func hostRow(_ host: SavedHost) -> some View {
         let destination = connect.destination(host)
         let keeps = connect.keepsShells(destination) == true
         let shells = running.shells.filter { $0.destination.map(ConnectModel.key) == ConnectModel.key(destination) }.count
-        return Button { actions.connect(destination) } label: {
+        return Button { open(destination) } label: {
             HStack(spacing: 12) {
                 HostTile(host: host, keeps: keeps)
                 VStack(alignment: .leading, spacing: 2) {
@@ -258,7 +281,7 @@ struct PhoneHostsView: View {
             Button("Edit") { editing = HostEditorItem(host: host, isNew: false) }.tint(SD.sub)
         }
         .contextMenu {
-            Button("Connect", systemImage: "terminal") { actions.connect(destination) }
+            Button("New Shell", systemImage: "terminal") { actions.connect(destination) }
             if keeps { Button("Running Shells…", systemImage: "list.bullet") { listing = PhoneListing(destination: destination) } }
             Toggle("Keep Shells Running", isOn: Binding(get: { keeps }, set: { connect.setKeepsShells($0, destination) }))
             Divider()
@@ -337,7 +360,7 @@ private struct PhoneNoHosts: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            HostTile(letter: "$_", colour: .hue(160), size: 64, radius: 18)
+            HostTile(glyph: "$_", colour: .hue(160), size: 64, radius: 18)
             Text("Add your first host").font(.system(size: 22, weight: .bold))
             Text("\(AppName.shown) opens shells on your servers, NAS and routers over SSH. Where it may keep them, shells "
                  + "keep running when you leave and come back with their screen.")

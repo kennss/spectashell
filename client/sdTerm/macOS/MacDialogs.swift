@@ -5,10 +5,14 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  A dialog is closed by its buttons, by Escape (its cancel), or by `dismiss` from outside — a connection's question
 //  withdrawn when its connection stopped. Escape and an outside dismissal never run a button's action.
+//
+//  A dialog shown keeps itself (`shown`) until it closes: its buttons close it through a weak reference, and one its
+//  caller did not keep went at once, so a button ran its action and the sheet stayed — the keep-shells question opened
+//  a tab at every click and never closed (2026-10-25, MacDialogTests).
 //
 
 import AppKit
@@ -20,6 +24,8 @@ final class MacDialog {
     private weak var parent: NSWindow?
     private var closed = false
     var onClose: () -> Void = {}
+    /// The dialogs on screen, kept until they close.
+    private static var shown: [ObjectIdentifier: MacDialog] = [:]
 
     /// Shows `content` on `window` (a sheet), or alone when it is nil.
     @discardableResult
@@ -41,6 +47,7 @@ final class MacDialog {
     }
 
     private func present() {
+        Self.shown[ObjectIdentifier(self)] = self
         if let parent {
             parent.beginSheet(sheet)
         } else {
@@ -61,5 +68,6 @@ final class MacDialog {
             sheet.orderOut(nil)
         }
         onClose()
+        Self.shown[ObjectIdentifier(self)] = nil
     }
 }

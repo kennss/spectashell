@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Windows are AppKit's, not SwiftUI's WindowGroup: they give sdTerm the first responder, tabbing and restoration
 //  directly (DESIGN.md §6.1). Every window shares one tabbing identifier, so New Tab and the tab bar's + put a new shell
@@ -75,9 +75,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         find.showTerminal = { [weak self] id in self?.tab.requestFocus(id.rawValue) }
         let panes = NSHostingController(rootView: TabContent(controller: self).environment(settings).tint(SD.tint))
         let panel = NSHostingController(rootView: SidePanelContent(controller: self, context: context).tint(SD.tint))
-        window.contentViewController = MacChrome.split(sidebar: MacSidebar(context: context, window: window),
-                                                       content: panes, collapsed: true, inspector: panel)
-        window.setContentSize(NSSize(width: 740, height: 480))
+        MacChrome.install(MacChrome.split(sidebar: MacSidebar(context: context, window: window), content: panes,
+                                          collapsed: true, inspector: panel),
+                          in: window, size: NSSize(width: 740, height: 480))
         let toolbar = WindowToolbar(id: "sdTerm.terminal", showsSearch: false, showsInspector: true, addHelp: "New Tab",
                                     onAdd: { [weak self] in self?.newWindowForTab(nil) })
         toolbarDelegate = toolbar
@@ -198,8 +198,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             let title = windows.title(of: self)
             let waiting = TabMarks.of(tab.tree.leaves.compactMap { handles[$0] }).waiting
             window?.title = waiting ? "● " + title : title
-            let (letter, colour) = tile(of: handle)
-            window?.tab.attributedTitle = TabTitle.attributed(title, letter: letter, colour: colour)
+            window?.tab.attributedTitle = TabTitle.attributed(title, look: tile(of: handle))
             window?.subtitle = subtitle(of: handle)
             _ = handle.keeperID // a shell's keeper becomes known after it opens, and the layout names it
         } onChange: { [weak self] in
@@ -218,13 +217,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// The tile of the pane's host: a saved host's kind and colour; the Mac's for a local shell.
-    private func tile(of handle: TerminalHandle) -> (String, TileColour) {
-        guard let destination = handle.destination else { return ("M", .gray) }
-        if let host = context.connect.savedHost(destination) {
-            return (host.shownKind.letter(for: host.title), host.shownColour)
-        }
-        let kind = HostKind(system: handle.hostSystem) ?? .other
-        return (kind.letter(for: destination.host), kind.colour)
+    private func tile(of handle: TerminalHandle) -> TileLook {
+        context.connect.look(of: handle.destination, seen: handle.seen)
     }
 
     /// "keeper on gpu-box · ~/comfy", "gpu-box · ~/comfy", "this Mac · ~/sdTerm".

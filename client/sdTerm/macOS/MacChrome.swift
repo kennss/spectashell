@@ -8,11 +8,12 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Tabs stay the system's window tabs (DESIGN.md §6.1, decided again 2026-10-23): each window — a terminal tab or the
-//  Hosts tab — carries its own sidebar, collapsed or not as the user left it there, and its own toolbar. The sidebar uses
-//  the system's sidebar material (README: "on the Mac use the system sidebar material"). The right-hand panel is the
+//  Hosts tab — carries its own sidebar, collapsed or not as the user left it there, and its own toolbar. The sidebar is
+//  the design's `side` colour, as on the iPad (AppSidebar), not the system's sidebar material the README asked for,
+//  which took the desktop picture's colour (Kennt, 2026-10-25: the Mac's and the iPad's colours differed). The right-hand panel is the
 //  system's inspector (NSSplitViewItem's inspector, toggled by the toolbar's toggleInspector), 310 pt wide.
 //
 
@@ -97,12 +98,31 @@ struct MacSidebar: View {
 
 @MainActor
 enum MacChrome {
+    /// Makes `split` the window's content at `size`. Taking a content view controller resizes a window to the
+    /// controller's view, far narrower than its minimum, and a sidebar laid out that narrow collapses and stays so: the
+    /// Hosts tab, which lacked this, opened with its sidebar closed (2026-10-24, HostsSidebarTests).
+    static func install(_ split: NSSplitViewController, in window: NSWindow, size: NSSize) {
+        window.contentViewController = split
+        window.setContentSize(size)
+    }
+
+    /// A SwiftUI view in a window's split: it takes the size the window gives it. By default a hosting controller makes
+    /// its content's ideal size the window's (`sizingOptions`), and the Hosts tab's page, its ideal width small, pulled
+    /// its window down to the split's minimum, 480 points, which collapsed the sidebar (HostsSidebarTests).
+    private static func sizedByTheWindow(_ controller: NSViewController) {
+        (controller as? SizedByTheWindow)?.takeTheWindowsSize()
+    }
+
     /// The window's content beside its sidebar, collapsed at first when asked, and the inspector when one is given
     /// (collapsed at first unless `inspectorOpen`).
     static func split(sidebar: some View, content: NSViewController, collapsed: Bool, inspector: NSViewController? = nil,
                       inspectorOpen: Bool = false) -> NSSplitViewController {
         let split = NSSplitViewController()
-        let side = NSSplitViewItem(sidebarWithViewController: NSHostingController(rootView: sidebar.tint(SD.tint)))
+        let sideHost = NSHostingController(rootView: sidebar.tint(SD.tint))
+        sizedByTheWindow(sideHost)
+        sizedByTheWindow(content)
+        if let inspector { sizedByTheWindow(inspector) }
+        let side = NSSplitViewItem(sidebarWithViewController: sideHost)
         side.minimumThickness = 200
         side.maximumThickness = 280
         side.preferredThicknessFraction = 0.17
@@ -130,8 +150,11 @@ enum MacChrome {
 final class WindowToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     static let search = NSToolbarItem.Identifier("sdTerm.search")
     static let add = NSToolbarItem.Identifier("sdTerm.add")
+    /// The sidebar's toggle in the app's green, as the iPad's is (the system's own cannot be tinted).
+    static let sidebar = NSToolbarItem.Identifier("sdTerm.sidebar")
 
     private let showsSearch: Bool
+    private let showsAdd: Bool
     private let showsInspector: Bool
     /// What "+" makes; set again when the content changes (the Hosts tab's pages). Empty: the page makes nothing, and
     /// "+" is off.
@@ -149,9 +172,10 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private weak var searchItem: NSSearchToolbarItem?
     let toolbar: NSToolbar
 
-    init(id: String, showsSearch: Bool, showsInspector: Bool = false, addHelp: String, onAdd: @escaping () -> Void,
-         onSearch: @escaping (String) -> Void = { _ in }) {
+    init(id: String, showsSearch: Bool, showsAdd: Bool = true, showsInspector: Bool = false, addHelp: String,
+         onAdd: @escaping () -> Void, onSearch: @escaping (String) -> Void = { _ in }) {
         self.showsSearch = showsSearch
+        self.showsAdd = showsAdd
         self.showsInspector = showsInspector
         self.addHelp = addHelp
         self.onAdd = onAdd
@@ -164,9 +188,9 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        var items: [NSToolbarItem.Identifier] = [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace]
+        var items: [NSToolbarItem.Identifier] = [Self.sidebar, .sidebarTrackingSeparator, .flexibleSpace]
         if showsSearch { items.append(Self.search) }
-        items.append(Self.add)
+        if showsAdd { items.append(Self.add) }
         if showsInspector { items += [.inspectorTrackingSeparator, .flexibleSpace, .toggleInspector] }
         return items
     }
@@ -178,6 +202,17 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch id {
+        case Self.sidebar:
+            let button = NSButton(image: NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Sidebar")!,
+                                  target: nil, action: #selector(NSSplitViewController.toggleSidebar(_:)))
+            button.bezelStyle = .toolbar
+            button.contentTintColor = NSColor(SD.tint)
+            button.toolTip = "Show or Hide the Sidebar"
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.view = button
+            item.label = "Sidebar"
+            item.isNavigational = true
+            return item
         case Self.search:
             let item = NSSearchToolbarItem(itemIdentifier: id)
             item.searchField.placeholderString = "Search"
@@ -219,23 +254,37 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     }
 }
 
-/// A tab's title with the host's tile drawn before it (ROUND3.md §1.1): 14 pt, radius 4, the kind's letter in 8 pt bold
-/// mono, drawn in the appearance it is shown in.
+/// A tab's title with the host's tile drawn before it (ROUND3.md §1.1): 14 pt, radius 4, the kind's icon (or a glyph in
+/// 8 pt bold mono), drawn in the appearance it is shown in.
 @MainActor
 enum TabTitle {
-    static func attributed(_ title: String, letter: String?, colour: TileColour) -> NSAttributedString {
+    static func attributed(_ title: String, look: TileLook?) -> NSAttributedString {
         let out = NSMutableAttributedString()
-        if let letter {
+        if let look {
+            let colour = look.colour
             let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
                 // The appearance the image is drawn in now (a tab redraws it on a change of appearance).
                 let dark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                if let logo = look.logo, let fill = NSColor(named: "os.\(logo).fill"),
+                   let mark = NSColor(named: "os.\(logo).mark"), let image = NSImage(named: "os.\(logo)") {
+                    // The system's logo is the tile (HostTile's rule), on its brand's colour.
+                    fill.setFill()
+                    NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
+                    drawTinted(image, in: rect.insetBy(dx: rect.width * 0.19, dy: rect.height * 0.19), colour: mark)
+                    return true
+                }
                 let (bg, fg) = tileColours(colour, dark: dark)
                 bg.setFill()
                 NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
-                let font = NSFont.monospacedSystemFont(ofSize: 8, weight: .bold)
-                let text = NSAttributedString(string: letter, attributes: [.font: font, .foregroundColor: fg])
-                let size = text.size()
-                text.draw(at: NSPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2))
+                switch look.face {
+                case .kind(let kind):
+                    drawIcon(kind, in: rect, colour: fg)
+                case .glyph(let glyph):
+                    let font = NSFont.monospacedSystemFont(ofSize: 8, weight: .bold)
+                    let text = NSAttributedString(string: glyph, attributes: [.font: font, .foregroundColor: fg])
+                    let size = text.size()
+                    text.draw(at: NSPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2))
+                }
                 return true
             }
             let attachment = NSTextAttachment()
@@ -246,6 +295,26 @@ enum TabTitle {
         }
         out.append(NSAttributedString(string: title))
         return out
+    }
+
+    /// The kind's icon, centred in `rect` at the share of a small tile, in `colour`: the template image filled through
+    /// its own shape.
+    private static func drawIcon(_ kind: HostKind, in rect: NSRect, colour: NSColor) {
+        guard let icon = NSImage(named: kind.iconName) else { return }
+        let side = rect.width * HostKind.iconShare(tile: rect.width)
+        drawTinted(icon, in: NSRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side),
+                   colour: colour)
+    }
+
+    /// A template image drawn in `colour`, filled through its own shape.
+    private static func drawTinted(_ image: NSImage, in frame: NSRect, colour: NSColor) {
+        let tinted = NSImage(size: frame.size, flipped: false) { bounds in
+            image.draw(in: bounds)
+            colour.set()
+            bounds.fill(using: .sourceAtop)
+            return true
+        }
+        tinted.draw(in: frame)
     }
 
     private static func tileColours(_ colour: TileColour, dark: Bool) -> (NSColor, NSColor) {
@@ -259,4 +328,14 @@ enum TabTitle {
                 : (SDRGB.oklch(0.93, 0.045, h).platform, SDRGB.oklch(0.45, 0.12, h).platform)
         }
     }
+}
+
+/// A hosting controller whose SwiftUI content takes its window's size rather than setting it.
+@MainActor
+protocol SizedByTheWindow: AnyObject {
+    func takeTheWindowsSize()
+}
+
+extension NSHostingController: SizedByTheWindow {
+    func takeTheWindowsSize() { sizingOptions = [] }
 }

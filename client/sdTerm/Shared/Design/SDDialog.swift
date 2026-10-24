@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Its layout follows the device: on the Mac a 470 pt card, its buttons in a row at the right with the default
 //  rightmost; on the iPad a 450 pt card; on the iPhone a bottom sheet whose buttons stack full width, default first.
@@ -28,7 +28,7 @@ import Hosts
 struct DialogContent: Identifiable {
     enum Icon {
         /// A host's tile.
-        case tile(letter: String, colour: TileColour)
+        case tile(TileLook)
         /// A glyph on a tone: neutral (`field`), tint, error (`redSoft`).
         case glyph(String, Tone)
     }
@@ -173,8 +173,8 @@ struct SDDialog: View {
 
     @ViewBuilder private var iconTile: some View {
         switch content.icon {
-        case .tile(let letter, let colour):
-            HostTile(letter: letter, colour: colour, size: 44, radius: 12)
+        case .tile(let look):
+            HostTile(look: look, size: 44, radius: 12)
         case .glyph(let glyph, let tone):
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(tone == .error ? SD.redSoft : (tone == .tint ? SD.tintSoft : SD.sheetField))

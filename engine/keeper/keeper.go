@@ -1,6 +1,6 @@
 // keeper.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-23
+// Created: 2026-10-14 · Last updated: 2026-10-25
 //
 // Purpose: the keeper process (`sdterm-keeper keep`, Docs/KEEPER.md): it holds one terminal
 // program on its pseudo-terminal, keeps the program's recent output, and serves one client at a
@@ -14,6 +14,20 @@
 //   the shell (watchInfo, the engine's paneinfo), read here beside the shell — on whichever machine
 //   it is — every infoEvery while a client is connected, and sent as Info when it changed and to
 //   every client that connects.
+// - A keeper whose socket or description was removed while it runs makes them again (stayReachable):
+//   every reachableEvery, and at once on SIGUSR1, as tmux does with its socket. Without its socket
+//   no client can reach it again, though it and its program run on. A Mac app cleaner removed the
+//   whole ~/Library/Application Support/sdTerm when an earlier build of the app went to the Trash
+//   (CleanMyMac, "leftovers" of the same bundle id, 2026-10-24), and three shells were left running
+//   that nothing could reach or list. The listener taking the old one's place must not unlink the
+//   path as it closes (SetUnlinkOnClose): the path is the new socket's by then.
+// - The keeper draws the output as a terminal does (screen, the engine's emulator at the
+//   terminal's size, no history) and writes the screen's last lines into its description, at most
+//   every previewEvery and only when they changed (writePreviews), so a device that lists the
+//   keeper shows what it shows without connecting, which would take it over (Kennt, 2026-10-25:
+//   every Running card its last lines, not only those of shells open on the device). Earlier the
+//   last screen came only from a pane open on the device, and an emulator in every keeper had been
+//   turned down for that one preview.
 // - Where these notes say "session", read the client: whoever is connected.
 // - Start-up: the session writes a Config (JSON) to the keeper's standard input and closes it; the
 //   keeper starts the program, listens on Config.Socket and prints "ready" (or "error: <reason>")
@@ -51,11 +65,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -73,6 +91,15 @@ const (
 	// refreshEvery is how often the keeper touches its socket, description and folders, well
 	// inside systemd-tmpfiles' shortest common age for /tmp (10 days on Ubuntu, 1 day on some).
 	refreshEvery = time.Hour
+	// reachableEvery is how often the keeper looks for its socket and description (stayReachable):
+	// a look is two lstat calls, and a shell put out of reach comes back within this.
+	reachableEvery = 10 * time.Second
+	// previewEvery is how often, at most, the screen's last lines are written into the
+	// description; a listing reads them every 30 s (the app's Running section).
+	previewEvery = 2 * time.Second
+	// previewLines is how many of the screen's last lines a description carries, as many as a
+	// Running card shows.
+	previewLines = 4
 	// infoEvery is how often what runs in the shell is read while a client is connected.
 	infoEvery = 2 * time.Second
 	// stopGrace is how long a program has to end after SIGTERM before it gets SIGKILL (Stop).
@@ -95,16 +122,24 @@ type Config struct {
 }
 
 type keeper struct {
-	cfg      Config
-	started  time.Time
-	ptmx     *os.File
-	cmd      *exec.Cmd
-	listener net.Listener
+	cfg     Config
+	started time.Time
+	ptmx    *os.File
+	cmd     *exec.Cmd
+
+	// lnMu guards the listener — replaced when its socket was removed (relisten) — and finishing.
+	lnMu      sync.Mutex
+	listener  net.Listener
+	finishing bool
 
 	// out guards what sessions see in order: the kept output, the current connection and the exit.
 	out        sync.Mutex
 	kept       []byte
 	modes      *term.Terminal // has read kept[:fed] and everything cut off before it
+	screen     *term.Terminal // has read all the output, at the terminal's size (the preview)
+	ending     bool           // finish began: the description is not written again
+	drawn      bool           // the screen read output since the preview was last taken
+	preview    []string       // the preview last described
 	fed        int
 	sizes      []sizeMark // the size in effect from each offset of kept on; the first is at 0
 	conn       net.Conn
@@ -156,12 +191,8 @@ func start(cfg Config) (*keeper, error) {
 		cfg.Columns, cfg.Rows = 80, 24
 	}
 	_ = os.Remove(cfg.Socket)
-	ln, err := net.Listen("unix", cfg.Socket)
+	ln, err := listen(cfg.Socket)
 	if err != nil {
-		return nil, err
-	}
-	if err := os.Chmod(cfg.Socket, 0o600); err != nil {
-		ln.Close()
 		return nil, err
 	}
 	cmd := &exec.Cmd{Path: cfg.Path, Args: cfg.Argv, Dir: cfg.Dir, Env: cfg.Env}
@@ -173,21 +204,143 @@ func start(cfg Config) (*keeper, error) {
 	}
 	return &keeper{cfg: cfg, started: time.Now(), ptmx: ptmx, cmd: cmd, listener: ln,
 		cols: cfg.Columns, rows: cfg.Rows, meta: cfg.Meta, modes: newModes(cfg.Columns, cfg.Rows),
+		screen:  newModes(cfg.Columns, cfg.Rows),
 		sizes:   []sizeMark{{cols: cfg.Columns, rows: cfg.Rows}},
 		infoNow: make(chan struct{}, 1)}, nil
+}
+
+// listen listens on a Unix socket at path that only the user may use.
+func listen(path string) (net.Listener, error) {
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		ln.Close()
+		return nil, err
+	}
+	return ln, nil
 }
 
 func (k *keeper) serve() {
 	readDone := make(chan struct{})
 	go k.readProgram(readDone)
 	go k.waitProgram(readDone)
+	go k.stayReachable()
+	go k.writePreviews()
 	for {
-		conn, err := k.listener.Accept()
+		k.lnMu.Lock()
+		ln := k.listener
+		k.lnMu.Unlock()
+		conn, err := ln.Accept()
 		if err != nil {
+			k.lnMu.Lock()
+			replaced := k.listener != ln && !k.finishing
+			k.lnMu.Unlock()
+			if replaced {
+				continue // relisten closed it for a new one
+			}
 			return // closed by finish
 		}
 		go k.session(conn)
 	}
+}
+
+// stayReachable makes the socket and the description again when they were removed, every
+// reachableEvery and at once on SIGUSR1.
+func (k *keeper) stayReachable() {
+	again := make(chan os.Signal, 1)
+	signal.Notify(again, syscall.SIGUSR1)
+	tick := time.NewTicker(reachableEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-tick.C:
+		case <-again:
+		}
+		if _, err := os.Lstat(k.cfg.Socket); errors.Is(err, fs.ErrNotExist) {
+			if k.relisten() != nil {
+				continue // the folder cannot be made now; the next look tries again
+			}
+		}
+		// After the socket: a description is what clients list, and one listed must be reachable.
+		k.out.Lock()
+		if _, err := os.Lstat(DescriptionPath(k.cfg.Socket)); errors.Is(err, fs.ErrNotExist) {
+			k.describe()
+		}
+		k.out.Unlock()
+	}
+}
+
+// writePreviews writes the screen's last lines into the description every previewEvery when they
+// changed: one small file written while output flows, none while the screen stands still.
+func (k *keeper) writePreviews() {
+	tick := time.NewTicker(previewEvery)
+	defer tick.Stop()
+	for range tick.C {
+		k.out.Lock()
+		if k.drawn {
+			k.drawn = false
+			if lines := lastLines(k.screen, previewLines); !slices.Equal(lines, k.preview) {
+				k.preview = lines
+				k.describe()
+			}
+		}
+		k.out.Unlock()
+	}
+}
+
+// lastLines is the text of the last count lines of t's screen that are not blank at its bottom,
+// each without its trailing spaces; a wide character's second cell adds nothing.
+func lastLines(t *term.Terminal, count int) []string {
+	var out []string
+	for y := t.Rows() - 1; y >= 0 && len(out) < count; y-- {
+		var b strings.Builder
+		for _, c := range t.Line(y).Cells {
+			switch {
+			case c.Flags&term.CellWideTail != 0:
+			case c.IsBlank():
+				b.WriteByte(' ')
+			default:
+				b.WriteString(t.CellText(c))
+			}
+		}
+		line := strings.TrimRight(b.String(), " ")
+		if line == "" && len(out) == 0 {
+			continue
+		}
+		out = append(out, line)
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// relisten listens on a new socket at the removed one's path, in its folder made again (only the
+// user's, as Place.Dir makes it), and closes the old listener without unlinking the path.
+func (k *keeper) relisten() error {
+	dir := filepath.Dir(k.cfg.Socket)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := EnsurePrivateDir(dir); err != nil {
+		return err
+	}
+	ln, err := listen(k.cfg.Socket)
+	if err != nil {
+		return err
+	}
+	k.lnMu.Lock()
+	defer k.lnMu.Unlock()
+	if k.finishing {
+		ln.Close()
+		return nil
+	}
+	old := k.listener
+	k.listener = ln
+	if socket, ok := old.(*net.UnixListener); ok {
+		socket.SetUnlinkOnClose(false)
+	}
+	return old.Close()
 }
 
 // readProgram keeps the program's output and passes it to the connected session.
@@ -220,6 +373,8 @@ func newModes(cols, rows int) *term.Terminal {
 }
 
 func (k *keeper) keep(b []byte) {
+	_, _ = k.screen.Write(b)
+	k.drawn = true
 	k.kept = append(k.kept, b...)
 	if len(k.kept) > 2*keptBytes {
 		cut := len(k.kept) - keptBytes
@@ -449,6 +604,8 @@ func (k *keeper) session(conn net.Conn) {
 				_ = pty.Setsize(k.ptmx, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 				k.cols, k.rows = cols, rows
 				k.markSize(cols, rows)
+				k.screen.Resize(cols, rows)
+				k.drawn = true
 				k.out.Unlock()
 			}
 		case frameMeta:
@@ -521,13 +678,20 @@ func signalGroupUntilGone(pgid int, sig syscall.Signal, wait time.Duration) bool
 
 // finish hangs up the program and ends the keeper.
 func (k *keeper) finish() {
+	// Under out, so a description being written ends first and none is written after the file goes: the program's
+	// end, which the hangup brings, wrote it back, and every keeper hung up left its description behind (2026-10-25).
 	k.out.Lock()
 	running := k.exit == nil
+	k.ending = true
 	k.out.Unlock()
 	if p := k.cmd.Process; p != nil && running {
 		_ = syscall.Kill(-p.Pid, syscall.SIGHUP)
 	}
-	k.listener.Close()
+	k.lnMu.Lock()
+	k.finishing = true
+	ln := k.listener
+	k.lnMu.Unlock()
+	ln.Close()
 	_ = os.Remove(k.cfg.Socket)
 	_ = os.Remove(DescriptionPath(k.cfg.Socket))
 	_ = k.ptmx.Close()
@@ -537,9 +701,12 @@ func (k *keeper) finish() {
 // describe writes the keeper's description beside its socket (Description); out is held. It is
 // written to a temporary name and renamed, so a reader never sees half of one.
 func (k *keeper) describe() {
+	if k.ending {
+		return
+	}
 	d := Description{Version: Version, KeeperID: k.cfg.KeeperID, KeeperPID: os.Getpid(), PID: k.cmd.Process.Pid,
 		Started: k.started.Unix(), Meta: k.meta, Exited: k.exit != nil, Build: k.cfg.Build, Attached: k.conn != nil,
-		Exit: k.exit}
+		Exit: k.exit, Preview: k.preview}
 	b, err := json.Marshal(d)
 	if err != nil {
 		return

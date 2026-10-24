@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  AppKit's tab view controller in its toolbar style is the Mac's own Settings window, glyph above label, the window
 //  titled after the tab shown. The window is 700 points wide; its height follows the tab's form, up to 640.
@@ -22,7 +22,7 @@ enum MacSettings {
     static func window(store: TerminalSettingsStore, sync: AppSync?, triggers: TriggersModel) -> NSWindow {
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
-        for pane in SettingsPane.allCases where pane != .iCloud || sync != nil {
+        for pane in SettingsPane.allCases { // This Device is there without iCloud too: the device's name
             let form = SettingsView(store: store, sync: sync, triggers: triggers, panes: [pane]).tint(SD.tint)
             let host = NSHostingController(rootView: form)
             host.preferredContentSize = size

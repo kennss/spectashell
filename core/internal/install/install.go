@@ -1,6 +1,6 @@
 // install.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: putting sdterm-keeper on a host (Docs/DESIGN.md §5.3), as SiliconDesk's SessionInstaller
 // puts its session there: `uname` for the system and machine, the matching binary from the app's
@@ -16,6 +16,11 @@
 //   names the builds whose keepers still run, and every other folder goes. A build name is checked
 //   to be plain characters before it reaches a command; a name that is not leaves the folders as
 //   they are.
+// - The link `current` beside the builds names the build last put to use there, by whichever
+//   device: the listing key's forced command runs the keeper program through it
+//   (sshc.ListingCommand), since that line outlives any one build. It is a build's folder name,
+//   relative, made anew with `ln -sfn`; the folder it names is kept by removeOld, which keeps this
+//   build's.
 // - Systems: Linux x86_64 and aarch64, macOS arm64 and x86_64. Any other is an error that names it.
 
 package install
@@ -59,7 +64,8 @@ func Ensure(r Runner, keepers, build string) (Keeper, error) {
 	}
 	probe, err := run(r, `sh -c 'uname -s; uname -m; printf "%s\n" "$HOME"; `+
 		`d="$HOME/.local/share/sdterm/`+build+`"; `+
-		`if [ -f "$d/.complete" ] && [ -x "$d/sdterm-keeper" ]; then "$d/sdterm-keeper" version; else echo none; fi; `+
+		`if [ -f "$d/.complete" ] && [ -x "$d/sdterm-keeper" ]; then "$d/sdterm-keeper" version; `+
+		`ln -sfn "`+build+`" "$HOME/.local/share/sdterm/current"; else echo none; fi; `+
 		`command -v gzip >/dev/null 2>&1 && echo gzip || echo plain'`, nil)
 	if err != nil {
 		return Keeper{}, fmt.Errorf("looking at the host: %w", err)
@@ -129,7 +135,7 @@ func upload(r Runner, gz, build string, hostHasGzip bool, want string) error {
 	}
 	out, err := run(r, `sh -c 'set -e; umask 077; d="$HOME/.local/share/sdterm/`+build+`"; mkdir -p "$d"; `+
 		`t="$d/.sdterm-keeper.$$"; `+unpack+` > "$t"; chmod 700 "$t"; mv -f "$t" "$d/sdterm-keeper"; `+
-		`"$d/sdterm-keeper" version; touch "$d/.complete"'`, data)
+		`"$d/sdterm-keeper" version; touch "$d/.complete"; ln -sfn "`+build+`" "$HOME/.local/share/sdterm/current"'`, data)
 	if err != nil {
 		return fmt.Errorf("installing the keeper: %w", err)
 	}
@@ -154,7 +160,7 @@ func removeOld(r Runner, k Keeper, build string) {
 	if json.Unmarshal([]byte(out), &listed) != nil || listed.Error != "" {
 		return // the keepers' folder could not be read: what runs is not known
 	}
-	keep := []string{build}
+	keep := []string{build, "current"}
 	for _, d := range listed.Keepers {
 		if !plain.MatchString(d.Build) {
 			return

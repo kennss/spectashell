@@ -1,6 +1,6 @@
 // install_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: putting the keeper on a host (install.go), over SSH to the test server, which runs its
 // commands on this machine: the binary for this system lands in ~/.local/share/sdterm/<build>/,
@@ -103,6 +103,10 @@ func TestEnsureInstallsOnceAndRemovesOldBuilds(t *testing.T) {
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Fatalf("the old build is still there (%v)", err)
 	}
+	// The listing key's command finds the keeper through `current`, the build last put to use.
+	if target, err := os.Readlink(filepath.Join(filepath.Dir(filepath.Dir(k.Path)), "current")); err != nil || target != "b1" {
+		t.Fatalf("current -> %q %v", target, err)
+	}
 	// Installed: the next Ensure needs no binary.
 	os.RemoveAll(dir)
 	if k2, err := Ensure(c, dir, "b1"); err != nil || k2 != k {
@@ -113,7 +117,7 @@ func TestEnsureInstallsOnceAndRemovesOldBuilds(t *testing.T) {
 func TestAHostWithoutGzipGetsTheBinaryAsItIs(t *testing.T) {
 	// A PATH with what the commands need, and no gzip.
 	bin := t.TempDir()
-	for _, tool := range []string{"sh", "uname", "mkdir", "chmod", "mv", "cat", "touch", "rm"} {
+	for _, tool := range []string{"sh", "uname", "mkdir", "chmod", "mv", "cat", "touch", "rm", "ln"} {
 		path, err := exec.LookPath(tool)
 		if err != nil {
 			t.Skip(tool, "not found")

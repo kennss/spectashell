@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-21
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskSSH/HostBook.swift on 2026-10-23. Changed: the
 //  fields a terminal's connection needs (jump, forward agent) in place of SiliconDesk's desktop ones (resume, last
@@ -30,51 +30,55 @@
 //  removed takes its forwards with it. The file manager's favourite folders (DESIGN.md §5.6) do the same: a folder of
 //  a host, by its path there, in the order they were added.
 //
-//  Kinds, colours and groups (round 3 of the design, DESIGN.md §6): a host's kind gives its tile's letter and default
-//  hue; left automatic, it follows the system the host was last seen running (`system`, set after a connection). A
+//  Kinds, colours and groups (round 3 of the design, DESIGN.md §6): a host's kind gives its tile's icon and default
+//  hue; left automatic, it follows what the host was last seen to be (set after a connection): its platform beyond its
+//  system — a NAS, a router, a container, a Raspberry Pi, a GPU server, a cloud machine (`platform`, SDCore's probe) —
+//  else its system (`system`, `uname -s`); its operating system (`os`: "ubuntu", "synology", "macos"…) gives its
+//  logo. Hosts not in the book, ~/.ssh/config's, are remembered as seen on this
+//  device (`seen`, by the host as the app connects to it), never synced. A kind this build does not know, written by a
+//  later one, reads as automatic. A
 //  colour is a hue or gray; none: the kind's. A group names hosts together, with a colour and a host to go through,
 //  which its hosts use when their own Through is empty (`jump(for:)`).
 //
 
 import Foundation
 
-/// What a host is, for its tile's letter and default colour.
+/// What a host is, for its tile's icon and default colour.
 public enum HostKind: String, Codable, CaseIterable, Sendable {
-    case linux, macOS, nas, router, database, raspberryPi, other
+    case linux, macOS, gpu, nas, router, container, raspberryPi, database, cloud, windows, other
 
     public var name: String {
         switch self {
         case .linux: "Linux"
         case .macOS: "macOS"
+        case .gpu: "GPU Server"
         case .nas: "NAS"
         case .router: "Router"
-        case .database: "Database"
+        case .container: "Container"
         case .raspberryPi: "Raspberry Pi"
+        case .database: "Database"
+        case .cloud: "Cloud"
+        case .windows: "Windows"
         case .other: "Other"
         }
     }
 
-    /// The tile's letter; Other takes the host's name's first letter.
-    public func letter(for title: String) -> String {
-        switch self {
-        case .linux: "L"
-        case .macOS: "M"
-        case .nas: "N"
-        case .router: "R"
-        case .database: "D"
-        case .raspberryPi: "π"
-        case .other: title.first.map { String($0).uppercased() } ?? "?"
-        }
-    }
-
-    /// The kind's own colour (round 3 §2.3).
+    /// The kind's own colour, chosen with its icon (scripts/make-host-icons.py, 2026-10-25): no two kinds share one,
+    /// each at least 36° from the tint's green (160, the keeper badge and the running dot) and clear of the amber of a
+    /// waiting shell (75) and the brand's yellow; Linux, NAS and Database, the likeliest to be confused, 46° apart.
     public var colour: TileColour {
         switch self {
-        case .linux: .hue(160)
+        case .linux: .hue(242)
         case .macOS: .gray
-        case .nas, .database: .hue(250)
-        case .router, .raspberryPi: .hue(30)
-        case .other: .hue(300)
+        case .gpu: .hue(30)
+        case .nas: .hue(288)
+        case .router: .hue(56)
+        case .container: .hue(196)
+        case .raspberryPi: .hue(0)
+        case .database: .hue(334)
+        case .cloud: .hue(219)
+        case .windows: .hue(265)
+        case .other: .hue(311)
         }
     }
 
@@ -86,6 +90,46 @@ public enum HostKind: String, Codable, CaseIterable, Sendable {
         default: return nil
         }
     }
+
+    /// The kind a host was seen to be: its platform (SDCore's probe: "nas", "router", "container", "raspberryPi",
+    /// "gpu", "cloud"), else its system; nil when neither names one.
+    public init?(system: String, platform: String) {
+        if let kind = HostKind(rawValue: platform), Self.platforms.contains(kind) {
+            self = kind
+        } else if let kind = HostKind(system: system) {
+            self = kind
+        } else {
+            return nil
+        }
+    }
+
+    /// The kinds SDCore's probe recognises beyond a system.
+    static let platforms: Set<HostKind> = [.nas, .router, .container, .raspberryPi, .gpu, .cloud]
+}
+
+/// What a host was seen to be on connecting to it (`uname -s` and SDCore's platform probe).
+public struct SeenSystem: Codable, Hashable, Sendable {
+    public var system: String
+    public var platform: String
+    /// Its operating system ("ubuntu", "synology", "macos"…); empty: the probe did not run.
+    public var os: String
+
+    public init(system: String, platform: String, os: String = "") {
+        self.system = system
+        self.platform = platform
+        self.os = os
+    }
+
+    private enum CodingKeys: String, CodingKey { case system, platform, os }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        system = try c.decodeIfPresent(String.self, forKey: .system) ?? ""
+        platform = try c.decodeIfPresent(String.self, forKey: .platform) ?? ""
+        os = try c.decodeIfPresent(String.self, forKey: .os) ?? ""
+    }
+
+    public var kind: HostKind? { HostKind(system: system, platform: platform) }
 }
 
 /// A tile's colour: a hue (0–359, drawn with the design's oklch formula) or gray.
@@ -153,6 +197,10 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     public var kind: HostKind?
     /// The host's system as last seen (`uname -s`: "Linux", "Darwin"); empty: not connected yet.
     public var system: String
+    /// What it was last seen to be beyond its system (SDCore's probe: "nas", "gpu"…); empty: nothing more.
+    public var platform: String
+    /// Its operating system as last seen ("ubuntu", "synology", "macos"…), for its logo; empty: not known.
+    public var os: String
     /// The tile's colour the user chose; nil: the kind's.
     public var colour: TileColour?
     /// The group it is in; nil: none.
@@ -160,7 +208,8 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
 
     public init(id: UUID = UUID(), label: String = "", address: String = "", user: String = "", port: Int = 0,
                 jump: String = "", forwardAgent: Bool = false, created: Date = .now, modified: Date = .now,
-                kind: HostKind? = nil, system: String = "", colour: TileColour? = nil, groupID: UUID? = nil) {
+                kind: HostKind? = nil, system: String = "", platform: String = "", os: String = "",
+                colour: TileColour? = nil, groupID: UUID? = nil) {
         self.id = id
         self.label = label
         self.address = address
@@ -172,12 +221,15 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         self.modified = modified
         self.kind = kind
         self.system = system
+        self.platform = platform
+        self.os = os
         self.colour = colour
         self.groupID = groupID
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, label, address, user, port, jump, forwardAgent, created, modified, kind, system, colour, groupID
+        case id, label, address, user, port, jump, forwardAgent, created, modified, kind, system, platform, os, colour
+        case groupID
     }
 
     /// A field added later is read as empty from a book saved before it.
@@ -192,15 +244,17 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         forwardAgent = try f.decodeIfPresent(Bool.self, forKey: .forwardAgent) ?? false
         created = try f.decodeIfPresent(Date.self, forKey: .created) ?? Date(timeIntervalSince1970: 0)
         modified = try f.decodeIfPresent(Date.self, forKey: .modified) ?? Date(timeIntervalSince1970: 0)
-        kind = try f.decodeIfPresent(HostKind.self, forKey: .kind)
+        kind = try f.decodeIfPresent(String.self, forKey: .kind).flatMap(HostKind.init(rawValue:))
         system = try f.decodeIfPresent(String.self, forKey: .system) ?? ""
+        platform = try f.decodeIfPresent(String.self, forKey: .platform) ?? ""
+        os = try f.decodeIfPresent(String.self, forKey: .os) ?? ""
         colour = try f.decodeIfPresent(TileColour.self, forKey: .colour)
         groupID = try f.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 
-    /// The kind shown: the user's, else the system's, else Other.
+    /// The kind shown: the user's, else what it was seen to be, else Other.
     public var shownKind: HostKind {
-        kind ?? HostKind(system: system) ?? .other
+        kind ?? HostKind(system: system, platform: platform) ?? .other
     }
 
     /// The tile's colour: the user's, else the kind's.
@@ -288,6 +342,28 @@ public struct SavedFavourite: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// One of the user's devices' listing key (DESIGN.md §5.3), as an authorized_keys line: synced, so a device logging in to
+/// a host puts every device's on it, and a shell started on the Mac is listed on the iPad (Kennt, 2026-10-25). A public
+/// key, restricted on the host to listing the keepers: nothing secret leaves the device.
+public struct DeviceListingKey: Codable, Hashable, Identifiable, Sendable {
+    /// The device's own id (TerminalSession.deviceID).
+    public let deviceID: String
+    /// Its name, for the user reading authorized_keys or the book.
+    public var deviceName: String
+    /// "ecdsa-sha2-nistp256 AAAA… SpectaShell listing on iPad-Pro-11-inch-(M5)".
+    public var key: String
+    public var modified: Date
+
+    public var id: String { deviceID }
+
+    public init(deviceID: String, deviceName: String, key: String, modified: Date = .now) {
+        self.deviceID = deviceID
+        self.deviceName = deviceName
+        self.key = key
+        self.modified = modified
+    }
+}
+
 /// The user's choice of keeping shells running on a host, and when it was made.
 public struct KeepChoice: Codable, Hashable, Sendable {
     public var keep: Bool
@@ -324,17 +400,24 @@ public struct HostBook: Codable, Equatable, Sendable {
     public private(set) var forwards: [SavedForward]
     /// The file manager's favourite folders, in the order they were added.
     public private(set) var favourites: [SavedFavourite]
+    /// What hosts not in the book were seen to be, by host as the app connects to it; this device's only.
+    public private(set) var seen: [String: SeenSystem]
+    /// The listing keys of the user's devices, this one's among them, by device.
+    public private(set) var listingKeys: [DeviceListingKey]
 
     public init(hosts: [SavedHost] = [], keepShells: [String: KeepChoice] = [:], groups: [HostGroup] = [],
-                forwards: [SavedForward] = [], favourites: [SavedFavourite] = []) {
+                forwards: [SavedForward] = [], favourites: [SavedFavourite] = [], seen: [String: SeenSystem] = [:],
+                listingKeys: [DeviceListingKey] = []) {
         self.hosts = hosts
         self.keepShells = keepShells
         self.groups = groups
         self.forwards = forwards
         self.favourites = favourites
+        self.seen = seen
+        self.listingKeys = listingKeys
     }
 
-    private enum CodingKeys: String, CodingKey { case hosts, keepShells, groups, forwards, favourites }
+    private enum CodingKeys: String, CodingKey { case hosts, keepShells, groups, forwards, favourites, seen, listingKeys }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -343,6 +426,34 @@ public struct HostBook: Codable, Equatable, Sendable {
         groups = try c.decodeIfPresent([HostGroup].self, forKey: .groups) ?? []
         forwards = try c.decodeIfPresent([SavedForward].self, forKey: .forwards) ?? []
         favourites = try c.decodeIfPresent([SavedFavourite].self, forKey: .favourites) ?? []
+        seen = try c.decodeIfPresent([String: SeenSystem].self, forKey: .seen) ?? [:]
+        listingKeys = try c.decodeIfPresent([DeviceListingKey].self, forKey: .listingKeys) ?? []
+    }
+
+    // MARK: Listing keys
+
+    /// This device's listing key, changed now when it differs from the one kept; whether it changed.
+    @discardableResult
+    public mutating func setListingKey(deviceID: String, deviceName: String, key: String) -> Bool {
+        if let kept = listingKeys.first(where: { $0.deviceID == deviceID }), kept.key == key, kept.deviceName == deviceName {
+            return false
+        }
+        receive(DeviceListingKey(deviceID: deviceID, deviceName: deviceName, key: key))
+        return true
+    }
+
+    /// Another device's listing key, as synced: the later of two wins.
+    public mutating func receive(_ listingKey: DeviceListingKey) {
+        if let kept = listingKeys.first(where: { $0.deviceID == listingKey.deviceID }), kept.modified > listingKey.modified {
+            return
+        }
+        listingKeys.removeAll { $0.deviceID == listingKey.deviceID }
+        listingKeys.append(listingKey)
+        listingKeys.sort { $0.deviceID < $1.deviceID }
+    }
+
+    public mutating func removeListingKey(_ deviceID: String) {
+        listingKeys.removeAll { $0.deviceID == deviceID }
     }
 
     // MARK: Forwards
@@ -446,11 +557,34 @@ public struct HostBook: Codable, Equatable, Sendable {
     }
 
     /// Records the system a host runs, seen on connecting; nothing when unchanged.
-    public mutating func noteSystem(_ system: String, of id: UUID) {
-        guard let index = hosts.firstIndex(where: { $0.id == id }), hosts[index].system != system, !system.isEmpty
+    /// What it was seen to be stands for all of it only when the probe ran (`os` read): a probe that did not run says
+    /// nothing of the platform, and a NAS stays a NAS.
+    public mutating func noteSystem(_ seen: SeenSystem, of id: UUID) {
+        guard let index = hosts.firstIndex(where: { $0.id == id }), !seen.system.isEmpty else { return }
+        var host = hosts[index]
+        host.system = seen.system
+        if !seen.os.isEmpty {
+            host.platform = seen.platform
+            host.os = seen.os
+        }
+        guard host.system != hosts[index].system || host.platform != hosts[index].platform || host.os != hosts[index].os
         else { return }
-        hosts[index].system = system
-        hosts[index].modified = .now
+        host.modified = .now
+        hosts[index] = host
+    }
+
+    /// What a host not in the book (`host`, [user@]host[:port]) was seen to be; whether it changed.
+    @discardableResult
+    public mutating func noteSeen(_ system: SeenSystem, of host: String) -> Bool {
+        guard !system.system.isEmpty else { return false }
+        var now = system
+        if system.os.isEmpty, let before = seen[host] {
+            now.platform = before.platform
+            now.os = before.os
+        }
+        guard seen[host] != now else { return false }
+        seen[host] = now
+        return true
     }
 
     /// Whether to keep shells running on `host` ([user@]host[:port]); nil: the user has not said.

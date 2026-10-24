@@ -2,12 +2,13 @@
 //  @file        KeysView.swift
 //  @description Keys (design ROUND3.md §4.1): this device's key — its type, fingerprint, when it was made and the hosts
 //               sdTerm put it on — with Copy and Share Public Key; the device's earlier keys, kept for reference, with
-//               when each was replaced and how many of its hosts it was taken out of; and on the Mac the user's own keys
-//               in ~/.ssh and the SSH agent, which sdTerm uses and never changes.
+//               when each was replaced and how many of its hosts it was taken out of; its listing key, which hosts take
+//               only to list their shells for Running; and on the Mac the user's own keys in ~/.ssh and the SSH agent,
+//               which sdTerm uses and never changes.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  There is no import and no vault (ROUND3.md §4.1): the device key is made on the device and never leaves it, and the
 //  user's own keys stay where they are. The hosts a key is on are those sdTerm put it on since it began recording
@@ -61,6 +62,7 @@ struct KeysView: View {
                 }
                 if let identity {
                     deviceCard(identity)
+                    if let listing = session.listingIdentity { listingCard(listing) }
                     earlier(identity)
                 } else {
                     Text("This device's key could not be loaded.").font(.system(size: 13.5)).foregroundStyle(SD.red)
@@ -97,6 +99,32 @@ struct KeysView: View {
             }
             Text(Self.note)
                 .font(.system(size: 12)).foregroundStyle(SD.faint)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 16)
+        .sdCard(radius: 14)
+    }
+
+    // MARK: The listing key
+
+    static let listingNote = "Lists the shells kept on a host, for Running, with no Face ID. \(AppName.shown) puts it on "
+        + "a host beside this device's key, and the host lets it do nothing else: its line in authorized_keys runs only "
+        + "the keeper's list and allows no shell, no forwarding and no files."
+
+    private func listingCard(_ listing: DeviceIdentity) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(SD.field).frame(width: 40, height: 40)
+                    .overlay(Image(systemName: "list.bullet").font(.system(size: 16)).foregroundStyle(SD.sub))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Listing key").font(.system(size: 15, weight: .semibold))
+                    Text(kindText(listing)).font(.system(size: 12)).foregroundStyle(SD.sub)
+                }
+            }
+            detail("Fingerprint", listing.fingerprint, mono: true)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(SD.field))
+            Text(Self.listingNote).font(.system(size: 12)).foregroundStyle(SD.faint)
         }
         .padding(.horizontal, 18).padding(.vertical, 16)
         .sdCard(radius: 14)
@@ -218,6 +246,15 @@ struct KeysView: View {
                     Text(Self.note).font(.system(size: 12.5)).foregroundStyle(SD.faint)
                 }
                 onHosts(identity)
+                if let listing = session.listingIdentity {
+                    Section {
+                        compactDetail("Fingerprint", listing.fingerprint, mono: true)
+                    } header: {
+                        SectionHeading(title: "Listing key", note: kindText(listing)).textCase(nil)
+                    } footer: {
+                        Text(Self.listingNote).font(.system(size: 12.5)).foregroundStyle(SD.faint)
+                    }
+                }
                 compactEarlier(identity)
             } else {
                 Section {

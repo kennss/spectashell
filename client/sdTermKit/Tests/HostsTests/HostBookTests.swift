@@ -3,12 +3,13 @@
 //  @description The app's hosts (HostBook.swift): what a host is called and where it goes, with ssh's defaults left
 //               out; a host saved before a field existed read with it empty, and a choice saved before choices were
 //               dated; adding, changing and removing; changes from another device in their order and with their dates;
-//               kinds, colours and groups (a group's Through for its hosts, a removed group leaving its hosts); and the
-//               book surviving its file, private to the user.
+//               kinds, colours and groups (a group's Through for its hosts, a removed group leaving its hosts); the
+//               devices' listing keys, one per device, the later winning; and the book surviving its file, private to
+//               the user.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 
 import Foundation
@@ -68,12 +69,13 @@ struct HostBookTests {
 
     @Test func kindsColoursAndGroups() {
         var host = SavedHost(label: "box", address: "10.0.0.2")
-        #expect(host.shownKind == .other && host.shownColour == .hue(300) && HostKind.other.letter(for: host.title) == "B")
+        #expect(host.shownKind == .other && host.shownColour == .hue(311))
         host.system = "Linux"
-        #expect(host.shownKind == .linux && host.shownColour == .hue(160))
+        #expect(host.shownKind == .linux && host.shownColour == .hue(242))
         host.kind = .nas
         host.colour = .gray
-        #expect(host.shownKind == .nas && host.shownColour == .gray && HostKind.raspberryPi.letter(for: "") == "π")
+        #expect(host.shownKind == .nas && host.shownColour == .gray)
+        #expect(Set(HostKind.allCases.map(\.colour)).count == HostKind.allCases.count, "no two kinds share a colour")
 
         var book = HostBook()
         let work = HostGroup(name: "Work", colour: .hue(250), jump: "bastion")
@@ -84,13 +86,38 @@ struct HostBookTests {
         book.add(own)
         #expect(book.jump(for: book[host.id]!) == "bastion" && book.jump(for: own) == "gate")
         #expect(book.hosts(in: work.id).count == 2)
-        book.noteSystem("Darwin", of: own.id)
+        book.noteSystem(SeenSystem(system: "Darwin", platform: ""), of: own.id)
         own = book[own.id]!
         #expect(own.system == "Darwin" && own.shownKind == .macOS)
+        // A NAS says only "Linux" of its system; its platform says what it is (2026-10-24: its tile said L).
+        book.noteSystem(SeenSystem(system: "Linux", platform: "nas", os: "synology"), of: own.id)
+        own = book[own.id]!
+        #expect(own.platform == "nas" && own.os == "synology" && own.shownKind == .nas)
+        // A probe that did not run (no os) leaves what was seen before.
+        book.noteSystem(SeenSystem(system: "Linux", platform: ""), of: own.id)
+        #expect(book[own.id]!.platform == "nas" && book[own.id]!.os == "synology")
+        #expect(HostKind(system: "Linux", platform: "") == .linux && HostKind(system: "Linux", platform: "gpu") == .gpu)
+        #expect(HostKind(system: "Linux", platform: "other") == .linux, "only the probe's words name a platform")
+        #expect(HostKind(system: "FreeBSD", platform: "") == nil)
 
         // A removed group leaves its hosts, without one.
         book.removeGroup(work.id)
         #expect(book.groups.isEmpty && book.hosts.allSatisfy { $0.groupID == nil } && book.jump(for: book[host.id]!) == "")
+    }
+
+    @Test func aHostNotInTheBookIsRememberedAsSeenAndAKindNotKnownReadsAsAutomatic() throws {
+        var book = HostBook()
+        let first = book.noteSeen(SeenSystem(system: "Linux", platform: "gpu"), of: "kennt@gpu")
+        let again = book.noteSeen(SeenSystem(system: "Linux", platform: "gpu"), of: "kennt@gpu")
+        let empty = book.noteSeen(SeenSystem(system: "", platform: ""), of: "nas")
+        #expect(first && !again && !empty, "noted once; unchanged and nothing read are not")
+        let data = try JSONEncoder().encode(book)
+        #expect(try JSONDecoder().decode(HostBook.self, from: data).seen["kennt@gpu"]?.kind == .gpu)
+
+        // A later build's kind, synced here, is automatic rather than the host lost.
+        let later = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","address":"x","kind":"mainframe","system":"Linux"}"#
+        let host = try JSONDecoder().decode(SavedHost.self, from: Data(later.utf8))
+        #expect(host.kind == nil && host.shownKind == .linux)
     }
 
     @Test func theBookChangesAndSurvivesItsFile() throws {
@@ -155,5 +182,27 @@ struct HostBookTests {
         #expect(book.favourites.map(\.path) == ["/volume1/photo"], "a removed host takes its favourites")
         let json = #"{"hosts":[]}"#
         #expect((try? JSONDecoder().decode(HostBook.self, from: Data(json.utf8)))?.favourites == [])
+    }
+
+    @Test func eachDeviceHasOneListingKeyTheLaterWinning() throws {
+        var book = HostBook()
+        let added = book.setListingKey(deviceID: "mac", deviceName: "MacBook Pro", key: "ecdsa-sha2-nistp256 AAAAmac one")
+        let again = book.setListingKey(deviceID: "mac", deviceName: "MacBook Pro", key: "ecdsa-sha2-nistp256 AAAAmac one")
+        let renamed = book.setListingKey(deviceID: "mac", deviceName: "Studio", key: "ecdsa-sha2-nistp256 AAAAmac one")
+        #expect(added && !again, "the same key under the same name is no change")
+        #expect(renamed, "a renamed device is a change")
+        let ipad = DeviceListingKey(deviceID: "ipad", deviceName: "iPad Pro", key: "ecdsa-sha2-nistp256 AAAAipad",
+                                    modified: Date(timeIntervalSince1970: 2000))
+        book.receive(ipad)
+        book.receive(DeviceListingKey(deviceID: "ipad", deviceName: "iPad Pro", key: "ecdsa-sha2-nistp256 AAAAold",
+                                      modified: Date(timeIntervalSince1970: 1000)))
+        #expect(book.listingKeys.map(\.key) == ["ecdsa-sha2-nistp256 AAAAipad", "ecdsa-sha2-nistp256 AAAAmac one"],
+                "an earlier key does not replace a later one, and each device has one")
+        #expect(book.listingKeys.first { $0.deviceID == "mac" }?.deviceName == "Studio")
+        let read = try JSONDecoder().decode(HostBook.self, from: JSONEncoder().encode(book))
+        #expect(read.listingKeys == book.listingKeys)
+        book.removeListingKey("ipad")
+        #expect(book.listingKeys.map(\.deviceID) == ["mac"])
+        #expect((try? JSONDecoder().decode(HostBook.self, from: Data(#"{"hosts":[]}"#.utf8)))?.listingKeys == [])
     }
 }

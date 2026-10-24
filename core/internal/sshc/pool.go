@@ -1,6 +1,6 @@
 // pool.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: connections shared by the terminals on one host (Docs/DESIGN.md §5.2): a second pane
 // opened to a host takes a new shell on the connection already there, so the user is not asked for
@@ -55,6 +55,39 @@ func RouteKey(hops []Hop) string {
 		}
 	}
 	return strings.Join(parts, " > ")
+}
+
+// Holds says whether key has a connection, or one being made: Get would not dial.
+func (p *Pool) Holds(key string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	e := p.entries[key]
+	if e == nil {
+		return false
+	}
+	select {
+	case <-e.ready:
+		return e.err == nil && !e.client.ended()
+	default:
+		return true
+	}
+}
+
+// Clients returns the connections made and not ended.
+func (p *Pool) Clients() []*Client {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var clients []*Client
+	for _, e := range p.entries {
+		select {
+		case <-e.ready:
+			if e.err == nil && !e.client.ended() {
+				clients = append(clients, e.client)
+			}
+		default:
+		}
+	}
+	return clients
 }
 
 // Get returns the connection for key, dialing it when there is none, and the function to call

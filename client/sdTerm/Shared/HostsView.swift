@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  Running cards come two ways (RunningShells.swift): a shell open here is a tall card with its last lines; one kept
 //  elsewhere is a short card with what runs in it. Two short cards stack beside one tall card, so a mix fills rows
@@ -43,13 +43,76 @@ struct HostsView: View {
     var newHostRequest = 0
 
     @State private var editing: HostEditorItem?
+    /// A new host as typed in the panel, shown among the hosts.
+    @State private var draft: SavedHost?
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     @State private var editingGroup: GroupEditorItem?
     @State private var openGroup: UUID?
     @State private var listing: SCDestination?
     @State private var removing: SavedHost?
+    /// A host whose shells to continue, chosen among (more than one kept there).
+    @State private var choosing: HostChoice?
     @State private var dropTarget: UUID?
+    /// A host is being dragged over the group page's way back, to leave the group.
+    @State private var leaving = false
+
+    /// Whether the host editor is a panel beside the hosts (the Mac, an iPad at a regular width), else a sheet.
+    private var editsBeside: Bool {
+        #if os(macOS)
+        true
+        #else
+        sizeClass == .regular
+        #endif
+    }
 
     var body: some View {
+        HStack(spacing: 0) {
+            hostsPage
+            if editsBeside, let item = editing {
+                HostEditorPanel(model: model, host: item.host, isNew: item.isNew,
+                                onDraft: { draft = item.isNew ? $0 : nil },
+                                connect: { open($0) }, done: { editing = nil; draft = nil })
+                    .id(item.id)
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: editing?.id)
+        .onAppear { running.shown() }
+        .onDisappear { running.hidden() }
+        .onChange(of: newHostRequest) { editing = HostEditorItem(host: SavedHost(), isNew: true) }
+        .sheet(item: Binding(get: { editsBeside ? nil : editing }, set: { editing = $0 })) { item in
+            HostEditorSheet(model: model, host: item.host, isNew: item.isNew, done: { editing = nil })
+        }
+        .sheet(item: $editingGroup) { item in
+            GroupEditorSheet(model: model, group: item.group, isNew: item.isNew, done: { editingGroup = nil })
+        }
+        .continueChooser($choosing, actions: actions)
+        .dialogSheet(item: Binding(get: { running.removeFailure.map(Self.removeFailed) },
+                                   set: { if $0 == nil { running.removeFailure = nil } }))
+        .sheet(item: Binding(get: { listing.map(ListingItem.init) }, set: { if $0 == nil { listing = nil } })) { item in
+            let saved = model.savedHost(item.destination)
+            KeptShellsView(destination: item.destination, session: session, hostName: saved?.title ?? item.destination.host,
+                           tile: model.look(of: item.destination),
+                           open: { destination, kept, boot in
+                listing = nil
+                actions.openRunning(RunningShell(id: kept.keeperID, name: kept.program, host: "", folder: "",
+                                                 state: .running(since: nil), preview: [], handle: nil,
+                                                 destination: destination, kept: kept, hostBoot: boot,
+                                                 look: .kind(.other, .gray)))
+            }, done: { listing = nil })
+        }
+        .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
+            get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("Remove Host", role: .destructive) { if let host = removing { model.remove(host.id) } }
+        } message: {
+            Text("It is removed on all your devices. Shells running there keep running.")
+        }
+    }
+
+    /// The hosts: search, Running, groups, the book's hosts and ~/.ssh/config's.
+    private var hostsPage: some View {
         GeometryReader { geometry in
             let columns = geometry.size.width >= 820 ? 3 : (geometry.size.width >= 520 ? 2 : 1)
             ScrollView {
@@ -58,7 +121,7 @@ struct HostsView: View {
                     if let group = openGroup.flatMap(model.book.group) {
                         groupPage(group, columns: columns)
                     } else if model.book.hosts.isEmpty && model.configHosts.isEmpty && running.shells.isEmpty
-                                && search.isEmpty {
+                                && search.isEmpty && draft == nil {
                         noHosts
                     } else {
                         if let quick = quickConnect { quickCard(quick) }
@@ -72,34 +135,6 @@ struct HostsView: View {
                 .padding(.vertical, 18)
             }
             .background(SD.bg)
-        }
-        .onAppear { running.shown() }
-        .onDisappear { running.hidden() }
-        .onChange(of: newHostRequest) { editing = HostEditorItem(host: SavedHost(), isNew: true) }
-        .sheet(item: $editing) { item in
-            HostEditorSheet(model: model, host: item.host, isNew: item.isNew, done: { editing = nil })
-        }
-        .sheet(item: $editingGroup) { item in
-            GroupEditorSheet(model: model, group: item.group, isNew: item.isNew, done: { editingGroup = nil })
-        }
-        .sheet(item: Binding(get: { listing.map(ListingItem.init) }, set: { if $0 == nil { listing = nil } })) { item in
-            let saved = model.savedHost(item.destination)
-            KeptShellsView(destination: item.destination, session: session, hostName: saved?.title ?? item.destination.host,
-                           tile: saved.map { ($0.shownKind.letter(for: $0.title), $0.shownColour) }
-                               ?? ("$", HostKind.other.colour),
-                           open: { destination, kept, boot in
-                listing = nil
-                actions.openRunning(RunningShell(id: kept.keeperID, name: kept.program, host: "", folder: "",
-                                                 state: .running(since: nil), preview: [], handle: nil,
-                                                 destination: destination, kept: kept, hostBoot: boot,
-                                                 kind: .other, colour: .gray))
-            }, done: { listing = nil })
-        }
-        .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
-            get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
-            Button("Remove Host", role: .destructive) { if let host = removing { model.remove(host.id) } }
-        } message: {
-            Text("It is removed on all your devices. Shells running there keep running.")
         }
     }
 
@@ -126,7 +161,7 @@ struct HostsView: View {
     private func quickCard(_ destination: SCDestination) -> some View {
         Button { actions.connect(destination) } label: {
             HStack(spacing: 12) {
-                HostTile(letter: ">", colour: .hue(160))
+                HostTile(glyph: ">", colour: .hue(160))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Connect to \(ConnectModel.key(destination))").font(.system(size: 14, weight: .medium))
                     Text("Press Return, or add it as a host to keep it").font(.system(size: 11.5)).foregroundStyle(SD.sub)
@@ -151,10 +186,10 @@ struct HostsView: View {
     private func runningSection(columns: Int) -> some View {
         let shells = running.shells
         return VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(title: "Running", note: shells.isEmpty ? "" : "open here: its screen · elsewhere: what runs in it")
+            SectionHeading(title: "Running", note: shells.isEmpty ? "" : "the last lines of each, wherever it is open")
             if shells.isEmpty {
                 VStack(spacing: 6) {
-                    HostTile(letter: "$_", colour: .hue(160), size: 40, radius: 11)
+                    HostTile(glyph: "$_", colour: .hue(160), size: 40, radius: 11)
                     Text("No shells running").font(.system(size: 14, weight: .semibold))
                     Text("Shells you open on a host that keeps them show here, and stay here after you leave.")
                         .font(.system(size: 12)).foregroundStyle(SD.sub).multilineTextAlignment(.center)
@@ -173,7 +208,7 @@ struct HostsView: View {
         var cells: [[RunningShell]] = []
         var pendingShort: RunningShell?
         for shell in shells {
-            if shell.isOpenHere {
+            if shell.showsScreen {
                 cells.append([shell])
             } else if let first = pendingShort {
                 cells.append([first, shell])
@@ -188,15 +223,33 @@ struct HostsView: View {
             ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
                 VStack(spacing: gap) {
                     ForEach(cell) { shell in
-                        RunningCard(shell: shell, height: shell.isOpenHere ? rowHeight * 2 + gap : rowHeight) {
+                        RunningCard(shell: shell, height: shell.showsScreen ? rowHeight * 2 + gap : rowHeight,
+                                    remove: { running.remove(shell) }) {
                             actions.openRunning(shell)
                         }
                     }
-                    if cell.count == 1 && !cell[0].isOpenHere { Spacer(minLength: 0) }
+                    if cell.count == 1 && !cell[0].showsScreen { Spacer(minLength: 0) }
                 }
                 .frame(height: rowHeight * 2 + gap, alignment: .top)
             }
         }
+    }
+
+    /// Opens a host as its card's tap does: its shell continued — here, or taken over from the device that holds it —
+    /// rather than a second one started beside it; a choice when it keeps several; a new shell when it keeps none.
+    private func open(_ destination: SCDestination) {
+        let shells = running.continuable(on: destination)
+        switch shells.count {
+        case 0: actions.connect(destination)
+        case 1: actions.openRunning(shells[0])
+        default: choosing = HostChoice(destination: destination, shells: shells)
+        }
+    }
+
+    /// A removal of an ended shell that did not happen, and why.
+    static func removeFailed(_ reason: String) -> DialogContent {
+        DialogContent(icon: .glyph("!", .error), title: "The shell was not removed", paragraphs: [reason],
+                      actions: [DialogContent.Action(title: "OK", kind: .primary, run: { _ in })])
     }
 
     // MARK: Groups
@@ -261,8 +314,15 @@ struct HostsView: View {
         let hosts = model.book.hosts(in: group.id)
         return VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
-                Button { openGroup = nil } label: { Label("Hosts", systemImage: "chevron.left") }
-                    .buttonStyle(.plain).foregroundStyle(SD.tint)
+                // A host dropped on the way back leaves the group, as one dropped on a group joins it.
+                Button { openGroup = nil } label: {
+                    Label(leaving ? "Take out of \(group.name)" : "Hosts", systemImage: "chevron.left")
+                        .padding(.horizontal, leaving ? 8 : 0).padding(.vertical, leaving ? 4 : 0)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(leaving ? SD.tintSoft : .clear))
+                }
+                .buttonStyle(.plain).foregroundStyle(SD.tint)
+                .dropDestination(for: String.self) { ids, _ in moveHosts(ids, to: nil) } isTargeted: { leaving = $0 }
+                .accessibilityIdentifier("hosts.group.back")
                 Spacer()
             }
             HStack(spacing: 14) {
@@ -310,15 +370,35 @@ struct HostsView: View {
     private func hostsSection(_ hosts: [SavedHost], columns: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeading(title: "Hosts")
-            if hosts.isEmpty {
+            if hosts.isEmpty && draft == nil {
                 Text(search.isEmpty ? "Hosts you add are kept here, and on your other devices." : "No host matches.")
                     .font(.system(size: 13)).foregroundStyle(SD.sub)
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
+                    if let draft { draftCard(draft) }
                     ForEach(hosts) { host in hostCard(host) }
                 }
             }
         }
+    }
+
+    /// The new host being typed in the editor beside, as its card will be (Termius shows it so).
+    private func draftCard(_ host: SavedHost) -> some View {
+        let address = host.address.trimmingCharacters(in: .whitespaces)
+        return HStack(spacing: 12) {
+            HostTile(host: host)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(address.isEmpty ? "Enter IP or host name…" : host.title)
+                    .font(.system(size: 14, weight: .medium)).foregroundStyle(address.isEmpty ? SD.faint : SD.text)
+                    .lineLimit(1)
+                Text(host.user.isEmpty ? "ssh" : "ssh, " + host.user).font(.system(size: 11.5)).foregroundStyle(SD.sub)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 60)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(SD.card))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SD.tint, lineWidth: 1.5))
     }
 
     private func hostCard(_ host: SavedHost) -> some View {
@@ -327,12 +407,24 @@ struct HostsView: View {
         let shells = running.shells.filter { $0.destination.map(ConnectModel.key) == ConnectModel.key(destination) }.count
         return HostCard(tile: HostTile(host: host, keeps: keeps), title: host.title,
                         subtitle: shells > 0 ? (shells == 1 ? "1 shell kept" : "\(shells) shells kept") : hostSubtitle(host),
-                        live: shells > 0, connect: { actions.connect(destination) }) {
-            Button("Connect") { actions.connect(destination) }
+                        live: shells > 0, connect: { open(destination) }) {
+            Button("New Shell") { actions.connect(destination) }
             if keeps { Button("Running Shells…") { listing = destination } }
             Toggle("Keep Shells Running", isOn: Binding(get: { keeps }, set: { model.setKeepsShells($0, destination) }))
             Divider()
             Button("Edit…") { editing = HostEditorItem(host: host, isNew: false) }
+            if !model.book.groups.isEmpty {
+                Menu("Move to Group") {
+                    ForEach(model.book.groups) { group in
+                        Button(group.name) { _ = moveHosts([host.id.uuidString], to: group.id) }
+                            .disabled(host.groupID == group.id)
+                    }
+                    if host.groupID != nil {
+                        Divider()
+                        Button("Remove from Group") { _ = moveHosts([host.id.uuidString], to: nil) }
+                    }
+                }
+            }
             Button("Copy SSH Command") { Clipboard.copy(Self.sshCommand(destination)) }
             Divider()
             Button("Remove", role: .destructive) { removing = host }
@@ -373,11 +465,10 @@ struct HostsView: View {
     private func configCard(_ host: SCConfigHost, destination: SCDestination) -> some View {
         let keeps = model.keepsShells(destination) == true
         let detail = [host.hostName, host.user].filter { !$0.isEmpty }.joined(separator: " · ")
-        return HostCard(tile: HostTile(letter: HostKind.other.letter(for: host.alias), colour: HostKind.other.colour,
-                                       keeps: keeps),
+        return HostCard(tile: HostTile(look: model.look(of: destination), keeps: keeps),
                         title: host.alias, subtitle: detail, live: false, monoTitle: true, tag: "config", dashed: true,
-                        connect: { actions.connect(destination) }) {
-            Button("Connect") { actions.connect(destination) }
+                        connect: { open(destination) }) {
+            Button("New Shell") { actions.connect(destination) }
             if keeps { Button("Running Shells…") { listing = destination } }
             Toggle("Keep Shells Running", isOn: Binding(get: { keeps }, set: { model.setKeepsShells($0, destination) }))
             Divider()
@@ -389,7 +480,7 @@ struct HostsView: View {
 
     private var noHosts: some View {
         VStack(spacing: 12) {
-            HostTile(letter: "$_", colour: .hue(160), size: 64, radius: 18)
+            HostTile(glyph: "$_", colour: .hue(160), size: 64, radius: 18)
             Text("Add your first host").font(.system(size: 22, weight: .bold))
             Text("\(AppName.shown) opens shells on your servers, NAS and routers over SSH. Where it may keep them, shells keep "
                  + "running when you leave and come back with their screen.")
@@ -465,17 +556,20 @@ struct HostCard<Menu: View>: View {
     }
 }
 
-/// A Running card: tall with the last lines for a shell open here; short with what runs in it elsewhere.
+/// A Running card: tall with its screen's last lines when they are known — a pane's here, its keeper's elsewhere — else
+/// short, for a keeper from before 2026-10-25.
 struct RunningCard: View {
     let shell: RunningShell
     let height: CGFloat
+    /// Removes an ended shell (its keeper ends).
+    var remove: () -> Void = {}
     let open: () -> Void
 
     var body: some View {
         let waiting = shell.state == .waiting
         Button(action: open) {
             VStack(spacing: 0) {
-                if shell.isOpenHere {
+                if shell.showsScreen {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(shell.preview.enumerated()), id: \.offset) { _, line in
                             Text(line.isEmpty ? " " : line).lineLimit(1)
@@ -489,10 +583,10 @@ struct RunningCard: View {
                     .background(SD.termBg)
                     .overlay(alignment: .bottom) { Rectangle().fill(SD.sep).frame(height: 1) }
                 }
-                HStack(spacing: 9) {
-                    StatusDot(colour: shell.dotColour)
+                HStack(spacing: 10) {
+                    RunningTile(shell: shell, size: 30)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(shell.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(shell.host).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                         // The host and the time stay whole; a folder that does not fit gives way to its last
                         // name, then goes. Cut short in place, it showed only "…" (2026-10-23).
                         ViewThatFits(in: .horizontal) {
@@ -509,6 +603,13 @@ struct RunningCard: View {
                     Text(shell.stateText).font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(waiting ? SD.amber : SD.sub)
                         .lineLimit(1).fixedSize()
+                    if shell.canBeRemoved {
+                        Button("Remove", action: remove)
+                            .buttonStyle(.plain)
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(SD.tint)
+                            .fixedSize()
+                            .accessibilityIdentifier("running.remove")
+                    }
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 52)
@@ -518,6 +619,24 @@ struct RunningCard: View {
             .sdCard(radius: 14, waiting: waiting)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if shell.canBeRemoved { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
+        }
+    }
+}
+
+/// A running shell's host tile, its kind at a glance (Kennt, 2026-10-25), with the shell's state as its badge.
+struct RunningTile: View {
+    let shell: RunningShell
+    var size: CGFloat = 30
+
+    var body: some View {
+        HostTile(look: shell.look, size: size, radius: size * 0.27)
+            .overlay(alignment: .bottomTrailing) {
+                Circle().fill(shell.dotColour).frame(width: 10, height: 10)
+                    .overlay(Circle().stroke(SD.card, lineWidth: 2))
+                    .offset(x: 3, y: 3)
+            }
     }
 }
 
@@ -531,9 +650,14 @@ extension RunningShell {
         }
     }
 
-    /// The detail line, longest first: host, folder and time; then the folder's last name only; then no folder.
+    /// What runs in it, unless it is the shell itself at its prompt, which says nothing the state does not: "claude".
+    var program: String? { RunningShells.isShell(name) || name == "shell" ? nil : name }
+
+    /// The detail line under the host's name, longest first: what runs, folder and time; then the folder's last name
+    /// only; then no folder. The host is the title: which server it is matters more than that it runs bash (Kennt,
+    /// 2026-10-25).
     var detailLines: [String] {
-        let line = { (folder: String?) in ([host] + [folder, duration].compactMap { $0 }).joined(separator: " · ") }
+        let line = { (folder: String?) in [program, folder, duration].compactMap { $0 }.joined(separator: " · ") }
         guard !folder.isEmpty else { return [line(nil)] }
         let last = (folder as NSString).lastPathComponent
         var lines = [line(folder)]
@@ -549,6 +673,13 @@ extension RunningShell {
         case .running(let since?), .atPrompt(let since?): return durationText(since: since)
         default: return nil
         }
+    }
+
+    /// Whether the shell ended and is kept elsewhere only for its end to be seen: Remove ends its keeper. One open here
+    /// is closed with its pane.
+    var canBeRemoved: Bool {
+        guard case .ended = state else { return false }
+        return !isOpenHere && kept != nil
     }
 
     /// The state on the right: "Waiting", how long it has run here, "on Mac", "at prompt", "ended · exit 0".
@@ -603,12 +734,15 @@ enum PreviewHosts {
         let work = HostGroup(name: "Work", colour: .hue(250), jump: "bastion")
         model.save(lab)
         model.save(work)
-        model.save(SavedHost(label: "gpu-box", address: "100.88.12.4", user: "stan", system: "Linux", groupID: lab.id))
-        model.save(SavedHost(label: "nas", address: "nas.local", user: "stan", kind: .nas, groupID: lab.id))
-        model.save(SavedHost(label: "router", address: "192.168.1.1", user: "admin", kind: .router))
-        model.save(SavedHost(label: "mac-mini", address: "mac-mini", user: "stan", system: "Darwin"))
-        model.save(SavedHost(label: "build-01", address: "10.0.4.11", user: "ci", system: "Linux", groupID: work.id))
-        model.save(SavedHost(label: "db-replica", address: "10.0.4.20", user: "postgres", kind: .database, groupID: work.id))
+        model.save(SavedHost(label: "gpu-box", address: "100.88.12.4", user: "stan", system: "Linux", platform: "gpu",
+                             os: "ubuntu", groupID: lab.id))
+        model.save(SavedHost(label: "nas", address: "nas.local", user: "stan", system: "Linux", platform: "nas", os: "synology",
+                             groupID: lab.id))
+        model.save(SavedHost(label: "router", address: "192.168.1.1", user: "admin", kind: .router, os: "openwrt"))
+        model.save(SavedHost(label: "mac-mini", address: "mac-mini", user: "stan", system: "Darwin", os: "macos"))
+        model.save(SavedHost(label: "build-01", address: "10.0.4.11", user: "ci", system: "Linux", os: "debian", groupID: work.id))
+        model.save(SavedHost(label: "db-replica", address: "10.0.4.20", user: "postgres", kind: .database, os: "rocky",
+                             groupID: work.id))
         model.setKeepsShells(true, model.destination(model.book.hosts[0]))
         return model
     }
@@ -622,3 +756,28 @@ enum PreviewHosts {
               actions: HostsActions(connect: { _ in }, openRunning: { _ in }), search: $search)
 }
 #endif
+
+/// A host keeping several shells, for the user to choose which to continue, or a new one.
+struct HostChoice: Identifiable {
+    let destination: SCDestination
+    let shells: [RunningShell]
+    var id: String { ConnectModel.key(destination) }
+}
+
+extension View {
+    /// Asks which of a host's shells to continue (HostChoice), or to start a new one.
+    func continueChooser(_ choice: Binding<HostChoice?>, actions: HostsActions) -> some View {
+        confirmationDialog("Continue a shell", isPresented: Binding(get: { choice.wrappedValue != nil },
+                                                                    set: { if !$0 { choice.wrappedValue = nil } }),
+                           titleVisibility: .visible, presenting: choice.wrappedValue) { item in
+            ForEach(item.shells) { shell in
+                Button(([shell.program, shell.folder].compactMap { $0 }.filter { !$0.isEmpty } + [shell.stateText])
+                    .filter { !$0.isEmpty }.joined(separator: " · ")) { actions.openRunning(shell) }
+            }
+            Button("New Shell") { actions.connect(item.destination) }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text("\(item.shells.count) shells are kept on this host. Continue one, or start a new one.")
+        }
+    }
+}

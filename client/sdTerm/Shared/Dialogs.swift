@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  The keep-shells question names no system or size: it is asked before connecting (DESIGN.md §6, decided 2026-10-23).
 //  A secret is never stored; the dialogs say so.
@@ -19,10 +19,10 @@ import SDCoreBridge
 @MainActor
 enum Dialogs {
     /// Keep shells running on a host? (§2.6) `answer` gets the choice; nil when the user cancelled.
-    static func keepShells(host: String, account: String, tile: (String, TileColour),
+    static func keepShells(host: String, account: String, tile: TileLook,
                            answer: @escaping (Bool?) -> Void) -> DialogContent {
         DialogContent(
-            icon: .tile(letter: tile.0, colour: tile.1),
+            icon: .tile(tile),
             title: "Keep shells running on \(host)?",
             kicker: "First connection · \(account)",
             paragraphs: ["\(AppName.shown) can put a small program, sdterm-keeper, in ~/.local/share/sdterm on the host. Its shells "
@@ -38,7 +38,7 @@ enum Dialogs {
     }
 
     /// A connection's question (§7), answered through `answer`.
-    static func question(_ q: SCQuestion, tile: (String, TileColour),
+    static func question(_ q: SCQuestion, tile: TileLook,
                          answer: @escaping (UInt64, (inout SCAnswer) -> Void) -> Void) -> DialogContent? {
         let cancel = { answer(q.id) { $0.cancel = true } }
         switch q.kind {
@@ -84,7 +84,7 @@ enum Dialogs {
             }
         case .installKey(let install):
             return DialogContent(
-                icon: .tile(letter: tile.0, colour: tile.1),
+                icon: .tile(tile),
                 title: "Log in to \(q.host) with this device's key from now on?",
                 paragraphs: ["\(AppName.shown) adds this device's public key to ~/.ssh/authorized_keys on \(q.host), and removes "
                              + "this device's earlier keys there."],

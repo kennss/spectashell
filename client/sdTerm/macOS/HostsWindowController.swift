@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  There is one: the sidebar's rows, and ⇧⌘K, bring it to the front of the tab group they are asked from, on the page
 //  they name, adding it there when it is not open. It closes like any other tab, and is not saved with the layout (it
@@ -59,9 +59,11 @@ final class HostsWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         let state = state
         let content = NSHostingController(rootView: HostsContent(context: context, state: state, window: window).tint(SD.tint))
-        window.contentViewController = MacChrome.split(
-            sidebar: HostsSidebar(context: context, state: state, window: window), content: content, collapsed: false)
-        let toolbar = WindowToolbar(id: "sdTerm.hosts", showsSearch: true, addHelp: "New Host",
+        MacChrome.install(MacChrome.split(sidebar: HostsSidebar(context: context, state: state, window: window),
+                                          content: content, collapsed: false),
+                          in: window, size: NSSize(width: 1100, height: 720))
+        // The pages' own headers search and add, as on the iPad (Kennt, 2026-10-25): the toolbar has the sidebar's toggle.
+        let toolbar = WindowToolbar(id: "sdTerm.hosts", showsSearch: false, showsAdd: false, addHelp: "New Host",
                                     onAdd: { [state] in
                                         switch state.page {
                                         case .snippets: state.newSnippetRequest += 1
@@ -75,6 +77,13 @@ final class HostsWindowController: NSWindowController, NSWindowDelegate {
         followPage()
     }
 
+    /// Opens the sidebar. A window's tabs share their sidebar's state, as the Finder's do: the Hosts tab added beside a
+    /// terminal tab restored with its sidebar closed took the closed state (HostsSidebarTests), so the app, opening on
+    /// Hosts, opens it once Hosts has joined its tabs.
+    func openSidebar() {
+        (window?.contentViewController as? NSSplitViewController)?.splitViewItems.first?.isCollapsed = false
+    }
+
     /// Shows a sidebar page.
     func show(_ page: SidebarDestination) {
         state.page = page.page
@@ -85,7 +94,7 @@ final class HostsWindowController: NSWindowController, NSWindowDelegate {
         withObservationTracking {
             let page = state.page
             window?.title = page.title
-            window?.tab.attributedTitle = TabTitle.attributed(page.title, letter: nil, colour: .gray)
+            window?.tab.attributedTitle = TabTitle.attributed(page.title, look: nil)
             let add = switch page {
             case .snippets: "New Snippet"
             case .forwarding: "New Forward"
@@ -142,22 +151,28 @@ private struct HostsContent: View {
     weak var window: NSWindow?
 
     var body: some View {
+        // The terminal's settings for every page, not one: the SFTP page's text viewer reads them, and opening it
+        // without them ended the app (the Mac, 2026-10-24: only the Hosts page had them).
+        page.environment(context.settings)
+    }
+
+    @ViewBuilder private var page: some View {
         switch state.page {
         case .snippets:
             SnippetsView(snippets: context.snippets, connect: context.connect, syncing: context.sync?.isSyncing ?? false,
-                         search: $state.search, showsHeaderSearch: false, newSnippetRequest: state.newSnippetRequest)
+                         search: $state.search, newSnippetRequest: state.newSnippetRequest)
         case .files:
-            FilesView(model: state.files, connect: context.connect, search: $state.search, showsHeaderSearch: false)
+            FilesView(model: state.files, connect: context.connect, search: $state.search)
         case .forwarding:
-            PortForwardingView(forwards: context.forwards, connect: context.connect, showsHeaderButton: false,
+            PortForwardingView(forwards: context.forwards, connect: context.connect,
                                newForwardRequest: state.newForwardRequest)
         case .keys:
             KeysView(identity: context.session.identity, session: context.session, records: context.records, connect: context.connect)
         case .knownHosts:
             KnownHostsView(session: context.session, connect: context.connect, sync: context.sync,
-                           records: context.records, search: $state.search, showsHeaderSearch: false)
+                           records: context.records, search: $state.search)
         case .history:
-            HistoryView(history: context.history, search: $state.search, showsHeaderSearch: false,
+            HistoryView(history: context.history, search: $state.search,
                         paneInUse: context.paneInUse) { command, pane in
                 context.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
                 context.showPane(pane)
@@ -166,8 +181,7 @@ private struct HostsContent: View {
             HostsView(model: context.connect, running: context.running, session: context.session,
                       actions: HostsActions(connect: { context.connectTo($0, window) },
                                             openRunning: { context.openRunning($0, window) }),
-                      search: $state.search, showsSearchRow: false, newHostRequest: state.newHostRequest)
-                .environment(context.settings)
+                      search: $state.search, newHostRequest: state.newHostRequest)
         }
     }
 }

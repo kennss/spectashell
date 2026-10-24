@@ -6,10 +6,14 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
+//
+//  The microseconds are written in six digits, as the core's hostboot gives this Mac's boot to the Running section
+//  (and a host's keeper program its own): one shell listed both as this Mac's and through a host of the book that is
+//  this Mac is one shell only when the two boots read the same.
 //
 
-import Darwin
+import Foundation
 
 enum BootID {
     /// "<seconds>.<microseconds>" of the last boot; "" when it cannot be read.
@@ -18,6 +22,6 @@ enum BootID {
         var size = MemoryLayout<timeval>.size
         var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
         guard sysctl(&mib, 2, &time, &size, nil, 0) == 0 else { return "" }
-        return "\(time.tv_sec).\(time.tv_usec)"
+        return String(format: "%ld.%06d", time.tv_sec, time.tv_usec)
     }
 }

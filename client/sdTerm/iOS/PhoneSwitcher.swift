@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  The picture is the screen's last lines as text (RunningShells.lastLines), as a Running card shows them: drawing the
 //  terminal itself small would cost a renderer per tab for a glance. A tab that waits for the user is ringed in amber.
@@ -93,8 +93,7 @@ private struct SwitcherCell: View {
                 card
             }
             HStack(spacing: 6) {
-                let (letter, colour) = model.tile(of: tab)
-                HostTile(letter: letter, colour: colour, size: 16, radius: 4)
+                HostTile(look: model.tile(of: tab), size: 16, radius: 4)
                 Text(model.title(of: tab)).font(.system(size: 13, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 0)
                 TabMarkView(marks: model.marks(of: tab))

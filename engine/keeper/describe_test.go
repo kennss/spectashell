@@ -1,13 +1,15 @@
 // describe_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: what sdTerm grew the keeper by (Docs/KEEPER.md): a client taken over is told so
 // (ErrTakenOver) instead of seeing its connection simply end; List reads each keeper's
 // description without connecting — the client holding it keeps it — and drops descriptions whose
 // keeper is gone, and says who holds the keeper, whether a client is attached and how the
 // program ended; a connection is any stream (NewConn), as a relay over SSH is; and the folder of
-// keepers must be the user's own (EnsurePrivateDir).
+// keepers must be the user's own (EnsurePrivateDir); a keeper whose folder was removed makes its
+// socket and description again, and its shell is reached as before; a keeper describes its screen's
+// last lines, as its emulator draws them, for a device that lists it without connecting.
 
 //go:build unix
 
@@ -19,7 +21,9 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -103,6 +107,98 @@ func TestListReadsDescriptionsWithoutTakingOver(t *testing.T) {
 	}
 	again.Hangup()
 	waitFor(t, "the description to go", func() bool { return len(List(dir)) == 0 })
+}
+
+func TestAKeeperWhoseFolderWasRemovedIsReachedAgain(t *testing.T) {
+	// The folder as an app cleaner removes it: the keepers' folder and the one above it.
+	base := filepath.Join(shortDir(t), "app")
+	dir := filepath.Join(base, "keepers")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c := startKeeper(t, dir, "r1", []string{"/bin/sh"})
+	r := record(c)
+	r.wait(t, "the replay", func(_ string, replayEnd int, _ *Exit) bool { return replayEnd >= 0 })
+	_ = c.Input([]byte("echo before-the-clean\n"))
+	r.wait(t, "the first echo", func(out string, _ int, _ *Exit) bool { return strings.Contains(out, "before-the-clean") })
+	found := List(dir)
+	if len(found) != 1 {
+		t.Fatalf("List = %+v", found)
+	}
+	pid := found[0].KeeperPID
+	c.Close()
+	// Its description says so before the folder goes, so no write of it races the removal.
+	waitFor(t, "the detached description", func() bool { found = List(dir); return len(found) == 1 && !found[0].Attached })
+	if err := os.RemoveAll(base); err != nil {
+		t.Fatal(err)
+	}
+	// Signalled rather than waited for: SIGUSR1 has it look at once, as every reachableEvery.
+	if err := syscall.Kill(pid, syscall.SIGUSR1); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the description made again", func() bool {
+		found = List(dir)
+		return len(found) == 1 && found[0].KeeperID == "r1" && found[0].KeeperPID == pid
+	})
+	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("the folder made again: %v %v", info, err)
+	}
+	again, err := Dial(SocketPath(dir, "r1"))
+	if err != nil {
+		t.Fatalf("the socket made again: %v", err)
+	}
+	r = record(again)
+	r.wait(t, "the replay of what was kept", func(out string, replayEnd int, _ *Exit) bool {
+		return replayEnd >= 0 && strings.Contains(out, "before-the-clean")
+	})
+	_ = again.Input([]byte("echo after-the-clean\n"))
+	r.wait(t, "the shell answering", func(out string, _ int, _ *Exit) bool { return strings.Contains(out, "after-the-clean") })
+	// A second look finds both in place and leaves them be: the same socket answers.
+	_ = syscall.Kill(pid, syscall.SIGUSR1)
+	_ = again.Input([]byte("echo still-here\n"))
+	r.wait(t, "the shell after a second look", func(out string, _ int, _ *Exit) bool { return strings.Contains(out, "still-here") })
+	again.Hangup()
+	waitFor(t, "the keeper to end", func() bool { return len(List(dir)) == 0 })
+	if _, err := os.Stat(SocketPath(dir, "r1")); !os.IsNotExist(err) {
+		t.Fatalf("the socket was left behind (%v)", err)
+	}
+}
+
+func TestADescriptionCarriesTheScreensLastLines(t *testing.T) {
+	dir := shortDir(t)
+	c := startKeeper(t, dir, "p1", []string{"/bin/sh"})
+	r := record(c)
+	r.wait(t, "the replay", func(_ string, replayEnd int, _ *Exit) bool { return replayEnd >= 0 })
+	// Six lines, the screen cleared first: the last four, drawn — the escapes and the carriage return acted on,
+	// not shown — with the trailing spaces and the blank lines below them left out.
+	_ = c.Input([]byte("clear; printf 'one\\ntwo\\nthree\\nfour   \\nfive\\n\\033[1msix\\033[0m\\rSIX\\n'; sleep 30\n"))
+	var found []Description
+	waitFor(t, "the preview", func() bool {
+		found = List(dir)
+		return len(found) == 1 && len(found[0].Preview) == 4 && found[0].Preview[3] == "SIX"
+	})
+	if got := found[0].Preview; !slices.Equal(got, []string{"three", "four", "five", "SIX"}) {
+		t.Fatalf("preview = %q", got)
+	}
+	c.Hangup()
+	waitFor(t, "the keeper to end", func() bool { return len(List(dir)) == 0 })
+}
+
+// A keeper hung up while its program runs leaves no description: the program's end, which the hangup brings, wrote it
+// back after the keeper removed it (2026-10-25: six keepers left six descriptions).
+func TestAHungUpKeeperLeavesNoDescription(t *testing.T) {
+	for i := range 10 {
+		dir := shortDir(t)
+		c := startKeeper(t, dir, "h1", []string{"/bin/sh"})
+		r := record(c)
+		r.wait(t, "the replay", func(_ string, replayEnd int, _ *Exit) bool { return replayEnd >= 0 })
+		pid := List(dir)[0].KeeperPID
+		c.Hangup()
+		waitFor(t, "the keeper to end", func() bool { return syscall.Kill(pid, 0) != nil })
+		if _, err := os.Stat(DescriptionPath(SocketPath(dir, "h1"))); err == nil {
+			t.Fatalf("run %d: the description outlived its keeper", i)
+		}
+	}
 }
 
 func TestListDropsDescriptionsOfKeepersThatAreGone(t *testing.T) {

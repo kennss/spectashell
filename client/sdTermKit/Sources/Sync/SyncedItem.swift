@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Records live in one zone of the private database (`zoneID`), so CKSyncEngine follows its changes. A record's name
 //  says what it is, the same on every device: a host, a group and a snippet by its id ("host-<uuid>"), a choice and a
@@ -71,6 +71,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     case forward(SavedForward)
     /// A favourite folder of the file manager, with its host's id.
     case favourite(SavedFavourite)
+    /// One of the user's devices' listing key (a public key, restricted on hosts to listing their keepers).
+    case listingKey(DeviceListingKey)
 
     /// The zone every record is in.
     public static let zoneID = CKRecordZone.ID(zoneName: "sdTerm", ownerName: CKCurrentUserDefaultName)
@@ -86,6 +88,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .trigger(let trigger): "trigger-" + trigger.id
         case .forward(let forward): "forward-" + forward.id.uuidString
         case .favourite(let favourite): "favourite-" + favourite.id.uuidString
+        case .listingKey(let key): "listing-" + Self.digest(key.deviceID)
         }
     }
 
@@ -102,6 +105,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .trigger(let trigger): trigger.modified
         case .forward(let forward): forward.modified
         case .favourite(let favourite): favourite.modified
+        case .listingKey(let key): key.modified
         }
     }
 
@@ -113,7 +117,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
 
     private enum Kind: String {
         case host = "Host", group = "HostGroup", keepShells = "KeepShells", hostKey = "HostKey", snippet = "Snippet",
-             trigger = "Trigger", forward = "Forward", favourite = "Favourite"
+             trigger = "Trigger", forward = "Forward", favourite = "Favourite", listingKey = "ListingKey"
     }
 
     /// Its record, written on `base` — the server's copy, rebuilt from its system fields — or new.
@@ -131,6 +135,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["modified"] = host.modified
             record["kind"] = host.kind?.rawValue
             record["system"] = host.system
+            record["platform"] = host.platform
+            record["os"] = host.os
             record["colour"] = host.colour.map(Self.colourField)
             record["group"] = host.groupID?.uuidString
         case .group(let group):
@@ -177,6 +183,11 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["path"] = favourite.path
             record["created"] = favourite.created
             record["modified"] = favourite.modified
+        case .listingKey(let key):
+            record["device"] = key.deviceID
+            record["deviceName"] = key.deviceName
+            record["key"] = key.key
+            record["modified"] = key.modified
         }
         return record
     }
@@ -191,6 +202,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .trigger: .trigger
         case .forward: .forward
         case .favourite: .favourite
+        case .listingKey: .listingKey
         }
     }
 
@@ -210,6 +222,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
                                    created: created, modified: modified,
                                    kind: (record["kind"] as? String).flatMap(HostKind.init(rawValue:)),
                                    system: record["system"] as? String ?? "",
+                                   platform: record["platform"] as? String ?? "",
+                                   os: record["os"] as? String ?? "",
                                    colour: (record["colour"] as? String).flatMap(Self.colour),
                                    groupID: (record["group"] as? String).flatMap(UUID.init(uuidString:))))
         case .group:
@@ -273,6 +287,12 @@ public enum SyncedItem: Codable, Hashable, Sendable {
                   let created = record["created"] as? Date, let modified = record["modified"] as? Date
             else { return nil }
             self = .favourite(SavedFavourite(id: id, hostID: host, path: path, created: created, modified: modified))
+        case .listingKey:
+            guard let device = record["device"] as? String, !device.isEmpty,
+                  let key = record["key"] as? String, !key.isEmpty, let modified = record["modified"] as? Date
+            else { return nil }
+            self = .listingKey(DeviceListingKey(deviceID: device, deviceName: record["deviceName"] as? String ?? "",
+                                                key: key, modified: modified))
         case nil:
             return nil
         }

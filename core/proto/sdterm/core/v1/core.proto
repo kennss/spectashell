@@ -1,6 +1,6 @@
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-24
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md
@@ -113,6 +113,13 @@ message AppToCore {
     // A text file of a host saved from the viewer, unless it changed since it was read; answered
     // with FileWritten.
     WriteFile write_file = 36;
+    // An ended shell's keeper ended, so the shell leaves Running; answered with KeptRemoved.
+    RemoveKept remove_kept = 37;
+    // This device was renamed (Settings): the name keepers are told from now on.
+    SetDeviceName set_device_name = 38;
+    // The listing keys of the user's other devices, as synced (DESIGN.md §5.3): put on a host with
+    // this device's own whenever a key logs in there.
+    SetListingKeys set_listing_keys = 39;
   }
 }
 
@@ -362,6 +369,13 @@ message Start {
   // This device's name ("Kennt's MacBook Pro"), told to every keeper a terminal attaches to, so a
   // device listing it later knows who holds it (KEEPER.md §3, `client`).
   string device_name = 16;
+  // This device's own id, told with its name: two devices may share a name (every iPad is "iPad"
+  // to an app), and a device must know the shells it holds from those another one does.
+  string device_id = 17;
+  // This device's listing key, as an authorized_keys line: put on a host beside the device key,
+  // restricted there to listing the keepers, and signed with without asking (SignQuestion.listing;
+  // DESIGN.md §5.3). Empty: none.
+  string listing_key = 18;
 }
 
 // Where to connect, as ssh takes it: the host, then what overrides ~/.ssh/config for it.
@@ -394,6 +408,34 @@ message OpenHost {
 
 message CheckConnections {}
 
+// Ends the keeper of a shell that ended (KeptTerminal.exited), on a host or this Mac: a keeper
+// keeps an ended shell a day for someone to see how it ended (KEEPER.md §2), and the user who has
+// seen it removes it from Running. A shell that still runs is not removed (the answer says so).
+message RemoveKept {
+  uint64 request_id = 1;
+  // The host; unused with here.
+  Destination destination = 2;
+  string keeper_id = 3;
+  // This Mac's own keeper (ListKept.here).
+  bool here = 4;
+}
+
+// This device's new name, which replaces Start.device_name for every keeper attached from now on.
+message SetDeviceName {
+  string name = 1;
+}
+
+// Every listing key of the user's devices, as authorized_keys lines (this device's own may be among them).
+message SetListingKeys {
+  repeated string keys = 1;
+}
+
+message KeptRemoved {
+  uint64 request_id = 1;
+  // Why it was not removed; empty when it was.
+  string error = 2;
+}
+
 message ListKept {
   // Names the answer (KeptOnHost.request_id).
   uint64 request_id = 1;
@@ -402,6 +444,9 @@ message ListKept {
   // (an agent's key, a key file without a passphrase), else answer with an error. For the Hosts
   // view's Running section, which must not start a login by being shown (DESIGN.md §6).
   bool quiet = 3;
+  // List this Mac's own keepers, the local shells (DESIGN.md §6), instead of a host's: the
+  // destination is not used, and nothing connects. An error on a device without local shells.
+  bool here = 4;
 }
 
 message Answer {
@@ -512,6 +557,8 @@ message CoreToApp {
     FileText file_text = 29;
     // The answer to WriteFile.
     FileWritten file_written = 30;
+    // The answer to RemoveKept.
+    KeptRemoved kept_removed = 31;
   }
 }
 
@@ -866,6 +913,8 @@ message SecretQuestion {
 // signature.
 message SignQuestion {
   bytes data = 1;
+  // Sign with the listing key, not the device key: the app asks no one (Start.listing_key).
+  bool listing = 2;
 }
 
 // The host took a password: put the device key in its authorized_keys, so the next login needs
@@ -923,6 +972,14 @@ message Opened {
   // For a terminal on a host: the login's home folder there ($HOME), for the app to write the
   // host's folders from ~; empty when it could not be read.
   string host_home = 5;
+  // For a terminal on a host: the kind of machine it is beyond its system, as one of the app's host
+  // kinds ("nas", "router", "container", "raspberryPi", "gpu", "cloud"; DESIGN.md §6); empty when
+  // none is recognised or it could not be read.
+  string host_platform = 6;
+  // For a terminal on a host: its operating system, for its logo ("ubuntu", "debian", "synology",
+  // "macos", "freebsd"…: /etc/os-release's ID, or a NAS or hypervisor system's own name); empty when
+  // it could not be read, and then host_platform says nothing either.
+  string host_os = 7;
 }
 
 // The answer to Start.

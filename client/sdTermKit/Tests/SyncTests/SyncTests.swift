@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Records "from the server" carry a change tag, which only CloudKit's server sets: `serverRecord` writes one into a
 //  record's system fields as CKRecord archives them (under "ETag", read back as recordChangeTag).
@@ -54,8 +54,10 @@ struct SyncTests {
             .host(host("nas")),
             .keepShells(host: "me@[fe80::1]:2222", choice: KeepChoice(keep: true, modified: day)),
             .hostKey(TrustedKey(host: "[nas]:2222", key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA"), trust: nil),
+            // With what it was seen to be beyond its system: a record without it brought the NAS back as Linux
+            // (2026-10-25).
             .host(SavedHost(label: "nas", address: "nas.local", created: day, modified: day, kind: .nas, system: "Linux",
-                            colour: .gray, groupID: UUID())),
+                            platform: "nas", os: "synology", colour: .gray, groupID: UUID())),
             .group(HostGroup(name: "Work", colour: .hue(250), jump: "bastion", created: day, modified: day)),
             .hostKey(TrustedKey(host: "gpu", key: "ssh-ed25519 AAAAB"), trust: KeyTrust(trusted: day, device: "Kennt's iPad")),
             .snippet(Snippet(name: "Watch GPU", text: "watch -n1 \\\n  nvidia-smi", pressReturn: false,
@@ -66,6 +68,8 @@ struct SyncTests {
             .trigger(Trigger(name: "Disk full", pattern: "No space left", highlight: false, notify: true, created: day,
                              modified: day)),
             .favourite(SavedFavourite(hostID: UUID(), path: "/home/kennt/ComfyUI/output", created: day, modified: day)),
+            .listingKey(DeviceListingKey(deviceID: "6F9619FF-8B86-D011", deviceName: "iPad Pro 11-inch (M5)",
+                                         key: "ecdsa-sha2-nistp256 AAAAE2 SpectaShell listing on iPad", modified: day)),
         ]
         for item in items {
             let record = serverRecord(item, tag: "t1")

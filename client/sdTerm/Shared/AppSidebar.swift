@@ -5,12 +5,13 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  A row is shown only once its screen exists (DESIGN.md §6): Hosts, Running, SFTP (the file manager, M7), Port
 //  Forwarding, Snippets, Keys, Known Hosts and History. The trial card waits for the purchase (§8.3) and is never on
 //  the Mac. While SFTP shows a host, the host's places follow, after Library so that the rows above never move
-//  (FilesPlaces.swift, DESIGN.md §5.6).
+//  (FilesPlaces.swift, DESIGN.md §5.6). Rows take the size chosen on the Mac (SidebarMetrics); the colour is the
+//  design's `side` on every device.
 //
 
 import SwiftUI
@@ -68,6 +69,7 @@ struct AppSidebar: View {
     var files: FilesModel?
     var connect: ConnectModel?
     var openPlace: ((String) -> Void)?
+    private var metrics: SidebarMetrics { .shared }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -107,8 +109,8 @@ struct AppSidebar: View {
                     row(.knownHosts, symbol: "checkmark.shield", title: "Known Hosts", count: knownHostCount)
                     row(.history, symbol: "clock.arrow.circlepath", title: "History", count: 0)
                     if selection == .files, let files, files.destination != nil, let connect, let openPlace {
-                        FilesPlacesSection(model: files, connect: connect, open: openPlace, rowText: Self.rowText,
-                                           rowHeight: Self.rowHeight)
+                        FilesPlacesSection(model: files, connect: connect, open: openPlace, rowText: metrics.text,
+                                           rowHeight: metrics.rowHeight)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -119,13 +121,13 @@ struct AppSidebar: View {
         .padding(.bottom, 12)
         .onAppear { running.shown() }
         .onDisappear { running.hidden() }
-        #if os(iOS)
-        .background(SD.side)
-        #endif
+        // The design's sidebar colour on the Mac too, under the title bar, not the system's sidebar material, which took
+        // the desktop picture's colour and made the Mac's sidebar another colour than the iPad's (Kennt, 2026-10-25).
+        .background(SD.side.ignoresSafeArea())
     }
 
     private func heading(_ title: String) -> some View {
-        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(SD.faint)
+        Text(title).font(.system(size: metrics.heading, weight: .semibold)).foregroundStyle(SD.faint)
             .padding(.top, 12).padding(.bottom, 5).padding(.horizontal, 8)
     }
 
@@ -135,15 +137,15 @@ struct AppSidebar: View {
         return Button { open(destination) } label: {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
-                    .font(.system(size: alwaysTint ? 8 : Self.rowText - 1))
+                    .font(.system(size: alwaysTint ? 8 : metrics.text - 1))
                     .foregroundStyle(alwaysTint || selected ? SD.tint : SD.sub)
                     .frame(width: 18)
-                Text(title).font(.system(size: Self.rowText)).foregroundStyle(SD.text)
+                Text(title).font(.system(size: metrics.text)).foregroundStyle(SD.text)
                 Spacer(minLength: 0)
-                if count > 0 { Text("\(count)").font(.system(size: 11.5)).foregroundStyle(SD.faint) }
+                if count > 0 { Text("\(count)").font(.system(size: metrics.count)).foregroundStyle(SD.faint) }
             }
             .padding(.horizontal, 8)
-            .frame(height: Self.rowHeight)
+            .frame(height: metrics.rowHeight)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selected ? SD.sel : .clear))
             .contentShape(Rectangle())
         }
@@ -189,11 +191,4 @@ struct AppSidebar: View {
         return words.compactMap(\.first).map { String($0).uppercased() }.joined()
     }
 
-    #if os(macOS)
-    private static let rowText: CGFloat = 13
-    private static let rowHeight: CGFloat = 30
-    #else
-    private static let rowText: CGFloat = 15
-    private static let rowHeight: CGFloat = 40
-    #endif
 }

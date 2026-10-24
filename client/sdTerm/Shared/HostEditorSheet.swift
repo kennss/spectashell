@@ -1,12 +1,12 @@
 //
 //  @file        HostEditorSheet.swift
-//  @description New Host and Edit Host (design ROUND3.md §2.1), and New Group and the group editor (§2.4): grouped
-//               forms in sdTerm's sheet surfaces — a sheet with its buttons at the bottom on the Mac, a form sheet with
-//               a navigation bar on the iPad and iPhone.
+//  @description New Host and Edit Host in a sheet (design ROUND3.md §2.1) — on the iPhone and an iPad at a compact
+//               width; the Mac and the iPad beside the hosts use HostEditorPanel, with the same fields — and New Group
+//               and the group editor (§2.4): grouped forms in sdTerm's sheet surfaces.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  Replaces ConnectView's HostEditor. Keep running is the host's keep-shells choice (HostBook.keepShells, by the host
 //  as the app connects to it): Ask First removes it, so the next connection asks; when the address, user or port
@@ -187,84 +187,14 @@ struct HostEditorSheet: View {
         self.done = done
         self.original = host
         _host = State(initialValue: host)
-        let choice = model.keepsShells(model.destination(host))
-        _keep = State(initialValue: choice == nil ? .ask : (choice! ? .keep : .plain))
+        _keep = State(initialValue: Self.keepSetting(model, host))
     }
 
     var body: some View {
-        SDSheet(title: isNew ? "New Host" : "Edit Host", confirm: "Save", canConfirm: canSave, onConfirm: save,
+        SDSheet(title: isNew ? "New Host" : "Edit Host", confirm: "Save", canConfirm: Self.canSave(host),
+                onConfirm: { _ = Self.store(host, original: original, isNew: isNew, keep: keep, model: model); done() },
                 onCancel: done) {
-            FormSection(footer: "Empty Name: the address names the host. Through: hosts to go through first, as "
-                        + "ProxyJump writes them.") {
-                FormRow(label: "Name") { FormField(prompt: "Optional", text: $host.label) }
-                FormRow(label: "Address") {
-                    FormField(prompt: ConnectModel.needsUser ? "Host name or IP address" : "Host, IP or ~/.ssh/config name",
-                              text: $host.address)
-                }
-                FormRow(label: "User") {
-                    FormField(prompt: ConnectModel.needsUser ? "Required" : "Optional", text: $host.user)
-                }
-                FormRow(label: "Port") { FormField(prompt: "22", text: portText) }
-                FormRow(label: "Through") { FormField(prompt: "user@host:port, …", text: $host.jump, mono: true) }
-            }
-            FormSection(title: "Appearance", footer: "Linux and macOS are set by themselves after the first connection.") {
-                FormRow(label: "Kind") {
-                    HStack(spacing: 10) {
-                        HostTile(host: host, size: 30, radius: 8)
-                        Picker("", selection: $host.kind) {
-                            Text(host.system.isEmpty ? "Automatic" : "Automatic (\(HostKind(system: host.system)?.name ?? "Other"))")
-                                .tag(HostKind?.none)
-                            ForEach(HostKind.allCases, id: \.self) { Text($0.name).tag(HostKind?.some($0)) }
-                        }
-                        .labelsHidden().fixedSize()
-                    }
-                }
-                FormRow(label: "Colour") {
-                    ColourSwatches(colour: Binding(get: { host.shownColour }, set: { host.colour = $0 }))
-                }
-                FormRow(label: "Group") {
-                    Picker("", selection: $host.groupID) {
-                        Text("None").tag(UUID?.none)
-                        ForEach(model.book.groups) { Text($0.name).tag(UUID?.some($0.id)) }
-                    }
-                    .labelsHidden().fixedSize()
-                }
-            }
-            FormSection(title: "Shells", footer: keepFooter) {
-                FormRow(label: "Keep running") {
-                    Picker("", selection: $keep) {
-                        ForEach(KeepSetting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
-                }
-            }
-            FormSection(title: "Security") {
-                FormRow(label: "Forward the SSH agent") { Toggle("", isOn: $host.forwardAgent).labelsHidden().toggleStyle(.switch) }
-                if host.forwardAgent {
-                    Text("Anyone with root on this host can use your keys while you are connected.")
-                        .font(.system(size: 12.5)).foregroundStyle(SD.amber)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(SD.amberSoft)
-                }
-            }
-            if !isNew {
-                let keys = model.trustedKeys(of: original)
-                if !keys.isEmpty {
-                    FormSection(title: "Trusted host key") {
-                        ForEach(keys, id: \.self) { key in
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(KeyText.algorithm(key.key)).font(.system(size: FormRow<EmptyView>.textSize))
-                                Text(KeyText.fingerprint(key.key)).font(.system(size: 11.5, design: .monospaced))
-                                    .foregroundStyle(SD.sub).textSelection(.enabled)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14).padding(.vertical, 9)
-                        }
-                    }
-                }
-                FormSection { FormDestructiveRow(title: "Remove Host") { removing = true } }
-            }
+            HostEditorFields(model: model, host: $host, keep: $keep, original: original, isNew: isNew, removing: $removing)
         }
         .confirmationDialog("Remove \(original.title)?", isPresented: $removing, titleVisibility: .visible) {
             Button("Remove Host", role: .destructive) {
@@ -276,24 +206,24 @@ struct HostEditorSheet: View {
         }
     }
 
-    private var keepFooter: String {
-        switch keep {
-        case .ask: "Asked the first time you connect."
-        case .keep: "sdterm-keeper on the host keeps shells running when the connection drops or \(AppName.shown) leaves the screen."
-        case .plain: "A shell ends with its connection."
+    /// The host's keep-shells choice, as the editor offers it.
+    static func keepSetting(_ model: ConnectModel, _ host: SavedHost) -> KeepSetting {
+        switch model.keepsShells(model.destination(host)) {
+        case nil: .ask
+        case true?: .keep
+        case false?: .plain
         }
     }
 
-    private var portText: Binding<String> {
-        Binding(get: { host.port == 0 ? "" : String(host.port) },
-                set: { host.port = Int(String($0.filter(\.isNumber).prefix(5))) ?? 0 })
-    }
-
-    private var canSave: Bool {
+    /// Whether the host can be saved: an address, a port in range, and a user where one is needed.
+    static func canSave(_ host: SavedHost) -> Bool {
         host.isComplete && (!ConnectModel.needsUser || !host.user.trimmingCharacters(in: .whitespaces).isEmpty)
     }
 
-    private func save() {
+    /// Saves the host and its keep-shells choice, which follows it when its address, user or port changed; returns
+    /// where it is reached.
+    static func store(_ host: SavedHost, original: SavedHost, isNew: Bool, keep: KeepSetting,
+                      model: ConnectModel) -> SCDestination {
         if !isNew { model.moveKeepChoice(from: model.destination(original), to: model.destination(host)) }
         model.save(host)
         let destination = model.destination(host)
@@ -302,7 +232,7 @@ struct HostEditorSheet: View {
         case .keep: if model.keepsShells(destination) != true { model.setKeepChoice(true, destination) }
         case .plain: if model.keepsShells(destination) != false { model.setKeepChoice(false, destination) }
         }
-        done()
+        return destination
     }
 }
 

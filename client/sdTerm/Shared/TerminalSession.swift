@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Threading: SDCore calls back on its own threads, in order; every message is handed to the main queue with
 //  DispatchQueue.main.async, which keeps that order (a Task would not), and handled there. Frames are acknowledged once
@@ -28,6 +28,7 @@
 //
 
 import Foundation
+import Hosts
 import Identity
 import Observation
 import os
@@ -77,6 +78,12 @@ final class TerminalHandle: Identifiable {
     var hostBoot = ""
     /// The host's system as it names it ("Linux", "Darwin"; Opened.host_system), for its kind.
     var hostSystem = ""
+    /// What the host is beyond its system ("nas", "gpu"…; Opened.host_platform), for its kind.
+    var hostPlatform = ""
+    /// The host's operating system ("ubuntu", "synology"…; Opened.host_os), for its logo; empty: not read.
+    var hostOS = ""
+    /// What the host was seen to be, for its kind and logo.
+    var seen: SeenSystem { SeenSystem(system: hostSystem, platform: hostPlatform, os: hostOS) }
     /// The login's home folder on the host (Opened.host_home), for writing its folders from ~; empty until known.
     var hostHome = ""
     /// Why the keeper this pane was to attach to on a host is gone.
@@ -158,6 +165,8 @@ final class TerminalSession {
     var attention: Attention?
     /// This device's key as loaded when the core started; nil when it could not be.
     private(set) var identity: DeviceIdentity?
+    /// This device's listing key, as loaded at start; nil when it could not be.
+    private(set) var listingIdentity: DeviceIdentity?
     /// A host presented a key other than the one trusted, and the connection was refused (KeyRecords); the pane
     /// connecting, when one was.
     var onHostKeyChanged: ((SCHostKeyChanged, TerminalHandle?) -> Void)?
@@ -183,6 +192,8 @@ final class TerminalSession {
     var onTrustedHostKeys: ((_ keys: [SCTrustedHostKey], _ request: UInt64) -> Void)?
     /// Answers awaited for lists of a host's kept shells, by request.
     private var keptRequests: [UInt64: (SCKeptOnHost) -> Void] = [:]
+    /// Answers awaited for removals of ended shells, by request.
+    private var removeRequests: [UInt64: (String) -> Void] = [:]
     private var pathRequests: [UInt64: ([String]) -> Void] = [:]
     private var folderRequests: [UInt64: (SCSSHFolder) -> Void] = [:]
     private var patternRequests: [UInt64: (String) -> Void] = [:]
@@ -206,6 +217,8 @@ final class TerminalSession {
     private var nextTransfer: UInt64 = 1
     /// This device's key, from the Keychain; signing with it asks the owner.
     private let identityStore = KeychainIdentityStore(comment: TerminalSession.deviceKeyComment)
+    /// The listing key's: hosts take it only to list their keepers, and it signs with no one asked (DESIGN.md §5.3).
+    private let listingStore = KeychainIdentityStore.listing(comment: TerminalSession.listingKeyComment)
 
     init() {
         core = Core { [weak self] message in
@@ -217,6 +230,9 @@ final class TerminalSession {
 
     /// Starts the core.
     func start() {
+        DeviceName.shared.observe { [weak self] name in
+            self?.core.send(SCAppToCore.with { $0.setDeviceName = SCSetDeviceName.with { $0.name = name } })
+        }
         let info = Bundle.main.infoDictionary ?? [:]
         let version = info["CFBundleShortVersionString"] as? String ?? ""
         let build = info["CFBundleVersion"] as? String ?? ""
@@ -225,6 +241,7 @@ final class TerminalSession {
             $0.appName = "sdTerm"
             $0.appVersion = version
             $0.deviceName = Self.deviceName
+            $0.deviceID = Self.deviceID
             $0.keeperPath = AppFolders.keeper?.path ?? ""
             $0.keepersFolder = "sdTerm"
             $0.keepersOverride = "SDTERM_RUNTIME_DIR"
@@ -248,6 +265,13 @@ final class TerminalSession {
             } catch {
                 Self.log.error("the device key could not be loaded: \(String(describing: error), privacy: .public)")
             }
+            do {
+                let listing = try listingStore.loadOrCreate()
+                listingIdentity = listing
+                $0.listingKey = listing.authorizedKeysLine
+            } catch {
+                Self.log.error("the listing key could not be loaded: \(String(describing: error), privacy: .public)")
+            }
         })
     }
 
@@ -262,24 +286,49 @@ final class TerminalSession {
 
     /// This device's name ("Kennt's MacBook Pro"; on the iPad and iPhone the model's, which is all iOS gives an app),
     /// told to keepers so another device can say who holds a shell (KEEPER.md §3).
-    static var deviceName: String {
-        #if os(macOS)
-        Host.current().localizedName ?? ProcessInfo.processInfo.hostName
-        #else
-        UIDevice.current.name
-        #endif
+    /// This device's own id, made once and kept on it: two devices may share a name — iPadOS tells an app only "iPad" —
+    /// and a device must tell the shells it holds from those another of its name holds (2026-10-25: each of two iPads
+    /// took the other's shells for its own).
+    static let deviceID: String = {
+        let key = "app.deviceID"
+        if let id = UserDefaults.standard.string(forKey: key), !id.isEmpty { return id }
+        let id = UUID().uuidString
+        UserDefaults.standard.set(id, forKey: key)
+        return id
+    }()
+
+    /// Whether this device holds `kept`: by its id, or by its name for a keeper told none (before 2026-10-25).
+    static func holdsHere(_ kept: TKKeptTerminal) -> Bool {
+        kept.attached && (kept.heldByID.isEmpty ? kept.heldBy == deviceName : kept.heldByID == deviceID)
     }
 
+    /// The device holding `kept`, as the user reads it: its name, or "another iPad" when it shares this device's.
+    static func holder(of kept: TKKeptTerminal) -> String {
+        kept.heldBy == deviceName ? "another \(deviceName)" : kept.heldBy
+    }
+
+    /// This device's name (DeviceName.swift): the user's, else its model's, else the system's.
+    static var deviceName: String { DeviceName.shared.current }
+
     /// The comment on this device's key in a host's authorized_keys: "SpectaShell on <this device's name>", the app's
-    /// shown name (Kennt, 2026-10-24: the Add Key question showed it, and "sdTerm" is not a name the user knows). Keys put
-    /// on hosts before keep "sdTerm on …"; adding one again finds it by the key, not the line (sshc/installkey.go).
+    /// shown name (Kennt, 2026-10-24: the Add Key question showed it, and "sdTerm" is not a name the user knows), the
+    /// name's spaces as dashes, as one field. Keys put on hosts before keep their comment; adding one again finds it by
+    /// the key, not the line (sshc/installkey.go).
     static var deviceKeyComment: String {
-        #if os(macOS)
-        let name = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
-        #else
-        let name = UIDevice.current.name
-        #endif
-        return AppName.shown + " on " + name.replacingOccurrences(of: " ", with: "-")
+        AppName.shown + " on " + deviceName.replacingOccurrences(of: " ", with: "-")
+    }
+
+    /// The comment on the listing key's line in a host's authorized_keys: "SpectaShell listing on <this device's name>",
+    /// so the user reading the file knows the restricted line beside the device key's.
+    static var listingKeyComment: String {
+        AppName.shown + " listing on " + deviceName.replacingOccurrences(of: " ", with: "-")
+    }
+
+    /// The listing keys of all the user's devices (authorized_keys lines, this one's among them, ConnectModel's from
+    /// iCloud): the core puts them on a host whenever a key logs in there, so a shell started on one device is listed
+    /// on the others (DESIGN.md §5.3).
+    func setListingKeys(_ keys: [String]) {
+        core.send(SCAppToCore.with { $0.setListingKeys = SCSetListingKeys.with { $0.keys = keys } })
     }
 
     /// Lets go of every terminal; their programs stay in their keepers.
@@ -404,6 +453,34 @@ final class TerminalSession {
                 $0.requestID = id
                 $0.destination = destination
                 $0.quiet = quiet
+            }
+        })
+    }
+
+    /// Ends the keeper of a shell that ended — on the host `destination` goes to, logging in as opening a shell there
+    /// does, or on this Mac (nil) — so it leaves Running; `done` gets why it was not, empty when it was.
+    func removeKept(_ destination: SCDestination?, keeperID: String, done: @escaping (String) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        removeRequests[id] = done
+        core.send(SCAppToCore.with {
+            $0.removeKept = SCRemoveKept.with {
+                $0.requestID = id
+                $0.keeperID = keeperID
+                if let destination { $0.destination = destination } else { $0.here = true }
+            }
+        })
+    }
+
+    /// Lists this Mac's own kept shells, its local ones, as `listKept` lists a host's; an error where there are none.
+    func listKeptHere(_ answer: @escaping (SCKeptOnHost) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        keptRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.listKept = SCListKept.with {
+                $0.requestID = id
+                $0.here = true
             }
         })
     }
@@ -771,6 +848,17 @@ final class TerminalSession {
 
     /// Signs with the device key for a connection: the owner is asked, then the key signs with that answer.
     private func sign(_ question: SCQuestion) {
+        if question.sign.listing {
+            // The listing key asks no one: a host takes it only to list its keepers.
+            do {
+                let signature = try listingStore.loadOrCreate().sign(question.sign.data)
+                answer(question.id) { $0.signature = signature }
+            } catch {
+                Self.log.error("the listing key did not sign for \(question.host, privacy: .public): \(String(describing: error), privacy: .public)")
+                answer(question.id) { $0.cancel = true }
+            }
+            return
+        }
         let store = identityStore
         Self.log.notice("the device key is asked to sign for \(question.host, privacy: .public)")
         Task { @MainActor in
@@ -854,7 +942,13 @@ final class TerminalSession {
             handle.keeperID = opened.keeperID
             if !opened.hostBoot.isEmpty { handle.hostBoot = opened.hostBoot }
             if !opened.hostHome.isEmpty { handle.hostHome = opened.hostHome }
-            if !opened.hostSystem.isEmpty { handle.hostSystem = opened.hostSystem }
+            if !opened.hostSystem.isEmpty {
+                handle.hostSystem = opened.hostSystem
+                if !opened.hostOs.isEmpty {
+                    handle.hostPlatform = opened.hostPlatform
+                    handle.hostOS = opened.hostOs
+                }
+            }
             onOpened?(handle)
             switch handle.state {
             case .reconnecting, .lost: handle.state = .running // back on a new link
@@ -882,6 +976,8 @@ final class TerminalSession {
                 : .lost(takenOver: lost.takenOver, reason: lost.reason)
         case .keptOnHost(let kept):
             keptRequests.removeValue(forKey: kept.requestID)?(kept)
+        case .keptRemoved(let removed):
+            removeRequests.removeValue(forKey: removed.requestID)?(removed.error)
         case .keeperGone(let gone):
             terminals[gone.terminalID]?.gone = gone.hostRestarted ? .hostRestarted : .ended
         case .clipboard(let clipboard):

@@ -1,6 +1,6 @@
 // size_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: the kept output remembers the terminal's size it was written at (Docs/KEEPER.md §2):
 // a replay sends each stretch after its size, ending with the size now; a size that came and went
@@ -92,7 +92,7 @@ func TestAReplayCarriesTheSizesItWasWrittenAt(t *testing.T) {
 }
 
 func TestTrimmedOutputKeepsTheSizeWhereItWasCut(t *testing.T) {
-	k := &keeper{cols: 80, rows: 24, modes: newModes(80, 24), sizes: []sizeMark{{cols: 80, rows: 24}}}
+	k := &keeper{cols: 80, rows: 24, modes: newModes(80, 24), screen: newModes(80, 24), sizes: []sizeMark{{cols: 80, rows: 24}}}
 	line := bytes.Repeat([]byte("x"), 99)
 	line = append(line, '\n')
 	for i := 0; i < 15*1024; i++ { // 1.5 MiB at 80 × 24

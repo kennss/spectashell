@@ -1,6 +1,6 @@
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-23
+// Created: 2026-10-14 · Last updated: 2026-10-25
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/DESIGN.md §3.1, §3.2). They are the
@@ -113,6 +113,12 @@ message KeptTerminal {
   // How the program ended, once exited: its code (-1 for a signal) and the signal's name.
   int32 exit_code = 10;
   string exit_signal = 11;
+  // The last lines of its screen, as its keeper draws them (KEEPER.md §4, `preview`); empty from a
+  // keeper before 2026-10-25.
+  repeated string preview = 12;
+  // Which device holds it (held_by names it), told apart from others of the same name; empty from
+  // a client before 2026-10-25.
+  string held_by_id = 13;
 }
 
 // Write bytes to the program's input as if typed (app -> session), e.g. a "Run" button.

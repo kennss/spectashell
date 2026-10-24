@@ -1,6 +1,6 @@
 // main.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: sdterm-keeper, the program that holds a shell (Docs/DESIGN.md §5.1, §5.3; the keeper
 // itself is the engine's, engine/keeper). The Mac app carries it for its local shells; the core
@@ -24,8 +24,9 @@
 // - start prepares the program as the Mac app's core does for a local shell (termhost.Prepare):
 //   the login shell with the terminal's variables, LANG from the request, and shell integration,
 //   whose scripts it writes beside this binary (shell-integration/), from the binary itself.
-// - boot is what changes when the host restarts (Linux's boot_id, the Mac's kern.boottime), so the
-//   app can tell keepers that ended with a restart from keepers that were closed (§5.3).
+// - boot is what changes when the host restarts (Linux's boot_id, the Mac's kern.boottime;
+//   core/internal/hostboot), so the app can tell keepers that ended with a restart from keepers
+//   that were closed (§5.3).
 
 package main
 
@@ -38,9 +39,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/kennss/sdTerm/core/internal/hostboot"
 	"github.com/kennss/sdTerm/core/internal/hostkeeper"
 	"github.com/kennss/sdTerm/engine/keeper"
-	"github.com/kennss/sdTerm/engine/paneinfo"
 	"github.com/kennss/sdTerm/engine/termhost"
 )
 
@@ -161,22 +162,9 @@ func attach(id string, in io.Reader, out io.Writer) error {
 }
 
 func list() ListAnswer {
-	answer := ListAnswer{Boot: bootID(), Keepers: []hostkeeper.Listed{}}
 	dir, err := place.Dir()
 	if err != nil {
-		answer.Error = err.Error()
-		return answer
+		return ListAnswer{Boot: hostboot.ID(), Keepers: []hostkeeper.Listed{}, Error: err.Error()}
 	}
-	reader := paneinfo.NewReader()
-	for _, d := range keeper.List(dir) {
-		listed := hostkeeper.Listed{Description: d}
-		if !d.Exited {
-			// What runs there now, so the user can tell two shells in one folder apart.
-			if info, err := reader.Read(d.PID, d.Meta.Directory); err == nil {
-				listed.Program = info.Program
-			}
-		}
-		answer.Keepers = append(answer.Keepers, listed)
-	}
-	return answer
+	return hostkeeper.ListFolder(dir)
 }

@@ -1,6 +1,6 @@
 # The keeper protocol
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-23
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-25
 >
 > Status: **version 1, forever.** It only grows: any later build must talk to a keeper an earlier
 > build started. Code: `engine/keeper/protocol.go` (the format), `keeper.go` (the keeper),
@@ -82,6 +82,7 @@ What a keeper remembers for the next client, and describes itself with:
 | `restoration_id` | The client's name for the terminal's window, to put it back in the same place |
 | `server` | SiliconDesk's: the port and token of a web app's server the keeper holds instead of a terminal |
 | `client` | *(sdTerm, 2026-10-23)* The device that attached last, by its name ("Kennt's MacBook Pro"), as that client tells it on attaching |
+| `client_id` | *(sdTerm, 2026-10-25)* That device's own id, which tells it apart from another of the same name (every iPad is "iPad" to an app) |
 
 ## 4. Descriptions
 
@@ -96,9 +97,16 @@ to a temporary name and renamed, so a reader never sees half of one.
 | `build` | The keeper program's build |
 | `attached` | *(2026-10-23)* A client is connected now — `meta.client`, once it told its name. Written again on every attach and detach |
 | `exit` | *(2026-10-23)* How the program ended, as the Exit frame says it (`code`, `signal`); absent while it runs |
+| `preview` | *(2026-10-25)* The last lines of the terminal's screen, at most 4, as the keeper's own emulator draws the output: blank lines at the bottom left out, and each line's trailing spaces. Written at most every 2 seconds, when they changed; absent from earlier keepers |
 
 A keeper touches its socket, its description and the two folders above them every hour, so that
 age-based cleaning of `/tmp` (systemd-tmpfiles) never removes them while it runs.
+
+*(2026-10-25.)* A keeper whose socket or description was removed while it runs makes them again —
+the socket first, then the description, in their folder made again (0700) — every 10 seconds, and
+at once on SIGUSR1, as tmux does with its socket. The listener it replaces is closed without
+unlinking the path, which is the new socket's by then. An app cleaner that removes the app's
+folder no longer leaves shells running out of every client's reach (DESIGN.md §5.1).
 
 ## 5. Where keepers live
 

@@ -10,7 +10,7 @@
 
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-23
+// Created: 2026-10-14 · Last updated: 2026-10-25
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/DESIGN.md §3.1, §3.2). They are the
@@ -739,6 +739,14 @@ public nonisolated struct TKKeptTerminal: Sendable {
   public var exitCode: Int32 = 0
 
   public var exitSignal: String = String()
+
+  /// The last lines of its screen, as its keeper draws them (KEEPER.md §4, `preview`); empty from a
+  /// keeper before 2026-10-25.
+  public var preview: [String] = []
+
+  /// Which device holds it (held_by names it), told apart from others of the same name; empty from
+  /// a client before 2026-10-25.
+  public var heldByID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1900,7 +1908,7 @@ nonisolated extension TKTerminalTriggered: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".KeptTerminal"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0\u{1}preview\0\u{3}held_by_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1919,6 +1927,8 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 9: try { try decoder.decodeSingularBoolField(value: &self.attached) }()
       case 10: try { try decoder.decodeSingularInt32Field(value: &self.exitCode) }()
       case 11: try { try decoder.decodeSingularStringField(value: &self.exitSignal) }()
+      case 12: try { try decoder.decodeRepeatedStringField(value: &self.preview) }()
+      case 13: try { try decoder.decodeSingularStringField(value: &self.heldByID) }()
       default: break
       }
     }
@@ -1958,6 +1968,12 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.exitSignal.isEmpty {
       try visitor.visitSingularStringField(value: self.exitSignal, fieldNumber: 11)
     }
+    if !self.preview.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.preview, fieldNumber: 12)
+    }
+    if !self.heldByID.isEmpty {
+      try visitor.visitSingularStringField(value: self.heldByID, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1973,6 +1989,8 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.attached != rhs.attached {return false}
     if lhs.exitCode != rhs.exitCode {return false}
     if lhs.exitSignal != rhs.exitSignal {return false}
+    if lhs.preview != rhs.preview {return false}
+    if lhs.heldByID != rhs.heldByID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

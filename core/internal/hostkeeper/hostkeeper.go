@@ -1,6 +1,6 @@
 // hostkeeper.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: sdterm-keeper on a host, driven over SSH (Docs/DESIGN.md §5.3): what its start and list
 // commands read and print, and running them — start a keeper for a terminal, list the keepers
@@ -12,7 +12,8 @@
 //   it through $HOME inside `sh -c '…'`, with the build and keeper id checked to be plain
 //   characters, so no quoting of a path is needed and the user's login shell does not matter.
 // - The program's types are here so the keeper program (cmd/sdterm-keeper) and the core agree on
-//   them in one place.
+//   them in one place; so is reading a folder of keepers (ListFolder), which the program does for
+//   its host and the core for the Mac's own local shells.
 
 package hostkeeper
 
@@ -22,12 +23,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"strings"
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/kennss/sdTerm/core/internal/hostboot"
 	"github.com/kennss/sdTerm/engine/keeper"
+	"github.com/kennss/sdTerm/engine/paneinfo"
 )
 
 // StartRequest is what `sdterm-keeper start` reads: a terminal's program and how to hold it.
@@ -61,6 +65,9 @@ type ListAnswer struct {
 	Keepers []Listed `json:"keepers"`
 	// Error says why the keepers' folder cannot be used.
 	Error string `json:"error,omitempty"`
+	// Home is the login's home folder, for the app to write folders from ~ (added 2026-10-25: a
+	// listing made with the listing key reads nothing else of the host).
+	Home string `json:"home,omitempty"`
 }
 
 // Listed is one keeper as list prints it: its description, and what runs in its shell now.
@@ -70,6 +77,27 @@ type Listed struct {
 	// the shell's name at its prompt; empty when it ended or could not be read, and from a keeper
 	// program before 2026-10-23. Read when listed, not kept: a shell no client holds changes too.
 	Program string `json:"program,omitempty"`
+}
+
+// ListFolder lists the keepers in dir as `sdterm-keeper list` prints them, with this machine's boot
+// and what runs in each shell now, without connecting to any (connecting would take it over).
+func ListFolder(dir string) ListAnswer {
+	answer := ListAnswer{Boot: hostboot.ID(), Keepers: []Listed{}}
+	if home, err := os.UserHomeDir(); err == nil {
+		answer.Home = home
+	}
+	reader := paneinfo.NewReader()
+	for _, d := range keeper.List(dir) {
+		listed := Listed{Description: d}
+		if !d.Exited {
+			// What runs there now, so the user can tell two shells in one folder apart.
+			if info, err := reader.Read(d.PID, d.Meta.Directory); err == nil {
+				listed.Program = info.Program
+			}
+		}
+		answer.Keepers = append(answer.Keepers, listed)
+	}
+	return answer
 }
 
 // Runner opens exec channels on a host: an SSH connection.
@@ -129,6 +157,12 @@ func List(r Runner, build string) (ListAnswer, error) {
 	if err != nil {
 		return ListAnswer{}, err
 	}
+	return ParseList(out)
+}
+
+// ParseList reads what `sdterm-keeper list` printed: its own answer, or the listing key's forced
+// command's (sshc.ListingCommand).
+func ParseList(out []byte) (ListAnswer, error) {
 	var answer ListAnswer
 	if err := json.Unmarshal(out, &answer); err != nil {
 		return ListAnswer{}, fmt.Errorf("the keeper listed %q", out)

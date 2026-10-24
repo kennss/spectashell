@@ -416,6 +416,40 @@ func TestAPasswordLoginThenTheDeviceKey(t *testing.T) {
 	}
 }
 
+func TestLinesWithOptionsAreEachInstalled(t *testing.T) {
+	s := (&sshtest.Server{Password: "pw"}).Start(t)
+	p := &prompter{trust: true, secrets: map[string]string{"password": "pw"}}
+	c, err := (&Dialer{KnownHosts: &KnownHosts{Own: filepath.Join(t.TempDir(), "kh")}}).Dial(ctx(t), []Hop{hopTo(s, "u")}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	// Two listing keys, each restricted: the field after the options is the same in both lines
+	// (`list"`), so the key is what tells them apart, not the line's second field.
+	var lines []string
+	for range 2 {
+		key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		pub, _ := ssh.NewPublicKey(&key.PublicKey)
+		line := ListingLine(strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " SpectaShell listing on test")
+		if err := InstallKey(c, line, nil); err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, line)
+	}
+	// Again, under another comment: the key is there, so the line is not added twice.
+	if err := InstallKey(c, lines[0]+" renamed", nil); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(filepath.Join(s.Home, ".ssh", "authorized_keys"))
+	if string(got) != strings.Join(lines, "\n")+"\n" {
+		t.Fatalf("authorized_keys:\n%s", got)
+	}
+	// A line that is no key is refused before the host is asked anything.
+	if err := InstallKey(c, "not a key", nil); err == nil {
+		t.Fatal("a line with no key was installed")
+	}
+}
+
 func TestAJump(t *testing.T) {
 	inner := (&sshtest.Server{Password: "in"}).Start(t)
 	gate := (&sshtest.Server{Password: "gate", Jumps: true}).Start(t)

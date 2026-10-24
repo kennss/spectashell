@@ -1,6 +1,6 @@
 // auth.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-24
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: logging in to a host (Docs/DESIGN.md §5.2), in OpenSSH's order: what the host allows
 // with "none" (Tailscale SSH), the agent's keys, the key files, this device's key, then
@@ -80,6 +80,8 @@ type Login struct {
 	mu sync.Mutex
 	// A key signed: the host took a key.
 	keySigned bool
+	// The device key signed: the host holds it.
+	deviceSigned bool
 	// A password or a keyboard-interactive answer was typed.
 	typed bool
 	// Why a key the host took could not sign: the login stops with it.
@@ -107,6 +109,21 @@ func (l *Login) TypedOnly() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.typed && !l.keySigned
+}
+
+// SignedWithKey says the host took a key — the agent's, a key file's or this device's — so the user
+// holds it there, and logs in without typing anything.
+func (l *Login) SignedWithKey() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.keySigned
+}
+
+// UsedDeviceKey says the host took this device's key: it holds it in its authorized_keys.
+func (l *Login) UsedDeviceKey() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.deviceSigned
 }
 
 func (l *Login) mark(signed, typed bool) {
@@ -315,6 +332,9 @@ func (s *deviceSigner) SignWithAlgorithm(_ io.Reader, data []byte, _ string) (*s
 	sig, err := deviceSignature(s.public, raw)
 	if err == nil {
 		s.login.mark(true, false)
+		s.login.mu.Lock()
+		s.login.deviceSigned = true
+		s.login.mu.Unlock()
 	}
 	return sig, err
 }

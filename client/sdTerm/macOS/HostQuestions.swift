@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  Each is sdTerm's dialog (Dialogs.swift, design ROUND3.md §7). A question the core withdraws (its pane was closed,
 //  its connection stopped) closes its sheet, or leaves the queue unasked. Nothing typed is kept: it goes to the core in
@@ -22,7 +22,7 @@ final class HostQuestions {
     /// The window of the pane that asks; nil: the question has no window, and its dialog stands alone.
     var window: (TerminalHandle?) -> NSWindow? = { _ in nil }
     /// The tile of the host a pane is on, for the dialogs that show it.
-    var tile: (TerminalHandle?) -> (String, TileColour) = { _ in ("?", HostKind.other.colour) }
+    var tile: (TerminalHandle?) -> TileLook = { _ in .kind(.other, HostKind.other.colour) }
     /// Sends an answer to the core.
     var answer: (UInt64, (inout SCAnswer) -> Void) -> Void = { _, _ in }
 

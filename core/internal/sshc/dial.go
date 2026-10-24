@@ -1,6 +1,6 @@
 // dial.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-24
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: one SSH connection along a route (Docs/DESIGN.md §5.2): each hop reached over the one
 // before it (a direct-tcpip channel, as ProxyJump does), the first over TCP or a ProxyCommand, each
@@ -70,6 +70,11 @@ type Client struct {
 
 // Dial connects along hops, asking p what it needs.
 func (d *Dialer) Dial(ctx context.Context, hops []Hop, p Prompter) (*Client, error) {
+	return d.dial(ctx, hops, p, nil)
+}
+
+// dial connects along hops; the last logs in with only listing when it is given (listing.go).
+func (d *Dialer) dial(ctx context.Context, hops []Hop, p Prompter, listing ssh.Signer) (*Client, error) {
 	if len(hops) == 0 {
 		return nil, errors.New("no host to connect to")
 	}
@@ -98,7 +103,14 @@ func (d *Dialer) Dial(ctx context.Context, hops []Hop, p Prompter) (*Client, err
 		}
 		conn = &watchedConn{Conn: conn, ended: c.Close}
 		login := &Login{}
-		methods, ag, agentConn := authMethods(ctx, hop, d.Keys, p, login)
+		var methods []ssh.AuthMethod
+		var ag agent.ExtendedAgent
+		var agentConn io.Closer
+		if listing != nil && i == len(hops)-1 {
+			methods = []ssh.AuthMethod{ssh.PublicKeys(listing)}
+		} else {
+			methods, ag, agentConn = authMethods(ctx, hop, d.Keys, p, login)
+		}
 		if agentConn != nil {
 			c.mu.Lock()
 			c.closers = append(c.closers, agentConn)
@@ -150,13 +162,25 @@ func (w *watchedConn) Read(b []byte) (int, error) {
 }
 
 // loginError says what went wrong in words the user can act on, keeping x/crypto's.
+// LoginRefusedError is a host that took none of the ways this device offered to log in.
+type LoginRefusedError struct {
+	Hop Hop
+	Err error
+}
+
+func (e *LoginRefusedError) Error() string {
+	return fmt.Sprintf("%s did not let this device log in (%v)", e.Hop.Label(), e.Err)
+}
+
+func (e *LoginRefusedError) Unwrap() error { return e.Err }
+
 func loginError(hop Hop, err error) error {
 	var changed *HostKeyChangedError
 	switch {
 	case errors.Is(err, ErrCancelled), errors.As(err, &changed):
 		return err
 	case strings.Contains(err.Error(), "unable to authenticate"):
-		return fmt.Errorf("%s did not let this device log in (%v)", hop.Label(), err)
+		return &LoginRefusedError{Hop: hop, Err: err}
 	}
 	return fmt.Errorf("%s: %w", hop.Label(), err)
 }

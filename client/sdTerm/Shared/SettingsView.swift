@@ -3,12 +3,12 @@
 //  @description Settings (Docs/DESIGN.md §6.3, design ROUND3.md §9): the terminal's text with a preview in its font,
 //               the colour schemes as swatches, the keyboard (the key row on the iPad and iPhone), the bell and scroll
 //               bar, the shell's integration and when a long command's end is told, the triggers, and syncing through
-//               iCloud — in the platform's own forms: the Mac's Settings window in tabs (MacSettings), a form sheet on
+//               this device's name and iCloud — in the platform's own forms: the Mac's Settings window in tabs (MacSettings), a form sheet on
 //               the iPad, the Settings tab on the iPhone (after its Connections, PhoneWindow.swift).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Written after the logic of SiliconDesk's Terminal Options (client/SiliconDesk/Desktop/StyleManager.swift, its
 //  Terminal section): the fonts offered — SF Mono, D2Coding, the Mac's installed monospaced fonts — the text size in
@@ -35,7 +35,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .keyboard: "Keyboard"
         case .shell: "Shell"
         case .triggers: "Triggers"
-        case .iCloud: "iCloud"
+        case .iCloud: "This Device"
         }
     }
 
@@ -46,7 +46,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .keyboard: "keyboard"
         case .shell: "terminal"
         case .triggers: "bolt"
-        case .iCloud: "icloud"
+        case .iCloud: "ipad.and.iphone"
         }
     }
 }
@@ -94,6 +94,7 @@ struct SettingsView<Leading: View>: View {
                     }
                     #endif
                 case .iCloud:
+                    DeviceNameSection()
                     if let sync { SyncSection(sync: sync) }
                 }
             }
@@ -214,6 +215,13 @@ private struct SchemeSwatches: View {
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("settings.appearance")
+            #if os(macOS)
+            Picker("Sidebar", selection: Bindable(SidebarMetrics.shared).size) {
+                ForEach(SidebarSize.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("settings.sidebarSize")
+            #endif
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                 ForEach(TerminalColorScheme.allCases) { scheme in swatch(scheme) }
             }
@@ -221,8 +229,14 @@ private struct SchemeSwatches: View {
         } header: {
             Text("Colours")
         } footer: {
+            #if os(macOS)
+            Text("Appearance makes \(AppName.shown) light or dark, or follows the system. The terminal's Automatic scheme "
+                 + "follows it; the others keep their own colours. Sidebar sets the size of \(AppName.shown)'s sidebar; "
+                 + "Automatic follows System Settings › Appearance › Sidebar icon size.")
+            #else
             Text("Appearance makes \(AppName.shown) light or dark, or follows the system. The terminal's Automatic scheme "
                  + "follows it; the others keep their own colours.")
+            #endif
         }
     }
 
@@ -456,6 +470,25 @@ struct TriggerEditorSheet: View {
             trigger.name = trigger.name.trimmingCharacters(in: .whitespaces)
             triggers.save(trigger)
             done()
+        }
+    }
+}
+
+// MARK: - This device
+
+/// This device's name (DeviceName.swift): what other devices and hosts call it.
+private struct DeviceNameSection: View {
+    @Bindable private var name = DeviceName.shared
+
+    var body: some View {
+        Section {
+            TextField("Name", text: $name.custom, prompt: Text(DeviceName.defaultName))
+                .accessibilityIdentifier("settings.deviceName")
+        } header: {
+            Text("This Device")
+        } footer: {
+            Text("What your other devices call this one when it holds a shell (\u{201C}on \(name.current)\u{201D}), and "
+                 + "the name on its key in hosts' authorized_keys. Empty: \(DeviceName.defaultName).")
         }
     }
 }

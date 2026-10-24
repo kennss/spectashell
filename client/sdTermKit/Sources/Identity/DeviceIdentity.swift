@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskSSH/DeviceIdentity.swift on 2026-10-23. Changed:
 //  no swift-nio-ssh — the OpenSSH public key format (RFC 4253 §6.6, RFC 5656 §3.1) is written here, and a signature is
@@ -34,6 +34,11 @@
 //  sign again). Every host then has to be told the new key once (a password login adds it); the old key's public half
 //  is kept in `retired`, so adding the new key to a host also takes the old one out of its authorized_keys. An Ed25519
 //  key cannot carry presence; the app asks before using it all the same.
+//
+//  The listing key (2026-10-25, DESIGN.md §5.3) is a second key of the device's, kept the same way under the account
+//  `listing-key` (KeychainIdentityStore.listing), made without user presence: it signs with no one asked, and a host
+//  takes it only to list its keepers (its authorized_keys line is restricted to that command, sshc/listing.go). It is
+//  never replaced for a passcode turned on or off: it does not ask either way.
 //
 //  For the Keys screen (design ROUND3.md §4.1) the record keeps when the key was made (`made`) and when each retired key
 //  was replaced (`replaced`). A record from before they were kept takes its Keychain item's creation date as `made`,
@@ -165,6 +170,7 @@ extension Data {
 public struct KeychainIdentityStore: Sendable {
     public static let service = "ai.calidalab.sdterm.identity"
     public static let account = "device-key"
+    public static let listingAccount = "listing-key"
 
     private struct Record: Codable {
         var kind: DeviceIdentity.Kind
@@ -178,9 +184,27 @@ public struct KeychainIdentityStore: Sendable {
     }
 
     public let comment: String
+    /// The Keychain account: the device key's, or the listing key's.
+    public let account: String
+    /// Whether the key asks for its owner where the device can ask: the device key does, the listing key never.
+    private let asks: Bool
 
+    /// The device key's store.
     public init(comment: String) {
         self.comment = comment
+        account = Self.account
+        asks = true
+    }
+
+    private init(comment: String, account: String, asks: Bool) {
+        self.comment = comment
+        self.account = account
+        self.asks = asks
+    }
+
+    /// The listing key's store: a key that signs with no one asked, which hosts take only to list their keepers.
+    public static func listing(comment: String) -> KeychainIdentityStore {
+        KeychainIdentityStore(comment: comment, account: listingAccount, asks: false)
     }
 
     /// The device's key, made on first use, and made anew when the owner can now be asked and the key does not ask.
@@ -190,10 +214,10 @@ public struct KeychainIdentityStore: Sendable {
         var record: Record
         if let (data, created) = try read() {
             record = try JSONDecoder().decode(Record.self, from: data)
-            if Self.shouldReplace(record) {
+            if asks && Self.shouldReplace(record) {
                 let old = try Self.identity(record, comment: "", context: nil).keyBlob
                 let replaced = (record.replaced ?? [:]).merging([old: .now]) { _, now in now }
-                record = try Self.makeRecord(retired: (record.retired ?? []) + [old])
+                record = try Self.makeRecord(retired: (record.retired ?? []) + [old], asks: true)
                 record.replaced = replaced
                 try update(try JSONEncoder().encode(record))
             } else if record.made == nil, let created {
@@ -201,7 +225,7 @@ public struct KeychainIdentityStore: Sendable {
                 try update(try JSONEncoder().encode(record))
             }
         } else {
-            record = try Self.makeRecord(retired: [])
+            record = try Self.makeRecord(retired: [], asks: asks)
             try write(try JSONEncoder().encode(record))
         }
         return try Self.identity(record, comment: comment, context: authenticationContext)
@@ -224,11 +248,12 @@ public struct KeychainIdentityStore: Sendable {
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
     }
 
-    private static func makeRecord(retired: [String]) throws -> Record {
+    /// A new key: one that asks for its owner when `asks` and the device can ask.
+    private static func makeRecord(retired: [String], asks wanted: Bool) throws -> Record {
         if SecureEnclave.isAvailable {
             // User presence: Face ID or Touch ID, else the device's password. It cannot be asked on a device without
             // a passcode; that device's key is made without it and replaced once a passcode is set.
-            let asks = ownerCanBeAsked
+            let asks = wanted && ownerCanBeAsked
             var error: Unmanaged<CFError>?
             guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
                                                                asks ? [.privateKeyUsage, .userPresence] : .privateKeyUsage,
@@ -259,7 +284,7 @@ public struct KeychainIdentityStore: Sendable {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
-            kSecAttrAccount as String: Self.account,
+            kSecAttrAccount as String: account,
         ]
         #if os(iOS)
         query[kSecUseDataProtectionKeychain as String] = true
@@ -294,7 +319,7 @@ public struct KeychainIdentityStore: Sendable {
         var item = baseQuery()
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        item[kSecAttrLabel as String] = "sdTerm device key"
+        item[kSecAttrLabel as String] = account == Self.account ? "sdTerm device key" : "sdTerm listing key"
         let status = SecItemAdd(item as CFDictionary, nil)
         guard status == errSecSuccess else { throw KeychainError(status: status) }
     }

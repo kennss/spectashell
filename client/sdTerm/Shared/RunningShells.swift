@@ -6,14 +6,24 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
-//  A keeper holds bytes, not a screen (DESIGN.md §5.1), so the last lines come only from a pane open here
-//  (TerminalModel's screen). A shell elsewhere is listed from its host (`sdterm-keeper list`, quietly: showing the
+//  The last lines of a shell open here are its pane's (TerminalModel's screen); of a shell elsewhere, its keeper's,
+//  which draws its output and writes them into its description (KEEPER.md §4, 2026-10-25) — none from an earlier
+//  keeper, whose card stays short. A shell elsewhere is listed from its host (`sdterm-keeper list`, quietly: showing the
 //  section must never start a login), on the hosts whose shells the user keeps, while anything that shows them or
 //  their count is on screen (the Hosts view, the sidebar's Running row) and every `refreshEvery`; a host that cannot
 //  be reached without the user is left out until a pane connects to it. Listing only while the Hosts view showed made
 //  the sidebar's count depend on the screen: 1 beside a terminal, 3 on Hosts (2026-10-23).
+//
+//  On the Mac its own kept shells are listed too, from the keepers' folder (ListKept.here: no login, nothing to
+//  ask), under "this Mac": a shell kept here and not open in a pane — another device's, through a host of the book
+//  that is this Mac — was listed nowhere (2026-10-24). That host's listing finds the same keepers, so this Mac's come
+//  first in the dedupe below, with its boot in the form its keeper program gives (BootID.swift).
+//
+//  One host may be kept under two names — the book's "GPU Box" at kennt@100.64.0.20 and ~/.ssh/config's "gpu" — each
+//  listed on its own; a shell is the same shell whichever name found it, so a keeper is shown once, by its id and its
+//  host's boot, under the book's name first (the Mac listed 13 shells for 7, each twice, 2026-10-24).
 //
 //  Waiting (amber) is known only for a pane here (Attention.swift); a shell elsewhere is never amber.
 //
@@ -43,7 +53,7 @@ struct RunningShell: Identifiable {
     let host: String
     let folder: String
     let state: State
-    /// Its last lines, for a shell open here; empty elsewhere.
+    /// Its screen's last lines: a pane's here, its keeper's description's elsewhere; empty when not known.
     let preview: [String]
     /// The pane holding it here, or the host and keeper to open it from.
     let handle: TerminalHandle?
@@ -51,16 +61,19 @@ struct RunningShell: Identifiable {
     let kept: TKKeptTerminal?
     let hostBoot: String
     /// The host's tile.
-    let kind: HostKind
-    let colour: TileColour
+    let look: TileLook
 
     var isOpenHere: Bool { handle != nil }
+    /// Whether its screen's last lines are known: a pane's here, a keeper's elsewhere (a keeper from before
+    /// 2026-10-25 says none).
+    var showsScreen: Bool { isOpenHere || !preview.isEmpty }
 }
 
 @MainActor @Observable
 final class RunningShells {
-    /// Shells kept on hosts, by the host as the app connects to it ([user@]host[:port]), as last listed.
-    private var listed: [String: (kept: [TKKeptTerminal], boot: String, home: String, destination: SCDestination)] = [:]
+    /// Shells kept on hosts, by the host as the app connects to it ([user@]host[:port]), and this Mac's under
+    /// `thisMac` with no destination, as last listed.
+    private var listed: [String: (kept: [TKKeptTerminal], boot: String, home: String, destination: SCDestination?)] = [:]
     @ObservationIgnored private var asking: Set<String> = []
     @ObservationIgnored private var timer: Timer?
     /// How many views on screen show the shells or their count.
@@ -69,10 +82,12 @@ final class RunningShells {
     @ObservationIgnored private let connect: ConnectModel
 
     static let refreshEvery: TimeInterval = 30
-    private static let shells: Set<String> = ["bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "-bash", "-zsh"]
+    /// This Mac's key among the listings: no host's key is empty.
+    nonisolated static let thisMac = ""
+    nonisolated private static let shells: Set<String> = ["bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "-bash", "-zsh"]
 
     /// Whether `program` is a shell (at its prompt), not something running in it.
-    static func isShell(_ program: String) -> Bool { shells.contains(program) }
+    nonisolated static func isShell(_ program: String) -> Bool { shells.contains(program) }
 
     init(session: TerminalSession, connect: ConnectModel) {
         self.session = session
@@ -101,7 +116,17 @@ final class RunningShells {
     /// Lists, quietly, every host whose shells the user keeps; a host no longer kept is forgotten.
     func refresh() {
         let kept = connect.book.keepShells.filter(\.value.keep)
-        for key in listed.keys where kept[key] == nil { listed[key] = nil }
+        for key in listed.keys where key != Self.thisMac && kept[key] == nil { listed[key] = nil }
+        #if os(macOS)
+        if !asking.contains(Self.thisMac) {
+            asking.insert(Self.thisMac)
+            session.listKeptHere { [weak self] answer in
+                guard let self else { return }
+                asking.remove(Self.thisMac)
+                listed[Self.thisMac] = answer.error.isEmpty ? (answer.kept, answer.hostBoot, answer.hostHome, nil) : nil
+            }
+        }
+        #endif
         for (key, _) in kept {
             guard !asking.contains(key), var destination = ConnectModel.destination(key) else { continue }
             if let host = connect.savedHost(destination) { destination = connect.destination(host) }
@@ -114,6 +139,41 @@ final class RunningShells {
                     listed[key] = (answer.kept, answer.hostBoot, answer.hostHome, destination)
                 }
             }
+        }
+    }
+
+    /// The shells a host's card continues: those on `destination`'s host that have not ended, open here first.
+    func continuable(on destination: SCDestination) -> [RunningShell] {
+        Self.continuable(shells, on: destination)
+    }
+
+    /// The shells of `shells` on `destination`'s host that have not ended.
+    nonisolated static func continuable(_ shells: [RunningShell], on destination: SCDestination) -> [RunningShell] {
+        let key = ConnectModel.key(destination)
+        return shells.filter { shell in
+            if case .ended = shell.state { return false }
+            return shell.destination.map(ConnectModel.key) == key
+        }
+    }
+
+    /// Why the last removal failed, for the view to say; nil when it did not.
+    var removeFailure: String?
+
+    /// Removes an ended shell elsewhere: its keeper ends, and the shell leaves every device's Running.
+    func remove(_ shell: RunningShell) {
+        guard case .ended = shell.state, let kept = shell.kept else { return }
+        var destination = shell.destination
+        destination?.keeper = true
+        session.removeKept(destination, keeperID: kept.keeperID) { [weak self] error in
+            guard let self else { return }
+            if error.isEmpty {
+                for (key, entry) in listed {
+                    listed[key] = (entry.kept.filter { $0.keeperID != kept.keeperID }, entry.boot, entry.home, entry.destination)
+                }
+            } else {
+                removeFailure = error
+            }
+            refresh()
         }
     }
 
@@ -130,10 +190,13 @@ final class RunningShells {
             out.append(openHere(handle))
         }
         let now = Date.now
-        for (_, entry) in listed.sorted(by: { $0.key < $1.key }) {
-            for kept in entry.kept where !here.contains(kept.keeperID) {
-                out.append(elsewhere(kept, destination: entry.destination, boot: entry.boot, home: entry.home, now: now))
-            }
+        let listings = listed.map { key, entry in
+            Listing(key: key, here: entry.destination == nil,
+                    saved: entry.destination.map { connect.savedHost($0) != nil } ?? false, boot: entry.boot, kept: entry.kept)
+        }
+        for (key, kept) in Self.distinct(listings, here: here) {
+            guard let entry = listed[key] else { continue }
+            out.append(elsewhere(kept, destination: entry.destination, boot: entry.boot, home: entry.home, now: now))
         }
         return out.sorted { a, b in
             if a.isOpenHere != b.isOpenHere { return a.isOpenHere }
@@ -142,44 +205,72 @@ final class RunningShells {
         }
     }
 
+    /// A host's listing, or this Mac's (`here`): its key, whether it is a host of the book, its boot, and its shells.
+    struct Listing {
+        let key: String
+        var here = false
+        let saved: Bool
+        let boot: String
+        let kept: [TKKeptTerminal]
+    }
+
+    /// The shells of `listings` not open `here`, each once: a keeper, by its id and its host's boot, under the first
+    /// listing that has it — this Mac's, then the book's hosts, then by key.
+    nonisolated static func distinct(_ listings: [Listing], here: Set<String>) -> [(key: String, kept: TKKeptTerminal)] {
+        let ordered = listings.sorted { a, b in
+            if a.here != b.here { return a.here }
+            return a.saved != b.saved ? a.saved : a.key < b.key
+        }
+        var seen: Set<String> = []
+        var out: [(String, TKKeptTerminal)] = []
+        for listing in ordered {
+            for kept in listing.kept where !here.contains(kept.keeperID) {
+                if seen.insert(kept.keeperID + "@" + listing.boot).inserted { out.append((listing.key, kept)) }
+            }
+        }
+        return out
+    }
+
     private func openHere(_ handle: TerminalHandle) -> RunningShell {
         let started = startedOf(handle)
         let program = handle.info.program.isEmpty ? handle.title : handle.info.program
         let state: RunningShell.State = handle.attention.waiting ? .waiting
             : Self.shells.contains(program) ? .atPrompt(since: started) : .running(since: started)
-        let (name, kind, colour) = place(handle.destination)
+        let (name, look) = place(handle.destination,
+                                         seen: handle.seen)
         let folder = handle.info.directory.isEmpty ? handle.directory : handle.info.directory
         return RunningShell(id: handle.keeperID, name: program.isEmpty ? "shell" : program, host: name,
                             folder: handle.tilde(folder), state: state, preview: Self.lastLines(handle.model),
                             handle: handle, destination: handle.destination, kept: nil, hostBoot: handle.hostBoot,
-                            kind: kind, colour: colour)
+                            look: look)
     }
 
-    private func elsewhere(_ kept: TKKeptTerminal, destination: SCDestination, boot: String, home: String,
+    private func elsewhere(_ kept: TKKeptTerminal, destination: SCDestination?, boot: String, home: String,
                            now: Date) -> RunningShell {
         let started = kept.started > 0 ? Date(timeIntervalSince1970: TimeInterval(kept.started)) : nil
         let program = kept.program.isEmpty ? kept.title : kept.program
         let state: RunningShell.State
         if kept.exited {
             state = .ended(code: kept.exitCode, signal: kept.exitSignal)
-        } else if kept.attached && !kept.heldBy.isEmpty && kept.heldBy != TerminalSession.deviceName {
-            state = .heldElsewhere(kept.heldBy)
+        } else if kept.attached && !kept.heldBy.isEmpty && !TerminalSession.holdsHere(kept) {
+            state = .heldElsewhere(TerminalSession.holder(of: kept))
         } else if Self.shells.contains(program) {
             state = .atPrompt(since: started)
         } else {
             state = .running(since: started)
         }
-        let (name, kind, colour) = place(destination)
+        let (name, look) = place(destination)
         return RunningShell(id: kept.keeperID, name: program.isEmpty ? "shell" : program, host: name,
-                            folder: TerminalHandle.tilde(kept.workingDirectory, home: home), state: state, preview: [], handle: nil,
-                            destination: destination, kept: kept, hostBoot: boot, kind: kind, colour: colour)
+                            folder: TerminalHandle.tilde(kept.workingDirectory, home: home), state: state, preview: kept.preview, handle: nil,
+                            destination: destination, kept: kept, hostBoot: boot, look: look)
     }
 
-    /// The host's name and tile: a saved host's, else as the user named it; this Mac for a local shell.
-    private func place(_ destination: SCDestination?) -> (String, HostKind, TileColour) {
-        guard let destination else { return ("this Mac", .macOS, .gray) }
-        if let host = connect.savedHost(destination) { return (host.title, host.shownKind, host.shownColour) }
-        return (ConnectModel.key(destination), .other, HostKind.other.colour)
+    /// The host's name and tile: a saved host's name, else the name or address it was reached by (an alias of
+    /// ~/.ssh/config, an IP address; not user@), with the kind it was seen to be; this Mac for a local shell.
+    private func place(_ destination: SCDestination?, seen: SeenSystem? = nil) -> (String, TileLook) {
+        let look = connect.look(of: destination, seen: seen)
+        guard let destination else { return ("this Mac", look) }
+        return (connect.savedHost(destination)?.title ?? destination.host, look)
     }
 
     /// When a pane's shell started, from its host's listing.

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  The dialogs and their words are Dialogs.swift's, the Mac's too (HostQuestions.swift). A question the core withdraws
 //  (its pane closed) leaves at once. What is typed goes to the core in the answer and is dropped with the dialog.
@@ -37,7 +37,7 @@ final class QuestionCenter {
 
     /// The dialog for the question shown (Dialogs.swift, design ROUND3.md §7), with the asking host's tile; answering it
     /// ends it, and the next question follows.
-    func dialog(tile: (String, TileColour)) -> DialogContent? {
+    func dialog(tile: TileLook) -> DialogContent? {
         guard let question = current else { return nil }
         return Dialogs.question(question, tile: tile) { [weak self] id, fill in
             guard let self else { return }

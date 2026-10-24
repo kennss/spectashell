@@ -1,13 +1,13 @@
 //
 //  @file        AppSync.swift
-//  @description What the app syncs through iCloud and how (Docs/DESIGN.md §6.7): the host book (ConnectModel), the
-//               snippets (SnippetsModel), the triggers (TriggersModel) and the core's trusted host keys with when and where each was trusted, handed
+//  @description What the app syncs through iCloud and how (Docs/DESIGN.md §6.7): the host book (ConnectModel) with the
+//               devices' listing keys, the snippets (SnippetsModel), the triggers (TriggersModel) and the core's trusted host keys with when and where each was trusted, handed
 //               to Sync's CloudSync as its source; another device's changes put back into them; the switch in
 //               Settings; and whether this build may reach iCloud at all.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  The trusted host keys are the core's (its known_hosts file); the app holds the list the core last sent. A key from
 //  another device is sent to the core and counted as trusted at once, until the core's answer to that request
@@ -147,6 +147,7 @@ final class AppSync: SyncSource {
             + triggers.book.triggers.map { .trigger($0) }
             + connect.book.forwards.map { .forward($0) }
             + connect.book.favourites.map { .favourite($0) }
+            + connect.book.listingKeys.map { .listingKey($0) }
     }
 
     func receive(changed: [SyncedItem], removed: [SyncedItem]) {
@@ -166,6 +167,8 @@ final class AppSync: SyncSource {
         var removedForwards: [UUID] = []
         var favourites: [SavedFavourite] = []
         var removedFavourites: [UUID] = []
+        var listingKeys: [DeviceListingKey] = []
+        var removedListingKeys: [String] = []
         for item in changed {
             switch item {
             case .host(let host): hosts.append(host)
@@ -178,6 +181,7 @@ final class AppSync: SyncSource {
             case .trigger(let trigger): changedTriggers.append(trigger)
             case .forward(let forward): forwards.append(forward)
             case .favourite(let favourite): favourites.append(favourite)
+            case .listingKey(let key): listingKeys.append(key)
             }
         }
         for item in removed {
@@ -190,6 +194,7 @@ final class AppSync: SyncSource {
             case .trigger(let trigger): removedTriggers.append(trigger.id)
             case .forward(let forward): removedForwards.append(forward.id)
             case .favourite(let favourite): removedFavourites.append(favourite.id)
+            case .listingKey(let key): removedListingKeys.append(key.deviceID)
             }
         }
         if !changedTriggers.isEmpty || !removedTriggers.isEmpty {
@@ -207,6 +212,9 @@ final class AppSync: SyncSource {
             connect.receive(hosts: hosts, removing: removedHosts, groups: groups, removingGroups: removedGroups,
                             choices: choices, forwards: forwards, removingForwards: removedForwards,
                             favourites: favourites, removingFavourites: removedFavourites)
+        }
+        if !listingKeys.isEmpty || !removedListingKeys.isEmpty {
+            connect.receive(listingKeys: listingKeys, removing: removedListingKeys)
         }
         if !toTrust.isEmpty {
             let id = takeRequest(trust: toTrust, forget: [])

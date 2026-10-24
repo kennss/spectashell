@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  The rules are the Mac's (TerminalWindowController), on a window of the app's own since iPadOS has no window tabs: a
 //  split goes beside the pane in use and opens on its host, over the same connection; the pane that closes gives the
@@ -119,11 +119,9 @@ final class WindowModel {
     }
 
     /// A tab's host tile: its pane in use's saved host, else the kind its system tells.
-    func tile(of tab: WindowTab) -> (String, TileColour) {
-        guard let destination = tab.focused?.destination else { return ("?", .gray) }
-        if let host = app.connect.savedHost(destination) { return (host.shownKind.letter(for: host.title), host.shownColour) }
-        let kind = HostKind(system: tab.focused?.hostSystem ?? "") ?? .other
-        return (kind.letter(for: destination.host), kind.colour)
+    func tile(of tab: WindowTab) -> TileLook {
+        guard let handle = tab.focused, let destination = handle.destination else { return .glyph("?", .gray) }
+        return app.connect.look(of: destination, seen: handle.seen)
     }
 
     /// A tab's marks: waiting, progress, working (TabMarks).
@@ -295,7 +293,9 @@ final class WindowModel {
 
     // MARK: Saving
 
-    /// Rebuilds the window from what was saved: each pane on a host attached again to its keeper there.
+    /// Rebuilds the window from what was saved — each pane on a host attached again to its keeper there — with Hosts in
+    /// front of its tabs: the app opens on Hosts, as the Mac does (Kennt, 2026-10-24; the iPad and iPhone opened on the
+    /// last tab, 2026-10-25).
     func restore(_ window: SavedWindow) {
         for savedTab in window.tabs {
             var back: [String: UInt64] = [:]
@@ -311,6 +311,7 @@ final class WindowModel {
             tabs.append(tab)
         }
         selected = min(window.selected, max(tabs.count - 1, 0))
+        showPage(.hosts)
     }
 
     /// The window as saved; nil when no pane of it can come back.

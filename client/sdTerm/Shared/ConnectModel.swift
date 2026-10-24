@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Taken out of ConnectView.swift on 2026-10-23, when the Hosts view (HostsView.swift, design round 3) replaced New
 //  Connection.
@@ -17,6 +17,10 @@
 //
 //  Whether a host's shells are kept running there (a keeper, §5.3) is asked the first time the host is connected to
 //  (keepShells) and kept in the book; the host's menu and editor change it.
+//
+//  The book also holds the listing key of each of the user's devices (§5.3), synced like the rest: this device puts its
+//  own there (`shareListingKeys`), and the session hands the core all of them, which it puts on a host whenever a key
+//  logs in there — so a shell started on the Mac is listed on the iPad with no Face ID (Kennt, 2026-10-25).
 //
 
 import Hosts
@@ -36,6 +40,10 @@ final class ConnectModel {
     @ObservationIgnored var onChange: (() -> Void)?
     /// Hosts left the book, here or on another device: what names them (snippets) forgets them.
     @ObservationIgnored var onHostsRemoved: (([UUID]) -> Void)?
+    /// The devices' listing keys changed, here or on another device: every one, for the core.
+    @ObservationIgnored var onListingKeys: (([String]) -> Void)?
+    /// This device's listing key as an authorized_keys line, once shared.
+    @ObservationIgnored private var ownListingKey: String?
     @ObservationIgnored private let store: HostBookStore
 
     init(store: HostBookStore) {
@@ -98,6 +106,43 @@ final class ConnectModel {
         for (host, choice) in choices { book.receiveKeepsShells(choice, on: host) }
         persist()
         if !removedHosts.isEmpty { onHostsRemoved?(removedHosts) }
+    }
+
+    // MARK: Listing keys
+
+    /// The listing keys of the user's devices, this one's among them, as authorized_keys lines.
+    var listingKeyLines: [String] { book.listingKeys.map(\.key) }
+
+    /// Puts this device's listing key in the book for the other devices, under the device's name as it changes, and
+    /// hands `session` every device's, now and at each change.
+    func shareListingKeys(_ session: TerminalSession) {
+        if let line = session.listingIdentity?.authorizedKeysLine {
+            ownListingKey = line
+            setOwnListingKey(name: TerminalSession.deviceName)
+            DeviceName.shared.observe { [weak self] name in self?.setOwnListingKey(name: name) }
+        }
+        onListingKeys = { [weak session] keys in session?.setListingKeys(keys) }
+        session.setListingKeys(listingKeyLines)
+    }
+
+    /// Listing keys another device added, changed or removed. This device's own, removed elsewhere, is put back: the
+    /// device is still here, and its shells would go unlisted on the others.
+    func receive(listingKeys: [DeviceListingKey], removing removedDevices: [String]) {
+        for key in listingKeys { book.receive(key) }
+        for device in removedDevices { book.removeListingKey(device) }
+        persist()
+        if removedDevices.contains(TerminalSession.deviceID) {
+            setOwnListingKey(name: TerminalSession.deviceName)
+        }
+        onListingKeys?(listingKeyLines)
+    }
+
+    private func setOwnListingKey(name: String) {
+        guard let ownListingKey,
+              book.setListingKey(deviceID: TerminalSession.deviceID, deviceName: name, key: ownListingKey) else { return }
+        persist()
+        onChange?()
+        onListingKeys?(listingKeyLines)
     }
 
     /// The user's choice of keeping shells running on the host `destination` goes to, nil when not made yet.
@@ -206,12 +251,30 @@ final class ConnectModel {
         }
     }
 
-    /// The system a saved host runs, seen on connecting to it: its kind follows when left automatic.
-    func noteSystem(_ system: String, of destination: SCDestination) {
-        guard let host = savedHost(destination), host.system != system else { return }
-        book.noteSystem(system, of: host.id)
+    /// What a host was seen to be on connecting to it (its system and platform): a saved host's kind follows when left
+    /// automatic; another's is remembered on this device, for its card and tabs.
+    func noteSystem(of handle: TerminalHandle) {
+        guard let destination = handle.destination, !handle.hostSystem.isEmpty else { return }
+        let seen = handle.seen
+        if let host = savedHost(destination) {
+            book.noteSystem(seen, of: host.id)
+            guard book[host.id] != host else { return }
+        } else {
+            guard book.noteSeen(seen, of: Self.key(destination)) else { return }
+        }
         persist()
         onChange?()
+    }
+
+    /// A host's tile: a saved host's kind and colour; another's as it was last seen (`seen`, a pane's, first), else
+    /// Other; this Mac's for no host. With the host's operating system, for its logo, when it is known.
+    func look(of destination: SCDestination?, seen: SeenSystem? = nil) -> TileLook {
+        guard let destination else { return TileLook(face: .kind(.macOS), colour: HostKind.macOS.colour, os: "macos") }
+        if let host = savedHost(destination) { return .of(host) }
+        let known = seen.flatMap { $0.os.isEmpty ? nil : $0 } ?? book.seen[Self.key(destination)]
+        let kind = known?.kind ?? seen?.kind ?? .other
+        let system = known?.system ?? seen?.system ?? ""
+        return TileLook(face: .kind(kind), colour: kind.colour, os: TileLook.os(known?.os ?? "", system: system))
     }
 
     func save(_ group: HostGroup) {

@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  Runs only when SDTERM_SNAPSHOT_DIR names a folder; each screen is drawn in an off-screen window, as AppKit draws it,
 //  and written there as a PNG. The app is these tests' host, which opens nothing of the user's (AppDelegate.isTestHost).
@@ -51,7 +51,7 @@ struct ScreenSnapshots {
     private static func elsewhere(_ name: String, host: String, folder: String, hours: Double) -> RunningShell {
         RunningShell(id: name + folder, name: name, host: host, folder: folder,
                      state: .atPrompt(since: Date.now.addingTimeInterval(-hours * 3600)), preview: [], handle: nil,
-                     destination: nil, kept: nil, hostBoot: "", kind: .macOS, colour: .gray)
+                     destination: nil, kept: nil, hostBoot: "", look: .kind(.macOS, .gray))
     }
 
     /// The design's sample snippets (ROUND3.md §3.1), the first two for gpu-box only.
@@ -209,8 +209,14 @@ struct ScreenSnapshots {
             try snapshot("host-editor", size: NSSize(width: 560, height: 760), dark: dark) {
                 HostEditorSheet(model: model, host: model.book.hosts[0], isNew: false, done: {})
             }
+            try snapshot("host-panel-new", size: NSSize(width: 380, height: 1000), dark: dark) {
+                HostEditorPanel(model: model, host: SavedHost(), isNew: true, connect: { _ in }, done: {})
+            }
+            try snapshot("host-panel-edit", size: NSSize(width: 380, height: 1000), dark: dark) {
+                HostEditorPanel(model: model, host: model.book.hosts[0], isNew: false, connect: { _ in }, done: {})
+            }
             try snapshot("dialog-keep", size: NSSize(width: 470, height: 400), dark: dark) {
-                SDDialog(content: Dialogs.keepShells(host: "gpu-box", account: "stan@100.88.12.4", tile: ("L", .hue(160)),
+                SDDialog(content: Dialogs.keepShells(host: "gpu-box", account: "stan@100.88.12.4", tile: .kind(.linux, .hue(160)),
                                                      answer: { _ in }), dismiss: {})
             }
             try snapshot("dialog-password", size: NSSize(width: 470, height: 260), dark: dark) {
@@ -219,7 +225,7 @@ struct ScreenSnapshots {
                     $0.host = "stan@db-replica"
                     $0.secret = SCSecretQuestion.with { $0.kind = .password }
                 }
-                SDDialog(content: Dialogs.question(q, tile: ("D", .hue(250)), answer: { _, _ in })!, dismiss: {})
+                SDDialog(content: Dialogs.question(q, tile: .kind(.database, .hue(250)), answer: { _, _ in })!, dismiss: {})
             }
         }
     }

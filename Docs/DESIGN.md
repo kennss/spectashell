@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-24
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-25
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -303,6 +303,15 @@ which no shell survives, the app asks and reopens (sdterm.md §2.3), with the Ma
   on macOS: keeper ids are 16 characters, and a home folder too long for them is an error the app
   shows, never a silent failure. It is the same folder a keeper uses when this Mac is reached as a
   host (§5.3), so a shell started here can be taken over from the iPhone over SSH to this Mac.
+- **A keeper whose socket or description was removed makes them again**, within 10 seconds
+  (`reachableEvery`) or at once on SIGUSR1, as tmux does with its socket; the folder too, the user's
+  own (0700). Without its socket no client can reach a keeper again, though it and its shell run on.
+  *Evidence (2026-10-24):* CleanMyMac, offering to remove the "leftovers" of an earlier build moved
+  to the Trash during an install, removed the whole `~/Library/Application Support/sdTerm` — the
+  same bundle id — and left three shells running that nothing could reach or list (its log: "Removed
+  resource … Application Support/sdTerm"). The engine's test
+  `TestAKeeperWhoseFolderWasRemovedIsReachedAgain` fails without it. SiliconDesk's keeper has the
+  same gap.
 - **The shell** is the user's login shell (from the user database, not `$SHELL`, which a GUI app
   does not get), started as a login shell with shell integration injected (SiliconDesk's
   `shellinteg`). The environment adds `TERM=xterm-256color`, `COLORTERM=truecolor`,
@@ -469,6 +478,38 @@ own small `main`:
   started in it, `list` gave the box's boot id, the output came back through `attach`, `Info`
   read `/proc` there, and Hangup left no keeper. In tests, the network dropping under a terminal
   brings it back with its screen (`TestAShellInAKeeperOnAHost`).
+
+**A device lists a host's kept shells with its listing key, which asks no one** (Kennt, 2026-10-25).
+Each device has a second key in its Secure Enclave, made without user presence, and puts it in a
+host's authorized_keys beside the device key whenever the device key logs in there, as
+`restrict,command="$HOME/.local/share/sdterm/current/sdterm-keeper list"`: OpenSSH runs that command
+whatever the key asks, and gives it no terminal, forwarding or files. A quiet listing with no
+connection to the host logs in with that key alone; a host that turns it down is not tried again in
+the run until the key is put there, since a login refused every half minute is what fail2ban bans an
+address for. `current` is the link the installer keeps to the build last put to use, and the keeper
+program's listing carries the login's home. *Evidence:* two iPads and a Mac listed 5, 7 and 7 shells
+(2026-10-25): the device key asks Face ID at every signature (§4.3), so a device listed only hosts
+it had a connection to. Termius, Prompt and the rest ask Face ID at every login with a Secure
+Enclave key and show only the device's own sessions; LocalAuthentication's reuse window is not sure
+to cover a Secure Enclave key's signature. *Turned down:* one Face ID at launch kept for listings (a
+connection dropped on sleep asks again), and the devices sharing what they listed through iCloud
+(the shells' last lines would leave the device). Someone with the device unlocked can read the
+shells' names and last lines with the key, which the app shows them anyway.
+
+**Every device's listing key goes on a host whenever any of them logs in there with a key**
+(Kennt, 2026-10-25). The listing keys' public halves sync through iCloud in the host book, one per
+device, and a login with the device key or one of the user's own (`~/.ssh/id_ed25519`, `id_rsa`)
+puts every one on the host that is not there yet, each restricted as above; keys that arrive
+while such a login is open go on over it at once, since iCloud brings them to the Mac minutes after
+launch and its connections outlive that (calidalab, 2026-10-25). So a shell started on the Mac is
+listed on the iPad, which has never logged in there with a key of its own. A device's
+own key, removed on another, is put back: the device is still there. *Evidence:* the M5 iPad listed
+no shell on the NAS (2026-10-25): its device key was not on the NAS, so neither was its listing
+key, and every other device logged in there with keys the iPad does not have. *Turned down:*
+listing keys put on only by the device that made them, which leaves a device without a key login to
+a host unable to list it. A listing key is found on a host by its key, not its line's second field
+(`sshc/installkey.go`): every listing line starts with the same options, so the second device's key
+was taken for the first's and never put on.
 
 ### 5.4 The iPad and iPhone in the background
 
@@ -753,14 +794,119 @@ colours only — tint for a shell alive in a keeper, amber for one waiting for t
 handoff and this document disagree on behaviour, this document wins. Settled with Kennt the same
 day, against the handoff's round 2:
 
-- **The Mac keeps the system's window tabs** (§6.1): its tabs carry a title, a small host tile in
-  it and a status dot as the accessory view; Hosts is an ordinary tab, closed like the others and
-  brought back from the sidebar or ⇧⌘K. *Turned down:* a tab strip of sdTerm's own on the Mac for
-  a pinned Hosts tab, which §6.1 turned down for the system tabs' sake.
-- **A Running card shows the last lines only of a shell open on this device.** A keeper holds
-  bytes, not a screen (§5.1); a shell held elsewhere shows what runs in it (`sdterm-keeper list`'s
-  program), its folder and how long it has run. *Turned down:* an emulator in every keeper to keep
-  its last screen, for one preview.
+- **The Mac keeps the system's window tabs** (§6.1): its tabs carry a title, a small host tile in it
+  and a status dot as the accessory view; Hosts is an ordinary tab, closed like the others and
+  brought back from the sidebar or ⇧⌘K. The app opens on it (Kennt, 2026-10-24): at launch it is the
+  first tab of the window in front, and in front, as the iPad's first tab is; with no shell to
+  restore it is the only one. The iPad and iPhone open on it too, their restored tabs behind it
+  (`WindowModel.restore`; they opened on the last tab in front, 2026-10-25). *Turned down:* a tab
+  strip of sdTerm's own on the Mac for a pinned Hosts tab, which §6.1 turned down for the system
+  tabs' sake.
+- **The Mac's sidebar size is SpectaShell's own setting** (Settings › Colours › Sidebar): Automatic
+  takes the system's (System Settings › Appearance › Sidebar icon size), read from AppKit — a source
+  list's row measured — and again when it changes; Small, Medium and Large are the system's sizes of
+  those names for SpectaShell alone. On macOS 27 they are 11 points in 24-point rows, 13 in 32 (the
+  system's default) and 15 in 40 (the iPad's own). The sidebar is drawn by sdTerm, so it followed no
+  setting and had 13 in 30, small beside the iPad (Kennt, 2026-10-24); the system's setting alone
+  would change every app's sidebar to make SpectaShell's larger, and SpectaShell's must change on
+  its own (Kennt, 2026-10-25).
+- **Every Running card shows its shell's last lines**, wherever the shell is open: a pane's here,
+  and elsewhere its keeper's, which draws the output with the engine's emulator (no history) and
+  writes the screen's last four lines into its description at most every 2 seconds when they changed
+  (KEEPER.md §4), read with the listing. *Decided (Kennt, 2026-10-25):* the cards were tall with a
+  screen for shells open on this device and short boxes for the rest, which read as two kinds of
+  thing; an emulator in every keeper had been turned down for this one preview, and its cost is the
+  emulator reading the output the program writes, which the app does for every open pane anyway. A
+  keeper started before it never has lines: its card is short wherever the shell is not open. A
+  shell is listed once, whichever name found its host: the book's "GPU Box" and ~/.ssh/config's
+  "gpu" are one machine, and the Mac listed each of its shells twice, 13 for 7 (2026-10-24); a
+  keeper is one by its id and its host's boot, under the book's name. Every device lists every host
+  whose shells the user keeps: with the connection it has there, else with its listing key (§5.3),
+  which asks no one; a host the listing key is not on yet, and that needs Face ID, is listed once a
+  pane has connected to it. A host leaves its group from its menu (Move to Group) or by being
+  dropped on the group page's way back, as it joins one by being dropped on the group.
+- **A host is edited in a panel beside the hosts** (the Mac, and the iPad at a regular width; a
+  sheet on the iPhone), as Termius edits one (Kennt, 2026-10-25: the sheet in front of everything
+  was the weaker way): the address first beside the host's tile, which follows what is typed;
+  General, SSH, Shells and Appearance in cards of fields with their icons; Save, and Connect, which
+  saves and opens the host. A new host's card shows among the hosts as it is typed. There is no
+  password field: a password is never kept (§5.2).
+- **A host's card continues the shell kept there**, rather than starting another (Kennt, 2026-10-25:
+  "the MacBook's lid closes, the work goes on on the iPad"): with one shell running there, its tap
+  brings that pane forward on this device or takes the shell over from the device that holds it, as
+  its Running card does; with several, it asks which to continue, or to start a new one; with none,
+  it opens a new shell. New Shell stays in the card's menu. A tap opened a new shell every time, and
+  the iPad, taking up the NAS where the Mac left it, started a second shell there beside the first.
+- **An ended shell is removed from Running by the user** (Kennt, 2026-10-25): its card says how it
+  ended and offers Remove (and the context menu, a swipe on the iPhone), which ends its keeper —
+  RemoveKept, logging in to the host as opening a shell there does, or on this Mac directly. A
+  keeper keeps an ended shell a day for someone to see its end (KEEPER.md §2); one the last device
+  left without seeing showed on every device as an orphan until it ran out (2026-10-25, on the GPU
+  box). The core removes only a shell that ended; one that still runs is closed from its pane.
+- **Each device has a name of the user's** (Settings › This Device; Kennt, 2026-10-25): the one
+  keepers are told hold their shells, the one on its key's line in hosts' authorized_keys, the one
+  at the sidebar's foot. Left empty, an iPad or iPhone takes its model's name ("iPad Pro 11-inch
+  (M5)", from Xcode's device types by `scripts/make-device-names.py`), a Mac its own. iPadOS tells
+  an app only "iPad"; the user's own device name needs an entitlement Apple grants on request, which
+  Kennt chose not to wait for. A new name reaches the core at once (SetDeviceName) and every keeper
+  attached from then on; a key's line on a host keeps the name it was put there with.
+- **A device tells keepers its id with its name**, and knows the shells it holds by the id
+  (`client_id`, KEEPER.md §3): iPadOS tells an app only "iPad" for its name, so each of two iPads
+  took the other's shells for its own and showed them "at prompt" (2026-10-25). The id is made once
+  and kept on the device; a shell held by another device of this one's name reads "on another iPad".
+  A keeper told no id, from before, is still known by the name.
+- **The Mac lists its own kept shells in Running**, from the keepers' folder (ListKept.here): no
+  login and nothing to ask, under "this Mac", and opened by adopting the keeper as a pane. A local
+  shell not open in a pane — one another device started through a host of the book that is this Mac,
+  whose keepers share the folder (§5.1) — was listed nowhere (2026-10-24). That host's listing finds
+  the same keepers, so this Mac's listing comes first, with its boot written as the keeper program
+  writes a host's (`core/internal/hostboot`; the app's `BootID` wrote the microseconds without their
+  leading zeros).
+- **A host's kind is what it is seen to be, beyond its system**: on connecting, besides `uname -s`,
+  SDCore runs a probe in sh (`platformProbe`, hosts.go) that names a container (`/.dockerenv`), a
+  NAS (Synology, QNAP, Unraid, OpenMediaVault, TrueNAS), a router (OpenWrt, EdgeOS, pfSense,
+  OPNsense), a Raspberry Pi (its board model), a GPU server (an NVIDIA device) or a cloud machine
+  (its firmware's vendor), in that order, and the kind follows it while the user leaves it
+  automatic. A host not in the book (~/.ssh/config's) is remembered as seen on this device.
+  *Evidence (2026-10-24):* the family NAS said only "Linux", so its tile said L, as the GPU box's
+  did; the probe names them "nas" and "gpu" over SSH. A kind a later build adds reads as automatic
+  in an earlier one, not as a host that cannot be read.
+- **A host's tile shows its kind's icon, in the kind's own colour**: macOS, Linux, GPU server, NAS,
+  router, container, Raspberry Pi, database, cloud, Windows and Other, drawn for sdTerm
+  (`scripts/make-host-icons.py`, into `HostIcons.xcassets`) as pictures of the things — a laptop, a
+  rack server, a graphics card, a box of drive bays, a router with antennas, a cube, a board with
+  pins, a cylinder, a cloud, a monitor, a prompt — never a brand's logo (Apple's guideline 5.2.5
+  forbids its own; the others are trademarks). No two kinds share a colour, and none is near the
+  tint's green, which the keeper badge and the running dot use. The tile had the kind's letter (L,
+  M, N…, or the host's first letter for Other), which no one could read (Kennt, 2026-10-25). On a
+  tile of 18 points or less (a tab's) the icon takes 62% of it, else 55%, so its inner lines do not
+  run together. A Running card shows its host's tile too, the shell's state as its badge.
+- **A host's tile shows its operating system's logo**, as Termius shows them (Kennt, 2026-10-25): a
+  host whose system has a logo has it as its whole tile, on the brand's colour, whatever its kind; a
+  host whose kind the user chose keeps that kind's icon and wears the logo as a badge at its top
+  right, and one whose system has no logo (Synology) keeps its kind's icon. A Mac seen before the
+  probe is known by `uname -s` alone. A first version kept the kind's icon for GPU servers and NAS
+  boxes, with the logo as a badge, and the logo was what Kennt looked for (2026-10-25). SDCore's
+  probe reads the system — /etc/os-release's ID, or a NAS or hypervisor system by its own files —
+  and the app keeps it with the host, synced. The logos are Simple Icons' (CC0 1.0, §8.1), kept in
+  `client/Icon/OS/`; CC0 frees the drawings, not the marks, which stay their owners' and are shown
+  only to say what a host runs. Apple's logo stands for macOS there too, at Kennt's word, though
+  Apple's guidelines keep its logo out of apps: if App Review objects, the macOS entry leaves the
+  table and the laptop alone shows a Mac. Synology's and QNAP's logos are their names written out,
+  unreadable in a badge, so those systems show none. Simple Icons writes an arc's flags run
+  together, which CoreSVG misreads, so the script spells every path out.
+- **A Running card is titled by its host**, its name or, for a host not in the book, the name or
+  address it was reached by; under it what runs there, unless it is the shell at its prompt, its
+  folder and how long it has run. Which server a shell is on matters more than that it runs bash
+  (Kennt, 2026-10-25).
+- **The Mac's pages carry the iPad's headers** (Kennt, 2026-10-25: "one with the iPad, which uses
+  the green"): Hosts has the search field that takes user@host and the green New Host button at its
+  top, as the iPad's has and as Termius puts its connect field first, and every other page its own
+  search and button; the Hosts tab's toolbar keeps only the sidebar's toggle, drawn in the green.
+  The toolbar's search and "+" had been the Mac's own way, which made the two apps look like two.
+- **The Mac's sidebar has the iPad's colour** (`side`), not the system's sidebar material the
+  handoff asked for, which took the desktop picture's colour and made the two apps look different
+  (Kennt, 2026-10-25).
 - **The screens round 2 did not draw** — the host editor with kinds and groups, snippets, keys,
   known hosts, port forwarding, history, the questions, the panes' states, Settings, the trial and
   purchase — are asked of the designer in `Docs/design_handoff_sdterm_app/ROUND3_REQUESTS.md`, and
@@ -1041,7 +1187,7 @@ did — it would ask for Face ID tab by tab, and leave the background tabs' mark
 
 | Synced | Stays on the device |
 |---|---|
-| Hosts: name, address, port, user, jump, kind, colour, group, whether a keeper may be put there | The device key, which cannot leave its Secure Enclave |
+| Hosts: name, address, port, user, jump, kind, colour, group, what each was seen to be (system, platform, operating system), whether a keeper may be put there | The device key, which cannot leave its Secure Enclave |
 | Groups: name, colour, the host to go through | Passwords and passphrases: never stored anywhere |
 | Snippets and triggers; saved port forwards; the file manager's favourite folders (§5.6) | The Mac's `~/.ssh/config` and `~/.ssh` keys: the Mac's files, read there, never uploaded |
 | Trusted host keys (public; once one device has checked a host, the others need not ask), with when and where each was trusted | Settings (fonts and sizes differ by device), windows and tabs |
@@ -1256,6 +1402,7 @@ Checked on 2026-10-23, for what §3 to §7 name:
 | `apple/swift-protobuf` | Apache 2.0 |
 | Sparkle 2 (Mac updates) | MIT; inside it bsdiff (BSD-2-Clause), sais-lite (MIT), orlp/ed25519 (zlib) |
 | D2Coding | SIL OFL 1.1 (font) |
+| Simple Icons 13.21.0, the systems' logos (`client/Icon/OS/`, 2026-10-25) | CC0 1.0 (public domain); the marks drawn stay their owners' trademarks |
 | SiliconDesk's code taken (§7) | Kennt's own: all 72 commits touching it are his, with no co-author or sign-off trailers from anyone else, so he may license it as he likes; its shell scripts follow kitty's injection technique, in code of their own |
 
 ### 8.2 Distribution

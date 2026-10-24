@@ -1,6 +1,6 @@
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-23
+// Created: 2026-10-14 · Last updated: 2026-10-25
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/DESIGN.md §3.1, §3.2). They are the
@@ -958,8 +958,14 @@ type KeptTerminal struct {
 	HeldBy   string `protobuf:"bytes,8,opt,name=held_by,json=heldBy,proto3" json:"held_by,omitempty"`
 	Attached bool   `protobuf:"varint,9,opt,name=attached,proto3" json:"attached,omitempty"`
 	// How the program ended, once exited: its code (-1 for a signal) and the signal's name.
-	ExitCode      int32  `protobuf:"varint,10,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
-	ExitSignal    string `protobuf:"bytes,11,opt,name=exit_signal,json=exitSignal,proto3" json:"exit_signal,omitempty"`
+	ExitCode   int32  `protobuf:"varint,10,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	ExitSignal string `protobuf:"bytes,11,opt,name=exit_signal,json=exitSignal,proto3" json:"exit_signal,omitempty"`
+	// The last lines of its screen, as its keeper draws them (KEEPER.md §4, `preview`); empty from a
+	// keeper before 2026-10-25.
+	Preview []string `protobuf:"bytes,12,rep,name=preview,proto3" json:"preview,omitempty"`
+	// Which device holds it (held_by names it), told apart from others of the same name; empty from
+	// a client before 2026-10-25.
+	HeldById      string `protobuf:"bytes,13,opt,name=held_by_id,json=heldById,proto3" json:"held_by_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1067,6 +1073,20 @@ func (x *KeptTerminal) GetExitCode() int32 {
 func (x *KeptTerminal) GetExitSignal() string {
 	if x != nil {
 		return x.ExitSignal
+	}
+	return ""
+}
+
+func (x *KeptTerminal) GetPreview() []string {
+	if x != nil {
+		return x.Preview
+	}
+	return nil
+}
+
+func (x *KeptTerminal) GetHeldById() string {
+	if x != nil {
+		return x.HeldById
 	}
 	return ""
 }
@@ -3271,7 +3291,7 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\btriggers\x18\x02 \x03(\v2\x1c.terminal.v1.TerminalTriggerR\btriggers\"7\n" +
 	"\x11TerminalTriggered\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04line\x18\x02 \x01(\tR\x04line\"\xd4\x02\n" +
+	"\x04line\x18\x02 \x01(\tR\x04line\"\x8c\x03\n" +
 	"\fKeptTerminal\x12\x1b\n" +
 	"\tkeeper_id\x18\x01 \x01(\tR\bkeeperId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12+\n" +
@@ -3285,7 +3305,10 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\texit_code\x18\n" +
 	" \x01(\x05R\bexitCode\x12\x1f\n" +
 	"\vexit_signal\x18\v \x01(\tR\n" +
-	"exitSignal\"Z\n" +
+	"exitSignal\x12\x18\n" +
+	"\apreview\x18\f \x03(\tR\apreview\x12\x1c\n" +
+	"\n" +
+	"held_by_id\x18\r \x01(\tR\bheldById\"Z\n" +
 	"\rTerminalWrite\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x12\n" +

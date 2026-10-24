@@ -1,0 +1,277 @@
+//
+//  @file        HostEditorPanel.swift
+//  @description New Host and Edit Host as a panel beside the hosts (the Mac, and the iPad at a regular width), as
+//               Termius edits a host (Kennt, 2026-10-25: the sheet in front of everything was the weaker way): the
+//               address first beside the host's tile, which follows what is typed, then General, SSH, Shells and
+//               Appearance in cards of fields with their icons, and Connect at the bottom, which saves and opens the
+//               host. The fields are HostEditorFields, which the iPhone's sheet (HostEditorSheet) shows too.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-25
+//  @lastUpdated 2026-10-25
+//
+//  No password field: a password is never kept (DESIGN.md §5.2) — it is asked when connecting, or this device's key
+//  logs in. The hosts beside the panel stay in view, a new host's card among them as it is typed (`onDraft`).
+//
+
+import Hosts
+import SDCoreBridge
+import SwiftUI
+
+/// The host editor's fields, in cards: the address with the host's tile, General, SSH, Shells, Appearance, and for a
+/// host already kept its trusted key and Remove Host.
+struct HostEditorFields: View {
+    let model: ConnectModel
+    @Binding var host: SavedHost
+    @Binding var keep: HostEditorSheet.KeepSetting
+    let original: SavedHost
+    let isNew: Bool
+    @Binding var removing: Bool
+    @FocusState private var addressFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            EditorCard(title: "Address") {
+                HStack(spacing: 12) {
+                    HostTile(look: .of(host), size: 40, radius: 11)
+                    EditorField(prompt: ConnectModel.needsUser ? "IP or host name" : "IP, host name or ~/.ssh/config name",
+                                text: $host.address)
+                        .focused($addressFocused)
+                }
+            }
+            EditorCard(title: "General") {
+                EditorField(icon: "tag", prompt: "Label (the address names it when empty)", text: $host.label)
+                EditorRow(icon: "square.grid.2x2", label: "Group") {
+                    Picker("", selection: $host.groupID) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(model.book.groups) { Text($0.name).tag(UUID?.some($0.id)) }
+                    }
+                    .labelsHidden().fixedSize()
+                }
+            }
+            EditorCard(title: "SSH") {
+                HStack(spacing: 8) {
+                    Text("SSH on").font(.system(size: EditorField.textSize, weight: .medium))
+                    EditorField(prompt: "22", text: portText).frame(width: 84)
+                    Text("port").font(.system(size: EditorField.textSize, weight: .medium))
+                    Spacer(minLength: 0)
+                }
+                EditorField(icon: "person", prompt: ConnectModel.needsUser ? "Username" : "Username (optional)",
+                            text: $host.user)
+                EditorField(icon: "point.3.connected.trianglepath.dotted", prompt: "Through: user@host:port, …",
+                            text: $host.jump, mono: true)
+                EditorRow(icon: "key.horizontal", label: "Agent Forwarding") {
+                    Toggle("", isOn: $host.forwardAgent).labelsHidden().toggleStyle(.switch)
+                }
+                if host.forwardAgent {
+                    Text("Anyone with root on this host can use your keys while you are connected.")
+                        .font(.system(size: 12)).foregroundStyle(SD.amber)
+                }
+                Text("Passwords are never kept: one is asked when you connect, or this device's key logs in.")
+                    .font(.system(size: 12)).foregroundStyle(SD.faint)
+            }
+            EditorCard(title: "Shells") {
+                Picker("", selection: $keep) {
+                    ForEach(HostEditorSheet.KeepSetting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                Text(keepFooter).font(.system(size: 12)).foregroundStyle(SD.faint)
+            }
+            EditorCard(title: "Appearance") {
+                EditorRow(icon: "square.on.square", label: "Kind") {
+                    Picker("", selection: $host.kind) {
+                        Text(host.system.isEmpty ? "Automatic"
+                             : "Automatic (\(HostKind(system: host.system, platform: host.platform)?.name ?? "Other"))")
+                            .tag(HostKind?.none)
+                        ForEach(HostKind.allCases, id: \.self) { Text($0.name).tag(HostKind?.some($0)) }
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                ColourSwatches(colour: Binding(get: { host.shownColour }, set: { host.colour = $0 }))
+                Text("Automatic is what the host is seen to be when it is connected to; its system's logo is its tile.")
+                    .font(.system(size: 12)).foregroundStyle(SD.faint)
+            }
+            if !isNew {
+                let keys = model.trustedKeys(of: original)
+                if !keys.isEmpty {
+                    EditorCard(title: "Trusted Host Key") {
+                        ForEach(keys, id: \.self) { key in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(KeyText.algorithm(key.key)).font(.system(size: EditorField.textSize))
+                                Text(KeyText.fingerprint(key.key)).font(.system(size: 11.5, design: .monospaced))
+                                    .foregroundStyle(SD.sub).textSelection(.enabled)
+                            }
+                        }
+                    }
+                }
+                Button { removing = true } label: {
+                    Text("Remove Host").font(.system(size: EditorField.textSize, weight: .medium)).foregroundStyle(SD.red)
+                        .frame(maxWidth: .infinity).frame(height: 40)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(SD.card))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .onAppear { if isNew { addressFocused = true } }
+    }
+
+    private var keepFooter: String {
+        switch keep {
+        case .ask: "Asked the first time you connect."
+        case .keep: "sdterm-keeper on the host keeps shells running when the connection drops or \(AppName.shown) leaves the screen."
+        case .plain: "A shell ends with its connection."
+        }
+    }
+
+    private var portText: Binding<String> {
+        Binding(get: { host.port == 0 ? "" : String(host.port) },
+                set: { host.port = Int(String($0.filter(\.isNumber).prefix(5))) ?? 0 })
+    }
+}
+
+/// A card of the editor: its title, then its fields.
+struct EditorCard<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 13, weight: .semibold))
+            content()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(SD.card))
+    }
+}
+
+/// A field of the editor: a rounded box with its icon and its prompt.
+struct EditorField: View {
+    var icon: String?
+    let prompt: String
+    @Binding var text: String
+    var mono = false
+
+    #if os(macOS)
+    static let textSize: CGFloat = 13
+    static let height: CGFloat = 34
+    #else
+    static let textSize: CGFloat = 15
+    static let height: CGFloat = 42
+    #endif
+
+    var body: some View {
+        HStack(spacing: 9) {
+            if let icon {
+                Image(systemName: icon).font(.system(size: Self.textSize - 1)).foregroundStyle(SD.faint).frame(width: 18)
+            }
+            TextField(prompt, text: $text)
+                .textFieldStyle(.plain)
+                .font(mono ? .system(size: Self.textSize - 1, design: .monospaced) : .system(size: Self.textSize))
+                .plainEntry()
+        }
+        .padding(.horizontal, 11)
+        .frame(height: Self.height)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(SD.field))
+    }
+}
+
+/// A row of the editor in a field's box: its icon and label, then its control at the right.
+struct EditorRow<Control: View>: View {
+    let icon: String
+    let label: String
+    @ViewBuilder var control: () -> Control
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon).font(.system(size: EditorField.textSize - 1)).foregroundStyle(SD.faint).frame(width: 18)
+            Text(label).font(.system(size: EditorField.textSize))
+            Spacer(minLength: 8)
+            control()
+        }
+        .padding(.horizontal, 11)
+        .frame(height: EditorField.height)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(SD.field))
+    }
+}
+
+/// The host editor beside the hosts: its fields, then Save and Connect.
+struct HostEditorPanel: View {
+    let model: ConnectModel
+    let original: SavedHost
+    let isNew: Bool
+    /// Each change to the host, for its card among the hosts while it is new.
+    var onDraft: (SavedHost) -> Void = { _ in }
+    /// Opens the host saved (Connect).
+    let connect: (SCDestination) -> Void
+    let done: () -> Void
+    @State private var host: SavedHost
+    @State private var keep: HostEditorSheet.KeepSetting
+    @State private var removing = false
+
+    static let width: CGFloat = 380
+
+    init(model: ConnectModel, host: SavedHost, isNew: Bool, onDraft: @escaping (SavedHost) -> Void = { _ in },
+         connect: @escaping (SCDestination) -> Void, done: @escaping () -> Void) {
+        self.model = model
+        self.original = host
+        self.isNew = isNew
+        self.onDraft = onDraft
+        self.connect = connect
+        self.done = done
+        _host = State(initialValue: host)
+        _keep = State(initialValue: HostEditorSheet.keepSetting(model, host))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(isNew ? "New Host" : "Edit Host").font(.system(size: 15, weight: .bold))
+                Spacer()
+                Button(action: done) {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(SD.sub)
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Close")
+            }
+            .padding(.horizontal, 16).frame(height: 52)
+            ScrollView {
+                HostEditorFields(model: model, host: $host, keep: $keep, original: original, isNew: isNew,
+                                 removing: $removing)
+                    .padding(.horizontal, 14).padding(.bottom, 14)
+            }
+            HStack(spacing: 10) {
+                Button("Save") { _ = store(); done() }
+                    .buttonStyle(.sdSecondary).disabled(!HostEditorSheet.canSave(host))
+                Button {
+                    let destination = store()
+                    done()
+                    connect(destination)
+                } label: {
+                    Text("Connect").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.sdPrimary).disabled(!HostEditorSheet.canSave(host))
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(14)
+        }
+        .frame(width: Self.width)
+        .background(SD.side)
+        .overlay(alignment: .leading) { Rectangle().fill(SD.sep).frame(width: 1) }
+        .onChange(of: host) { onDraft(host) }
+        .confirmationDialog("Remove \(original.title)?", isPresented: $removing, titleVisibility: .visible) {
+            Button("Remove Host", role: .destructive) {
+                model.remove(original.id)
+                done()
+            }
+        } message: {
+            Text("It is removed on all your devices. Shells running there keep running.")
+        }
+    }
+
+    private func store() -> SCDestination {
+        HostEditorSheet.store(host, original: original, isNew: isNew, keep: keep, model: model)
+    }
+}

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  A saved window is a tab group: its tabs in the group's order, the one in front, and the group's frame. A saved pane
 //  is named by its shell's keeper; on the next launch each pane whose keeper is still there is attached to it again,
@@ -27,6 +27,9 @@
 //  Codex ran, the command that resumes its conversation typed at the first prompt, run only when the user presses
 //  Return (sdterm.md §2.3; Kennt, 2026-10-22: ask, then reopen; a coding agent must not start working on its own).
 //  Not Now keeps them saved and asks again at the next launch; Don't Reopen forgets them.
+//
+//  The app opens on Hosts (Kennt, 2026-10-24): the Hosts tab is the first of the window in front, and in front; with no
+//  shell to restore it is the only tab, and a new shell is a ⌘T away.
 //
 
 import AppKit
@@ -71,9 +74,9 @@ final class TerminalWindows {
         self.store = LayoutStore(url: AppFolders.support.appendingPathComponent("layout.json"))
     }
 
-    /// Shows the Hosts tab on `page`: brought to the front where it is, else added beside `window` (or in a window of
-    /// its own).
-    func show(_ page: SidebarDestination, besides window: NSWindow?) {
+    /// Shows the Hosts tab on `page`: brought to the front where it is, else added beside `window` — its first tab when
+    /// `first`, as at launch — or in a window of its own.
+    func show(_ page: SidebarDestination, besides window: NSWindow?, first: Bool = false) {
         session.listHosts()
         if let existing = hosts, let existingWindow = existing.window {
             existing.show(page)
@@ -87,8 +90,13 @@ final class TerminalWindows {
         hosts = controller
         guard let new = controller.window else { return }
         if let window = window ?? NSApp.keyWindow, window.tabbingIdentifier == new.tabbingIdentifier {
-            window.addTabbedWindow(new, ordered: .above)
+            if first, let leftmost = window.tabGroup?.windows.first {
+                leftmost.addTabbedWindow(new, ordered: .below)
+            } else {
+                window.addTabbedWindow(new, ordered: .above)
+            }
             new.makeKeyAndOrderFront(nil)
+            if first { controller.openSidebar() } // the app opens on Hosts with its sidebar
         } else {
             new.center()
             controller.showWindow(nil)
@@ -164,10 +172,22 @@ final class TerminalWindows {
         changed()
     }
 
+    /// A window attached to a shell kept on this Mac, taking it over from whoever holds it (another device, through a
+    /// host of the book that is this Mac), as a tab beside `window`.
+    func adoptLocal(_ kept: TKKeptTerminal, besides window: NSWindow?) {
+        let handle = session.openLocal(adopt: kept.keeperID)
+        handle.savedDirectory = kept.workingDirectory
+        let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
+        show(controller, besides: window)
+        changed()
+    }
+
     /// Rebuilds the windows saved last time from the shells still in their keepers (`kept`, by keeper id); every other
-    /// kept shell gets a window of its own; with no shell at all, a new one opens.
+    /// kept shell gets a window of its own. Then the Hosts tab comes first and in front (Kennt, 2026-10-24: the app
+    /// opens on Hosts, as the iPad's first tab is), beside the shells, or alone when there are none.
     func restore(kept: [TKKeptTerminal]) {
         let saved = store.load()
+        var lastFront: NSWindow?
         var waiting = Set(kept.filter { !$0.exited }.map(\.keeperID))
         let boot = BootID.current
         for window in saved.windows {
@@ -208,16 +228,18 @@ final class TerminalWindows {
                 if index <= window.selected { front = new }
             }
             (front ?? first)?.makeKeyAndOrderFront(nil)
+            lastFront = front ?? first ?? lastFront
         }
         for keeper in kept.map(\.keeperID) where waiting.contains(keeper) {
             let handle = session.openLocal(adopt: keeper)
             let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
             show(controller, besides: nil)
+            lastFront = lastFront ?? controller.window
         }
         if !pending.isEmpty {
             offerReopen()
         }
-        if controllers.isEmpty { openNew() }
+        show(.hosts, besides: lastFront, first: true)
         changed()
     }
 

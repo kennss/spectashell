@@ -1,13 +1,15 @@
 // keepers_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-24
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: terminals in keepers on hosts (hosts.go, Docs/DESIGN.md §5.3), driven as the app drives
 // them against the test SSH server, whose commands run on this machine: the keeper is put on the
 // host and a shell started in it; the network drops and the terminal connects again by itself,
 // its screen back from the keeper; the host's kept shells are listed, and another terminal adopting
 // one takes it over from the first, as another device does; Close hangs the keeper up; and a keeper
-// to adopt that is gone is reported, with the host's restart.
+// to adopt that is gone is reported, with the host's restart; an ended shell is removed; the
+// listing key lists a host with no one asked; and listing keys that arrive later go on a host
+// connected to.
 
 //go:build unix
 
@@ -15,10 +17,17 @@ package bus
 
 import (
 	"compress/gzip"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -115,8 +124,9 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	if kept.GetHostHome() != strings.TrimRight(box.Home, "/") || opened.GetHostHome() != kept.GetHostHome() {
 		t.Fatalf("host home: listed %q, opened %q, want %q", kept.GetHostHome(), opened.GetHostHome(), box.Home)
 	}
-	// It says who holds it — this device, by the name Start gave — that it is attached, and since when.
-	if k := kept.GetKept()[0]; k.GetHeldBy() != "Test Mac" || !k.GetAttached() || k.GetStarted() == 0 {
+	// It says who holds it — this device, by the name and id Start gave — that it is attached, and since when.
+	if k := kept.GetKept()[0]; k.GetHeldBy() != "Test Mac" || k.GetHeldById() != "test-mac-id" || !k.GetAttached() ||
+		k.GetStarted() == 0 {
 		t.Fatalf("held by %q, attached %v, started %d", k.GetHeldBy(), k.GetAttached(), k.GetStarted())
 	}
 	// Another device adopts it: the first terminal is taken over, the shell carries on in the second.
@@ -153,4 +163,197 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	a.find("open_failed", func(m *cpb.CoreToApp) bool {
 		return m.GetEvent().GetTerminalId() == 2 && m.GetEvent().GetOpenFailed() != ""
 	})
+}
+
+// The listing key: a device logging in with a key puts its listing key on the host, and the other
+// devices' synced to it (SetListingKeys), each restricted to listing the keepers; from then on another
+// device of the user's lists the host with its own listing key alone — no one asked, no other key
+// used — though it never logged in there itself.
+func TestTheListingKeyListsAHostWithNoOneAsked(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	first := newApp(t)
+	first.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	first.listing, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	devicePub, _ := ssh.NewPublicKey(&first.device.PublicKey)
+	// The host holds the device key (the user put it there), not the listing key yet.
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	keepers := hostKeepers(t, "test-build")
+	first.startWithSSHAndKeepers(box, box, keepers, "test-build")
+	deviceSigns := first.signs()
+	// The other device's listing key, synced to this one.
+	otherListing, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	otherPub, _ := ssh.NewPublicKey(&otherListing.PublicKey)
+	otherLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(otherPub))) + " SpectaShell listing on the other"
+	first.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetListingKeys{SetListingKeys: &cpb.SetListingKeys{Keys: []string{otherLine}}}})
+	// The host's key known, as iCloud brings it to every device.
+	os.WriteFile(first.knownHosts, []byte(knownhosts.Line([]string{knownhosts.Normalize(box.Addr)},
+		box.HostKeys[0].PublicKey())+"\n"), 0o600)
+
+	// Quietly at first, the listing key not there: turned down, and not tried again in this run.
+	first.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListKept{ListKept: &cpb.ListKept{RequestId: 1, Quiet: true,
+		Destination: &cpb.Destination{Host: "box"}}}})
+	if kept := first.find("KeptOnHost 1", func(m *cpb.CoreToApp) bool { return m.GetKeptOnHost().GetRequestId() == 1 }).GetKeptOnHost(); kept.GetError() == "" {
+		t.Fatalf("listed with no key the host takes: %v", kept)
+	}
+	host := "u@box:" + strconv.Itoa(box.Port()) // the hop's label: the config's alias
+	first.core.mu.Lock()
+	refused := first.core.listingRefused[host]
+	first.core.mu.Unlock()
+	if !refused {
+		t.Fatalf("the listing key's refusal by %s was not remembered", host)
+	}
+
+	// A shell in a keeper there, the device key signing: the listing key goes on the host beside it.
+	first.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}}}})
+	opened := first.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
+	first.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "echo listed-$((6*7))\n"}}}})
+	first.waitScreen(1, "listed-42")
+	if deviceSigns.Load() == 0 {
+		t.Fatal("the device key did not sign")
+	}
+	listingPub, _ := ssh.NewPublicKey(&first.listing.PublicKey)
+	waitListingLine(t, box.Home, listingPub)
+	waitListingLine(t, box.Home, otherPub)
+
+	// The other device — its own device key, which the host does not hold, and its own listing key —
+	// with the host's key known (iCloud syncs it): listed with its listing key, no question asked.
+	second := newApp(t)
+	second.listing = otherListing
+	second.startWithSSHAndKeepers(box, box, keepers, "test-build")
+	known, _ := os.ReadFile(first.knownHosts)
+	os.WriteFile(second.knownHosts, known, 0o600)
+	secondDeviceSigns := second.signs()
+	// Not the first app's own connection: the second core has none, so this is a login of its own.
+	deadline := time.Now().Add(5 * time.Second)
+	for id := uint64(10); ; id++ {
+		second.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListKept{ListKept: &cpb.ListKept{RequestId: id, Quiet: true,
+			Destination: &cpb.Destination{Host: "box"}}}})
+		kept := second.find("KeptOnHost", func(m *cpb.CoreToApp) bool { return m.GetKeptOnHost().GetRequestId() == id }).GetKeptOnHost()
+		if kept.GetError() != "" {
+			t.Fatalf("listing with the listing key: %v", kept.GetError())
+		}
+		if len(kept.GetKept()) != 1 || kept.GetKept()[0].GetKeeperId() != opened.GetKeeperId() ||
+			kept.GetHostHome() != strings.TrimRight(box.Home, "/") || kept.GetHostBoot() == "" {
+			t.Fatalf("KeptOnHost = %v", kept)
+		}
+		if slices.Contains(kept.GetKept()[0].GetPreview(), "listed-42") {
+			break // its last lines too, once its keeper has written them
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no preview: %q", kept.GetKept()[0].GetPreview())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if n := secondDeviceSigns.Load(); n != 0 {
+		t.Fatalf("the device key signed %d times for a listing", n)
+	}
+	for _, m := range second.messages {
+		if q := m.GetQuestion(); q != nil && q.GetSign() == nil {
+			t.Fatalf("asked %v for a listing", q)
+		}
+	}
+}
+
+// The listing keys of other devices that arrive after a key logged in to a host (iCloud brings
+// them when it does, minutes after launch on the Mac) go on it over the connection already there,
+// with no new login: the Mac's connection to a host outlived the keys' arrival, and the iPad's
+// listing key never went on (2026-10-25).
+func TestListingKeysThatArriveLaterGoOnAHostConnectedTo(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	a := newApp(t)
+	a.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	a.listing, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	devicePub, _ := ssh.NewPublicKey(&a.device.PublicKey)
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
+	signs := a.signs()
+	os.WriteFile(a.knownHosts, []byte(knownhosts.Line([]string{knownhosts.Normalize(box.Addr)},
+		box.HostKeys[0].PublicKey())+"\n"), 0o600)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}}}})
+	a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 })
+	listingPub, _ := ssh.NewPublicKey(&a.listing.PublicKey)
+	waitListingLine(t, box.Home, listingPub)
+	logins := signs.Load()
+
+	other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	otherPub, _ := ssh.NewPublicKey(&other.PublicKey)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetListingKeys{SetListingKeys: &cpb.SetListingKeys{
+		Keys: []string{strings.TrimSpace(string(ssh.MarshalAuthorizedKey(otherPub))) + " SpectaShell listing on the other"}}}})
+	waitListingLine(t, box.Home, otherPub)
+	if n := signs.Load(); n != logins {
+		t.Fatalf("the device key signed %d more times: a new login, not the connection there", n-logins)
+	}
+}
+
+// waitListingLine waits for key's restricted line in the authorized_keys of the host whose home
+// is home: the core puts it there in the background after a login.
+func waitListingLine(t *testing.T, home string, key ssh.PublicKey) {
+	t.Helper()
+	authorized := filepath.Join(home, ".ssh", "authorized_keys")
+	blob := strings.Fields(string(ssh.MarshalAuthorizedKey(key)))[1]
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		b, _ := os.ReadFile(authorized)
+		if line := lineWith(string(b), blob); line != "" {
+			if !strings.HasPrefix(line, `restrict,command="$HOME/.local/share/sdterm/current/sdterm-keeper list" `) {
+				t.Fatalf("a listing key's line: %q", line)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("a listing key was not put on the host:\n%s", b)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// lineWith is the line of text holding field, or "".
+func lineWith(text, field string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if slices.Contains(strings.Fields(line), field) {
+			return line
+		}
+	}
+	return ""
+}
+
+// An ended shell on a host is removed: its keeper there ended, logging in as opening a shell does.
+func TestAnEndedShellOnAHostIsRemoved(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	a := newApp(t)
+	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}}}})
+	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
+	id := a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened().GetKeeperId()
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "exit 0\n"}}}})
+	deadline := time.Now().Add(5 * time.Second)
+	for !slices.ContainsFunc(keeper.List(runtimeDir), func(d keeper.Description) bool { return d.KeeperID == id && d.Exited }) {
+		if time.Now().After(deadline) {
+			t.Fatal("the shell did not end")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_RemoveKept{RemoveKept: &cpb.RemoveKept{RequestId: 5, KeeperId: id,
+		Destination: &cpb.Destination{Host: "box", Keeper: true}}}})
+	if got := a.find("KeptRemoved", func(m *cpb.CoreToApp) bool { return m.GetKeptRemoved().GetRequestId() == 5 }).GetKeptRemoved(); got.GetError() != "" {
+		t.Fatalf("not removed: %s", got.GetError())
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for len(keeper.List(runtimeDir)) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the keeper runs on: %+v", keeper.List(runtimeDir))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }

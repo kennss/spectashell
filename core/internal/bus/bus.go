@@ -1,6 +1,6 @@
 // bus.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-24
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: SDCore's message layer (Docs/DESIGN.md §4.2): it reads the app's messages (AppToCore),
 // runs the terminals they ask for on the engine, and sends back their frames and events
@@ -104,6 +104,12 @@ type Core struct {
 	fileHosts map[*sshc.Client]*fileHost
 	hostNames map[*sshc.Client]*hostFactsRead
 	transfers map[uint64]context.CancelFunc
+	// The listing key (hosts.go), by host as Hop.Label names it: hosts it was put on in this run,
+	// and hosts that turned it down, not tried again until it is put there.
+	listingPut     map[string]string // by host: the keys put there in this run, their blobs joined
+	listingRefused map[string]bool
+	// The listing keys of the user's other devices (SetListingKeys), put beside this device's own.
+	listingKeys []string
 	// The ports of hosts opened here (forwards.go), by the app's id.
 	forwards map[uint64]*forward
 	// The file manager's changes, counts and searches running (folders.go, lookups.go), by the
@@ -133,7 +139,7 @@ func New(out func([]byte)) *Core {
 		environment: os.Environ(), connecting: map[uint64]*connecting{}, questions: map[uint64]chan *cpb.Answer{},
 		remotes: map[uint64]*remote{}, hostKeepers: map[*sshc.Client]*hostKeeper{},
 		hostOf: map[uint64]*cpb.Destination{}, fileHosts: map[*sshc.Client]*fileHost{},
-		hostNames: map[*sshc.Client]*hostFactsRead{},
+		hostNames: map[*sshc.Client]*hostFactsRead{}, listingPut: map[string]string{}, listingRefused: map[string]bool{},
 		transfers: map[uint64]context.CancelFunc{}, forwards: map[uint64]*forward{},
 		fileOps: map[uint64]context.CancelFunc{}, nameTaken: map[uint64]chan *cpb.AnswerNameTaken{},
 		thumbnailSlots: make(chan struct{}, thumbnailsAtOnce)}
@@ -276,6 +282,30 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		go c.checkConnections()
 	case *cpb.AppToCore_ListKept:
 		go c.onListKept(k.ListKept)
+	case *cpb.AppToCore_RemoveKept:
+		go c.onRemoveKept(k.RemoveKept)
+	case *cpb.AppToCore_SetListingKeys:
+		c.mu.Lock()
+		c.listingKeys = append([]string(nil), k.SetListingKeys.GetKeys()...)
+		start := c.start
+		c.mu.Unlock()
+		// Keys that arrive while a key's login is open on a host go on it now, not at its next
+		// login: iCloud brings them minutes after launch on the Mac, whose connections outlive that.
+		if start != nil {
+			for _, client := range c.pool.Clients() {
+				if client.Login.SignedWithKey() {
+					go c.putListingKey(client, start)
+				}
+			}
+		}
+	case *cpb.AppToCore_SetDeviceName:
+		c.mu.Lock()
+		if c.start != nil {
+			start := proto.CloneOf(c.start)
+			start.DeviceName = k.SetDeviceName.GetName()
+			c.start = start
+		}
+		c.mu.Unlock()
 	case *cpb.AppToCore_TrustHostKeys:
 		c.onTrustHostKeys(k.TrustHostKeys)
 	case *cpb.AppToCore_Upload:
@@ -423,7 +453,7 @@ func (c *Core) onStart(s *cpb.Start) {
 func keptTerminal(d keeper.Description, program string) *pb.KeptTerminal {
 	k := &pb.KeptTerminal{KeeperId: d.KeeperID, Title: d.Meta.Title, WorkingDirectory: d.Meta.Directory,
 		Exited: d.Exited, RestorationId: d.Meta.RestorationID, Program: program, Started: d.Started,
-		HeldBy: d.Meta.Client, Attached: d.Attached}
+		HeldBy: d.Meta.Client, HeldById: d.Meta.ClientID, Attached: d.Attached, Preview: d.Preview}
 	if d.Exit != nil {
 		k.ExitCode, k.ExitSignal = int32(d.Exit.Code), d.Exit.Signal
 	}
@@ -563,6 +593,7 @@ func (c *Core) attach(id uint64, a attachment) {
 		Name:     start.GetAppName(),
 		Hostname: a.host.name,
 		Client:   start.GetDeviceName(),
+		ClientID: start.GetDeviceId(),
 		OnChange: changed,
 		OnExit: func(code int, signal string) {
 			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Exited{Exited: &pb.TerminalExited{
@@ -642,7 +673,8 @@ func (c *Core) attach(id uint64, a attachment) {
 		old.host.Detach()
 	}
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Opened{Opened: &cpb.Opened{TerminalId: id, KeeperId: keeperID,
-		HostBoot: a.hostBoot, HostSystem: a.host.system, HostHome: a.host.home}}})
+		HostBoot: a.hostBoot, HostSystem: a.host.system, HostHome: a.host.home,
+		HostPlatform: a.host.platform, HostOs: a.host.os}}})
 	p := termhost.NewPacer(t.host, id, func(f *pb.TerminalFrame) {
 		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Frame{Frame: f}})
 	})

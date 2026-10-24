@@ -1,6 +1,6 @@
 // protocol.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-23
+// Created: 2026-10-14 · Last updated: 2026-10-25
 //
 // Purpose: the keeper protocol (Docs/KEEPER.md) — how a client talks to the keeper process that
 // holds a terminal program. It is version 1 forever: any later build must be able to talk to a
@@ -92,6 +92,10 @@ type Meta struct {
 	// Client names the device that attached last ("Kennt's MacBook Pro"), as it told the keeper
 	// (sdTerm, added 2026-10-23); Description.Attached says whether it still is.
 	Client string `json:"client,omitempty"`
+	// ClientID tells that device apart from others of the same name (sdTerm, added 2026-10-25):
+	// two iPads both say "iPad", since iPadOS gives an app no other name for its device, and each
+	// took a shell the other held for its own.
+	ClientID string `json:"client_id,omitempty"`
 }
 
 // Server is what a keeper remembers of the web app's server it holds.
@@ -106,7 +110,8 @@ type Server struct {
 var ErrTakenOver = errors.New("keeper: taken over by another client")
 
 // Description is what a keeper writes beside its socket (<id>.json, mode 0600) when it starts,
-// when its Meta changes and when its program ends, and removes when it ends: what a client lists
+// when its Meta changes, when its program ends and, at most every previewEvery, when its screen's
+// last lines change, and removes when it ends: what a client lists
 // without connecting, since connecting takes a keeper over (Docs/KEEPER.md).
 type Description struct {
 	Version  int    `json:"version"`
@@ -124,6 +129,11 @@ type Description struct {
 	// the program ended, once it has (added 2026-10-23; absent from earlier keepers).
 	Attached bool  `json:"attached,omitempty"`
 	Exit     *Exit `json:"exit,omitempty"`
+	// Preview is the last lines of the terminal's screen, at most previewLines, its blank ones at
+	// the bottom left out and each line's trailing spaces, as the keeper's own emulator draws the
+	// output (sdTerm, added 2026-10-25; absent from earlier keepers): what a device that has not
+	// opened the shell shows of it.
+	Preview []string `json:"preview,omitempty"`
 }
 
 // Info is what runs in the shell, as the keeper reads it beside it (Docs/DESIGN.md §5.3; the

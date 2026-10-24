@@ -1,6 +1,6 @@
 // termhost.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-23
+// Created: 2026-10-14 · Last updated: 2026-10-25
 //
 // Purpose: one live terminal — a program reached through a Link (link.go), the emulator that models
 // its screen (package term), and the plumbing between them (Docs/DESIGN.md §3, §5).
@@ -56,7 +56,9 @@ const maxPendingInput = 4 << 20
 type Config struct {
 	// Client is this device's name, told to the link's keeper (keeper.Meta.Client) so whoever
 	// lists it later knows who holds it; empty: nothing is told.
-	Client       string
+	Client string
+	// ClientID tells this device apart from others of its name (keeper.Meta.ClientID).
+	ClientID     string
 	HistoryLimit int
 	// Colors answer the program's colour queries (term.Colors).
 	Colors term.Colors
@@ -120,9 +122,9 @@ func Attach(link Link, info LinkInfo, cfg Config) *Terminal {
 		cols, rows = term.DefaultColumns, term.DefaultRows
 	}
 	t := &Terminal{link: link, info: info, replaying: true, meta: info.Meta}
-	if cfg.Client != "" && t.meta.Client != cfg.Client {
+	if cfg.Client != "" && (t.meta.Client != cfg.Client || t.meta.ClientID != cfg.ClientID) {
 		// The keeper says who holds it from now on (a link without a keeper ignores it).
-		t.meta.Client = cfg.Client
+		t.meta.Client, t.meta.ClientID = cfg.Client, cfg.ClientID
 		_ = link.SetMeta(t.meta)
 	}
 	t.inCond = sync.NewCond(&t.inMu)

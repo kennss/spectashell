@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  The list is read with the keepers' descriptions, so listing takes nothing over; opening one does, and the pane that
 //  held it says another device took it (with Take Back). Listing may log in (it is asked for), unlike the Hosts view's
@@ -21,9 +21,9 @@ import TerminalKit
 struct KeptShellsView: View {
     let destination: SCDestination
     let session: TerminalSession
-    /// The host's name and tile.
+    /// The host's name, and its tile, whose colour its shells' tiles take.
     var hostName = ""
-    var tile: (String, TileColour) = ("$", HostKind.other.colour)
+    var tile = TileLook.kind(.other, HostKind.other.colour)
     /// Opens a kept shell: the keeper's id and the host's boot.
     let open: (SCDestination, TKKeptTerminal, String) -> Void
     let done: () -> Void
@@ -77,9 +77,9 @@ struct KeptShellsView: View {
         } label: {
             HStack(spacing: 11) {
                 if kept.exited {
-                    HostTile(letter: "■", colour: .gray, size: 30, radius: 8)
+                    HostTile(glyph: "■", colour: .gray, size: 30, radius: 8)
                 } else {
-                    HostTile(letter: "$", colour: tile.1, size: 30, radius: 8)
+                    HostTile(glyph: "$", colour: tile.colour, size: 30, radius: 8)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(program(kept)).font(.system(size: FormRow<EmptyView>.textSize)).lineLimit(1)
@@ -109,13 +109,13 @@ struct KeptShellsView: View {
     }
 
     private func isHere(_ kept: TKKeptTerminal) -> Bool {
-        kept.attached && kept.heldBy == TerminalSession.deviceName
+        TerminalSession.holdsHere(kept)
     }
 
     private func state(_ kept: TKKeptTerminal) -> String {
         if kept.exited { return kept.exitSignal.isEmpty ? "exit \(kept.exitCode)" : kept.exitSignal }
         if isHere(kept) { return "open here" }
-        if kept.attached && !kept.heldBy.isEmpty { return "on \(kept.heldBy)" }
+        if kept.attached && !kept.heldBy.isEmpty { return "on \(TerminalSession.holder(of: kept))" }
         return ["bash", "zsh", "fish", "sh", "-bash", "-zsh"].contains(kept.program) ? "at prompt" : ""
     }
 }

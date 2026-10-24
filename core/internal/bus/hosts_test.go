@@ -1,6 +1,6 @@
 // hosts_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: terminals on hosts driven as the app drives them (hosts.go), against the test SSH server
 // (sshtest): a host from ~/.ssh/config opened, its key asked about, its password asked, the device
@@ -16,10 +16,12 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,13 +48,21 @@ func (a *app) startWithSSHAndKeepers(box, wall *sshtest.Server, keepers, build s
 	config := fmt.Sprintf("Host box\n    HostName 127.0.0.1\n    Port %d\n    User u\n"+
 		"Host wall\n    HostName 127.0.0.1\n    Port %d\n    User w\nHost *\n    IdentityAgent none\n", box.Port(), wall.Port())
 	os.WriteFile(filepath.Join(sshDir, "config"), []byte(config), 0o600)
-	device, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	pub, _ := ssh.NewPublicKey(&device.PublicKey)
+	if a.device == nil {
+		a.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	}
+	a.knownHosts = filepath.Join(home, "known_hosts")
+	pub, _ := ssh.NewPublicKey(&a.device.PublicKey)
 	deviceLine = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " sdTerm on test"
+	listingLine := ""
+	if a.listing != nil {
+		lpub, _ := ssh.NewPublicKey(&a.listing.PublicKey)
+		listingLine = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(lpub))) + " SpectaShell listing on test"
+	}
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Start{Start: &cpb.Start{
 		AppName: "sdTerm", AppVersion: "0.0-test", PreferredLanguages: []string{"en-KR"},
-		SshDir: sshDir, KnownHosts: filepath.Join(home, "known_hosts"), DeviceKey: deviceLine,
-		HostKeepers: keepers, Build: build, DeviceName: "Test Mac",
+		SshDir: sshDir, KnownHosts: a.knownHosts, DeviceKey: deviceLine, ListingKey: listingLine,
+		HostKeepers: keepers, Build: build, DeviceName: "Test Mac", DeviceId: "test-mac-id",
 	}}})
 	a.find("Ready", func(m *cpb.CoreToApp) bool { return m.GetReady() != nil })
 	return deviceLine
@@ -91,6 +101,52 @@ func (a *app) countQuestions() int {
 		}
 	}
 	return n
+}
+
+// signs answers every SignQuestion with the app's keys, as the app does: the device key's with its
+// signature, counted in deviceSigns; the listing key's too. It runs until the test ends.
+func (a *app) signs() (deviceSigns *atomic.Int32) {
+	deviceSigns = &atomic.Int32{}
+	done := make(chan struct{})
+	a.t.Cleanup(func() { close(done) })
+	go func() {
+		answered := map[uint64]bool{}
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
+			a.mu.Lock()
+			var asked []*cpb.Question
+			for _, m := range a.messages {
+				if q := m.GetQuestion(); q.GetSign() != nil && !answered[q.GetId()] {
+					answered[q.GetId()] = true
+					asked = append(asked, q)
+				}
+			}
+			a.mu.Unlock()
+			for _, q := range asked {
+				key := a.device
+				if q.GetSign().GetListing() {
+					key = a.listing
+				} else {
+					deviceSigns.Add(1)
+				}
+				digest := sha256.Sum256(q.GetSign().GetData())
+				r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
+				if err != nil {
+					a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Cancel{Cancel: true}})
+					continue
+				}
+				raw := make([]byte, 64)
+				r.FillBytes(raw[:32])
+				s.FillBytes(raw[32:])
+				a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Signature{Signature: raw}})
+			}
+		}
+	}()
+	return deviceSigns
 }
 
 func (a *app) answer(id uint64, answer *cpb.Answer) {
