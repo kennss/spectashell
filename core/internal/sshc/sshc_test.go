@@ -84,6 +84,9 @@ func (p *prompter) Secret(_ context.Context, _ string, q Secret) (string, error)
 // SignWithDeviceKey signs as the app does with CryptoKit: SHA-256, P-256, raw r and s.
 func (p *prompter) SignWithDeviceKey(_ context.Context, _ string, data []byte) ([]byte, error) {
 	p.note("sign")
+	if p.device == nil {
+		return nil, ErrCancelled // the owner turned Face ID down
+	}
 	sum := sha256.Sum256(data)
 	r, s, err := ecdsa.Sign(rand.Reader, p.device, sum[:])
 	if err != nil {
@@ -329,6 +332,42 @@ func TestACodeAfterAKey(t *testing.T) {
 	}
 }
 
+// A host that takes the device key and a password: the owner turning the device key's signature
+// down stops the login, rather than x/crypto going on to the password — whose login the app then
+// offered to put the device key on, though the host had it (the M5 iPad, 2026-10-24).
+func TestADeviceKeyTurnedDownStopsTheLogin(t *testing.T) {
+	device, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	devicePub, _ := ssh.NewPublicKey(&device.PublicKey)
+	s := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Password: "pw"}).Start(t)
+	d := &Dialer{KnownHosts: &KnownHosts{}, Keys: Keys{Device: devicePub}}
+	p := &prompter{trust: true, secrets: map[string]string{"password": "pw"}}
+	_, err := d.Dial(ctx(t), []Hop{hopTo(s, "u")}, p)
+	if !errors.Is(err, ErrCancelled) {
+		t.Fatalf("Dial = %v", err)
+	}
+	if got := strings.Join(p.questions(), ","); got != "hostkey,sign" {
+		t.Fatalf("asked %s", got)
+	}
+}
+
+// A key file's passphrase turned down stops the login the same way.
+func TestAPassphraseTurnedDownStopsTheLogin(t *testing.T) {
+	dir := t.TempDir()
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	pub := writeKey(t, dir, "id_ecdsa", key, "secret")
+	s := (&sshtest.Server{Keys: []ssh.PublicKey{pub}, Password: "pw"}).Start(t)
+	hop := hopTo(s, "u")
+	hop.IdentityFiles = []string{filepath.Join(dir, "id_ecdsa")}
+	p := &prompter{trust: true, secrets: map[string]string{"password": "pw"}}
+	_, err := (&Dialer{KnownHosts: &KnownHosts{}}).Dial(ctx(t), []Hop{hop}, p)
+	if !errors.Is(err, ErrCancelled) {
+		t.Fatalf("Dial = %v", err)
+	}
+	if got := strings.Join(p.questions(), ","); got != "hostkey,passphrase:id_ecdsa" {
+		t.Fatalf("asked %s", got)
+	}
+}
+
 func TestAPasswordLoginThenTheDeviceKey(t *testing.T) {
 	s := (&sshtest.Server{Password: "pw"}).Start(t)
 	device, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -349,10 +388,19 @@ func TestAPasswordLoginThenTheDeviceKey(t *testing.T) {
 	if err := InstallKey(c, line, []string{"OLDBLOB"}); err != nil {
 		t.Fatal(err)
 	}
-	c.Close()
 	got, _ := os.ReadFile(filepath.Join(s.Home, ".ssh", "authorized_keys"))
 	if string(got) != "ssh-rsa KEEP other\n"+line+"\n" {
 		t.Fatalf("authorized_keys:\n%s", got)
+	}
+	// The same key under another comment (sdTerm's, before the app was SpectaShell) is not added
+	// twice: it is the key that is looked for, not the line.
+	renamed := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(devicePub))) + " SpectaShell on test"
+	if err := InstallKey(c, renamed, nil); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if again, _ := os.ReadFile(filepath.Join(s.Home, ".ssh", "authorized_keys")); string(again) != string(got) {
+		t.Fatalf("the key was added again:\n%s", again)
 	}
 	// The next login is the device key's, with no password.
 	p.mu.Lock()

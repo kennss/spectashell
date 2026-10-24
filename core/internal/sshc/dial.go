@@ -1,6 +1,6 @@
 // dial.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
 // Purpose: one SSH connection along a route (Docs/DESIGN.md §5.2): each hop reached over the one
 // before it (a direct-tcpip channel, as ProxyJump does), the first over TCP or a ProxyCommand, each
@@ -114,6 +114,9 @@ func (d *Dialer) Dial(ctx context.Context, hops []Hop, p Prompter) (*Client, err
 			conn.Close()
 			if ctx.Err() != nil {
 				return fail(ctx.Err())
+			}
+			if stopped := login.stoppedBy(); stopped != nil {
+				err = stopped // a key the host took could not sign (auth.go)
 			}
 			return fail(loginError(hop, err))
 		}

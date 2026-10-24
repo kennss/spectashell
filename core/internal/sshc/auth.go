@@ -1,6 +1,6 @@
 // auth.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
 // Purpose: logging in to a host (Docs/DESIGN.md §5.2), in OpenSSH's order: what the host allows
 // with "none" (Tailscale SSH), the agent's keys, the key files, this device's key, then
@@ -11,9 +11,13 @@
 //   passphrase is asked, and the device key's owner asked (Face ID, in the app), only for a key the
 //   host takes (lazySigner, deviceSigner): a key file is read for its public key alone — the .pub beside it, else
 //   the public half an OpenSSH key keeps unencrypted — and decrypted when it must sign.
-// - A key signing fails the login, it does not move on to the next key: x/crypto stops at a
-//   signer's error. So a passphrase turned down (Cancel) stops the connection, which is what the
-//   question says; a wrong passphrase is asked again, up to three times.
+// - A key the host takes that cannot sign — its passphrase turned down (Cancel), the device key's
+//   owner check turned down or failed — stops the login (Login.stop): x/crypto (v0.58) counts a
+//   signer's error as that method failing and goes on to keyboard-interactive and password, so
+//   the user was asked a password for a host that holds the key, and then offered to put the
+//   device key there (the M5 iPad, 2026-10-24). The password and keyboard-interactive methods
+//   answer with the stop, asking nothing, and Dial returns it. A wrong passphrase is asked again,
+//   up to three times.
 // - RSA keys sign with rsa-sha2-512 or -256 when the host lists them (server-sig-algs), else
 //   ssh-rsa: the signers say which they can (ssh.MultiAlgorithmSigner).
 // - The device key's signature comes from the app as P-256's raw r and s (CryptoKit's
@@ -78,6 +82,24 @@ type Login struct {
 	keySigned bool
 	// A password or a keyboard-interactive answer was typed.
 	typed bool
+	// Why a key the host took could not sign: the login stops with it.
+	stopped error
+}
+
+// stop ends the login with err: the methods after the key's answer with it, asking nothing.
+func (l *Login) stop(err error) {
+	l.mu.Lock()
+	if l.stopped == nil {
+		l.stopped = err
+	}
+	l.mu.Unlock()
+}
+
+// stoppedBy is why the login stopped; nil while it goes on.
+func (l *Login) stoppedBy() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.stopped
 }
 
 // TypedOnly says the host was logged in to with something typed and no key.
@@ -136,6 +158,9 @@ func authMethods(ctx context.Context, hop Hop, keys Keys, p Prompter, login *Log
 		return out, nil
 	}
 	challenge := func(name, instruction string, questions []string, echos []bool) ([]string, error) {
+		if err := login.stoppedBy(); err != nil {
+			return nil, err
+		}
 		answers := make([]string, len(questions))
 		for i, q := range questions {
 			a, err := p.Secret(ctx, label, Secret{Kind: SecretPrompt, Prompt: q, Echo: echos[i], Name: name,
@@ -151,6 +176,9 @@ func authMethods(ctx context.Context, hop Hop, keys Keys, p Prompter, login *Log
 		return answers, nil
 	}
 	password := func() (string, error) {
+		if err := login.stoppedBy(); err != nil {
+			return "", err
+		}
 		s, err := p.Secret(ctx, label, Secret{Kind: SecretPassword, Prompt: label + "'s password"})
 		if err == nil {
 			login.mark(false, true)
@@ -249,6 +277,7 @@ func (s *lazySigner) SignWithAlgorithm(rand io.Reader, data []byte, algorithm st
 	if s.signer == nil {
 		signer, err := s.unlock()
 		if err != nil {
+			s.login.stop(err)
 			return nil, err
 		}
 		s.signer = signer
@@ -280,6 +309,7 @@ func (s *deviceSigner) Sign(rand io.Reader, data []byte) (*ssh.Signature, error)
 func (s *deviceSigner) SignWithAlgorithm(_ io.Reader, data []byte, _ string) (*ssh.Signature, error) {
 	raw, err := s.sign(data)
 	if err != nil {
+		s.login.stop(err)
 		return nil, err
 	}
 	sig, err := deviceSignature(s.public, raw)
