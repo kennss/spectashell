@@ -1,10 +1,11 @@
 // files.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
-// Purpose: files between this device and a terminal's host (Docs/DESIGN.md §5.5) — Upload into the
-// user's Downloads there, Download to a file the app names, CancelTransfer, and FindRemotePaths for
-// the paths a pane underlines — over the connection the terminal uses (core/internal/files).
+// Purpose: files between this device and a host (Docs/DESIGN.md §5.5, §5.6) — Upload into the
+// user's Downloads there (a terminal's) or a folder the file manager names, Download to a file the
+// app names, CancelTransfer, and FindRemotePaths for the paths a pane underlines — over the
+// connection the terminal uses, or the file manager's to the host (core/internal/files).
 //
 // Notes:
 // - A transfer runs on a goroutine of its own and reports Transfer: RUNNING at most every
@@ -47,11 +48,15 @@ type fileHost struct {
 	err  error
 }
 
-// hostFiles is the files of terminal id's host, over its connection — made when dial is set and
-// there is none — and the release of that connection.
-func (c *Core) hostFiles(ctx context.Context, id uint64, dial bool) (*files.Host, func(), error) {
+// filesOn is the files of a host, over its connection — made when dial is set and there is none —
+// and the release of that connection: terminal id's host when id is not 0 (its questions asked in
+// its name), else d's (the file manager's, its questions asked of no terminal).
+func (c *Core) filesOn(ctx context.Context, d *cpb.Destination, id uint64, dial bool) (*files.Host, func(), error) {
 	c.mu.Lock()
-	d, start := c.hostOf[id], c.start
+	start := c.start
+	if id != 0 {
+		d = c.hostOf[id]
+	}
 	c.mu.Unlock()
 	if d == nil || start == nil {
 		return nil, nil, errors.New("the terminal is not on a host")
@@ -159,18 +164,22 @@ func (c *Core) onUpload(u *cpb.Upload) {
 			size = fi.Size()
 		}
 		progress(0, size)
-		h, release, err := c.hostFiles(ctx, u.GetTerminalId(), true)
+		h, release, err := c.filesOn(ctx, u.GetDestination(), u.GetTerminalId(), true)
 		if err != nil {
 			return "", err
 		}
 		defer release()
-		return h.Upload(ctx, h.Downloads, u.GetName(), f, func(n int64) { progress(n, size) })
+		dir := h.Downloads
+		if u.GetDirectory() != "" {
+			dir = h.Expand(u.GetDirectory())
+		}
+		return h.Upload(ctx, dir, u.GetName(), f, func(n int64) { progress(n, size) })
 	})
 }
 
 func (c *Core) onDownload(d *cpb.Download) {
 	c.transfer(d.GetTransferId(), func(ctx context.Context, progress func(int64, int64)) (string, error) {
-		h, release, err := c.hostFiles(ctx, d.GetTerminalId(), true)
+		h, release, err := c.filesOn(ctx, d.GetDestination(), d.GetTerminalId(), true)
 		if err != nil {
 			return "", err
 		}
@@ -207,7 +216,7 @@ func (c *Core) onCancelTransfer(t *cpb.CancelTransfer) {
 func (c *Core) onFindRemotePaths(f *cpb.FindRemotePaths) {
 	answer := &cpb.RemotePaths{RequestId: f.GetRequestId(), Paths: make([]string, len(f.GetPaths()))}
 	defer func() { c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_RemotePaths{RemotePaths: answer}}) }()
-	h, release, err := c.hostFiles(c.ctx, f.GetTerminalId(), false)
+	h, release, err := c.filesOn(c.ctx, nil, f.GetTerminalId(), false)
 	if err != nil {
 		return
 	}

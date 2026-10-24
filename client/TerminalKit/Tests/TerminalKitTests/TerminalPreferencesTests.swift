@@ -11,7 +11,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-15
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalPreferencesTests.swift on 2026-10-23.
 //
@@ -109,13 +109,15 @@ import Testing
     #expect(!TerminalFonts.isAvailable(.file(name: "gone.ttf")) && TerminalFonts.isAvailable(.d2Coding))
 }
 
-/// The iPad's key row (TerminalKeyRow.swift): the defaults until a choice is stored, the keys always in palette order,
-/// a row with no keys kept as such, and the menu buttons told from the keys.
+/// The iPad's key row (TerminalKeyRow.swift): the defaults until a choice is stored — the design's row, ⌨ esc tab ctrl
+/// ↑ ↓ ← → { } | ~ / - (README §4) — the keys always in palette order, a row with no keys kept as such, and the menu
+/// buttons told from the keys.
 @Test func theKeyRowKeepsThePalettesOrder() {
     #expect(TerminalRowKey.resolved(nil) == TerminalRowKey.defaults && TerminalRowKey.resolved("") == TerminalRowKey.defaults)
-    #expect(TerminalRowKey.defaults.prefix(7).map(\.rawValue) == ["esc", "tab", "ctrl", "up", "down", "left", "right"])
-    let stored = TerminalRowKey.stored([.snippets, .pipe, .escape])
-    #expect(TerminalRowKey.resolved(stored) == [.escape, .pipe, .snippets])
+    #expect(TerminalRowKey.defaults == [.keyboard, .escape, .tab, .control, .up, .down, .left, .right, .snippets, .pipe,
+                                        .tilde, .slash, .dash])
+    let stored = TerminalRowKey.stored([.pipe, .snippets, .escape])
+    #expect(TerminalRowKey.resolved(stored) == [.escape, .snippets, .pipe])
     #expect(TerminalRowKey.resolved(TerminalRowKey.stored([])) == [])
     #expect(TerminalRowKey.resolved("esc,bogus,^C") == [.escape, .controlC])
     #expect(TerminalRowKey.snippets.opensMenu && TerminalRowKey.hosts.opensMenu && !TerminalRowKey.escape.opensMenu)

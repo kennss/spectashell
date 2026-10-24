@@ -12,7 +12,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalUIView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/DESIGN.md §6.1), when
@@ -83,6 +83,11 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     private var rowWithKeyboard = false
     /// Whether the key row was shown when the input views were last loaded (rowVisible).
     private var rowShown = false
+    /// The key row's look (setKeyRowStyle).
+    private var rowStyle = TerminalKeyRowStyle()
+    /// ⌨ put the on-screen keyboard away; the empty input view that keeps it away (inputView).
+    private var softKeyboardAway = false
+    private let noKeyboard = UIView(frame: .zero)
     /// The key row's alt is latched for the next key (ctrl's is controlLatched).
     private var altLatched = false
     private var editMenu: UIEditMenuInteraction?
@@ -191,7 +196,11 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     override func resignFirstResponder() -> Bool {
         commitComposition()
         let ok = super.resignFirstResponder()
-        if ok { core.setFocused(false) }
+        if ok {
+            core.setFocused(false)
+            // The next time the view takes the keyboard, it comes with its on-screen keyboard.
+            softKeyboardAway = false
+        }
         return ok
     }
 
@@ -264,17 +273,39 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
         }
     }
 
+    /// The key row's look (the engine's user's, TerminalKeyRowStyle); a change makes the row again.
+    func setKeyRowStyle(_ style: TerminalKeyRowStyle) {
+        guard style != rowStyle else { return }
+        rowStyle = style
+        guard accessory != nil else { return }
+        accessory = nil
+        if isFirstResponder { reloadInputViews() }
+    }
+
+    /// ⌨ put the on-screen keyboard away: the view's input is then an empty view, so the keyboard goes and the key row
+    /// stays, docked at the bottom, while the view keeps the keyboard's focus (a hardware keyboard still types).
+    override var inputView: UIView? { softKeyboardAway ? noKeyboard : nil }
+
+    /// Shows or puts away the on-screen keyboard (⌨, a tap on the terminal).
+    private func setSoftKeyboardAway(_ away: Bool) {
+        guard away != softKeyboardAway else { return }
+        softKeyboardAway = away
+        accessory?.setKeyboardShown(!away)
+        if isFirstResponder { reloadInputViews() }
+    }
+
     override var inputAccessoryView: UIView? {
         guard rowVisible else { return nil }
         if accessory == nil {
             accessory = TerminalKeyRowBar(
-                keys: rowKeys,
+                keys: rowKeys, style: rowStyle,
                 onKey: { [weak self] key in self?.rowKey(key) },
                 repeatStart: { [weak self] key in self?.startRepeating { [weak self] in self?.rowKey(key) } },
                 repeatEnd: { [weak self] in self?.stopRepeating() },
                 menu: { [weak self] key in self?.core.rowMenu(key) ?? [] },
                 opens: { [weak self] key in self?.core.rowOpens(key) })
         }
+        accessory?.setKeyboardShown(!softKeyboardAway)
         return accessory
     }
 
@@ -624,6 +655,8 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
                          text: String(key.rawValue.last!).lowercased())
         case .pipe, .tilde, .slash, .dash, .backtick:
             insertText(key.rawValue)
+        case .keyboard:
+            setSoftKeyboardAway(!softKeyboardAway)
         case .snippets, .hosts:
             break // their buttons open menus
         default:
@@ -635,6 +668,8 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         if !isFirstResponder { _ = becomeFirstResponder() }
+        // A tap brings back the on-screen keyboard ⌨ put away, as tapping a text view brings it up.
+        setSoftKeyboardAway(false)
         // Command-tap (a hardware keyboard) opens a link.
         if g.modifierFlags.contains(.command), core.openLink(at: g.location(in: self)) { return }
         core.clearSelection()

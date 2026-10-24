@@ -10,7 +10,7 @@
 
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md
@@ -296,6 +296,103 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .stopForward(newValue)}
   }
 
+  /// A folder of a host, for the file manager (DESIGN.md §5.6); answered with Folder. Connects
+  /// when no connection to the host is there, asking what a connection asks (no terminal's).
+  public var listFolder: SCListFolder {
+    get {
+      if case .listFolder(let v)? = kind {return v}
+      return SCListFolder()
+    }
+    set {kind = .listFolder(newValue)}
+  }
+
+  /// Change a host's files: a new folder, a rename, Move to Trash, a copy or a move; answered with
+  /// FileOpDone. Copies and moves run on the host (cp, mv), so a large one never travels here.
+  public var fileOp: SCFileOp {
+    get {
+      if case .fileOp(let v)? = kind {return v}
+      return SCFileOp()
+    }
+    set {kind = .fileOp(newValue)}
+  }
+
+  /// Stop a FileOp (FileOpDone follows, saying what was done before it stopped), a GetInfo's
+  /// count or a SearchFiles, by its request id.
+  public var cancelFileOp: SCCancelFileOp {
+    get {
+      if case .cancelFileOp(let v)? = kind {return v}
+      return SCCancelFileOp()
+    }
+    set {kind = .cancelFileOp(newValue)}
+  }
+
+  /// The user's answer to NameTaken.
+  public var answerNameTaken: SCAnswerNameTaken {
+    get {
+      if case .answerNameTaken(let v)? = kind {return v}
+      return SCAnswerNameTaken()
+    }
+    set {kind = .answerNameTaken(newValue)}
+  }
+
+  /// An item's owner, group and last change, and a folder's size counted below it; answered with
+  /// Info, again as the count grows.
+  public var getInfo: SCGetInfo {
+    get {
+      if case .getInfo(let v)? = kind {return v}
+      return SCGetInfo()
+    }
+    set {kind = .getInfo(newValue)}
+  }
+
+  /// The items whose names hold a text, in a folder and the folders below it; answered with Found
+  /// as they are found.
+  public var searchFiles: SCSearchFiles {
+    get {
+      if case .searchFiles(let v)? = kind {return v}
+      return SCSearchFiles()
+    }
+    set {kind = .searchFiles(newValue)}
+  }
+
+  /// The user's folders, the disks and the Trash of a host, for the file manager's sidebar;
+  /// answered with Places.
+  public var listPlaces: SCListPlaces {
+    get {
+      if case .listPlaces(let v)? = kind {return v}
+      return SCListPlaces()
+    }
+    set {kind = .listPlaces(newValue)}
+  }
+
+  /// A small picture of a file of a host, for the icon view; answered with Thumbnail.
+  public var makeThumbnail: SCMakeThumbnail {
+    get {
+      if case .makeThumbnail(let v)? = kind {return v}
+      return SCMakeThumbnail()
+    }
+    set {kind = .makeThumbnail(newValue)}
+  }
+
+  /// Part of a file of a host, for the file manager's text viewer; answered with FileText.
+  public var readFile: SCReadFile {
+    get {
+      if case .readFile(let v)? = kind {return v}
+      return SCReadFile()
+    }
+    set {kind = .readFile(newValue)}
+  }
+
+  /// A text file of a host saved from the viewer, unless it changed since it was read; answered
+  /// with FileWritten.
+  public var writeFile: SCWriteFile {
+    get {
+      if case .writeFile(let v)? = kind {return v}
+      return SCWriteFile()
+    }
+    set {kind = .writeFile(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -360,10 +457,494 @@ public nonisolated struct SCAppToCore: Sendable {
     /// again when it stops. Stop it with StopForward.
     case startForward(SCStartForward)
     case stopForward(SCStopForward)
+    /// A folder of a host, for the file manager (DESIGN.md §5.6); answered with Folder. Connects
+    /// when no connection to the host is there, asking what a connection asks (no terminal's).
+    case listFolder(SCListFolder)
+    /// Change a host's files: a new folder, a rename, Move to Trash, a copy or a move; answered with
+    /// FileOpDone. Copies and moves run on the host (cp, mv), so a large one never travels here.
+    case fileOp(SCFileOp)
+    /// Stop a FileOp (FileOpDone follows, saying what was done before it stopped), a GetInfo's
+    /// count or a SearchFiles, by its request id.
+    case cancelFileOp(SCCancelFileOp)
+    /// The user's answer to NameTaken.
+    case answerNameTaken(SCAnswerNameTaken)
+    /// An item's owner, group and last change, and a folder's size counted below it; answered with
+    /// Info, again as the count grows.
+    case getInfo(SCGetInfo)
+    /// The items whose names hold a text, in a folder and the folders below it; answered with Found
+    /// as they are found.
+    case searchFiles(SCSearchFiles)
+    /// The user's folders, the disks and the Trash of a host, for the file manager's sidebar;
+    /// answered with Places.
+    case listPlaces(SCListPlaces)
+    /// A small picture of a file of a host, for the icon view; answered with Thumbnail.
+    case makeThumbnail(SCMakeThumbnail)
+    /// Part of a file of a host, for the file manager's text viewer; answered with FileText.
+    case readFile(SCReadFile)
+    /// A text file of a host saved from the viewer, unless it changed since it was read; answered
+    /// with FileWritten.
+    case writeFile(SCWriteFile)
 
   }
 
   public init() {}
+}
+
+/// A folder of a host (the file manager, DESIGN.md §5.6).
+public nonisolated struct SCListFolder: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  /// An absolute path; "~" or "~/…" from the user's home there; empty: the home.
+  public var path: String = String()
+
+  /// The folder's modification time the app holds (Folder.modified): while it is still that, the
+  /// answer says unchanged and lists nothing, so a folder shown can be asked again every few
+  /// seconds for what other programs add to it (ComfyUI's outputs).
+  public var unlessModified: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
+}
+
+/// What is in a folder of a host.
+public nonisolated struct SCFileEntry: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var name: String = String()
+
+  /// A folder, or a link to one.
+  public var folder: Bool = false
+
+  /// A symbolic link: what it names, and whether that is gone.
+  public var link: Bool = false
+
+  public var linkTarget: String = String()
+
+  public var broken: Bool = false
+
+  /// Bytes, and the last change (Unix seconds); a link's are its target's.
+  public var size: Int64 = 0
+
+  public var modified: Int64 = 0
+
+  /// Permission bits, as chmod takes them (0755).
+  public var mode: UInt32 = 0
+
+  /// The folder holding it, where the answer is not one folder's (Found, Info, NameTaken).
+  public var dir: String = String()
+
+  /// In the Trash (Folder.trash): where it was, from its Trash Info (empty when the host keeps
+  /// none, as a Mac's Trash), and when it was put there (Unix seconds, the host's local time read as
+  /// UTC; 0 when not known).
+  public var trashedFrom: String = String()
+
+  public var trashedAt: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCFileOp: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  public var kind: SCFileOp.Kind = .unspecified
+
+  public var paths: [String] = []
+
+  public var target: String = String()
+
+  /// Each item's exact new path, in place of target (COPY, MOVE, PUT_BACK): an undo puts items back
+  /// where they were. A path taken is refused, never replaced; its folder is made when gone.
+  public var exact: [String] = []
+
+  public var conflict: SCFileOp.Conflict = .unspecified
+
+  /// KIND_SET_MODE's permission bits.
+  public var mode: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum Kind: SwiftProtobuf.Enum, Swift.CaseIterable {
+    public typealias RawValue = Int
+    case unspecified // = 0
+
+    /// A folder named target in paths[0].
+    case newFolder // = 1
+
+    /// paths[0] renamed to target, in its folder.
+    case rename // = 2
+
+    /// paths moved into the user's freedesktop.org Trash (DESIGN.md §5.6).
+    case trash // = 3
+
+    /// paths copied, or moved, into the folder target (a move within one disk is a rename).
+    case copy // = 4
+    case move // = 5
+
+    /// paths into the folder target as the Finder drops them: moved within one disk, copied from
+    /// another, the original kept (DESIGN.md §5.6).
+    case place // = 6
+
+    /// Items in the Trash put back where they were — their Trash Info's path, or exact — their
+    /// folder made again when gone, their Trash Info removed.
+    case putBack // = 7
+
+    /// Items in the Trash deleted for good; an item outside the Trash is refused.
+    case delete // = 8
+
+    /// Everything in the Trash deleted for good.
+    case emptyTrash // = 9
+
+    /// paths[0]'s permission bits set to mode.
+    case setMode // = 10
+
+    /// paths, all in one folder, put in one zip archive there named target (".zip" added; a name
+    /// taken numbered).
+    case compress // = 11
+
+    /// paths[0], a zip or tar archive, taken apart beside it: an archive of one item gives that
+    /// item, one of several a folder named after the archive.
+    case extract // = 12
+    case UNRECOGNIZED(Int)
+
+    public init() {
+      self = .unspecified
+    }
+
+    public init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unspecified
+      case 1: self = .newFolder
+      case 2: self = .rename
+      case 3: self = .trash
+      case 4: self = .copy
+      case 5: self = .move
+      case 6: self = .place
+      case 7: self = .putBack
+      case 8: self = .delete
+      case 9: self = .emptyTrash
+      case 10: self = .setMode
+      case 11: self = .compress
+      case 12: self = .extract
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    public var rawValue: Int {
+      switch self {
+      case .unspecified: return 0
+      case .newFolder: return 1
+      case .rename: return 2
+      case .trash: return 3
+      case .copy: return 4
+      case .move: return 5
+      case .place: return 6
+      case .putBack: return 7
+      case .delete: return 8
+      case .emptyTrash: return 9
+      case .setMode: return 10
+      case .compress: return 11
+      case .extract: return 12
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    public static let allCases: [SCFileOp.Kind] = [
+      .unspecified,
+      .newFolder,
+      .rename,
+      .trash,
+      .copy,
+      .move,
+      .place,
+      .putBack,
+      .delete,
+      .emptyTrash,
+      .setMode,
+      .compress,
+      .extract,
+    ]
+
+  }
+
+  /// What a name taken in the target folder does (COPY, MOVE, PLACE, PUT_BACK). A copy into its
+  /// own folder (Duplicate) never asks: it is "name 2".
+  public nonisolated enum Conflict: SwiftProtobuf.Enum, Swift.CaseIterable {
+    public typealias RawValue = Int
+
+    /// As CONFLICT_KEEP_BOTH.
+    case unspecified // = 0
+
+    /// The new item is numbered: "name 2" (the Finder's Keep Both).
+    case keepBoth // = 1
+
+    /// NameTaken asks the user, and the change waits for AnswerNameTaken.
+    case ask // = 2
+
+    /// The item holding the name goes to the Trash first, so the change can be undone.
+    case replace // = 3
+    case skip // = 4
+    case UNRECOGNIZED(Int)
+
+    public init() {
+      self = .unspecified
+    }
+
+    public init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unspecified
+      case 1: self = .keepBoth
+      case 2: self = .ask
+      case 3: self = .replace
+      case 4: self = .skip
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    public var rawValue: Int {
+      switch self {
+      case .unspecified: return 0
+      case .keepBoth: return 1
+      case .ask: return 2
+      case .replace: return 3
+      case .skip: return 4
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    public static let allCases: [SCFileOp.Conflict] = [
+      .unspecified,
+      .keepBoth,
+      .ask,
+      .replace,
+      .skip,
+    ]
+
+  }
+
+  public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
+}
+
+public nonisolated struct SCCancelFileOp: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCAnswerNameTaken: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The FileOp's.
+  public var requestID: UInt64 = 0
+
+  public var choice: SCAnswerNameTaken.Choice = .unspecified
+
+  /// The same for every name taken after this one in the change.
+  public var forAll: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum Choice: SwiftProtobuf.Enum, Swift.CaseIterable {
+    public typealias RawValue = Int
+
+    /// Stop the change, as CHOICE_STOP.
+    case unspecified // = 0
+    case replace // = 1
+    case keepBoth // = 2
+    case skip // = 3
+    case stop // = 4
+    case UNRECOGNIZED(Int)
+
+    public init() {
+      self = .unspecified
+    }
+
+    public init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unspecified
+      case 1: self = .replace
+      case 2: self = .keepBoth
+      case 3: self = .skip
+      case 4: self = .stop
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    public var rawValue: Int {
+      switch self {
+      case .unspecified: return 0
+      case .replace: return 1
+      case .keepBoth: return 2
+      case .skip: return 3
+      case .stop: return 4
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    public static let allCases: [SCAnswerNameTaken.Choice] = [
+      .unspecified,
+      .replace,
+      .keepBoth,
+      .skip,
+      .stop,
+    ]
+
+  }
+
+  public init() {}
+}
+
+public nonisolated struct SCGetInfo: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  public var path: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
+}
+
+public nonisolated struct SCSearchFiles: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  /// The folder searched, with every folder below it (links not followed).
+  public var path: String = String()
+
+  /// Found in a name, case and accents' encoding aside (a Mac host's names are decomposed).
+  public var query: String = String()
+
+  /// Hidden items (a leading dot) are searched too, and the folders under hidden ones.
+  public var hidden: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
+}
+
+public nonisolated struct SCListPlaces: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
+}
+
+public nonisolated struct SCMakeThumbnail: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  public var path: String = String()
+
+  /// The longer side, in pixels.
+  public var pixels: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
 }
 
 /// A port of a host, opened on this device: connections to 127.0.0.1:local_port here go, over the
@@ -431,7 +1012,8 @@ public nonisolated struct SCUpload: Sendable {
   /// Chosen by the app, unique while it runs: names the transfer's Transfer messages.
   public var transferID: UInt64 = 0
 
-  /// The terminal whose host the file goes to.
+  /// The terminal whose host the file goes to, over its connection; 0: destination's (the file
+  /// manager), connecting when there is none.
   public var terminalID: UInt64 = 0
 
   /// The file on this device, which the core reads, and the name it takes on the host (" 2" and
@@ -440,9 +1022,23 @@ public nonisolated struct SCUpload: Sendable {
 
   public var name: String = String()
 
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  /// The folder it goes into; empty: the user's Downloads (a drop on a pane).
+  public var directory: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
 }
 
 public nonisolated struct SCDownload: Sendable {
@@ -452,6 +1048,7 @@ public nonisolated struct SCDownload: Sendable {
 
   public var transferID: UInt64 = 0
 
+  /// As Upload's: the terminal's host, or with 0, destination's.
   public var terminalID: UInt64 = 0
 
   /// The file on the host, and where on this device it is written (replaced when it is there).
@@ -459,9 +1056,20 @@ public nonisolated struct SCDownload: Sendable {
 
   public var localPath: String = String()
 
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
 }
 
 public nonisolated struct SCCancelTransfer: Sendable {
@@ -1018,6 +1626,87 @@ public nonisolated struct SCCoreToApp: Sendable {
     set {kind = .forward(newValue)}
   }
 
+  /// The answer to ListFolder.
+  public var folder: SCFolder {
+    get {
+      if case .folder(let v)? = kind {return v}
+      return SCFolder()
+    }
+    set {kind = .folder(newValue)}
+  }
+
+  /// The end of a FileOp.
+  public var fileOpDone: SCFileOpDone {
+    get {
+      if case .fileOpDone(let v)? = kind {return v}
+      return SCFileOpDone()
+    }
+    set {kind = .fileOpDone(newValue)}
+  }
+
+  /// A FileOp met a name taken, and waits for AnswerNameTaken.
+  public var nameTaken: SCNameTaken {
+    get {
+      if case .nameTaken(let v)? = kind {return v}
+      return SCNameTaken()
+    }
+    set {kind = .nameTaken(newValue)}
+  }
+
+  /// The answer to GetInfo, sent again as a folder's count grows.
+  public var info: SCInfo {
+    get {
+      if case .info(let v)? = kind {return v}
+      return SCInfo()
+    }
+    set {kind = .info(newValue)}
+  }
+
+  /// What a SearchFiles found since its last Found.
+  public var found: SCFound {
+    get {
+      if case .found(let v)? = kind {return v}
+      return SCFound()
+    }
+    set {kind = .found(newValue)}
+  }
+
+  /// The answer to ListPlaces.
+  public var places: SCPlaces {
+    get {
+      if case .places(let v)? = kind {return v}
+      return SCPlaces()
+    }
+    set {kind = .places(newValue)}
+  }
+
+  /// The answer to MakeThumbnail.
+  public var thumbnail: SCThumbnail {
+    get {
+      if case .thumbnail(let v)? = kind {return v}
+      return SCThumbnail()
+    }
+    set {kind = .thumbnail(newValue)}
+  }
+
+  /// The answer to ReadFile.
+  public var fileText: SCFileText {
+    get {
+      if case .fileText(let v)? = kind {return v}
+      return SCFileText()
+    }
+    set {kind = .fileText(newValue)}
+  }
+
+  /// The answer to WriteFile.
+  public var fileWritten: SCFileWritten {
+    get {
+      if case .fileWritten(let v)? = kind {return v}
+      return SCFileWritten()
+    }
+    set {kind = .fileWritten(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -1060,8 +1749,505 @@ public nonisolated struct SCCoreToApp: Sendable {
     case patternChecked(SCPatternChecked)
     /// A forward's state: running (with the port opened here), failed, or stopped.
     case forward(SCForward)
+    /// The answer to ListFolder.
+    case folder(SCFolder)
+    /// The end of a FileOp.
+    case fileOpDone(SCFileOpDone)
+    /// A FileOp met a name taken, and waits for AnswerNameTaken.
+    case nameTaken(SCNameTaken)
+    /// The answer to GetInfo, sent again as a folder's count grows.
+    case info(SCInfo)
+    /// What a SearchFiles found since its last Found.
+    case found(SCFound)
+    /// The answer to ListPlaces.
+    case places(SCPlaces)
+    /// The answer to MakeThumbnail.
+    case thumbnail(SCThumbnail)
+    /// The answer to ReadFile.
+    case fileText(SCFileText)
+    /// The answer to WriteFile.
+    case fileWritten(SCFileWritten)
 
   }
+
+  public init() {}
+}
+
+public nonisolated struct SCFolder: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  /// The folder's absolute path, cleaned, and the user's home on the host.
+  public var path: String = String()
+
+  public var home: String = String()
+
+  /// Its last change (Unix seconds), for ListFolder.unless_modified.
+  public var modified: Int64 = 0
+
+  /// It has not changed since unless_modified: entries is empty and the app keeps its own.
+  public var unchanged: Bool = false
+
+  public var entries: [SCFileEntry] = []
+
+  /// Why it could not be listed (it is gone, it may not be read, the host serves no SFTP); empty
+  /// when it was.
+  public var error: String = String()
+
+  /// It is the Trash's folder of items: its entries say where each was and when it was trashed.
+  public var trash: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCFileOpDone: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  /// What each item done became, in order — those skipped and those after a failure or a stop left
+  /// out — for the app to say it and to undo it.
+  public var changes: [SCFileChange] = []
+
+  /// What failed, the items done before it staying done; empty when all was done.
+  public var error: String = String()
+
+  /// Stopped by CancelFileOp, or at a NameTaken.
+  public var cancelled: Bool = false
+
+  /// KIND_EXTRACT: the links the archive held that pointed outside it, left out.
+  public var linksLeftOut: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCFileChange: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Where the item was (empty for a new folder or an archive made), and where it now is (empty
+  /// when deleted for good). A copy's from is its original, which stays.
+  public var from: String = String()
+
+  public var to: String = String()
+
+  /// The item at from is gone (a move, a rename, Move to Trash, Put Back): false for a copy.
+  public var moved: Bool = false
+
+  /// A Replace put the item that held the name in the Trash: where it went there.
+  public var replaced: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCNameTaken: @unchecked Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The FileOp's.
+  public var requestID: UInt64 {
+    get {_storage._requestID}
+    set {_uniqueStorage()._requestID = newValue}
+  }
+
+  /// The item placed, and the one by the same name in folder.
+  public var incoming: SCFileEntry {
+    get {_storage._incoming ?? SCFileEntry()}
+    set {_uniqueStorage()._incoming = newValue}
+  }
+  /// Returns true if `incoming` has been explicitly set.
+  public var hasIncoming: Bool {_storage._incoming != nil}
+  /// Clears the value of `incoming`. Subsequent reads from it will return its default value.
+  public mutating func clearIncoming() {_uniqueStorage()._incoming = nil}
+
+  public var existing: SCFileEntry {
+    get {_storage._existing ?? SCFileEntry()}
+    set {_uniqueStorage()._existing = newValue}
+  }
+  /// Returns true if `existing` has been explicitly set.
+  public var hasExisting: Bool {_storage._existing != nil}
+  /// Clears the value of `existing`. Subsequent reads from it will return its default value.
+  public mutating func clearExisting() {_uniqueStorage()._existing = nil}
+
+  public var folder: String {
+    get {_storage._folder}
+    set {_uniqueStorage()._folder = newValue}
+  }
+
+  /// The items still to place after this one, for which "apply to all" is offered.
+  public var remaining: UInt32 {
+    get {_storage._remaining}
+    set {_uniqueStorage()._remaining = newValue}
+  }
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+public nonisolated struct SCInfo: @unchecked Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 {
+    get {_storage._requestID}
+    set {_uniqueStorage()._requestID = newValue}
+  }
+
+  /// The item as a folder lists it, with dir.
+  public var entry: SCFileEntry {
+    get {_storage._entry ?? SCFileEntry()}
+    set {_uniqueStorage()._entry = newValue}
+  }
+  /// Returns true if `entry` has been explicitly set.
+  public var hasEntry: Bool {_storage._entry != nil}
+  /// Clears the value of `entry`. Subsequent reads from it will return its default value.
+  public mutating func clearEntry() {_uniqueStorage()._entry = nil}
+
+  /// Its owner and group by name (by number when the host names none).
+  public var owner: String {
+    get {_storage._owner}
+    set {_uniqueStorage()._owner = newValue}
+  }
+
+  public var group: String {
+    get {_storage._group}
+    set {_uniqueStorage()._group = newValue}
+  }
+
+  /// Its inode's last change (Unix seconds): Linux keeps no creation date that stat reports.
+  public var changed: Int64 {
+    get {_storage._changed}
+    set {_uniqueStorage()._changed = newValue}
+  }
+
+  /// A folder's bytes and items, counted below it (links not followed), sent as the count grows;
+  /// a file's own size.
+  public var size: Int64 {
+    get {_storage._size}
+    set {_uniqueStorage()._size = newValue}
+  }
+
+  public var items: Int64 {
+    get {_storage._items}
+    set {_uniqueStorage()._items = newValue}
+  }
+
+  /// Counted; no more Info follows.
+  public var done: Bool {
+    get {_storage._done}
+    set {_uniqueStorage()._done = newValue}
+  }
+
+  public var error: String {
+    get {_storage._error}
+    set {_uniqueStorage()._error = newValue}
+  }
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+public nonisolated struct SCFound: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  /// Found since the last Found, each with its folder (dir).
+  public var entries: [SCFileEntry] = []
+
+  /// Folders searched so far.
+  public var searched: Int64 = 0
+
+  /// The search ended; no more Found follows.
+  public var done: Bool = false
+
+  /// It stopped at its limit of results (5,000, as sdfile's).
+  public var limited: Bool = false
+
+  /// Why it stopped early; folders that may not be read are passed over, not errors.
+  public var error: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCPlaces: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var home: String = String()
+
+  /// The user's folders that exist (Desktop, Documents, Downloads, by XDG user-dirs so a localised
+  /// name is found), the ComfyUI folders in the home, then the computer's root.
+  public var places: [SCPlace] = []
+
+  /// Disks and shares mounted outside the system's own places (Linux's mountinfo; a Mac's
+  /// /Volumes).
+  public var disks: [SCPlace] = []
+
+  /// The Trash's folder of items, and whether it records where each came from (freedesktop.org's
+  /// Trash Info; a Mac's Trash keeps none the host can read).
+  public var trash: String = String()
+
+  public var trashRecords: Bool = false
+
+  public var error: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCPlace: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var kind: SCPlace.Kind = .unspecified
+
+  public var name: String = String()
+
+  public var path: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum Kind: SwiftProtobuf.Enum, Swift.CaseIterable {
+    public typealias RawValue = Int
+    case unspecified // = 0
+    case home // = 1
+    case desktop // = 2
+    case documents // = 3
+    case downloads // = 4
+
+    /// A ComfyUI folder in the home: the models and outputs people come for.
+    case comfyui // = 5
+
+    /// The computer's root, /.
+    case computer // = 6
+    case disk // = 7
+    case network // = 8
+    case UNRECOGNIZED(Int)
+
+    public init() {
+      self = .unspecified
+    }
+
+    public init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unspecified
+      case 1: self = .home
+      case 2: self = .desktop
+      case 3: self = .documents
+      case 4: self = .downloads
+      case 5: self = .comfyui
+      case 6: self = .computer
+      case 7: self = .disk
+      case 8: self = .network
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    public var rawValue: Int {
+      switch self {
+      case .unspecified: return 0
+      case .home: return 1
+      case .desktop: return 2
+      case .documents: return 3
+      case .downloads: return 4
+      case .comfyui: return 5
+      case .computer: return 6
+      case .disk: return 7
+      case .network: return 8
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    public static let allCases: [SCPlace.Kind] = [
+      .unspecified,
+      .home,
+      .desktop,
+      .documents,
+      .downloads,
+      .comfyui,
+      .computer,
+      .disk,
+      .network,
+    ]
+
+  }
+
+  public init() {}
+}
+
+public nonisolated struct SCReadFile: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  public var path: String = String()
+
+  /// Where to start, in bytes: from the start, or, negative, back from the end (-limit: the last
+  /// limit bytes, a log's end).
+  public var offset: Int64 = 0
+
+  /// At most this many bytes (capped at 8 MiB; 0: the cap).
+  public var limit: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
+}
+
+public nonisolated struct SCFileText: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  /// The bytes read, from offset.
+  public var data: Data = Data()
+
+  public var offset: Int64 = 0
+
+  /// The file's size and last change (Unix seconds) as read.
+  public var size: Int64 = 0
+
+  public var modified: Int64 = 0
+
+  /// The bytes look like text: valid UTF-8 (a character cut at either end aside) without NUL in
+  /// their first 8 KiB (sdfile's rule).
+  public var text: Bool = false
+
+  public var error: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// A file's new contents (DESIGN.md §5.6): written beside it under a hidden name, its mode kept,
+/// and renamed over it — only when it is as it was read: its size, time and SHA-256 as the viewer
+/// had them, unless force.
+public nonisolated struct SCWriteFile: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  public var path: String = String()
+
+  public var data: Data = Data()
+
+  /// The file as it was read (FileText's size and modified, and the SHA-256 of all its bytes).
+  public var expectedSize: Int64 = 0
+
+  public var expectedModified: Int64 = 0
+
+  public var expectedDigest: Data = Data()
+
+  /// Write whatever the file holds now (the user's Save Anyway).
+  public var force: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
+}
+
+public nonisolated struct SCFileWritten: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  /// The file as written: its size, time and SHA-256, for the next save.
+  public var size: Int64 = 0
+
+  public var modified: Int64 = 0
+
+  public var digest: Data = Data()
+
+  /// The file changed since it was read, and was not written; size and modified are its own now.
+  public var changed: Bool = false
+
+  public var error: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct SCThumbnail: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  /// A JPEG or PNG at most MakeThumbnail.pixels on its longer side, made on the host; or, when the
+  /// host has nothing that makes one, the file itself (whole_file), when it is small enough to send,
+  /// for the device to scale.
+  public var data: Data = Data()
+
+  public var wholeFile: Bool = false
+
+  /// Why there is none: no tool on the host and the file too large to send, or not a picture.
+  public var error: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 }
@@ -1794,7 +2980,7 @@ fileprivate nonisolated let _protobuf_package = "sdterm.core.v1"
 
 nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AppToCore"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}start\0\u{3}open_local\0\u{1}input\0\u{1}resize\0\u{1}ack\0\u{1}write\0\u{1}close\0\u{1}detach\0\u{1}colors\0\u{3}start_over\0\u{3}open_host\0\u{1}answer\0\u{3}list_hosts\0\u{3}forget_host_key\0\u{3}check_connections\0\u{3}list_kept\0\u{3}trust_host_keys\0\u{1}upload\0\u{1}download\0\u{3}cancel_transfer\0\u{3}find_remote_paths\0\u{3}read_ssh_folder\0\u{1}triggers\0\u{3}check_pattern\0\u{3}start_forward\0\u{3}stop_forward\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}start\0\u{3}open_local\0\u{1}input\0\u{1}resize\0\u{1}ack\0\u{1}write\0\u{1}close\0\u{1}detach\0\u{1}colors\0\u{3}start_over\0\u{3}open_host\0\u{1}answer\0\u{3}list_hosts\0\u{3}forget_host_key\0\u{3}check_connections\0\u{3}list_kept\0\u{3}trust_host_keys\0\u{1}upload\0\u{1}download\0\u{3}cancel_transfer\0\u{3}find_remote_paths\0\u{3}read_ssh_folder\0\u{1}triggers\0\u{3}check_pattern\0\u{3}start_forward\0\u{3}stop_forward\0\u{3}list_folder\0\u{3}file_op\0\u{3}cancel_file_op\0\u{3}answer_name_taken\0\u{3}get_info\0\u{3}search_files\0\u{3}list_places\0\u{3}make_thumbnail\0\u{3}read_file\0\u{3}write_file\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2140,6 +3326,136 @@ nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._Message
           self.kind = .stopForward(v)
         }
       }()
+      case 27: try {
+        var v: SCListFolder?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .listFolder(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .listFolder(v)
+        }
+      }()
+      case 28: try {
+        var v: SCFileOp?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .fileOp(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .fileOp(v)
+        }
+      }()
+      case 29: try {
+        var v: SCCancelFileOp?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .cancelFileOp(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .cancelFileOp(v)
+        }
+      }()
+      case 30: try {
+        var v: SCAnswerNameTaken?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .answerNameTaken(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .answerNameTaken(v)
+        }
+      }()
+      case 31: try {
+        var v: SCGetInfo?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .getInfo(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .getInfo(v)
+        }
+      }()
+      case 32: try {
+        var v: SCSearchFiles?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .searchFiles(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .searchFiles(v)
+        }
+      }()
+      case 33: try {
+        var v: SCListPlaces?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .listPlaces(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .listPlaces(v)
+        }
+      }()
+      case 34: try {
+        var v: SCMakeThumbnail?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .makeThumbnail(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .makeThumbnail(v)
+        }
+      }()
+      case 35: try {
+        var v: SCReadFile?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .readFile(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .readFile(v)
+        }
+      }()
+      case 36: try {
+        var v: SCWriteFile?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .writeFile(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .writeFile(v)
+        }
+      }()
       default: break
       }
     }
@@ -2255,6 +3571,46 @@ nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._Message
       guard case .stopForward(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
     }()
+    case .listFolder?: try {
+      guard case .listFolder(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
+    }()
+    case .fileOp?: try {
+      guard case .fileOp(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 28)
+    }()
+    case .cancelFileOp?: try {
+      guard case .cancelFileOp(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 29)
+    }()
+    case .answerNameTaken?: try {
+      guard case .answerNameTaken(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
+    }()
+    case .getInfo?: try {
+      guard case .getInfo(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 31)
+    }()
+    case .searchFiles?: try {
+      guard case .searchFiles(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 32)
+    }()
+    case .listPlaces?: try {
+      guard case .listPlaces(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 33)
+    }()
+    case .makeThumbnail?: try {
+      guard case .makeThumbnail(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 34)
+    }()
+    case .readFile?: try {
+      guard case .readFile(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 35)
+    }()
+    case .writeFile?: try {
+      guard case .writeFile(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 36)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -2262,6 +3618,472 @@ nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._Message
 
   public static func ==(lhs: SCAppToCore, rhs: SCAppToCore) -> Bool {
     if lhs.kind != rhs.kind {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCListFolder: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListFolder"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}path\0\u{3}unless_modified\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.unlessModified) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 3)
+    }
+    if self.unlessModified != 0 {
+      try visitor.visitSingularInt64Field(value: self.unlessModified, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCListFolder, rhs: SCListFolder) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.unlessModified != rhs.unlessModified {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCFileEntry: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileEntry"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}folder\0\u{1}link\0\u{3}link_target\0\u{1}broken\0\u{1}size\0\u{1}modified\0\u{1}mode\0\u{1}dir\0\u{3}trashed_from\0\u{3}trashed_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.folder) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.link) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.linkTarget) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.broken) }()
+      case 6: try { try decoder.decodeSingularInt64Field(value: &self.size) }()
+      case 7: try { try decoder.decodeSingularInt64Field(value: &self.modified) }()
+      case 8: try { try decoder.decodeSingularUInt32Field(value: &self.mode) }()
+      case 9: try { try decoder.decodeSingularStringField(value: &self.dir) }()
+      case 10: try { try decoder.decodeSingularStringField(value: &self.trashedFrom) }()
+      case 11: try { try decoder.decodeSingularInt64Field(value: &self.trashedAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    if self.folder != false {
+      try visitor.visitSingularBoolField(value: self.folder, fieldNumber: 2)
+    }
+    if self.link != false {
+      try visitor.visitSingularBoolField(value: self.link, fieldNumber: 3)
+    }
+    if !self.linkTarget.isEmpty {
+      try visitor.visitSingularStringField(value: self.linkTarget, fieldNumber: 4)
+    }
+    if self.broken != false {
+      try visitor.visitSingularBoolField(value: self.broken, fieldNumber: 5)
+    }
+    if self.size != 0 {
+      try visitor.visitSingularInt64Field(value: self.size, fieldNumber: 6)
+    }
+    if self.modified != 0 {
+      try visitor.visitSingularInt64Field(value: self.modified, fieldNumber: 7)
+    }
+    if self.mode != 0 {
+      try visitor.visitSingularUInt32Field(value: self.mode, fieldNumber: 8)
+    }
+    if !self.dir.isEmpty {
+      try visitor.visitSingularStringField(value: self.dir, fieldNumber: 9)
+    }
+    if !self.trashedFrom.isEmpty {
+      try visitor.visitSingularStringField(value: self.trashedFrom, fieldNumber: 10)
+    }
+    if self.trashedAt != 0 {
+      try visitor.visitSingularInt64Field(value: self.trashedAt, fieldNumber: 11)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCFileEntry, rhs: SCFileEntry) -> Bool {
+    if lhs.name != rhs.name {return false}
+    if lhs.folder != rhs.folder {return false}
+    if lhs.link != rhs.link {return false}
+    if lhs.linkTarget != rhs.linkTarget {return false}
+    if lhs.broken != rhs.broken {return false}
+    if lhs.size != rhs.size {return false}
+    if lhs.modified != rhs.modified {return false}
+    if lhs.mode != rhs.mode {return false}
+    if lhs.dir != rhs.dir {return false}
+    if lhs.trashedFrom != rhs.trashedFrom {return false}
+    if lhs.trashedAt != rhs.trashedAt {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCFileOp: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileOp"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}kind\0\u{1}paths\0\u{1}target\0\u{1}exact\0\u{1}conflict\0\u{1}mode\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 4: try { try decoder.decodeRepeatedStringField(value: &self.paths) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.target) }()
+      case 6: try { try decoder.decodeRepeatedStringField(value: &self.exact) }()
+      case 7: try { try decoder.decodeSingularEnumField(value: &self.conflict) }()
+      case 8: try { try decoder.decodeSingularUInt32Field(value: &self.mode) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 3)
+    }
+    if !self.paths.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.paths, fieldNumber: 4)
+    }
+    if !self.target.isEmpty {
+      try visitor.visitSingularStringField(value: self.target, fieldNumber: 5)
+    }
+    if !self.exact.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.exact, fieldNumber: 6)
+    }
+    if self.conflict != .unspecified {
+      try visitor.visitSingularEnumField(value: self.conflict, fieldNumber: 7)
+    }
+    if self.mode != 0 {
+      try visitor.visitSingularUInt32Field(value: self.mode, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCFileOp, rhs: SCFileOp) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.kind != rhs.kind {return false}
+    if lhs.paths != rhs.paths {return false}
+    if lhs.target != rhs.target {return false}
+    if lhs.exact != rhs.exact {return false}
+    if lhs.conflict != rhs.conflict {return false}
+    if lhs.mode != rhs.mode {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCFileOp.Kind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0KIND_UNSPECIFIED\0\u{1}KIND_NEW_FOLDER\0\u{1}KIND_RENAME\0\u{1}KIND_TRASH\0\u{1}KIND_COPY\0\u{1}KIND_MOVE\0\u{1}KIND_PLACE\0\u{1}KIND_PUT_BACK\0\u{1}KIND_DELETE\0\u{1}KIND_EMPTY_TRASH\0\u{1}KIND_SET_MODE\0\u{1}KIND_COMPRESS\0\u{1}KIND_EXTRACT\0")
+}
+
+nonisolated extension SCFileOp.Conflict: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CONFLICT_UNSPECIFIED\0\u{1}CONFLICT_KEEP_BOTH\0\u{1}CONFLICT_ASK\0\u{1}CONFLICT_REPLACE\0\u{1}CONFLICT_SKIP\0")
+}
+
+nonisolated extension SCCancelFileOp: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CancelFileOp"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCCancelFileOp, rhs: SCCancelFileOp) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCAnswerNameTaken: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AnswerNameTaken"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}choice\0\u{3}for_all\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.choice) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.forAll) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if self.choice != .unspecified {
+      try visitor.visitSingularEnumField(value: self.choice, fieldNumber: 2)
+    }
+    if self.forAll != false {
+      try visitor.visitSingularBoolField(value: self.forAll, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCAnswerNameTaken, rhs: SCAnswerNameTaken) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.choice != rhs.choice {return false}
+    if lhs.forAll != rhs.forAll {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCAnswerNameTaken.Choice: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CHOICE_UNSPECIFIED\0\u{1}CHOICE_REPLACE\0\u{1}CHOICE_KEEP_BOTH\0\u{1}CHOICE_SKIP\0\u{1}CHOICE_STOP\0")
+}
+
+nonisolated extension SCGetInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetInfo"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCGetInfo, rhs: SCGetInfo) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCSearchFiles: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SearchFiles"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}path\0\u{1}query\0\u{1}hidden\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.query) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.hidden) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 3)
+    }
+    if !self.query.isEmpty {
+      try visitor.visitSingularStringField(value: self.query, fieldNumber: 4)
+    }
+    if self.hidden != false {
+      try visitor.visitSingularBoolField(value: self.hidden, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCSearchFiles, rhs: SCSearchFiles) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.query != rhs.query {return false}
+    if lhs.hidden != rhs.hidden {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCListPlaces: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListPlaces"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCListPlaces, rhs: SCListPlaces) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCMakeThumbnail: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MakeThumbnail"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}path\0\u{1}pixels\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.pixels) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 3)
+    }
+    if self.pixels != 0 {
+      try visitor.visitSingularUInt32Field(value: self.pixels, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCMakeThumbnail, rhs: SCMakeThumbnail) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.pixels != rhs.pixels {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2383,7 +4205,7 @@ nonisolated extension SCCheckPattern: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension SCUpload: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Upload"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}transfer_id\0\u{3}terminal_id\0\u{3}local_path\0\u{1}name\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}transfer_id\0\u{3}terminal_id\0\u{3}local_path\0\u{1}name\0\u{1}destination\0\u{1}directory\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2395,12 +4217,18 @@ nonisolated extension SCUpload: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
       case 2: try { try decoder.decodeSingularUInt64Field(value: &self.terminalID) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.localPath) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.directory) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if self.transferID != 0 {
       try visitor.visitSingularUInt64Field(value: self.transferID, fieldNumber: 1)
     }
@@ -2413,6 +4241,12 @@ nonisolated extension SCUpload: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if !self.name.isEmpty {
       try visitor.visitSingularStringField(value: self.name, fieldNumber: 4)
     }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    if !self.directory.isEmpty {
+      try visitor.visitSingularStringField(value: self.directory, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2421,6 +4255,8 @@ nonisolated extension SCUpload: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if lhs.terminalID != rhs.terminalID {return false}
     if lhs.localPath != rhs.localPath {return false}
     if lhs.name != rhs.name {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.directory != rhs.directory {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2428,7 +4264,7 @@ nonisolated extension SCUpload: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
 
 nonisolated extension SCDownload: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Download"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}transfer_id\0\u{3}terminal_id\0\u{3}remote_path\0\u{3}local_path\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}transfer_id\0\u{3}terminal_id\0\u{3}remote_path\0\u{3}local_path\0\u{1}destination\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2440,12 +4276,17 @@ nonisolated extension SCDownload: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       case 2: try { try decoder.decodeSingularUInt64Field(value: &self.terminalID) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.remotePath) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.localPath) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if self.transferID != 0 {
       try visitor.visitSingularUInt64Field(value: self.transferID, fieldNumber: 1)
     }
@@ -2458,6 +4299,9 @@ nonisolated extension SCDownload: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if !self.localPath.isEmpty {
       try visitor.visitSingularStringField(value: self.localPath, fieldNumber: 4)
     }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2466,6 +4310,7 @@ nonisolated extension SCDownload: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if lhs.terminalID != rhs.terminalID {return false}
     if lhs.remotePath != rhs.remotePath {return false}
     if lhs.localPath != rhs.localPath {return false}
+    if lhs._destination != rhs._destination {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3130,7 +4975,7 @@ nonisolated extension SCStartOver: SwiftProtobuf.Message, SwiftProtobuf._Message
 
 nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CoreToApp"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ready\0\u{1}frame\0\u{1}event\0\u{1}closed\0\u{1}clipboard\0\u{1}lost\0\u{1}log\0\u{1}opened\0\u{1}question\0\u{3}question_withdrawn\0\u{1}hosts\0\u{3}host_key_changed\0\u{3}keeper_gone\0\u{3}kept_on_host\0\u{3}trusted_host_keys\0\u{1}transfer\0\u{3}remote_paths\0\u{3}device_key_installed\0\u{3}ssh_folder\0\u{3}pattern_checked\0\u{1}forward\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ready\0\u{1}frame\0\u{1}event\0\u{1}closed\0\u{1}clipboard\0\u{1}lost\0\u{1}log\0\u{1}opened\0\u{1}question\0\u{3}question_withdrawn\0\u{1}hosts\0\u{3}host_key_changed\0\u{3}keeper_gone\0\u{3}kept_on_host\0\u{3}trusted_host_keys\0\u{1}transfer\0\u{3}remote_paths\0\u{3}device_key_installed\0\u{3}ssh_folder\0\u{3}pattern_checked\0\u{1}forward\0\u{1}folder\0\u{3}file_op_done\0\u{3}name_taken\0\u{1}info\0\u{1}found\0\u{1}places\0\u{1}thumbnail\0\u{3}file_text\0\u{3}file_written\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3411,6 +5256,123 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
           self.kind = .forward(v)
         }
       }()
+      case 22: try {
+        var v: SCFolder?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .folder(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .folder(v)
+        }
+      }()
+      case 23: try {
+        var v: SCFileOpDone?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .fileOpDone(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .fileOpDone(v)
+        }
+      }()
+      case 24: try {
+        var v: SCNameTaken?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .nameTaken(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .nameTaken(v)
+        }
+      }()
+      case 25: try {
+        var v: SCInfo?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .info(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .info(v)
+        }
+      }()
+      case 26: try {
+        var v: SCFound?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .found(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .found(v)
+        }
+      }()
+      case 27: try {
+        var v: SCPlaces?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .places(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .places(v)
+        }
+      }()
+      case 28: try {
+        var v: SCThumbnail?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .thumbnail(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .thumbnail(v)
+        }
+      }()
+      case 29: try {
+        var v: SCFileText?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .fileText(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .fileText(v)
+        }
+      }()
+      case 30: try {
+        var v: SCFileWritten?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .fileWritten(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .fileWritten(v)
+        }
+      }()
       default: break
       }
     }
@@ -3506,6 +5468,42 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
       guard case .forward(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
     }()
+    case .folder?: try {
+      guard case .folder(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
+    }()
+    case .fileOpDone?: try {
+      guard case .fileOpDone(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
+    }()
+    case .nameTaken?: try {
+      guard case .nameTaken(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
+    }()
+    case .info?: try {
+      guard case .info(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
+    }()
+    case .found?: try {
+      guard case .found(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
+    }()
+    case .places?: try {
+      guard case .places(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
+    }()
+    case .thumbnail?: try {
+      guard case .thumbnail(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 28)
+    }()
+    case .fileText?: try {
+      guard case .fileText(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 29)
+    }()
+    case .fileWritten?: try {
+      guard case .fileWritten(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -3513,6 +5511,832 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
 
   public static func ==(lhs: SCCoreToApp, rhs: SCCoreToApp) -> Bool {
     if lhs.kind != rhs.kind {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCFolder: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Folder"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}path\0\u{1}home\0\u{1}modified\0\u{1}unchanged\0\u{1}entries\0\u{1}error\0\u{1}trash\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.home) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.modified) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.unchanged) }()
+      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.entries) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.trash) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 2)
+    }
+    if !self.home.isEmpty {
+      try visitor.visitSingularStringField(value: self.home, fieldNumber: 3)
+    }
+    if self.modified != 0 {
+      try visitor.visitSingularInt64Field(value: self.modified, fieldNumber: 4)
+    }
+    if self.unchanged != false {
+      try visitor.visitSingularBoolField(value: self.unchanged, fieldNumber: 5)
+    }
+    if !self.entries.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.entries, fieldNumber: 6)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 7)
+    }
+    if self.trash != false {
+      try visitor.visitSingularBoolField(value: self.trash, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCFolder, rhs: SCFolder) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.home != rhs.home {return false}
+    if lhs.modified != rhs.modified {return false}
+    if lhs.unchanged != rhs.unchanged {return false}
+    if lhs.entries != rhs.entries {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.trash != rhs.trash {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCFileOpDone: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileOpDone"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}changes\0\u{1}error\0\u{1}cancelled\0\u{3}links_left_out\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.changes) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.cancelled) }()
+      case 5: try { try decoder.decodeSingularUInt32Field(value: &self.linksLeftOut) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.changes.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.changes, fieldNumber: 2)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 3)
+    }
+    if self.cancelled != false {
+      try visitor.visitSingularBoolField(value: self.cancelled, fieldNumber: 4)
+    }
+    if self.linksLeftOut != 0 {
+      try visitor.visitSingularUInt32Field(value: self.linksLeftOut, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCFileOpDone, rhs: SCFileOpDone) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.changes != rhs.changes {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.cancelled != rhs.cancelled {return false}
+    if lhs.linksLeftOut != rhs.linksLeftOut {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCFileChange: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileChange"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}from\0\u{1}to\0\u{1}moved\0\u{1}replaced\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.from) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.to) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.moved) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.replaced) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.from.isEmpty {
+      try visitor.visitSingularStringField(value: self.from, fieldNumber: 1)
+    }
+    if !self.to.isEmpty {
+      try visitor.visitSingularStringField(value: self.to, fieldNumber: 2)
+    }
+    if self.moved != false {
+      try visitor.visitSingularBoolField(value: self.moved, fieldNumber: 3)
+    }
+    if !self.replaced.isEmpty {
+      try visitor.visitSingularStringField(value: self.replaced, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCFileChange, rhs: SCFileChange) -> Bool {
+    if lhs.from != rhs.from {return false}
+    if lhs.to != rhs.to {return false}
+    if lhs.moved != rhs.moved {return false}
+    if lhs.replaced != rhs.replaced {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCNameTaken: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".NameTaken"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}incoming\0\u{1}existing\0\u{1}folder\0\u{1}remaining\0")
+
+  fileprivate class _StorageClass {
+    var _requestID: UInt64 = 0
+    var _incoming: SCFileEntry? = nil
+    var _existing: SCFileEntry? = nil
+    var _folder: String = String()
+    var _remaining: UInt32 = 0
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _requestID = source._requestID
+      _incoming = source._incoming
+      _existing = source._existing
+      _folder = source._folder
+      _remaining = source._remaining
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularUInt64Field(value: &_storage._requestID) }()
+        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._incoming) }()
+        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._existing) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._folder) }()
+        case 5: try { try decoder.decodeSingularUInt32Field(value: &_storage._remaining) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._requestID != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._requestID, fieldNumber: 1)
+      }
+      try { if let v = _storage._incoming {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+      } }()
+      try { if let v = _storage._existing {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+      } }()
+      if !_storage._folder.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._folder, fieldNumber: 4)
+      }
+      if _storage._remaining != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._remaining, fieldNumber: 5)
+      }
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCNameTaken, rhs: SCNameTaken) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._requestID != rhs_storage._requestID {return false}
+        if _storage._incoming != rhs_storage._incoming {return false}
+        if _storage._existing != rhs_storage._existing {return false}
+        if _storage._folder != rhs_storage._folder {return false}
+        if _storage._remaining != rhs_storage._remaining {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Info"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}entry\0\u{1}owner\0\u{1}group\0\u{1}changed\0\u{1}size\0\u{1}items\0\u{1}done\0\u{1}error\0")
+
+  fileprivate class _StorageClass {
+    var _requestID: UInt64 = 0
+    var _entry: SCFileEntry? = nil
+    var _owner: String = String()
+    var _group: String = String()
+    var _changed: Int64 = 0
+    var _size: Int64 = 0
+    var _items: Int64 = 0
+    var _done: Bool = false
+    var _error: String = String()
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _requestID = source._requestID
+      _entry = source._entry
+      _owner = source._owner
+      _group = source._group
+      _changed = source._changed
+      _size = source._size
+      _items = source._items
+      _done = source._done
+      _error = source._error
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularUInt64Field(value: &_storage._requestID) }()
+        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._entry) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._owner) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._group) }()
+        case 5: try { try decoder.decodeSingularInt64Field(value: &_storage._changed) }()
+        case 6: try { try decoder.decodeSingularInt64Field(value: &_storage._size) }()
+        case 7: try { try decoder.decodeSingularInt64Field(value: &_storage._items) }()
+        case 8: try { try decoder.decodeSingularBoolField(value: &_storage._done) }()
+        case 9: try { try decoder.decodeSingularStringField(value: &_storage._error) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._requestID != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._requestID, fieldNumber: 1)
+      }
+      try { if let v = _storage._entry {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+      } }()
+      if !_storage._owner.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._owner, fieldNumber: 3)
+      }
+      if !_storage._group.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._group, fieldNumber: 4)
+      }
+      if _storage._changed != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._changed, fieldNumber: 5)
+      }
+      if _storage._size != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._size, fieldNumber: 6)
+      }
+      if _storage._items != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._items, fieldNumber: 7)
+      }
+      if _storage._done != false {
+        try visitor.visitSingularBoolField(value: _storage._done, fieldNumber: 8)
+      }
+      if !_storage._error.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._error, fieldNumber: 9)
+      }
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCInfo, rhs: SCInfo) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._requestID != rhs_storage._requestID {return false}
+        if _storage._entry != rhs_storage._entry {return false}
+        if _storage._owner != rhs_storage._owner {return false}
+        if _storage._group != rhs_storage._group {return false}
+        if _storage._changed != rhs_storage._changed {return false}
+        if _storage._size != rhs_storage._size {return false}
+        if _storage._items != rhs_storage._items {return false}
+        if _storage._done != rhs_storage._done {return false}
+        if _storage._error != rhs_storage._error {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCFound: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Found"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}entries\0\u{1}searched\0\u{1}done\0\u{1}limited\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.entries) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.searched) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.done) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.limited) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.entries.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.entries, fieldNumber: 2)
+    }
+    if self.searched != 0 {
+      try visitor.visitSingularInt64Field(value: self.searched, fieldNumber: 3)
+    }
+    if self.done != false {
+      try visitor.visitSingularBoolField(value: self.done, fieldNumber: 4)
+    }
+    if self.limited != false {
+      try visitor.visitSingularBoolField(value: self.limited, fieldNumber: 5)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCFound, rhs: SCFound) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.entries != rhs.entries {return false}
+    if lhs.searched != rhs.searched {return false}
+    if lhs.done != rhs.done {return false}
+    if lhs.limited != rhs.limited {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCPlaces: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Places"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}home\0\u{1}places\0\u{1}disks\0\u{1}trash\0\u{3}trash_records\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.home) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.places) }()
+      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.disks) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.trash) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.trashRecords) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.home.isEmpty {
+      try visitor.visitSingularStringField(value: self.home, fieldNumber: 2)
+    }
+    if !self.places.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.places, fieldNumber: 3)
+    }
+    if !self.disks.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.disks, fieldNumber: 4)
+    }
+    if !self.trash.isEmpty {
+      try visitor.visitSingularStringField(value: self.trash, fieldNumber: 5)
+    }
+    if self.trashRecords != false {
+      try visitor.visitSingularBoolField(value: self.trashRecords, fieldNumber: 6)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCPlaces, rhs: SCPlaces) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.home != rhs.home {return false}
+    if lhs.places != rhs.places {return false}
+    if lhs.disks != rhs.disks {return false}
+    if lhs.trash != rhs.trash {return false}
+    if lhs.trashRecords != rhs.trashRecords {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCPlace: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Place"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}name\0\u{1}path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 1)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
+    }
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCPlace, rhs: SCPlace) -> Bool {
+    if lhs.kind != rhs.kind {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCPlace.Kind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0KIND_UNSPECIFIED\0\u{1}KIND_HOME\0\u{1}KIND_DESKTOP\0\u{1}KIND_DOCUMENTS\0\u{1}KIND_DOWNLOADS\0\u{1}KIND_COMFYUI\0\u{1}KIND_COMPUTER\0\u{1}KIND_DISK\0\u{1}KIND_NETWORK\0")
+}
+
+nonisolated extension SCReadFile: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReadFile"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}path\0\u{1}offset\0\u{1}limit\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.offset) }()
+      case 5: try { try decoder.decodeSingularInt64Field(value: &self.limit) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 3)
+    }
+    if self.offset != 0 {
+      try visitor.visitSingularInt64Field(value: self.offset, fieldNumber: 4)
+    }
+    if self.limit != 0 {
+      try visitor.visitSingularInt64Field(value: self.limit, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCReadFile, rhs: SCReadFile) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.offset != rhs.offset {return false}
+    if lhs.limit != rhs.limit {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCFileText: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileText"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}data\0\u{1}offset\0\u{1}size\0\u{1}modified\0\u{1}text\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.data) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.offset) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.size) }()
+      case 5: try { try decoder.decodeSingularInt64Field(value: &self.modified) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.text) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.data.isEmpty {
+      try visitor.visitSingularBytesField(value: self.data, fieldNumber: 2)
+    }
+    if self.offset != 0 {
+      try visitor.visitSingularInt64Field(value: self.offset, fieldNumber: 3)
+    }
+    if self.size != 0 {
+      try visitor.visitSingularInt64Field(value: self.size, fieldNumber: 4)
+    }
+    if self.modified != 0 {
+      try visitor.visitSingularInt64Field(value: self.modified, fieldNumber: 5)
+    }
+    if self.text != false {
+      try visitor.visitSingularBoolField(value: self.text, fieldNumber: 6)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCFileText, rhs: SCFileText) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.data != rhs.data {return false}
+    if lhs.offset != rhs.offset {return false}
+    if lhs.size != rhs.size {return false}
+    if lhs.modified != rhs.modified {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCWriteFile: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WriteFile"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}path\0\u{1}data\0\u{3}expected_size\0\u{3}expected_modified\0\u{3}expected_digest\0\u{1}force\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 4: try { try decoder.decodeSingularBytesField(value: &self.data) }()
+      case 5: try { try decoder.decodeSingularInt64Field(value: &self.expectedSize) }()
+      case 6: try { try decoder.decodeSingularInt64Field(value: &self.expectedModified) }()
+      case 7: try { try decoder.decodeSingularBytesField(value: &self.expectedDigest) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.force) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 3)
+    }
+    if !self.data.isEmpty {
+      try visitor.visitSingularBytesField(value: self.data, fieldNumber: 4)
+    }
+    if self.expectedSize != 0 {
+      try visitor.visitSingularInt64Field(value: self.expectedSize, fieldNumber: 5)
+    }
+    if self.expectedModified != 0 {
+      try visitor.visitSingularInt64Field(value: self.expectedModified, fieldNumber: 6)
+    }
+    if !self.expectedDigest.isEmpty {
+      try visitor.visitSingularBytesField(value: self.expectedDigest, fieldNumber: 7)
+    }
+    if self.force != false {
+      try visitor.visitSingularBoolField(value: self.force, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCWriteFile, rhs: SCWriteFile) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.data != rhs.data {return false}
+    if lhs.expectedSize != rhs.expectedSize {return false}
+    if lhs.expectedModified != rhs.expectedModified {return false}
+    if lhs.expectedDigest != rhs.expectedDigest {return false}
+    if lhs.force != rhs.force {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCFileWritten: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileWritten"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}size\0\u{1}modified\0\u{1}digest\0\u{1}changed\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.size) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.modified) }()
+      case 4: try { try decoder.decodeSingularBytesField(value: &self.digest) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.changed) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if self.size != 0 {
+      try visitor.visitSingularInt64Field(value: self.size, fieldNumber: 2)
+    }
+    if self.modified != 0 {
+      try visitor.visitSingularInt64Field(value: self.modified, fieldNumber: 3)
+    }
+    if !self.digest.isEmpty {
+      try visitor.visitSingularBytesField(value: self.digest, fieldNumber: 4)
+    }
+    if self.changed != false {
+      try visitor.visitSingularBoolField(value: self.changed, fieldNumber: 5)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCFileWritten, rhs: SCFileWritten) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.size != rhs.size {return false}
+    if lhs.modified != rhs.modified {return false}
+    if lhs.digest != rhs.digest {return false}
+    if lhs.changed != rhs.changed {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCThumbnail: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Thumbnail"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}data\0\u{3}whole_file\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.data) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.wholeFile) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.data.isEmpty {
+      try visitor.visitSingularBytesField(value: self.data, fieldNumber: 2)
+    }
+    if self.wholeFile != false {
+      try visitor.visitSingularBoolField(value: self.wholeFile, fieldNumber: 3)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCThumbnail, rhs: SCThumbnail) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.data != rhs.data {return false}
+    if lhs.wholeFile != rhs.wholeFile {return false}
+    if lhs.error != rhs.error {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

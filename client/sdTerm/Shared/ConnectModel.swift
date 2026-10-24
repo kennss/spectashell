@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Taken out of ConnectView.swift on 2026-10-23, when the Hosts view (HostsView.swift, design round 3) replaced New
 //  Connection.
@@ -69,12 +69,28 @@ final class ConnectModel {
         onChange?()
     }
 
-    /// Hosts, groups, choices and forwards another device added, changed or removed.
+    /// Saves a favourite folder of one of the app's hosts (the file manager's sidebar).
+    func save(_ favourite: SavedFavourite) {
+        book.add(favourite)
+        persist()
+        onChange?()
+    }
+
+    func removeFavourite(_ id: UUID) {
+        book.removeFavourite(id)
+        persist()
+        onChange?()
+    }
+
+    /// Hosts, groups, choices, forwards and favourites another device added, changed or removed.
     func receive(hosts: [SavedHost], removing removedHosts: [UUID], groups: [HostGroup] = [],
                  removingGroups removedGroups: [UUID] = [], choices: [String: KeepChoice?],
-                 forwards: [SavedForward] = [], removingForwards removedForwards: [UUID] = []) {
+                 forwards: [SavedForward] = [], removingForwards removedForwards: [UUID] = [],
+                 favourites: [SavedFavourite] = [], removingFavourites removedFavourites: [UUID] = []) {
         for forward in forwards { book.receive(forward) }
         for id in removedForwards { book.removeForward(id) }
+        for favourite in favourites { book.receive(favourite) }
+        for id in removedFavourites { book.removeFavourite(id) }
         for group in groups { book.receive(group) }
         for host in hosts { book.receive(host) }
         for id in removedHosts { book.remove(id) }

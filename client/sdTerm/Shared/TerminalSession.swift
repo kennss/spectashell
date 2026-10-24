@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Threading: SDCore calls back on its own threads, in order; every message is handed to the main queue with
 //  DispatchQueue.main.async, which keeps that order (a Task would not), and handled there. Frames are acknowledged once
@@ -191,7 +191,18 @@ final class TerminalSession {
     private var triggerNames: [String: String] = [:]
     private var nextRequest: UInt64 = 1
     /// Transfers running, by id, with the pane each is for and what is done when it ends.
-    private var transfers: [UInt64: (transfer: FileTransfer, handle: TerminalHandle, ended: (FileTransfer) -> Void)] = [:]
+    /// Transfers running: a pane's (shown under it) or the file manager's (handle nil: it shows its own).
+    private var transfers: [UInt64: (transfer: FileTransfer, handle: TerminalHandle?, ended: (FileTransfer) -> Void)] = [:]
+    /// The file manager's folders asked for, its changes running with what each asks when a name is taken, its counts
+    /// and searches (each told until it says done), places and thumbnails (DESIGN.md §5.6).
+    private var listings: [UInt64: (SCFolder) -> Void] = [:]
+    private var fileOps: [UInt64: (done: (SCFileOpDone) -> Void, nameTaken: (SCNameTaken) -> Void)] = [:]
+    private var infoRequests: [UInt64: (SCInfo) -> Void] = [:]
+    private var searches: [UInt64: (SCFound) -> Void] = [:]
+    private var placeRequests: [UInt64: (SCPlaces) -> Void] = [:]
+    private var thumbnailRequests: [UInt64: (SCThumbnail) -> Void] = [:]
+    private var fileTexts: [UInt64: (SCFileText) -> Void] = [:]
+    private var fileWrites: [UInt64: (SCFileWritten) -> Void] = [:]
     private var nextTransfer: UInt64 = 1
     /// This device's key, from the Keychain; signing with it asks the owner.
     private let identityStore = KeychainIdentityStore(comment: TerminalSession.deviceKeyComment)
@@ -259,14 +270,16 @@ final class TerminalSession {
         #endif
     }
 
-    /// The comment on this device's key in a host's authorized_keys: "sdTerm on <this device's name>".
+    /// The comment on this device's key in a host's authorized_keys: "SpectaShell on <this device's name>", the app's
+    /// shown name (Kennt, 2026-10-24: the Add Key question showed it, and "sdTerm" is not a name the user knows). Keys put
+    /// on hosts before keep "sdTerm on …"; adding one again finds it by the key, not the line (sshc/installkey.go).
     static var deviceKeyComment: String {
         #if os(macOS)
         let name = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
         #else
         let name = UIDevice.current.name
         #endif
-        return "sdTerm on " + name.replacingOccurrences(of: " ", with: "-")
+        return AppName.shown + " on " + name.replacingOccurrences(of: " ", with: "-")
     }
 
     /// Lets go of every terminal; their programs stay in their keepers.
@@ -434,9 +447,211 @@ final class TerminalSession {
         return transfer
     }
 
-    private func begin(_ transfer: FileTransfer, for handle: TerminalHandle, ended: @escaping (FileTransfer) -> Void) {
+    private func begin(_ transfer: FileTransfer, for handle: TerminalHandle?, ended: @escaping (FileTransfer) -> Void) {
         transfers[transfer.id] = (transfer, handle, ended)
-        handle.transfers.append(transfer)
+        handle?.transfers.append(transfer)
+    }
+
+    // MARK: The file manager (DESIGN.md §5.6)
+
+    /// Uploads `local` into `folder` on `destination` as `name`, connecting when no connection is there.
+    @discardableResult
+    func upload(_ local: URL, name: String, to destination: SCDestination, folder: String,
+                ended: @escaping (FileTransfer) -> Void) -> FileTransfer {
+        let transfer = FileTransfer(id: nextTransfer, name: name, isUpload: true)
+        nextTransfer += 1
+        begin(transfer, for: nil, ended: ended)
+        core.send(SCAppToCore.with {
+            $0.upload = SCUpload.with {
+                $0.transferID = transfer.id
+                $0.destination = destination
+                $0.directory = folder
+                $0.localPath = local.path
+                $0.name = name
+            }
+        })
+        return transfer
+    }
+
+    /// Downloads `remotePath` of `destination` to `local`.
+    @discardableResult
+    func download(_ remotePath: String, from destination: SCDestination, to local: URL,
+                  ended: @escaping (FileTransfer) -> Void) -> FileTransfer {
+        let transfer = FileTransfer(id: nextTransfer, name: (remotePath as NSString).lastPathComponent, isUpload: false)
+        nextTransfer += 1
+        begin(transfer, for: nil, ended: ended)
+        core.send(SCAppToCore.with {
+            $0.download = SCDownload.with {
+                $0.transferID = transfer.id
+                $0.destination = destination
+                $0.remotePath = remotePath
+                $0.localPath = local.path
+            }
+        })
+        return transfer
+    }
+
+    /// Lists folder `path` of `destination` ("~" its home); unchanged when it last changed at `unlessModified`.
+    func listFolder(_ path: String, on destination: SCDestination, unlessModified: Int64 = 0,
+                    answer: @escaping (SCFolder) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        listings[id] = answer
+        core.send(SCAppToCore.with {
+            $0.listFolder = SCListFolder.with {
+                $0.requestID = id
+                $0.destination = destination
+                $0.path = path
+                $0.unlessModified = unlessModified
+            }
+        })
+    }
+
+    /// Changes files of `destination` (FileOp): `exact`, each item's own new path (an undo); `conflict`, what a name
+    /// taken does — asked through `nameTaken` and answered with answerNameTaken; `mode`, SET_MODE's bits. `done` is told
+    /// what each item became, or what failed. Returns its id, to stop it with cancelFileOp.
+    @discardableResult
+    func fileOp(_ kind: SCFileOp.Kind, paths: [String], target: String = "", exact: [String] = [],
+                conflict: SCFileOp.Conflict = .keepBoth, mode: UInt32 = 0, on destination: SCDestination,
+                nameTaken: @escaping (SCNameTaken) -> Void = { _ in },
+                done: @escaping (SCFileOpDone) -> Void) -> UInt64 {
+        let id = nextRequest
+        nextRequest += 1
+        fileOps[id] = (done, nameTaken)
+        core.send(SCAppToCore.with {
+            $0.fileOp = SCFileOp.with {
+                $0.requestID = id
+                $0.destination = destination
+                $0.kind = kind
+                $0.paths = paths
+                $0.target = target
+                $0.exact = exact
+                $0.conflict = conflict
+                $0.mode = mode
+            }
+        })
+        return id
+    }
+
+    /// Stops a change (FileOpDone follows), a count or a search, by its id.
+    func cancelFileOp(_ id: UInt64) {
+        core.send(SCAppToCore.with { $0.cancelFileOp = SCCancelFileOp.with { $0.requestID = id } })
+    }
+
+    /// Answers change `id`'s question about a name taken.
+    func answerNameTaken(_ id: UInt64, _ choice: SCAnswerNameTaken.Choice, forAll: Bool) {
+        core.send(SCAppToCore.with {
+            $0.answerNameTaken = SCAnswerNameTaken.with {
+                $0.requestID = id
+                $0.choice = choice
+                $0.forAll = forAll
+            }
+        })
+    }
+
+    /// Get Info of `path`: `answer` is told the item, then again as a folder's count grows, the last saying done.
+    /// Returns its id, to stop the count with cancelFileOp.
+    @discardableResult
+    func getInfo(_ path: String, on destination: SCDestination, answer: @escaping (SCInfo) -> Void) -> UInt64 {
+        let id = nextRequest
+        nextRequest += 1
+        infoRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.getInfo = SCGetInfo.with {
+                $0.requestID = id
+                $0.destination = destination
+                $0.path = path
+            }
+        })
+        return id
+    }
+
+    /// Searches `path` and the folders below it for names holding `query`; `found` is told what is found as it is, the
+    /// last saying done. Returns its id, to stop it with cancelFileOp.
+    @discardableResult
+    func searchFiles(_ query: String, in path: String, hidden: Bool, on destination: SCDestination,
+                     found: @escaping (SCFound) -> Void) -> UInt64 {
+        let id = nextRequest
+        nextRequest += 1
+        searches[id] = found
+        core.send(SCAppToCore.with {
+            $0.searchFiles = SCSearchFiles.with {
+                $0.requestID = id
+                $0.destination = destination
+                $0.path = path
+                $0.query = query
+                $0.hidden = hidden
+            }
+        })
+        return id
+    }
+
+    /// The places, disks and Trash of `destination`, for the file manager's sidebar.
+    func listPlaces(on destination: SCDestination, answer: @escaping (SCPlaces) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        placeRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.listPlaces = SCListPlaces.with {
+                $0.requestID = id
+                $0.destination = destination
+            }
+        })
+    }
+
+    /// Part of file `path` of `destination` for the text viewer: at most `limit` bytes (0: the core's cap, 8 MiB) from
+    /// `offset`, which counts back from the end when negative.
+    func readFile(_ path: String, offset: Int64, limit: Int64 = 0, on destination: SCDestination,
+                  answer: @escaping (SCFileText) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        fileTexts[id] = answer
+        core.send(SCAppToCore.with {
+            $0.readFile = SCReadFile.with {
+                $0.requestID = id
+                $0.destination = destination
+                $0.path = path
+                $0.offset = offset
+                $0.limit = limit
+            }
+        })
+    }
+
+    /// Saves `data` as `path`'s contents, unless the file changed since it was read (its size, time and SHA-256 those
+    /// given) or `force`.
+    func writeFile(_ path: String, data: Data, size: Int64, modified: Int64, digest: Data, force: Bool,
+                   on destination: SCDestination, answer: @escaping (SCFileWritten) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        fileWrites[id] = answer
+        core.send(SCAppToCore.with {
+            $0.writeFile = SCWriteFile.with {
+                $0.requestID = id
+                $0.destination = destination
+                $0.path = path
+                $0.data = data
+                $0.expectedSize = size
+                $0.expectedModified = modified
+                $0.expectedDigest = digest
+                $0.force = force
+            }
+        })
+    }
+
+    /// A small picture of `path`, at most `pixels` on its longer side, or the file itself to scale here.
+    func makeThumbnail(_ path: String, pixels: Int, on destination: SCDestination,
+                       answer: @escaping (SCThumbnail) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        thumbnailRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.makeThumbnail = SCMakeThumbnail.with {
+                $0.requestID = id
+                $0.destination = destination
+                $0.path = path
+                $0.pixels = UInt32(pixels)
+            }
+        })
     }
 
     /// Stops a transfer; it ends as cancelled.
@@ -445,8 +660,8 @@ final class TerminalSession {
     }
 
     /// Takes an ended transfer off its pane (one that failed stays until the user dismisses it).
-    func dismiss(_ transfer: FileTransfer, from handle: TerminalHandle) {
-        handle.transfers.removeAll { $0 === transfer }
+    func dismiss(_ transfer: FileTransfer, from handle: TerminalHandle?) {
+        handle?.transfers.removeAll { $0 === transfer }
     }
 
     /// Which of `paths`, printed in `handle` in `directory`, name files on its host: each one's absolute path, or "".
@@ -557,13 +772,14 @@ final class TerminalSession {
     /// Signs with the device key for a connection: the owner is asked, then the key signs with that answer.
     private func sign(_ question: SCQuestion) {
         let store = identityStore
+        Self.log.notice("the device key is asked to sign for \(question.host, privacy: .public)")
         Task { @MainActor in
             do {
                 let context = try await DeviceOwner.ask(reason: "connect to \(question.host)")
                 let signature = try store.loadOrCreate(authenticationContext: context).sign(question.sign.data)
                 answer(question.id) { $0.signature = signature }
             } catch {
-                Self.log.info("not signed for \(question.host, privacy: .public): \(String(describing: error), privacy: .public)")
+                Self.log.error("not signed for \(question.host, privacy: .public): \(String(describing: error), privacy: .public)")
                 answer(question.id) { $0.cancel = true }
             }
         }
@@ -700,6 +916,26 @@ final class TerminalSession {
             onTrustedHostKeys?(trusted.keys, trusted.requestID)
         case .transfer(let transfer):
             update(transfer)
+        case .folder(let folder):
+            listings.removeValue(forKey: folder.requestID)?(folder)
+        case .fileOpDone(let done):
+            fileOps.removeValue(forKey: done.requestID)?.done(done)
+        case .nameTaken(let taken):
+            fileOps[taken.requestID]?.nameTaken(taken)
+        case .info(let info):
+            let answer = info.done ? infoRequests.removeValue(forKey: info.requestID) : infoRequests[info.requestID]
+            answer?(info)
+        case .found(let found):
+            let answer = found.done ? searches.removeValue(forKey: found.requestID) : searches[found.requestID]
+            answer?(found)
+        case .places(let places):
+            placeRequests.removeValue(forKey: places.requestID)?(places)
+        case .thumbnail(let thumbnail):
+            thumbnailRequests.removeValue(forKey: thumbnail.requestID)?(thumbnail)
+        case .fileWritten(let written):
+            fileWrites.removeValue(forKey: written.requestID)?(written)
+        case .fileText(let text):
+            fileTexts.removeValue(forKey: text.requestID)?(text)
         case .remotePaths(let found):
             pathRequests.removeValue(forKey: found.requestID)?(found.paths)
         case .log(let log):

@@ -361,9 +361,19 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
 - **Questions are messages** (§4.2): a host key, a password, a passphrase, a host's prompt and
   putting the device key on a host are `Question`s the app shows as sheets on the pane's window;
   closing the pane withdraws them. A key file's passphrase and the device key's Face ID are asked
-  only for a key the host takes: x/crypto asks the host before it signs. *Cost:* x/crypto stops the
-  login at a signer's error, so Cancel on a passphrase stops the connection rather than moving on
-  to the next key, which OpenSSH would.
+  only for a key the host takes: x/crypto asks the host before it signs.
+- **A key the host takes that cannot sign stops the login** (2026-10-24): its passphrase turned
+  down, or the device key's Face ID turned down or failed. x/crypto (v0.58) counts a signer's error
+  as that method failing and goes on to keyboard-interactive and password, so the user was asked a
+  password for a host that holds the device key, and then offered to put the key there (the M5
+  iPad: the host's log showed the key taking every login until then). The later methods now answer
+  with the stop and ask nothing. *Cost:* Cancel on a passphrase does not move on to the next key,
+  which OpenSSH would.
+- **One owner check at a time, shared by the signatures asked meanwhile** (`DeviceOwner`,
+  2026-10-24): a second LocalAuthentication check started while one is on screen failed at once.
+  At launch the restored tabs connect to their hosts together; the old iPad Pro asked for GPU Box
+  and the MacBook within 0.2 ms, the second host's check failed while the first was scanning, and
+  its login went on to a password. Now one Face ID covers the connections made at that moment.
 - **Not saved in the layout.** Nothing on the host keeps a plain shell, so, like a local shell that
   is gone, its pane folds away at the next launch; a lost connection leaves the pane with Reconnect.
   Panes on hosts come back with keepers (§5.3, M3).
@@ -555,6 +565,142 @@ undo, name conflicts, Get Info, Quick Look, and dragging files between the host 
 - **Hosts only.** The Mac's own files are Finder's; sdTerm's file manager opens a host from the
   host book or from a pane ("Open Folder in File Manager" on the pane's directory).
 - **It is the app layer's**, not the engine's (§3.2): files are not the terminal's business.
+- **Built in two stages; the first, 2026-10-24**, is what M7's test asks — sort ComfyUI's outputs on
+  the box from the iPad and take one to Photos: the SFTP page (a sidebar row on the Mac and the
+  iPad, a tab on the iPhone, Open Folder in SFTP in a pane's ⋯ menu) with design README §5's path
+  bar and table (a list on the iPhone); a folder asked again every 2 seconds while shown and listed
+  again only when it changed (`ListFolder.unless_modified`), so ComfyUI's new outputs appear by
+  themselves; New Folder, Rename, Duplicate, Move To… and Copy To… a folder, Move to Trash; Quick
+  Look, Share (Save Image) on the iPad and iPhone, Download to Downloads on the Mac; items dragged
+  out as files promised and downloaded on the drop, so Photos gets the picture itself; files dropped
+  or picked (Files, Photos) uploaded into the folder shown. The work is SDCore's
+  (`core/internal/files/manage.go`, `core/internal/bus/folders.go`); the folder needs SFTP, and a
+  host without it is told so.
+- **A copy or a move never replaces without asking**: in the first stage a name taken became
+  "name 2", as the Finder's Keep Both; the second stage asks (below). A move within one disk is a
+  rename; across disks a copy, then the original removed, so a stop during the copy removes the
+  part copied and never leaves half of each.
+- **A long command on a host stops when the device stops it**, though sshd may pass no signal on
+  (before OpenSSH 8.1) and closing the channel alone leaves `cp` running: it runs beside a reader of
+  the channel's input that ends it at the input's end. The test server ran exec commands with the
+  channel as their input, so Go's `Wait` waited for that input to end before it sent the exit
+  status, which sshd does not; it now copies the input in a goroutine `Wait` does not wait for, as
+  sshd behaves (found when every copy hung under test, 2026-10-24).
+- **The Trash is the host's own**: the freedesktop.org home Trash on Linux, with its `.trashinfo`;
+  on a Mac host, `~/.Trash`, where the Finder shows it. An item on another disk than the Trash is
+  refused, as sdfile refuses it: only a rename, never a copy.
+- **The second stage, built 2026-10-24**, is the rest of sdfile: undo of every change, the
+  name-conflict question, Compress and Extract, Get Info with permissions, the search of
+  subfolders, the host's places, favourites and disks, the icon view with thumbnails, the Trash
+  shown with Put Back, copy and paste through the clipboard, dragging items onto folders, and the
+  platform's own tables. The work is SDCore's (`core/internal/files`: `manage.go`, `trash.go`,
+  `archives.go`, `walk.go`, `places.go`, `thumbs.go`; `core/internal/bus/folders.go`,
+  `lookups.go`); the app's is `FilesModel.swift`, `FileHistory.swift`, `FileThumbnails.swift`,
+  `FilesSheets.swift`, `FilesPlaces.swift`, `FilesCollection.swift`, `FilesGrid.swift` and the
+  tables `FilesTableMac.swift` and `FilesTableUIKit.swift`. Settled while building it:
+- **Every change says what each item became** (FileOpDone's FileChange: from, to, whether it left
+  where it was, and where an item it replaced went in the Trash), and that is what the undo
+  reverses. sdfile's rule for each kind is kept: what a change made (a copy, a new folder, an
+  archive, what an archive held, an item put back) goes to the Trash, so a redo puts it back; a
+  moved item moves back; an item trashed is put back; permissions are set back. An undo puts items
+  at exact places (FileOp.exact), never replacing what is there.
+- **One undo history for the app, at most 100 changes** (sdfile's), shared by every window's file
+  manager and remembering each change's host. An undo runs as one FileOp after another from the
+  change's state, which each op's changes update item by item: one that fails part way keeps what
+  it did and stays to be tried again, and the next try does only what is left (sdfile: "An undo
+  that fails stays on the stack"). The undo is on the Edit menu while a collection has the
+  keyboard, in the folder's ••• menu, and beside the status line's report, so a touch screen
+  without a keyboard has it too.
+- **A name taken where items go asks** (NameTaken, answered with AnswerNameTaken), as sdfile asks:
+  Replace, Keep Both, Skip or Stop, with Apply to All when items are left; the question shows both
+  items' size and date. It is asked for copies, moves, drops, pastes and Put Back. Replace puts the
+  item there in the Trash first, so the change can be undone, and puts it back when the item that
+  was to take its place then fails. A folder holding the item placed is never replaced by it. A
+  duplicate never asks: it is "name 2". A change waiting for an answer waits until the user answers
+  or stops it.
+- **A drop follows the Finder** (KIND_PLACE): moved within one disk, copied from another, the
+  original kept; Option copies. Items dropped on the folder they are in stay where they are.
+- **Copy and paste follow sdfile.** Copy puts the items on the device's clipboard as files fetched
+  only when pasted where files go, as this app's items, and as their paths, one per line; Paste
+  takes this app's items of the host shown (moved when they were cut, and only once), else files
+  from elsewhere (uploaded, as a drop), else host paths in the text (a path copied in a terminal).
+- **The Trash shows where each item came from and when** on Linux, from its Trash Info files,
+  read by one command for the whole Trash rather than a round trip per item; the dates are written
+  in the host's local time without a zone, so the host's offset from UTC is asked with the Trash's
+  place, once per connection. A Mac host's Trash keeps no record the host can read (the Finder's
+  is in `.DS_Store`), so there only an undo, which remembers the place, puts an item back. Put
+  Back makes the item's folder again. Delete Immediately and Empty Trash are asked first and
+  delete only what is in the Trash's own folder: the core refuses a path outside it.
+- **The Linux Trash is tested on a Mac** with a stand-in `uname` first on the test commands' PATH,
+  and a stand-in `stat` puts a test folder on a disk of its own, so moves across disks and drops
+  are tested too; the code under test is the same.
+- **Compress and Extract use what the host has**, as sdTerm puts nothing of its own there (sdfile
+  wrote archives in Python on the host): a zip is made with zip, else bsdtar (a Mac's tar), else
+  python3's zipfile (which stores what a link points to); a zip is opened with unzip, bsdtar or
+  python3; a tar of any compression with tar. A host with none is told which it lacks. Nothing half
+  made is left looking whole: a zip is written under a hidden name and renamed into place, an
+  archive taken apart in a hidden `.<archive>.extracting` beside it. An archive never writes
+  outside its folder: checked 2026-10-24, unzip and python3 put `../escaped.txt` inside, bsdtar
+  refused it and failed, all three stripped an absolute name; then links pointing outside the
+  staging folder are left out and said, set-id bits dropped, and pipes, sockets and devices
+  removed. One item gives that item; several, a folder named after the archive.
+- **Get Info and the search walk the folders over SFTP**, one READDIR a folder bringing every
+  entry's size and type, eight folders read at once, links never followed. Get Info shows the
+  count growing (every 0.25 s), the owner and group from `stat` (GNU's or BSD's), and the inode's
+  change time, as sdfile's does; its nine rwx bits are set by Apply, one change that can be undone.
+  The search streams what it found every 0.25 s and stops at 5,000 (sdfile's numbers); a name
+  matches case aside and in either Unicode form, a Mac host's names being decomposed; hidden items
+  are searched only when shown. The search field's scope is This Folder (a filter) or Subfolders.
+- **The places are the window's sidebar's, while SFTP shows a host**: the design handoff draws no
+  sidebar of the file manager's own (README §5), so the host's home, Desktop, Documents and
+  Downloads (XDG user-dirs, read rather than run), its ComfyUI folders, the computer, its
+  favourites, its Trash and its disks (Linux's mountinfo, folders.py's rule; a Mac's `/Volumes`)
+  follow Library there, below rows that never move, and items dropped on one go into it. The path
+  bar's host name opens them as a menu on every device, the iPhone's only one.
+- **Favourites belong to a host of the book and sync with it** (HostBook's SavedFavourite, a record
+  each, §6.7), as saved forwards do; a host removed takes them. A host of `~/.ssh/config` has none.
+- **Thumbnails are made on the host when it has a tool**, so a folder of ComfyUI's outputs costs a
+  few kilobytes a picture: vipsthumbnail, ImageMagick, ffmpeg (pictures and films; the GPU box has
+  ffmpeg and pdftoppm and no ImageMagick, 2026-10-24), a Mac's sips, poppler's pdftoppm for PDF.
+  Without one, a picture or a PDF of at most 16 MiB is sent whole and scaled on the device
+  (ImageIO, the PDF's first page), which keeps only the small picture, on disk by host, path, size
+  and time. At most three are made at once per core: each is an exec channel of the host's
+  connection, which OpenSSH allows ten of at once (MaxSessions), shared with the terminals. The
+  icon view and the table are a choice kept for the next window; the Trash and a search are always
+  a table, as sdfile's.
+- **Text opens in a viewer of sdTerm's own, Quick Look the rest** (Kennt's review, 2026-10-24: Quick
+  Look showed a script as white text and "install-agent" without its extension). A file is text by
+  its name or type, or, when its name says nothing (no extension, an executable), by its bytes: the
+  core reads its first part (ReadFile) and calls it text when the first 8 KiB are UTF-8 without NUL,
+  sdfile's rule. The viewer shows the name whole, the terminal's colour scheme and font, line
+  numbers, Find, and colours for shell, Python, JSON, YAML, config files, Dockerfiles and logs — a
+  small scanner per syntax, coloured from the scheme's ANSI palette, so a file reads as the shell
+  does (a Dockerfile as shell, its instructions keywords at a line's start). At most 8 MiB is read:
+  a file's start, a log's end (it opens at its end), and the view says what it leaves out. Follow
+  reads what the file grew by every 2 seconds, as `tail -f`, and reads its end again when it got
+  shorter (rotated). The colours are made off the main thread: a 5 MiB ComfyUI-style log scanned in
+  72 ms optimised (0.64 s in a debug build) and coloured whole in 1.4 s in a debug build, under a
+  spinner. The line numbers are the file's lines, drawn beside each line's first layout fragment on
+  screen, so a wrapped line keeps one number. A file whose name has no extension and may be run
+  shows EXEC on its icon: its bytes are not read for a list, so a built program and a script are not
+  told apart there. The viewer's text size is its own, kept on the device and pinched, or ⌘+ and ⌘−:
+  the iPhone's terminal is set small to hold its columns, too small to read a file by (Kennt,
+  2026-10-24). A new size or appearance is applied to the text shown, in place; building it again
+  from what was read would drop text typed and not saved.
+- **A text file is edited in the viewer and saved back** (Kennt, 2026-10-24): Edit makes the text
+  view take typing, with the platform's undo and no smart quotes, dashes or corrections (they would
+  change a script); a pause in typing colours the text and numbers its lines again, off the main
+  thread. Save (⌘S) sends the text with the size, time and SHA-256 of the bytes read (WriteFile),
+  and the core writes only when the file is still those: SFTP gives the time in whole seconds, so a
+  change within the second the file was read, keeping its size, shows only in its bytes, which the
+  core reads again to hash. A file changed meanwhile is not written; the user reloads it or saves
+  anyway. The text goes to a hidden file beside the original, takes its mode, and is renamed over
+  it in one step (posix-rename@openssh.com, else the host's `mv -f`), so a cut connection leaves the
+  original whole; a file another account owns is written in place, so its owner stays. A link is
+  saved through to its target, the links followed by the core (SFTP's realpath resolves them on
+  OpenSSH's server only). Only a file read whole whose bytes are its text exactly can be edited: a
+  byte that is not UTF-8 would be changed by a save no one asked for (CRLF and a byte order mark
+  are kept). Leaving with changes not saved asks first; following and editing exclude each other.
 - *Later, if wanted:* the Files app's view of hosts, a File Provider extension that shows each host
   in Files for every app to open and save into. Nothing of SiliconDesk's applies, and it runs in a
   process of its own with its own SSH connections and its own way to reach the device key, so it
@@ -792,8 +938,9 @@ quit. The model is the app's, in Swift, since the platform's windows and tabs ho
   "kennt@kennt-Ubuntu: ~" cut to fit the iPhone's header said little and named no host, so the
   header reads "GPU Box" over "kennt@kennt-Ubuntu: ~", and Claude Code's tab "GPU Box" over
   "Claude Code · ~". **Tabs that share a host say what runs in each** ("GPU Box · claude"), and
-  where that is the same too, their folder ("GPU Box · bash · app") (Kennt, 2026-10-24: three
-  "MacBook pro" tabs could not be told apart): among a window's tabs on the iPad, among all the
+  where that is the same too, their folder ("GPU Box · bash · app"), and where even that is, their
+  number from the second on ("MacBook pro · zsh · ~ 2") (Kennt, 2026-10-24: three "MacBook pro"
+  tabs could not be told apart): among a window's tabs on the iPad, among all the
   app's on the Mac, where a tab can be dragged to any window (`TabModel.titles`). It is the tab's, saved with the layout
   (`SavedTab.name`), and stays on the device: a shell taken over on another device is named there
   by what runs in it. The Mac's system tabs offer no rename of their own, so it is a menu command.
@@ -832,7 +979,13 @@ well as from the device row, which did not look like a button.
 
 - **The key row** is sdterm's (`TerminalKeyRow.swift`): Escape, Tab, Control, arrows and the rest,
   configurable, hidden while a hardware keyboard is attached unless asked. On the iPhone it
-  scrolls sideways, since eleven keys do not fit across a phone held upright.
+  scrolls sideways, since eleven keys do not fit across a phone held upright. **Its keys are the
+  design's, in its order, and look as it draws them** (README §4; built 2026-10-24): ⌨ esc tab
+  ctrl ↑ ↓ ← → { } | ~ / -, in `krBg` with `krKey` keys, ⌨ and { } in tint. The look is the app's,
+  handed to the engine as a `TerminalKeyRowStyle` in the SwiftUI environment, so the engine holds
+  no colour of sdTerm's. **⌨ puts the on-screen keyboard away and leaves the row docked at the
+  bottom**: the view's input becomes an empty view, so it keeps the keyboard's focus — a hardware
+  keyboard still types — and ⌨ again, or a tap on the terminal, brings the keyboard back.
 - **Find** uses the system's find interface (`UIFindInteraction`) on the iPhone, where sdterm's bar
   is too wide.
 - **Text size** starts at 14 points on the iPad, as in sdterm, and at 12 on the iPhone, so a
@@ -873,10 +1026,13 @@ shell left in a keeper that no saved window names gets a window of its own, so n
 without one.
 
 
-At launch the app rebuilds its windows from the saved layout: local panes reattach to their keepers
-at once; panes on a host attach when their tab is first shown, so opening sdTerm does not log in to
-every host — and ask for Face ID for each — at once. A pane whose keeper is gone after a restart of
-its machine is offered to be reopened (§5.1, §5.3).
+At launch the app rebuilds its windows from the saved layout, and every pane reattaches to its
+keeper at once, on this device and on hosts (Kennt, 2026-10-24): a tab in the background keeps its
+marks and the Dock's and Home Screen's badge (§6.5), which a pane not attached cannot have. The
+hosts' logins asking at the same moment take one Face ID (§5.2). A pane whose keeper is gone after
+a restart of its machine is offered to be reopened (§5.1, §5.3). *Turned down:* attaching a host's
+panes only when their tab is first shown, which this section said until then and the app never
+did — it would ask for Face ID tab by tab, and leave the background tabs' marks empty.
 
 ### 6.7 Syncing through iCloud
 
@@ -887,7 +1043,7 @@ its machine is offered to be reopened (§5.1, §5.3).
 |---|---|
 | Hosts: name, address, port, user, jump, kind, colour, group, whether a keeper may be put there | The device key, which cannot leave its Secure Enclave |
 | Groups: name, colour, the host to go through | Passwords and passphrases: never stored anywhere |
-| Snippets and triggers; saved port forwards | The Mac's `~/.ssh/config` and `~/.ssh` keys: the Mac's files, read there, never uploaded |
+| Snippets and triggers; saved port forwards; the file manager's favourite folders (§5.6) | The Mac's `~/.ssh/config` and `~/.ssh` keys: the Mac's files, read there, never uploaded |
 | Trusted host keys (public; once one device has checked a host, the others need not ask), with when and where each was trusted | Settings (fonts and sizes differ by device), windows and tabs |
 | | History (a command line can hold a token), refused keys, where the device key was put |
 

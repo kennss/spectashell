@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Records "from the server" carry a change tag, which only CloudKit's server sets: `serverRecord` writes one into a
 //  record's system fields as CKRecord archives them (under "ETag", read back as recordChangeTag).
@@ -65,6 +65,7 @@ struct SyncTests {
                                   startsWithConnection: false, created: day, modified: day)),
             .trigger(Trigger(name: "Disk full", pattern: "No space left", highlight: false, notify: true, created: day,
                              modified: day)),
+            .favourite(SavedFavourite(hostID: UUID(), path: "/home/kennt/ComfyUI/output", created: day, modified: day)),
         ]
         for item in items {
             let record = serverRecord(item, tag: "t1")

@@ -72,20 +72,20 @@ type Core struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu          sync.Mutex
-	start       *cpb.Start
-	keepersDir  string
-	localErr    string
-	colors      term.Colors
-	hasColors   bool
-	terminals   map[uint64]*terminal
-	opening     map[uint64][]*cpb.AppToCore
-	usedIDs     map[uint64]bool
+	mu         sync.Mutex
+	start      *cpb.Start
+	keepersDir string
+	localErr   string
+	colors     term.Colors
+	hasColors  bool
+	terminals  map[uint64]*terminal
+	opening    map[uint64][]*cpb.AppToCore
+	usedIDs    map[uint64]bool
 	// The size each terminal's pane last asked for (its open, then each Resize). A keeper keeps
 	// its last client's size, so a link attached again — after a lost connection, or taken back
 	// from another device — is given this one: the pane reports its size once, and an iPhone's
 	// pane drew an iPad's 131 x 41 (2026-10-24).
-	sizes map[uint64][2]int
+	sizes       map[uint64][2]int
 	environment []string
 
 	// Connections to hosts (hosts.go).
@@ -106,6 +106,12 @@ type Core struct {
 	transfers map[uint64]context.CancelFunc
 	// The ports of hosts opened here (forwards.go), by the app's id.
 	forwards map[uint64]*forward
+	// The file manager's changes, counts and searches running (folders.go, lookups.go), by the
+	// app's id: what stops each; and the changes waiting for the user's answer to a name taken.
+	fileOps   map[uint64]context.CancelFunc
+	nameTaken map[uint64]chan *cpb.AnswerNameTaken
+	// thumbnailSlots holds a token per thumbnail being made (lookups.go).
+	thumbnailSlots chan struct{}
 }
 
 // terminal is one terminal the app opened.
@@ -123,12 +129,14 @@ type terminal struct {
 func New(out func([]byte)) *Core {
 	c := &Core{out: out, queue: make(chan []byte, queueLength), tasks: make(chan func(), queueLength), done: make(chan struct{}),
 		terminals: map[uint64]*terminal{}, opening: map[uint64][]*cpb.AppToCore{}, usedIDs: map[uint64]bool{},
-		sizes: map[uint64][2]int{},
+		sizes:       map[uint64][2]int{},
 		environment: os.Environ(), connecting: map[uint64]*connecting{}, questions: map[uint64]chan *cpb.Answer{},
 		remotes: map[uint64]*remote{}, hostKeepers: map[*sshc.Client]*hostKeeper{},
 		hostOf: map[uint64]*cpb.Destination{}, fileHosts: map[*sshc.Client]*fileHost{},
 		hostNames: map[*sshc.Client]*hostFactsRead{},
-		transfers: map[uint64]context.CancelFunc{}, forwards: map[uint64]*forward{}}
+		transfers: map[uint64]context.CancelFunc{}, forwards: map[uint64]*forward{},
+		fileOps: map[uint64]context.CancelFunc{}, nameTaken: map[uint64]chan *cpb.AnswerNameTaken{},
+		thumbnailSlots: make(chan struct{}, thumbnailsAtOnce)}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	go c.dispatch()
 	return c
@@ -286,6 +294,26 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		go c.onStartForward(k.StartForward)
 	case *cpb.AppToCore_StopForward:
 		c.onStopForward(k.StopForward)
+	case *cpb.AppToCore_ListFolder:
+		go c.onListFolder(k.ListFolder)
+	case *cpb.AppToCore_FileOp:
+		c.onFileOp(k.FileOp)
+	case *cpb.AppToCore_CancelFileOp:
+		c.onCancelFileOp(k.CancelFileOp)
+	case *cpb.AppToCore_AnswerNameTaken:
+		c.onAnswerNameTaken(k.AnswerNameTaken)
+	case *cpb.AppToCore_GetInfo:
+		c.onGetInfo(k.GetInfo)
+	case *cpb.AppToCore_SearchFiles:
+		c.onSearchFiles(k.SearchFiles)
+	case *cpb.AppToCore_ListPlaces:
+		go c.onListPlaces(k.ListPlaces)
+	case *cpb.AppToCore_MakeThumbnail:
+		go c.onMakeThumbnail(k.MakeThumbnail)
+	case *cpb.AppToCore_ReadFile:
+		go c.onReadFile(k.ReadFile)
+	case *cpb.AppToCore_WriteFile:
+		go c.onWriteFile(k.WriteFile)
 	case *cpb.AppToCore_CheckPattern:
 		_, err := regexp.Compile(k.CheckPattern.GetPattern())
 		checked := &cpb.PatternChecked{RequestId: k.CheckPattern.GetRequestId()}

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Tokens live here in Swift rather than in an asset catalog (DESIGN.md §6): one reviewed file, and the design's oklch
 //  values converted by the formula (`SDRGB.oklch`, OKLab to Display P3) rather than rounded to hex by hand. They are
@@ -138,6 +138,8 @@ enum SD {
     static let menu = t(SDRGB(0x2e3036, alpha: 0.98), SDRGB(0xfcfcfd, alpha: 0.98))
     static let krBg = t(0x1f2023, 0xe7e8ec)
     static let krKey = t(0x34363b, 0xffffff)
+    /// The 1-point shadow under a key of the key row (README's keyShadow: 0 1px 0, black at 50% / 30%).
+    static let keyShadow = t(SDRGB(0x000000).alpha(0.5), SDRGB(0x000000).alpha(0.3))
     static let folder = t(SDRGB.oklch(0.62, 0.11, 245), SDRGB.oklch(0.70, 0.13, 245))
     static let fileBg = t(0x2c2e33, 0xeeeef1)
     static let chip = t(0x24272c, 0xececf0)
@@ -168,3 +170,18 @@ enum SD {
         }
     }
 }
+
+#if os(iOS)
+import TerminalKit
+
+extension SD {
+    /// The key row in sdTerm's colours (design README §4): 50 pt on the iPad with 36 pt keys of radius 8, 46 pt on the
+    /// iPhone with 34 pt keys of radius 7; `krBg` under `krKey` keys with their shadow, ⌨ and { } in tint, a latched
+    /// ctrl in tint with `onTint` text, a `sep` line along the top.
+    static func keyRowStyle(phone: Bool) -> TerminalKeyRowStyle {
+        TerminalKeyRowStyle(background: krBg, key: krKey, text: text, accent: tint, onAccent: onTint, separator: sep,
+                            keyShadow: keyShadow, rowHeight: phone ? 46 : 50, keyHeight: phone ? 34 : 36,
+                            keyRadius: phone ? 7 : 8, fontSize: phone ? 13 : 13.5)
+    }
+}
+#endif

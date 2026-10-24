@@ -1,6 +1,6 @@
 // sshtest.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
 // Purpose: an SSH server in the test process (x/crypto's server side) for tests of the SSH client
 // (sshc) and of the core's terminals on hosts (bus) to connect to: host keys of the test's choosing, logins by key, password, keyboard-interactive code,
@@ -332,11 +332,24 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
 			ssh.Unmarshal(req.Payload, &e)
 			cmd := exec.Command("/bin/sh", "-c", e.Command)
 			cmd.Env, cmd.Dir = env, s.Home
-			cmd.Stdin, cmd.Stdout, cmd.Stderr = ch, ch, ch.Stderr()
+			cmd.Stdout, cmd.Stderr = ch, ch.Stderr()
+			// The channel's input is copied in by a goroutine Wait does not wait for, as sshd sends
+			// the exit status when the command ends, whether or not the client closed its input:
+			// with ch as Stdin, Wait waited for the input's end, which a command reading its input
+			// until it is stopped never sees before it exits.
+			stdin, err := cmd.StdinPipe()
+			if err != nil {
+				req.Reply(false, nil)
+				return
+			}
 			if err := cmd.Start(); err != nil {
 				req.Reply(false, nil)
 				return
 			}
+			go func() {
+				io.Copy(stdin, ch)
+				stdin.Close()
+			}()
 			req.Reply(true, nil)
 			go func() {
 				exit(cmd)

@@ -18,8 +18,9 @@
 //  The name is the tab's, saved with the layout; it stays on this device.
 //
 //  Tabs on one host share its name, so where several do, each says what runs in it ("GPU Box · claude"), and where that
-//  is the same too, its folder ("GPU Box · bash · app") (`titles`; Kennt, 2026-10-24): on the iPad among a window's
-//  tabs, on the Mac among the app's, as a tab can be dragged to any window.
+//  is the same too, its folder ("GPU Box · bash · app"), and where even that is, its number among them, from the second
+//  on ("GPU Box · zsh · ~ 2": three shells at the same prompt) (`titles`; Kennt, 2026-10-24): on the iPad among a
+//  window's tabs, on the Mac among the app's, as a tab can be dragged to any window.
 //
 
 import Foundation
@@ -68,7 +69,7 @@ final class TabModel {
     }
 
     /// The titles of `tabs`, in order, automatic ones on a host shared by several made unique: by what runs in each,
-    /// then by its folder's last name. A name the user gave stays as given.
+    /// then by its folder's last name, then by its number among those still alike. A name the user gave stays as given.
     static func titles(_ tabs: [(tab: TabModel, focused: TerminalHandle?, hostName: String)]) -> [String] {
         var titles = tabs.map { $0.tab.title(focused: $0.focused, hostName: $0.hostName) }
         let extras: [(TerminalHandle) -> String] = [
@@ -86,6 +87,12 @@ final class TabModel {
                     let more = extra(handle)
                     if !more.isEmpty { titles[index] += " · " + more }
                 }
+            }
+        }
+        let named = titles.indices.filter { tabs[$0].tab.name.isEmpty && tabs[$0].focused?.isRemote == true }
+        for (_, same) in Dictionary(grouping: named, by: { titles[$0] }) where same.count > 1 {
+            for (number, index) in same.sorted().enumerated() where number > 0 {
+                titles[index] += " \(number + 1)"
             }
         }
         return titles

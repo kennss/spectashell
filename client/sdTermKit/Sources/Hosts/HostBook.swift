@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-21
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskSSH/HostBook.swift on 2026-10-23. Changed: the
 //  fields a terminal's connection needs (jump, forward agent) in place of SiliconDesk's desktop ones (resume, last
@@ -27,7 +27,8 @@
 //
 //  Saved port forwards (DESIGN.md §5.7) belong to a host and sync with it: a host's port opened on a device, by its
 //  number there and the one wanted here, started with the host's first connection when the user says so. A host
-//  removed takes its forwards with it.
+//  removed takes its forwards with it. The file manager's favourite folders (DESIGN.md §5.6) do the same: a folder of
+//  a host, by its path there, in the order they were added.
 //
 //  Kinds, colours and groups (round 3 of the design, DESIGN.md §6): a host's kind gives its tile's letter and default
 //  hue; left automatic, it follows the system the host was last seen running (`system`, set after a connection). A
@@ -263,6 +264,30 @@ public struct SavedForward: Codable, Hashable, Identifiable, Sendable {
     public var isComplete: Bool { (1...65_535).contains(remotePort) && (0...65_535).contains(localPort) }
 }
 
+/// A favourite folder of a host, in the file manager's sidebar.
+public struct SavedFavourite: Codable, Hashable, Identifiable, Sendable {
+    public let id: UUID
+    public var hostID: UUID
+    /// Its absolute path on the host.
+    public var path: String
+    public var created: Date
+    public var modified: Date
+
+    public init(id: UUID = UUID(), hostID: UUID, path: String, created: Date = .now, modified: Date = .now) {
+        self.id = id
+        self.hostID = hostID
+        self.path = path
+        self.created = created
+        self.modified = modified
+    }
+
+    /// The name shown: the folder's own.
+    public var name: String {
+        let last = path.split(separator: "/").last.map(String.init) ?? ""
+        return last.isEmpty ? "/" : last
+    }
+}
+
 /// The user's choice of keeping shells running on a host, and when it was made.
 public struct KeepChoice: Codable, Hashable, Sendable {
     public var keep: Bool
@@ -297,16 +322,19 @@ public struct HostBook: Codable, Equatable, Sendable {
     public private(set) var groups: [HostGroup]
     /// The saved port forwards, in the order they were created.
     public private(set) var forwards: [SavedForward]
+    /// The file manager's favourite folders, in the order they were added.
+    public private(set) var favourites: [SavedFavourite]
 
     public init(hosts: [SavedHost] = [], keepShells: [String: KeepChoice] = [:], groups: [HostGroup] = [],
-                forwards: [SavedForward] = []) {
+                forwards: [SavedForward] = [], favourites: [SavedFavourite] = []) {
         self.hosts = hosts
         self.keepShells = keepShells
         self.groups = groups
         self.forwards = forwards
+        self.favourites = favourites
     }
 
-    private enum CodingKeys: String, CodingKey { case hosts, keepShells, groups, forwards }
+    private enum CodingKeys: String, CodingKey { case hosts, keepShells, groups, forwards, favourites }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -314,6 +342,7 @@ public struct HostBook: Codable, Equatable, Sendable {
         keepShells = try c.decodeIfPresent([String: KeepChoice].self, forKey: .keepShells) ?? [:]
         groups = try c.decodeIfPresent([HostGroup].self, forKey: .groups) ?? []
         forwards = try c.decodeIfPresent([SavedForward].self, forKey: .forwards) ?? []
+        favourites = try c.decodeIfPresent([SavedFavourite].self, forKey: .favourites) ?? []
     }
 
     // MARK: Forwards
@@ -339,6 +368,34 @@ public struct HostBook: Codable, Equatable, Sendable {
 
     public mutating func removeForward(_ id: UUID) {
         forwards.removeAll { $0.id == id }
+    }
+
+    // MARK: Favourites
+
+    /// A host's favourite folders.
+    public func favourites(of host: UUID) -> [SavedFavourite] {
+        favourites.filter { $0.hostID == host }
+    }
+
+    /// Adds a favourite, or puts a changed one in its place, changed now; a folder already a favourite of its host is
+    /// not added twice.
+    public mutating func add(_ favourite: SavedFavourite) {
+        guard !favourites.contains(where: { $0.id != favourite.id && $0.hostID == favourite.hostID && $0.path == favourite.path })
+        else { return }
+        var favourite = favourite
+        favourite.modified = .now
+        receive(favourite)
+    }
+
+    /// Adds or changes a favourite as another device did, keeping its dates.
+    public mutating func receive(_ favourite: SavedFavourite) {
+        favourites.removeAll { $0.id == favourite.id }
+        let index = favourites.lastIndex { $0.created <= favourite.created }.map { $0 + 1 } ?? 0
+        favourites.insert(favourite, at: index)
+    }
+
+    public mutating func removeFavourite(_ id: UUID) {
+        favourites.removeAll { $0.id == id }
     }
 
     /// The hosts to go through for `host`: its own, else its group's.
@@ -443,10 +500,11 @@ public struct HostBook: Codable, Equatable, Sendable {
         hosts[index].modified = .now
     }
 
-    /// Removes a host, and its forwards with it.
+    /// Removes a host, and its forwards and favourites with it.
     public mutating func remove(_ id: UUID) {
         hosts.removeAll { $0.id == id }
         forwards.removeAll { $0.hostID == id }
+        favourites.removeAll { $0.hostID == id }
     }
 }
 

@@ -46,6 +46,7 @@ struct PhoneWindow<Menu: View>: View {
     @State private var snippetSearch = ""
     @State private var knownSearch = ""
     @State private var historySearch = ""
+    @State private var filesSearch = ""
 
     var body: some View {
         ZStack {
@@ -77,6 +78,11 @@ struct PhoneWindow<Menu: View>: View {
             }
             // The panes waiting for the user (README §6's mark on Hosts, as the tab bar's own badge).
             .badge(waitingCount)
+            Tab(PhoneTab.files.title, systemImage: "arrow.up.arrow.down", value: PhoneTab.files) {
+                NavigationStack {
+                    FilesView(model: model.files, connect: app.connect, search: $filesSearch)
+                }
+            }
             Tab(PhoneTab.snippets.title, systemImage: "curlybraces", value: PhoneTab.snippets) {
                 NavigationStack {
                     SnippetsView(snippets: app.snippets, connect: app.connect, syncing: app.sync.isSyncing,
@@ -141,7 +147,7 @@ struct PhoneWindow<Menu: View>: View {
                 app.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
                 model.show(pane)
             }
-        case .hosts, .running, .snippets:
+        case .hosts, .running, .files, .snippets:
             // Tabs of their own, never pushed here.
             EmptyView()
         }

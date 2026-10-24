@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  The trusted host keys are the core's (its known_hosts file); the app holds the list the core last sent. A key from
 //  another device is sent to the core and counted as trusted at once, until the core's answer to that request
@@ -146,6 +146,7 @@ final class AppSync: SyncSource {
             + snippets.book.snippets.map { .snippet($0) }
             + triggers.book.triggers.map { .trigger($0) }
             + connect.book.forwards.map { .forward($0) }
+            + connect.book.favourites.map { .favourite($0) }
     }
 
     func receive(changed: [SyncedItem], removed: [SyncedItem]) {
@@ -163,6 +164,8 @@ final class AppSync: SyncSource {
         var removedTriggers: [String] = []
         var forwards: [SavedForward] = []
         var removedForwards: [UUID] = []
+        var favourites: [SavedFavourite] = []
+        var removedFavourites: [UUID] = []
         for item in changed {
             switch item {
             case .host(let host): hosts.append(host)
@@ -174,6 +177,7 @@ final class AppSync: SyncSource {
             case .snippet(let snippet): changedSnippets.append(snippet)
             case .trigger(let trigger): changedTriggers.append(trigger)
             case .forward(let forward): forwards.append(forward)
+            case .favourite(let favourite): favourites.append(favourite)
             }
         }
         for item in removed {
@@ -185,6 +189,7 @@ final class AppSync: SyncSource {
             case .snippet(let snippet): removedSnippets.append(snippet.id)
             case .trigger(let trigger): removedTriggers.append(trigger.id)
             case .forward(let forward): removedForwards.append(forward.id)
+            case .favourite(let favourite): removedFavourites.append(favourite.id)
             }
         }
         if !changedTriggers.isEmpty || !removedTriggers.isEmpty {
@@ -198,9 +203,10 @@ final class AppSync: SyncSource {
             saveTrust()
         }
         if !hosts.isEmpty || !removedHosts.isEmpty || !groups.isEmpty || !removedGroups.isEmpty || !choices.isEmpty
-            || !forwards.isEmpty || !removedForwards.isEmpty {
+            || !forwards.isEmpty || !removedForwards.isEmpty || !favourites.isEmpty || !removedFavourites.isEmpty {
             connect.receive(hosts: hosts, removing: removedHosts, groups: groups, removingGroups: removedGroups,
-                            choices: choices, forwards: forwards, removingForwards: removedForwards)
+                            choices: choices, forwards: forwards, removingForwards: removedForwards,
+                            favourites: favourites, removingFavourites: removedFavourites)
         }
         if !toTrust.isEmpty {
             let id = takeRequest(trust: toTrust, forget: [])

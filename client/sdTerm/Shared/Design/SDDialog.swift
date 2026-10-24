@@ -1,8 +1,9 @@
 //
 //  @file        SDDialog.swift
 //  @description The one dialog of design round 3 (ROUND3.md §2.6), used for the keep-shells question, a connection's
-//               questions (§7), Rename Tab (§1.4) and later the trial and purchase (§10): an icon tile, a title with a
-//               kicker, paragraphs, a block of details, an optional field, buttons and a foot note.
+//               questions (§7), Rename Tab (§1.4), the file manager's name taken (DESIGN.md §5.6) and later the trial
+//               and purchase (§10): an icon tile, a title with a kicker, paragraphs, a block of details, an optional
+//               field, an optional check ("Apply to All"), buttons and a foot note.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -48,6 +49,17 @@ struct DialogContent: Identifiable {
         var prompt = ""
     }
 
+    /// A check box above the buttons; the buttons read it from its box when chosen.
+    struct Check {
+        let label: String
+        let box: CheckBox
+    }
+
+    /// What a Check holds, read by the dialog's buttons.
+    final class CheckBox {
+        var on = false
+    }
+
     struct Action {
         enum Kind { case primary, secondary, destructiveFill, destructiveText }
         let title: String
@@ -65,6 +77,7 @@ struct DialogContent: Identifiable {
     var quote = ""
     var details: [Detail] = []
     var field: Field?
+    var check: Check?
     /// In the order the Mac lays them out, left to right; the last is the default. The iPhone stacks them reversed.
     let actions: [Action]
     var foot = ""
@@ -79,6 +92,7 @@ struct SDDialog: View {
     @FocusState private var fieldFocused: Bool
     /// A button or Escape answered it; going without one cancels it.
     @State private var answered = false
+    @State private var checked = false
 
     init(content: DialogContent, dismiss: @escaping () -> Void) {
         self.content = content
@@ -108,6 +122,13 @@ struct SDDialog: View {
             }
             if !content.details.isEmpty { details }
             if let field = content.field { fieldView(field) }
+            if let check = content.check {
+                Toggle(check.label, isOn: Binding(get: { checked }, set: { checked = $0; check.box.on = $0 }))
+                    .font(.system(size: 13.5))
+                    #if os(macOS)
+                    .toggleStyle(.checkbox)
+                    #endif
+            }
             buttons
             if !content.foot.isEmpty {
                 Text(content.foot).font(.system(size: 12)).foregroundStyle(SD.faint)
@@ -117,6 +138,8 @@ struct SDDialog: View {
         .padding(isPhone ? EdgeInsets(top: 24, leading: 22, bottom: 40, trailing: 22) : EdgeInsets(top: 22, leading: 24, bottom: 20, trailing: 24))
         .frame(width: isPhone ? nil : Self.cardWidth)
         .background(SD.sheetCard)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dialog.card")
         .onAppear { fieldFocused = content.field != nil }
         .onDisappear { if !answered { content.cancel() } }
         .onExitCommandIfMac {
@@ -144,7 +167,11 @@ struct SDDialog: View {
         }
     }
 
-    @ViewBuilder private var icon: some View {
+    private var icon: some View {
+        iconTile.accessibilityElement().accessibilityIdentifier("dialog.icon")
+    }
+
+    @ViewBuilder private var iconTile: some View {
         switch content.icon {
         case .tile(let letter, let colour):
             HostTile(letter: letter, colour: colour, size: 44, radius: 12)
@@ -228,6 +255,7 @@ struct SDDialog: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("dialog.button.\(action.title)")
     }
 
     private func choose(_ action: DialogContent.Action?) {
@@ -263,5 +291,78 @@ private extension View {
         #else
         self
         #endif
+    }
+}
+
+/// SDDialog in a sheet sized to it; on the iPhone a bottom sheet that stops at half height. One dialog is on screen at a
+/// time: a dialog asked for while another's sheet is on screen, or still going, waits for that sheet's end and comes in a
+/// sheet of its own. A sheet fitted to the first dialog kept its size when the next took its place while it was going:
+/// the Add Key question, after the shorter password question, was cut at the top and the bottom (the M5 iPad,
+/// 2026-10-24; DialogLayoutTests).
+struct DialogSheet: ViewModifier {
+    @Binding var item: DialogContent?
+    /// The dialog in the sheet now, and whether a sheet is on screen or still going.
+    @State private var shown: DialogContent?
+    @State private var onScreen = false
+    @State private var shownID: UUID?
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $shown, onDismiss: ended) { dialog in
+                SDDialog(content: dialog, dismiss: { if item?.id == dialog.id { item = nil } })
+                    .presentationSizing(.fitted)
+                    .presentationBackground(SD.sheetCard)
+                    #if os(iOS)
+                    .presentationDetents(phoneLayout ? [.medium, .large] : [.large])
+                    #endif
+            }
+            .onChange(of: item?.id, initial: true) { asked() }
+    }
+
+    #if os(iOS)
+    /// The iPhone's bottom sheet: a phone, or a window as narrow as one.
+    private var phoneLayout: Bool { UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact }
+    #endif
+
+    /// The dialog asked for changed: shown at once when no sheet is up, else after the one up has gone.
+    private func asked() {
+        guard let item else {
+            shown = nil
+            return
+        }
+        if !onScreen {
+            present(item)
+        } else if shownID != item.id {
+            shown = nil // its end (ended) brings the one asked for
+        }
+    }
+
+    private func present(_ dialog: DialogContent) {
+        shown = dialog
+        shownID = dialog.id
+        onScreen = true
+    }
+
+    /// A sheet has gone: the dialog asked for meanwhile comes now; one swiped away is no longer asked for.
+    private func ended() {
+        let was = shownID
+        onScreen = false
+        shownID = nil
+        guard let item else { return }
+        if item.id != was {
+            present(item)
+        } else {
+            self.item = nil
+        }
+    }
+}
+
+extension View {
+    /// Shows `item`, when there is one, in SDDialog in a sheet of its own (DialogSheet).
+    func dialogSheet(item: Binding<DialogContent?>) -> some View {
+        modifier(DialogSheet(item: item))
     }
 }

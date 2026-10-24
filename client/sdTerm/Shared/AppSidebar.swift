@@ -7,9 +7,10 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-24
 //
-//  A row is shown only once its screen exists (DESIGN.md §6): Hosts, Running, Port Forwarding, Snippets, Keys, Known
-//  Hosts and History now; SFTP comes with the file manager (M7). The trial card waits for the purchase (§8.3) and is never on
-//  the Mac.
+//  A row is shown only once its screen exists (DESIGN.md §6): Hosts, Running, SFTP (the file manager, M7), Port
+//  Forwarding, Snippets, Keys, Known Hosts and History. The trial card waits for the purchase (§8.3) and is never on
+//  the Mac. While SFTP shows a host, the host's places follow, after Library so that the rows above never move
+//  (FilesPlaces.swift, DESIGN.md §5.6).
 //
 
 import SwiftUI
@@ -17,7 +18,7 @@ import Sync
 
 /// What the sidebar opens.
 enum SidebarDestination: Hashable {
-    case hosts, running, forwarding, snippets, keys, knownHosts, history
+    case hosts, running, files, forwarding, snippets, keys, knownHosts, history
 
     /// The page showing it: Running is a section of Hosts.
     var page: SidebarDestination { self == .running ? .hosts : self }
@@ -26,6 +27,7 @@ enum SidebarDestination: Hashable {
         switch self {
         case .hosts: "Hosts"
         case .running: "Running"
+        case .files: "SFTP"
         case .forwarding: "Port Forwarding"
         case .snippets: "Snippets"
         case .keys: "Keys"
@@ -38,6 +40,7 @@ enum SidebarDestination: Hashable {
         switch self {
         case .hosts: "server.rack"
         case .running: "circle.fill"
+        case .files: "arrow.up.arrow.down"
         case .forwarding: "arrow.left.arrow.right"
         case .snippets: "curlybraces"
         case .keys: "key"
@@ -61,6 +64,10 @@ struct AppSidebar: View {
     let openSettings: () -> Void
     /// Collapses the sidebar (the iPad's header toggle, README §1); nil: the platform's own (the Mac's toolbar).
     var collapse: (() -> Void)?
+    /// The window's file manager and the host book, whose places show while SFTP shows a host; a place chosen.
+    var files: FilesModel?
+    var connect: ConnectModel?
+    var openPlace: ((String) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -92,12 +99,17 @@ struct AppSidebar: View {
                     heading("Connections")
                     row(.hosts, symbol: "server.rack", title: "Hosts", count: hostCount)
                     row(.running, symbol: "circle.fill", title: "Running", count: running.shells.count, alwaysTint: true)
+                    row(.files, symbol: "arrow.up.arrow.down", title: "SFTP", count: 0)
                     row(.forwarding, symbol: "arrow.left.arrow.right", title: "Port Forwarding", count: forwardCount)
                     heading("Library")
                     row(.snippets, symbol: "curlybraces", title: "Snippets", count: snippetCount)
                     row(.keys, symbol: "key", title: "Keys", count: 0)
                     row(.knownHosts, symbol: "checkmark.shield", title: "Known Hosts", count: knownHostCount)
                     row(.history, symbol: "clock.arrow.circlepath", title: "History", count: 0)
+                    if selection == .files, let files, files.destination != nil, let connect, let openPlace {
+                        FilesPlacesSection(model: files, connect: connect, open: openPlace, rowText: Self.rowText,
+                                           rowHeight: Self.rowHeight)
+                    }
                 }
                 .padding(.horizontal, 10)
             }

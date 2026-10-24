@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  There is one: the sidebar's rows, and ⇧⌘K, bring it to the front of the tab group they are asked from, on the page
 //  they name, adding it there when it is not open. It closes like any other tab, and is not saved with the layout (it
@@ -27,11 +27,17 @@ final class HostsWindowState {
     var newHostRequest = 0
     var newSnippetRequest = 0
     var newForwardRequest = 0
+    /// The window's file manager (the SFTP page).
+    let files: FilesModel
+
+    init(session: TerminalSession) {
+        files = FilesModel(session: session)
+    }
 }
 
 @MainActor
 final class HostsWindowController: NSWindowController, NSWindowDelegate {
-    let state = HostsWindowState()
+    let state: HostsWindowState
     private let context: MacContext
     private var toolbarDelegate: WindowToolbar?
     /// The page the toolbar was last set for.
@@ -40,6 +46,7 @@ final class HostsWindowController: NSWindowController, NSWindowDelegate {
 
     init(context: MacContext) {
         self.context = context
+        state = HostsWindowState(session: context.session)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
@@ -82,7 +89,7 @@ final class HostsWindowController: NSWindowController, NSWindowDelegate {
             let add = switch page {
             case .snippets: "New Snippet"
             case .forwarding: "New Forward"
-            case .keys, .knownHosts, .history: ""
+            case .keys, .knownHosts, .history, .files: ""
             default: "New Host"
             }
             if toolbarDelegate?.addHelp != add || shownPage != page {
@@ -107,6 +114,9 @@ final class HostsWindowController: NSWindowController, NSWindowDelegate {
             case .history:
                 let count = context.history.records.count
                 window?.subtitle = "\(count) command\(count == 1 ? "" : "s") · kept on this Mac for 30 days"
+            case .files:
+                window?.subtitle = state.files.destination == nil ? "Choose a host"
+                    : "\(state.files.hostName) · \(state.files.shownPath)"
             default:
                 let hosts = context.connect.book.hosts.count + context.connect.configHosts.count
                 let shells = context.running.shells.count
@@ -136,6 +146,8 @@ private struct HostsContent: View {
         case .snippets:
             SnippetsView(snippets: context.snippets, connect: context.connect, syncing: context.sync?.isSyncing ?? false,
                          search: $state.search, showsHeaderSearch: false, newSnippetRequest: state.newSnippetRequest)
+        case .files:
+            FilesView(model: state.files, connect: context.connect, search: $state.search, showsHeaderSearch: false)
         case .forwarding:
             PortForwardingView(forwards: context.forwards, connect: context.connect, showsHeaderButton: false,
                                newForwardRequest: state.newForwardRequest)
@@ -167,6 +179,9 @@ private struct HostsSidebar: View {
     weak var window: NSWindow?
 
     var body: some View {
-        MacSidebar(context: context, window: window, selection: state.page)
+        MacSidebar(context: context, window: window, selection: state.page, files: state.files) { path in
+            state.page = .files
+            state.files.go(to: path)
+        }
     }
 }

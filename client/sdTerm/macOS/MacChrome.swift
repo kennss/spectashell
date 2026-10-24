@@ -79,6 +79,9 @@ struct MacSidebar: View {
     let context: MacContext
     weak var window: NSWindow?
     var selection: SidebarDestination?
+    /// The Hosts tab's file manager, whose places show while SFTP shows a host; a place chosen.
+    var files: FilesModel?
+    var openPlace: ((String) -> Void)?
 
     var body: some View {
         AppSidebar(hostCount: context.connect.book.hosts.count + context.connect.configHosts.count,
@@ -86,7 +89,8 @@ struct MacSidebar: View {
                    knownHostCount: context.connect.trustedKeys.count, forwardCount: context.forwards.runningCount,
                    selection: selection,
                    sync: context.sync, open: { destination in context.show(destination, window) },
-                   openSettings: context.openSettings)
+                   openSettings: context.openSettings,
+                   files: files, connect: context.connect, openPlace: openPlace)
             .padding(.top, 8)
     }
 }

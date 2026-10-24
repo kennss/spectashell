@@ -4,7 +4,7 @@
 # @author      Kennt Kim
 # @company     Calida Lab
 # @created     2026-10-23
-# @lastUpdated 2026-10-23
+# @lastUpdated 2026-10-24
 #
 # The apps are shown as SpectaShell, of the Specta family (Kennt, 2026-10-23): CFBundleName, CFBundleDisplayName and
 # PRODUCT_NAME, so the Mac's app is SpectaShell.app. sdTerm stays the name of everything the user does not see and
@@ -101,6 +101,11 @@ targets:
         NSLocalNetworkUsageDescription: >-
           Shells in SpectaShell and its own connections reach machines on your network, such as a NAS or another
           computer you connect to with ssh.
+        # An item of the file manager carries its path on its host beside its file, for the app's own drops (FilesView).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: ai.calidalab.sdterm.host-item
+            UTTypeDescription: A file on a host
+            UTTypeConformsTo: [public.data]
     entitlements:
       path: sdTerm/macOS/sdTerm.entitlements
       # Not sandboxed (its shells reach the user's files), under the hardened runtime, which the Go runtime in SDCore
@@ -197,6 +202,13 @@ targets:
         # Another device's change to the synced hosts arrives as a silent push: without this background mode iOS
         # never wakes the app for one, even with aps-environment (SpectaBooks' sync, 2026-09).
         UIBackgroundModes: [remote-notification]
+        # The file manager's Share sheet saves a host's picture with Save Image (DESIGN.md §5.6).
+        NSPhotoLibraryAddUsageDescription: SpectaShell saves the pictures and videos you choose from your hosts to your library.
+        # An item of the file manager carries its path on its host beside its file, for the app's own drops (FilesView).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: ai.calidalab.sdterm.host-item
+            UTTypeDescription: A file on a host
+            UTTypeConformsTo: [public.data]
     entitlements:
       path: sdTerm/iOS/sdTerm.entitlements
       # iCloud and push, as on the Mac. Automatic signing takes aps-environment from the profile (development for

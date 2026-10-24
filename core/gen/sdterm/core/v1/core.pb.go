@@ -1,6 +1,6 @@
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md
@@ -39,6 +39,286 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+type FileOp_Kind int32
+
+const (
+	FileOp_KIND_UNSPECIFIED FileOp_Kind = 0
+	// A folder named target in paths[0].
+	FileOp_KIND_NEW_FOLDER FileOp_Kind = 1
+	// paths[0] renamed to target, in its folder.
+	FileOp_KIND_RENAME FileOp_Kind = 2
+	// paths moved into the user's freedesktop.org Trash (DESIGN.md §5.6).
+	FileOp_KIND_TRASH FileOp_Kind = 3
+	// paths copied, or moved, into the folder target (a move within one disk is a rename).
+	FileOp_KIND_COPY FileOp_Kind = 4
+	FileOp_KIND_MOVE FileOp_Kind = 5
+	// paths into the folder target as the Finder drops them: moved within one disk, copied from
+	// another, the original kept (DESIGN.md §5.6).
+	FileOp_KIND_PLACE FileOp_Kind = 6
+	// Items in the Trash put back where they were — their Trash Info's path, or exact — their
+	// folder made again when gone, their Trash Info removed.
+	FileOp_KIND_PUT_BACK FileOp_Kind = 7
+	// Items in the Trash deleted for good; an item outside the Trash is refused.
+	FileOp_KIND_DELETE FileOp_Kind = 8
+	// Everything in the Trash deleted for good.
+	FileOp_KIND_EMPTY_TRASH FileOp_Kind = 9
+	// paths[0]'s permission bits set to mode.
+	FileOp_KIND_SET_MODE FileOp_Kind = 10
+	// paths, all in one folder, put in one zip archive there named target (".zip" added; a name
+	// taken numbered).
+	FileOp_KIND_COMPRESS FileOp_Kind = 11
+	// paths[0], a zip or tar archive, taken apart beside it: an archive of one item gives that
+	// item, one of several a folder named after the archive.
+	FileOp_KIND_EXTRACT FileOp_Kind = 12
+)
+
+// Enum value maps for FileOp_Kind.
+var (
+	FileOp_Kind_name = map[int32]string{
+		0:  "KIND_UNSPECIFIED",
+		1:  "KIND_NEW_FOLDER",
+		2:  "KIND_RENAME",
+		3:  "KIND_TRASH",
+		4:  "KIND_COPY",
+		5:  "KIND_MOVE",
+		6:  "KIND_PLACE",
+		7:  "KIND_PUT_BACK",
+		8:  "KIND_DELETE",
+		9:  "KIND_EMPTY_TRASH",
+		10: "KIND_SET_MODE",
+		11: "KIND_COMPRESS",
+		12: "KIND_EXTRACT",
+	}
+	FileOp_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED": 0,
+		"KIND_NEW_FOLDER":  1,
+		"KIND_RENAME":      2,
+		"KIND_TRASH":       3,
+		"KIND_COPY":        4,
+		"KIND_MOVE":        5,
+		"KIND_PLACE":       6,
+		"KIND_PUT_BACK":    7,
+		"KIND_DELETE":      8,
+		"KIND_EMPTY_TRASH": 9,
+		"KIND_SET_MODE":    10,
+		"KIND_COMPRESS":    11,
+		"KIND_EXTRACT":     12,
+	}
+)
+
+func (x FileOp_Kind) Enum() *FileOp_Kind {
+	p := new(FileOp_Kind)
+	*p = x
+	return p
+}
+
+func (x FileOp_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FileOp_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_sdterm_core_v1_core_proto_enumTypes[0].Descriptor()
+}
+
+func (FileOp_Kind) Type() protoreflect.EnumType {
+	return &file_sdterm_core_v1_core_proto_enumTypes[0]
+}
+
+func (x FileOp_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FileOp_Kind.Descriptor instead.
+func (FileOp_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{3, 0}
+}
+
+// What a name taken in the target folder does (COPY, MOVE, PLACE, PUT_BACK). A copy into its
+// own folder (Duplicate) never asks: it is "name 2".
+type FileOp_Conflict int32
+
+const (
+	// As CONFLICT_KEEP_BOTH.
+	FileOp_CONFLICT_UNSPECIFIED FileOp_Conflict = 0
+	// The new item is numbered: "name 2" (the Finder's Keep Both).
+	FileOp_CONFLICT_KEEP_BOTH FileOp_Conflict = 1
+	// NameTaken asks the user, and the change waits for AnswerNameTaken.
+	FileOp_CONFLICT_ASK FileOp_Conflict = 2
+	// The item holding the name goes to the Trash first, so the change can be undone.
+	FileOp_CONFLICT_REPLACE FileOp_Conflict = 3
+	FileOp_CONFLICT_SKIP    FileOp_Conflict = 4
+)
+
+// Enum value maps for FileOp_Conflict.
+var (
+	FileOp_Conflict_name = map[int32]string{
+		0: "CONFLICT_UNSPECIFIED",
+		1: "CONFLICT_KEEP_BOTH",
+		2: "CONFLICT_ASK",
+		3: "CONFLICT_REPLACE",
+		4: "CONFLICT_SKIP",
+	}
+	FileOp_Conflict_value = map[string]int32{
+		"CONFLICT_UNSPECIFIED": 0,
+		"CONFLICT_KEEP_BOTH":   1,
+		"CONFLICT_ASK":         2,
+		"CONFLICT_REPLACE":     3,
+		"CONFLICT_SKIP":        4,
+	}
+)
+
+func (x FileOp_Conflict) Enum() *FileOp_Conflict {
+	p := new(FileOp_Conflict)
+	*p = x
+	return p
+}
+
+func (x FileOp_Conflict) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FileOp_Conflict) Descriptor() protoreflect.EnumDescriptor {
+	return file_sdterm_core_v1_core_proto_enumTypes[1].Descriptor()
+}
+
+func (FileOp_Conflict) Type() protoreflect.EnumType {
+	return &file_sdterm_core_v1_core_proto_enumTypes[1]
+}
+
+func (x FileOp_Conflict) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FileOp_Conflict.Descriptor instead.
+func (FileOp_Conflict) EnumDescriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{3, 1}
+}
+
+type AnswerNameTaken_Choice int32
+
+const (
+	// Stop the change, as CHOICE_STOP.
+	AnswerNameTaken_CHOICE_UNSPECIFIED AnswerNameTaken_Choice = 0
+	AnswerNameTaken_CHOICE_REPLACE     AnswerNameTaken_Choice = 1
+	AnswerNameTaken_CHOICE_KEEP_BOTH   AnswerNameTaken_Choice = 2
+	AnswerNameTaken_CHOICE_SKIP        AnswerNameTaken_Choice = 3
+	AnswerNameTaken_CHOICE_STOP        AnswerNameTaken_Choice = 4
+)
+
+// Enum value maps for AnswerNameTaken_Choice.
+var (
+	AnswerNameTaken_Choice_name = map[int32]string{
+		0: "CHOICE_UNSPECIFIED",
+		1: "CHOICE_REPLACE",
+		2: "CHOICE_KEEP_BOTH",
+		3: "CHOICE_SKIP",
+		4: "CHOICE_STOP",
+	}
+	AnswerNameTaken_Choice_value = map[string]int32{
+		"CHOICE_UNSPECIFIED": 0,
+		"CHOICE_REPLACE":     1,
+		"CHOICE_KEEP_BOTH":   2,
+		"CHOICE_SKIP":        3,
+		"CHOICE_STOP":        4,
+	}
+)
+
+func (x AnswerNameTaken_Choice) Enum() *AnswerNameTaken_Choice {
+	p := new(AnswerNameTaken_Choice)
+	*p = x
+	return p
+}
+
+func (x AnswerNameTaken_Choice) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AnswerNameTaken_Choice) Descriptor() protoreflect.EnumDescriptor {
+	return file_sdterm_core_v1_core_proto_enumTypes[2].Descriptor()
+}
+
+func (AnswerNameTaken_Choice) Type() protoreflect.EnumType {
+	return &file_sdterm_core_v1_core_proto_enumTypes[2]
+}
+
+func (x AnswerNameTaken_Choice) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AnswerNameTaken_Choice.Descriptor instead.
+func (AnswerNameTaken_Choice) EnumDescriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{5, 0}
+}
+
+type Place_Kind int32
+
+const (
+	Place_KIND_UNSPECIFIED Place_Kind = 0
+	Place_KIND_HOME        Place_Kind = 1
+	Place_KIND_DESKTOP     Place_Kind = 2
+	Place_KIND_DOCUMENTS   Place_Kind = 3
+	Place_KIND_DOWNLOADS   Place_Kind = 4
+	// A ComfyUI folder in the home: the models and outputs people come for.
+	Place_KIND_COMFYUI Place_Kind = 5
+	// The computer's root, /.
+	Place_KIND_COMPUTER Place_Kind = 6
+	Place_KIND_DISK     Place_Kind = 7
+	Place_KIND_NETWORK  Place_Kind = 8
+)
+
+// Enum value maps for Place_Kind.
+var (
+	Place_Kind_name = map[int32]string{
+		0: "KIND_UNSPECIFIED",
+		1: "KIND_HOME",
+		2: "KIND_DESKTOP",
+		3: "KIND_DOCUMENTS",
+		4: "KIND_DOWNLOADS",
+		5: "KIND_COMFYUI",
+		6: "KIND_COMPUTER",
+		7: "KIND_DISK",
+		8: "KIND_NETWORK",
+	}
+	Place_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED": 0,
+		"KIND_HOME":        1,
+		"KIND_DESKTOP":     2,
+		"KIND_DOCUMENTS":   3,
+		"KIND_DOWNLOADS":   4,
+		"KIND_COMFYUI":     5,
+		"KIND_COMPUTER":    6,
+		"KIND_DISK":        7,
+		"KIND_NETWORK":     8,
+	}
+)
+
+func (x Place_Kind) Enum() *Place_Kind {
+	p := new(Place_Kind)
+	*p = x
+	return p
+}
+
+func (x Place_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Place_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_sdterm_core_v1_core_proto_enumTypes[3].Descriptor()
+}
+
+func (Place_Kind) Type() protoreflect.EnumType {
+	return &file_sdterm_core_v1_core_proto_enumTypes[3]
+}
+
+func (x Place_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Place_Kind.Descriptor instead.
+func (Place_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{37, 0}
+}
 
 type Forward_State int32
 
@@ -83,11 +363,11 @@ func (x Forward_State) String() string {
 }
 
 func (Forward_State) Descriptor() protoreflect.EnumDescriptor {
-	return file_sdterm_core_v1_core_proto_enumTypes[0].Descriptor()
+	return file_sdterm_core_v1_core_proto_enumTypes[4].Descriptor()
 }
 
 func (Forward_State) Type() protoreflect.EnumType {
-	return &file_sdterm_core_v1_core_proto_enumTypes[0]
+	return &file_sdterm_core_v1_core_proto_enumTypes[4]
 }
 
 func (x Forward_State) Number() protoreflect.EnumNumber {
@@ -96,7 +376,7 @@ func (x Forward_State) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Forward_State.Descriptor instead.
 func (Forward_State) EnumDescriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{21, 0}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{43, 0}
 }
 
 type Transfer_State int32
@@ -138,11 +418,11 @@ func (x Transfer_State) String() string {
 }
 
 func (Transfer_State) Descriptor() protoreflect.EnumDescriptor {
-	return file_sdterm_core_v1_core_proto_enumTypes[1].Descriptor()
+	return file_sdterm_core_v1_core_proto_enumTypes[5].Descriptor()
 }
 
 func (Transfer_State) Type() protoreflect.EnumType {
-	return &file_sdterm_core_v1_core_proto_enumTypes[1]
+	return &file_sdterm_core_v1_core_proto_enumTypes[5]
 }
 
 func (x Transfer_State) Number() protoreflect.EnumNumber {
@@ -151,7 +431,7 @@ func (x Transfer_State) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Transfer_State.Descriptor instead.
 func (Transfer_State) EnumDescriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{28, 0}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{50, 0}
 }
 
 type SecretQuestion_Kind int32
@@ -190,11 +470,11 @@ func (x SecretQuestion_Kind) String() string {
 }
 
 func (SecretQuestion_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_sdterm_core_v1_core_proto_enumTypes[2].Descriptor()
+	return file_sdterm_core_v1_core_proto_enumTypes[6].Descriptor()
 }
 
 func (SecretQuestion_Kind) Type() protoreflect.EnumType {
-	return &file_sdterm_core_v1_core_proto_enumTypes[2]
+	return &file_sdterm_core_v1_core_proto_enumTypes[6]
 }
 
 func (x SecretQuestion_Kind) Number() protoreflect.EnumNumber {
@@ -203,7 +483,7 @@ func (x SecretQuestion_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SecretQuestion_Kind.Descriptor instead.
 func (SecretQuestion_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{35, 0}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{57, 0}
 }
 
 type Log_Level int32
@@ -245,11 +525,11 @@ func (x Log_Level) String() string {
 }
 
 func (Log_Level) Descriptor() protoreflect.EnumDescriptor {
-	return file_sdterm_core_v1_core_proto_enumTypes[3].Descriptor()
+	return file_sdterm_core_v1_core_proto_enumTypes[7].Descriptor()
 }
 
 func (Log_Level) Type() protoreflect.EnumType {
-	return &file_sdterm_core_v1_core_proto_enumTypes[3]
+	return &file_sdterm_core_v1_core_proto_enumTypes[7]
 }
 
 func (x Log_Level) Number() protoreflect.EnumNumber {
@@ -258,7 +538,7 @@ func (x Log_Level) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Log_Level.Descriptor instead.
 func (Log_Level) EnumDescriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{46, 0}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{68, 0}
 }
 
 // App -> SDCore.
@@ -292,6 +572,16 @@ type AppToCore struct {
 	//	*AppToCore_CheckPattern
 	//	*AppToCore_StartForward
 	//	*AppToCore_StopForward
+	//	*AppToCore_ListFolder
+	//	*AppToCore_FileOp
+	//	*AppToCore_CancelFileOp
+	//	*AppToCore_AnswerNameTaken
+	//	*AppToCore_GetInfo
+	//	*AppToCore_SearchFiles
+	//	*AppToCore_ListPlaces
+	//	*AppToCore_MakeThumbnail
+	//	*AppToCore_ReadFile
+	//	*AppToCore_WriteFile
 	Kind          isAppToCore_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -568,6 +858,96 @@ func (x *AppToCore) GetStopForward() *StopForward {
 	return nil
 }
 
+func (x *AppToCore) GetListFolder() *ListFolder {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_ListFolder); ok {
+			return x.ListFolder
+		}
+	}
+	return nil
+}
+
+func (x *AppToCore) GetFileOp() *FileOp {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_FileOp); ok {
+			return x.FileOp
+		}
+	}
+	return nil
+}
+
+func (x *AppToCore) GetCancelFileOp() *CancelFileOp {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_CancelFileOp); ok {
+			return x.CancelFileOp
+		}
+	}
+	return nil
+}
+
+func (x *AppToCore) GetAnswerNameTaken() *AnswerNameTaken {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_AnswerNameTaken); ok {
+			return x.AnswerNameTaken
+		}
+	}
+	return nil
+}
+
+func (x *AppToCore) GetGetInfo() *GetInfo {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_GetInfo); ok {
+			return x.GetInfo
+		}
+	}
+	return nil
+}
+
+func (x *AppToCore) GetSearchFiles() *SearchFiles {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_SearchFiles); ok {
+			return x.SearchFiles
+		}
+	}
+	return nil
+}
+
+func (x *AppToCore) GetListPlaces() *ListPlaces {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_ListPlaces); ok {
+			return x.ListPlaces
+		}
+	}
+	return nil
+}
+
+func (x *AppToCore) GetMakeThumbnail() *MakeThumbnail {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_MakeThumbnail); ok {
+			return x.MakeThumbnail
+		}
+	}
+	return nil
+}
+
+func (x *AppToCore) GetReadFile() *ReadFile {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_ReadFile); ok {
+			return x.ReadFile
+		}
+	}
+	return nil
+}
+
+func (x *AppToCore) GetWriteFile() *WriteFile {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_WriteFile); ok {
+			return x.WriteFile
+		}
+	}
+	return nil
+}
+
 type isAppToCore_Kind interface {
 	isAppToCore_Kind()
 }
@@ -711,6 +1091,63 @@ type AppToCore_StopForward struct {
 	StopForward *StopForward `protobuf:"bytes,26,opt,name=stop_forward,json=stopForward,proto3,oneof"`
 }
 
+type AppToCore_ListFolder struct {
+	// A folder of a host, for the file manager (DESIGN.md §5.6); answered with Folder. Connects
+	// when no connection to the host is there, asking what a connection asks (no terminal's).
+	ListFolder *ListFolder `protobuf:"bytes,27,opt,name=list_folder,json=listFolder,proto3,oneof"`
+}
+
+type AppToCore_FileOp struct {
+	// Change a host's files: a new folder, a rename, Move to Trash, a copy or a move; answered with
+	// FileOpDone. Copies and moves run on the host (cp, mv), so a large one never travels here.
+	FileOp *FileOp `protobuf:"bytes,28,opt,name=file_op,json=fileOp,proto3,oneof"`
+}
+
+type AppToCore_CancelFileOp struct {
+	// Stop a FileOp (FileOpDone follows, saying what was done before it stopped), a GetInfo's
+	// count or a SearchFiles, by its request id.
+	CancelFileOp *CancelFileOp `protobuf:"bytes,29,opt,name=cancel_file_op,json=cancelFileOp,proto3,oneof"`
+}
+
+type AppToCore_AnswerNameTaken struct {
+	// The user's answer to NameTaken.
+	AnswerNameTaken *AnswerNameTaken `protobuf:"bytes,30,opt,name=answer_name_taken,json=answerNameTaken,proto3,oneof"`
+}
+
+type AppToCore_GetInfo struct {
+	// An item's owner, group and last change, and a folder's size counted below it; answered with
+	// Info, again as the count grows.
+	GetInfo *GetInfo `protobuf:"bytes,31,opt,name=get_info,json=getInfo,proto3,oneof"`
+}
+
+type AppToCore_SearchFiles struct {
+	// The items whose names hold a text, in a folder and the folders below it; answered with Found
+	// as they are found.
+	SearchFiles *SearchFiles `protobuf:"bytes,32,opt,name=search_files,json=searchFiles,proto3,oneof"`
+}
+
+type AppToCore_ListPlaces struct {
+	// The user's folders, the disks and the Trash of a host, for the file manager's sidebar;
+	// answered with Places.
+	ListPlaces *ListPlaces `protobuf:"bytes,33,opt,name=list_places,json=listPlaces,proto3,oneof"`
+}
+
+type AppToCore_MakeThumbnail struct {
+	// A small picture of a file of a host, for the icon view; answered with Thumbnail.
+	MakeThumbnail *MakeThumbnail `protobuf:"bytes,34,opt,name=make_thumbnail,json=makeThumbnail,proto3,oneof"`
+}
+
+type AppToCore_ReadFile struct {
+	// Part of a file of a host, for the file manager's text viewer; answered with FileText.
+	ReadFile *ReadFile `protobuf:"bytes,35,opt,name=read_file,json=readFile,proto3,oneof"`
+}
+
+type AppToCore_WriteFile struct {
+	// A text file of a host saved from the viewer, unless it changed since it was read; answered
+	// with FileWritten.
+	WriteFile *WriteFile `protobuf:"bytes,36,opt,name=write_file,json=writeFile,proto3,oneof"`
+}
+
 func (*AppToCore_Start) isAppToCore_Kind() {}
 
 func (*AppToCore_OpenLocal) isAppToCore_Kind() {}
@@ -763,6 +1200,701 @@ func (*AppToCore_StartForward) isAppToCore_Kind() {}
 
 func (*AppToCore_StopForward) isAppToCore_Kind() {}
 
+func (*AppToCore_ListFolder) isAppToCore_Kind() {}
+
+func (*AppToCore_FileOp) isAppToCore_Kind() {}
+
+func (*AppToCore_CancelFileOp) isAppToCore_Kind() {}
+
+func (*AppToCore_AnswerNameTaken) isAppToCore_Kind() {}
+
+func (*AppToCore_GetInfo) isAppToCore_Kind() {}
+
+func (*AppToCore_SearchFiles) isAppToCore_Kind() {}
+
+func (*AppToCore_ListPlaces) isAppToCore_Kind() {}
+
+func (*AppToCore_MakeThumbnail) isAppToCore_Kind() {}
+
+func (*AppToCore_ReadFile) isAppToCore_Kind() {}
+
+func (*AppToCore_WriteFile) isAppToCore_Kind() {}
+
+// A folder of a host (the file manager, DESIGN.md §5.6).
+type ListFolder struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	RequestId   uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Destination *Destination           `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	// An absolute path; "~" or "~/…" from the user's home there; empty: the home.
+	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	// The folder's modification time the app holds (Folder.modified): while it is still that, the
+	// answer says unchanged and lists nothing, so a folder shown can be asked again every few
+	// seconds for what other programs add to it (ComfyUI's outputs).
+	UnlessModified int64 `protobuf:"varint,4,opt,name=unless_modified,json=unlessModified,proto3" json:"unless_modified,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListFolder) Reset() {
+	*x = ListFolder{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFolder) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFolder) ProtoMessage() {}
+
+func (x *ListFolder) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFolder.ProtoReflect.Descriptor instead.
+func (*ListFolder) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListFolder) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *ListFolder) GetDestination() *Destination {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+func (x *ListFolder) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ListFolder) GetUnlessModified() int64 {
+	if x != nil {
+		return x.UnlessModified
+	}
+	return 0
+}
+
+// What is in a folder of a host.
+type FileEntry struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// A folder, or a link to one.
+	Folder bool `protobuf:"varint,2,opt,name=folder,proto3" json:"folder,omitempty"`
+	// A symbolic link: what it names, and whether that is gone.
+	Link       bool   `protobuf:"varint,3,opt,name=link,proto3" json:"link,omitempty"`
+	LinkTarget string `protobuf:"bytes,4,opt,name=link_target,json=linkTarget,proto3" json:"link_target,omitempty"`
+	Broken     bool   `protobuf:"varint,5,opt,name=broken,proto3" json:"broken,omitempty"`
+	// Bytes, and the last change (Unix seconds); a link's are its target's.
+	Size     int64 `protobuf:"varint,6,opt,name=size,proto3" json:"size,omitempty"`
+	Modified int64 `protobuf:"varint,7,opt,name=modified,proto3" json:"modified,omitempty"`
+	// Permission bits, as chmod takes them (0755).
+	Mode uint32 `protobuf:"varint,8,opt,name=mode,proto3" json:"mode,omitempty"`
+	// The folder holding it, where the answer is not one folder's (Found, Info, NameTaken).
+	Dir string `protobuf:"bytes,9,opt,name=dir,proto3" json:"dir,omitempty"`
+	// In the Trash (Folder.trash): where it was, from its Trash Info (empty when the host keeps
+	// none, as a Mac's Trash), and when it was put there (Unix seconds, the host's local time read as
+	// UTC; 0 when not known).
+	TrashedFrom   string `protobuf:"bytes,10,opt,name=trashed_from,json=trashedFrom,proto3" json:"trashed_from,omitempty"`
+	TrashedAt     int64  `protobuf:"varint,11,opt,name=trashed_at,json=trashedAt,proto3" json:"trashed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileEntry) Reset() {
+	*x = FileEntry{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileEntry) ProtoMessage() {}
+
+func (x *FileEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileEntry.ProtoReflect.Descriptor instead.
+func (*FileEntry) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *FileEntry) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FileEntry) GetFolder() bool {
+	if x != nil {
+		return x.Folder
+	}
+	return false
+}
+
+func (x *FileEntry) GetLink() bool {
+	if x != nil {
+		return x.Link
+	}
+	return false
+}
+
+func (x *FileEntry) GetLinkTarget() string {
+	if x != nil {
+		return x.LinkTarget
+	}
+	return ""
+}
+
+func (x *FileEntry) GetBroken() bool {
+	if x != nil {
+		return x.Broken
+	}
+	return false
+}
+
+func (x *FileEntry) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *FileEntry) GetModified() int64 {
+	if x != nil {
+		return x.Modified
+	}
+	return 0
+}
+
+func (x *FileEntry) GetMode() uint32 {
+	if x != nil {
+		return x.Mode
+	}
+	return 0
+}
+
+func (x *FileEntry) GetDir() string {
+	if x != nil {
+		return x.Dir
+	}
+	return ""
+}
+
+func (x *FileEntry) GetTrashedFrom() string {
+	if x != nil {
+		return x.TrashedFrom
+	}
+	return ""
+}
+
+func (x *FileEntry) GetTrashedAt() int64 {
+	if x != nil {
+		return x.TrashedAt
+	}
+	return 0
+}
+
+type FileOp struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	RequestId   uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Destination *Destination           `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	Kind        FileOp_Kind            `protobuf:"varint,3,opt,name=kind,proto3,enum=sdterm.core.v1.FileOp_Kind" json:"kind,omitempty"`
+	Paths       []string               `protobuf:"bytes,4,rep,name=paths,proto3" json:"paths,omitempty"`
+	Target      string                 `protobuf:"bytes,5,opt,name=target,proto3" json:"target,omitempty"`
+	// Each item's exact new path, in place of target (COPY, MOVE, PUT_BACK): an undo puts items back
+	// where they were. A path taken is refused, never replaced; its folder is made when gone.
+	Exact    []string        `protobuf:"bytes,6,rep,name=exact,proto3" json:"exact,omitempty"`
+	Conflict FileOp_Conflict `protobuf:"varint,7,opt,name=conflict,proto3,enum=sdterm.core.v1.FileOp_Conflict" json:"conflict,omitempty"`
+	// KIND_SET_MODE's permission bits.
+	Mode          uint32 `protobuf:"varint,8,opt,name=mode,proto3" json:"mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileOp) Reset() {
+	*x = FileOp{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileOp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileOp) ProtoMessage() {}
+
+func (x *FileOp) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileOp.ProtoReflect.Descriptor instead.
+func (*FileOp) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *FileOp) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *FileOp) GetDestination() *Destination {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+func (x *FileOp) GetKind() FileOp_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return FileOp_KIND_UNSPECIFIED
+}
+
+func (x *FileOp) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
+func (x *FileOp) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *FileOp) GetExact() []string {
+	if x != nil {
+		return x.Exact
+	}
+	return nil
+}
+
+func (x *FileOp) GetConflict() FileOp_Conflict {
+	if x != nil {
+		return x.Conflict
+	}
+	return FileOp_CONFLICT_UNSPECIFIED
+}
+
+func (x *FileOp) GetMode() uint32 {
+	if x != nil {
+		return x.Mode
+	}
+	return 0
+}
+
+type CancelFileOp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelFileOp) Reset() {
+	*x = CancelFileOp{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelFileOp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelFileOp) ProtoMessage() {}
+
+func (x *CancelFileOp) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelFileOp.ProtoReflect.Descriptor instead.
+func (*CancelFileOp) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *CancelFileOp) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+type AnswerNameTaken struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The FileOp's.
+	RequestId uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Choice    AnswerNameTaken_Choice `protobuf:"varint,2,opt,name=choice,proto3,enum=sdterm.core.v1.AnswerNameTaken_Choice" json:"choice,omitempty"`
+	// The same for every name taken after this one in the change.
+	ForAll        bool `protobuf:"varint,3,opt,name=for_all,json=forAll,proto3" json:"for_all,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnswerNameTaken) Reset() {
+	*x = AnswerNameTaken{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnswerNameTaken) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnswerNameTaken) ProtoMessage() {}
+
+func (x *AnswerNameTaken) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnswerNameTaken.ProtoReflect.Descriptor instead.
+func (*AnswerNameTaken) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *AnswerNameTaken) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *AnswerNameTaken) GetChoice() AnswerNameTaken_Choice {
+	if x != nil {
+		return x.Choice
+	}
+	return AnswerNameTaken_CHOICE_UNSPECIFIED
+}
+
+func (x *AnswerNameTaken) GetForAll() bool {
+	if x != nil {
+		return x.ForAll
+	}
+	return false
+}
+
+type GetInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Destination   *Destination           `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInfo) Reset() {
+	*x = GetInfo{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInfo) ProtoMessage() {}
+
+func (x *GetInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInfo.ProtoReflect.Descriptor instead.
+func (*GetInfo) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GetInfo) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *GetInfo) GetDestination() *Destination {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+func (x *GetInfo) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+type SearchFiles struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	RequestId   uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Destination *Destination           `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	// The folder searched, with every folder below it (links not followed).
+	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	// Found in a name, case and accents' encoding aside (a Mac host's names are decomposed).
+	Query string `protobuf:"bytes,4,opt,name=query,proto3" json:"query,omitempty"`
+	// Hidden items (a leading dot) are searched too, and the folders under hidden ones.
+	Hidden        bool `protobuf:"varint,5,opt,name=hidden,proto3" json:"hidden,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchFiles) Reset() {
+	*x = SearchFiles{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchFiles) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchFiles) ProtoMessage() {}
+
+func (x *SearchFiles) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchFiles.ProtoReflect.Descriptor instead.
+func (*SearchFiles) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SearchFiles) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *SearchFiles) GetDestination() *Destination {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+func (x *SearchFiles) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *SearchFiles) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *SearchFiles) GetHidden() bool {
+	if x != nil {
+		return x.Hidden
+	}
+	return false
+}
+
+type ListPlaces struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Destination   *Destination           `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPlaces) Reset() {
+	*x = ListPlaces{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPlaces) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPlaces) ProtoMessage() {}
+
+func (x *ListPlaces) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPlaces.ProtoReflect.Descriptor instead.
+func (*ListPlaces) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListPlaces) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *ListPlaces) GetDestination() *Destination {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+type MakeThumbnail struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	RequestId   uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Destination *Destination           `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	Path        string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	// The longer side, in pixels.
+	Pixels        uint32 `protobuf:"varint,4,opt,name=pixels,proto3" json:"pixels,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MakeThumbnail) Reset() {
+	*x = MakeThumbnail{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MakeThumbnail) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MakeThumbnail) ProtoMessage() {}
+
+func (x *MakeThumbnail) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MakeThumbnail.ProtoReflect.Descriptor instead.
+func (*MakeThumbnail) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *MakeThumbnail) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *MakeThumbnail) GetDestination() *Destination {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+func (x *MakeThumbnail) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *MakeThumbnail) GetPixels() uint32 {
+	if x != nil {
+		return x.Pixels
+	}
+	return 0
+}
+
 // A port of a host, opened on this device: connections to 127.0.0.1:local_port here go, over the
 // host's SSH connection, to localhost:remote_port there.
 type StartForward struct {
@@ -779,7 +1911,7 @@ type StartForward struct {
 
 func (x *StartForward) Reset() {
 	*x = StartForward{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[1]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -791,7 +1923,7 @@ func (x *StartForward) String() string {
 func (*StartForward) ProtoMessage() {}
 
 func (x *StartForward) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[1]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -804,7 +1936,7 @@ func (x *StartForward) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartForward.ProtoReflect.Descriptor instead.
 func (*StartForward) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{1}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *StartForward) GetForwardId() uint64 {
@@ -844,7 +1976,7 @@ type StopForward struct {
 
 func (x *StopForward) Reset() {
 	*x = StopForward{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[2]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -856,7 +1988,7 @@ func (x *StopForward) String() string {
 func (*StopForward) ProtoMessage() {}
 
 func (x *StopForward) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[2]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -869,7 +2001,7 @@ func (x *StopForward) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopForward.ProtoReflect.Descriptor instead.
 func (*StopForward) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{2}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *StopForward) GetForwardId() uint64 {
@@ -889,7 +2021,7 @@ type CheckPattern struct {
 
 func (x *CheckPattern) Reset() {
 	*x = CheckPattern{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[3]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -901,7 +2033,7 @@ func (x *CheckPattern) String() string {
 func (*CheckPattern) ProtoMessage() {}
 
 func (x *CheckPattern) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[3]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -914,7 +2046,7 @@ func (x *CheckPattern) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckPattern.ProtoReflect.Descriptor instead.
 func (*CheckPattern) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{3}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CheckPattern) GetRequestId() uint64 {
@@ -935,19 +2067,23 @@ type Upload struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Chosen by the app, unique while it runs: names the transfer's Transfer messages.
 	TransferId uint64 `protobuf:"varint,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
-	// The terminal whose host the file goes to.
+	// The terminal whose host the file goes to, over its connection; 0: destination's (the file
+	// manager), connecting when there is none.
 	TerminalId uint64 `protobuf:"varint,2,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
 	// The file on this device, which the core reads, and the name it takes on the host (" 2" and
 	// so on added when it is taken there).
-	LocalPath     string `protobuf:"bytes,3,opt,name=local_path,json=localPath,proto3" json:"local_path,omitempty"`
-	Name          string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	LocalPath   string       `protobuf:"bytes,3,opt,name=local_path,json=localPath,proto3" json:"local_path,omitempty"`
+	Name        string       `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Destination *Destination `protobuf:"bytes,5,opt,name=destination,proto3" json:"destination,omitempty"`
+	// The folder it goes into; empty: the user's Downloads (a drop on a pane).
+	Directory     string `protobuf:"bytes,6,opt,name=directory,proto3" json:"directory,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Upload) Reset() {
 	*x = Upload{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[4]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -959,7 +2095,7 @@ func (x *Upload) String() string {
 func (*Upload) ProtoMessage() {}
 
 func (x *Upload) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[4]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -972,7 +2108,7 @@ func (x *Upload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Upload.ProtoReflect.Descriptor instead.
 func (*Upload) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{4}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Upload) GetTransferId() uint64 {
@@ -1003,20 +2139,36 @@ func (x *Upload) GetName() string {
 	return ""
 }
 
+func (x *Upload) GetDestination() *Destination {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+func (x *Upload) GetDirectory() string {
+	if x != nil {
+		return x.Directory
+	}
+	return ""
+}
+
 type Download struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	TransferId uint64                 `protobuf:"varint,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
-	TerminalId uint64                 `protobuf:"varint,2,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	// As Upload's: the terminal's host, or with 0, destination's.
+	TerminalId uint64 `protobuf:"varint,2,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
 	// The file on the host, and where on this device it is written (replaced when it is there).
-	RemotePath    string `protobuf:"bytes,3,opt,name=remote_path,json=remotePath,proto3" json:"remote_path,omitempty"`
-	LocalPath     string `protobuf:"bytes,4,opt,name=local_path,json=localPath,proto3" json:"local_path,omitempty"`
+	RemotePath    string       `protobuf:"bytes,3,opt,name=remote_path,json=remotePath,proto3" json:"remote_path,omitempty"`
+	LocalPath     string       `protobuf:"bytes,4,opt,name=local_path,json=localPath,proto3" json:"local_path,omitempty"`
+	Destination   *Destination `protobuf:"bytes,5,opt,name=destination,proto3" json:"destination,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Download) Reset() {
 	*x = Download{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[5]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1028,7 +2180,7 @@ func (x *Download) String() string {
 func (*Download) ProtoMessage() {}
 
 func (x *Download) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[5]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1041,7 +2193,7 @@ func (x *Download) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Download.ProtoReflect.Descriptor instead.
 func (*Download) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{5}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Download) GetTransferId() uint64 {
@@ -1072,6 +2224,13 @@ func (x *Download) GetLocalPath() string {
 	return ""
 }
 
+func (x *Download) GetDestination() *Destination {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
 type CancelTransfer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TransferId    uint64                 `protobuf:"varint,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
@@ -1081,7 +2240,7 @@ type CancelTransfer struct {
 
 func (x *CancelTransfer) Reset() {
 	*x = CancelTransfer{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[6]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1093,7 +2252,7 @@ func (x *CancelTransfer) String() string {
 func (*CancelTransfer) ProtoMessage() {}
 
 func (x *CancelTransfer) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[6]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1106,7 +2265,7 @@ func (x *CancelTransfer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelTransfer.ProtoReflect.Descriptor instead.
 func (*CancelTransfer) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{6}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CancelTransfer) GetTransferId() uint64 {
@@ -1131,7 +2290,7 @@ type FindRemotePaths struct {
 
 func (x *FindRemotePaths) Reset() {
 	*x = FindRemotePaths{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[7]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1143,7 +2302,7 @@ func (x *FindRemotePaths) String() string {
 func (*FindRemotePaths) ProtoMessage() {}
 
 func (x *FindRemotePaths) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[7]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1156,7 +2315,7 @@ func (x *FindRemotePaths) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindRemotePaths.ProtoReflect.Descriptor instead.
 func (*FindRemotePaths) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{7}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *FindRemotePaths) GetRequestId() uint64 {
@@ -1239,7 +2398,7 @@ type Start struct {
 
 func (x *Start) Reset() {
 	*x = Start{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[8]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1251,7 +2410,7 @@ func (x *Start) String() string {
 func (*Start) ProtoMessage() {}
 
 func (x *Start) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[8]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1264,7 +2423,7 @@ func (x *Start) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Start.ProtoReflect.Descriptor instead.
 func (*Start) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{8}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Start) GetAppName() string {
@@ -1402,7 +2561,7 @@ type Destination struct {
 
 func (x *Destination) Reset() {
 	*x = Destination{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[9]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1414,7 +2573,7 @@ func (x *Destination) String() string {
 func (*Destination) ProtoMessage() {}
 
 func (x *Destination) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[9]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1427,7 +2586,7 @@ func (x *Destination) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Destination.ProtoReflect.Descriptor instead.
 func (*Destination) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{9}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Destination) GetHost() string {
@@ -1487,7 +2646,7 @@ type OpenHost struct {
 
 func (x *OpenHost) Reset() {
 	*x = OpenHost{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[10]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1499,7 +2658,7 @@ func (x *OpenHost) String() string {
 func (*OpenHost) ProtoMessage() {}
 
 func (x *OpenHost) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[10]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1512,7 +2671,7 @@ func (x *OpenHost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenHost.ProtoReflect.Descriptor instead.
 func (*OpenHost) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{10}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *OpenHost) GetTerminal() *v1.TerminalOpen {
@@ -1544,7 +2703,7 @@ type CheckConnections struct {
 
 func (x *CheckConnections) Reset() {
 	*x = CheckConnections{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[11]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1556,7 +2715,7 @@ func (x *CheckConnections) String() string {
 func (*CheckConnections) ProtoMessage() {}
 
 func (x *CheckConnections) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[11]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1569,7 +2728,7 @@ func (x *CheckConnections) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckConnections.ProtoReflect.Descriptor instead.
 func (*CheckConnections) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{11}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{20}
 }
 
 type ListKept struct {
@@ -1587,7 +2746,7 @@ type ListKept struct {
 
 func (x *ListKept) Reset() {
 	*x = ListKept{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[12]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1599,7 +2758,7 @@ func (x *ListKept) String() string {
 func (*ListKept) ProtoMessage() {}
 
 func (x *ListKept) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[12]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1612,7 +2771,7 @@ func (x *ListKept) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKept.ProtoReflect.Descriptor instead.
 func (*ListKept) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{12}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListKept) GetRequestId() uint64 {
@@ -1653,7 +2812,7 @@ type Answer struct {
 
 func (x *Answer) Reset() {
 	*x = Answer{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[13]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1665,7 +2824,7 @@ func (x *Answer) String() string {
 func (*Answer) ProtoMessage() {}
 
 func (x *Answer) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[13]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1678,7 +2837,7 @@ func (x *Answer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Answer.ProtoReflect.Descriptor instead.
 func (*Answer) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{13}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Answer) GetId() uint64 {
@@ -1771,7 +2930,7 @@ type ListHosts struct {
 
 func (x *ListHosts) Reset() {
 	*x = ListHosts{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[14]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1783,7 +2942,7 @@ func (x *ListHosts) String() string {
 func (*ListHosts) ProtoMessage() {}
 
 func (x *ListHosts) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[14]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1796,7 +2955,7 @@ func (x *ListHosts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHosts.ProtoReflect.Descriptor instead.
 func (*ListHosts) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{14}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{23}
 }
 
 type ForgetHostKey struct {
@@ -1813,7 +2972,7 @@ type ForgetHostKey struct {
 
 func (x *ForgetHostKey) Reset() {
 	*x = ForgetHostKey{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[15]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1825,7 +2984,7 @@ func (x *ForgetHostKey) String() string {
 func (*ForgetHostKey) ProtoMessage() {}
 
 func (x *ForgetHostKey) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[15]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1838,7 +2997,7 @@ func (x *ForgetHostKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetHostKey.ProtoReflect.Descriptor instead.
 func (*ForgetHostKey) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{15}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ForgetHostKey) GetHost() string {
@@ -1873,7 +3032,7 @@ type TrustHostKeys struct {
 
 func (x *TrustHostKeys) Reset() {
 	*x = TrustHostKeys{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[16]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1885,7 +3044,7 @@ func (x *TrustHostKeys) String() string {
 func (*TrustHostKeys) ProtoMessage() {}
 
 func (x *TrustHostKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[16]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1898,7 +3057,7 @@ func (x *TrustHostKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrustHostKeys.ProtoReflect.Descriptor instead.
 func (*TrustHostKeys) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{16}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *TrustHostKeys) GetKeys() []*TrustedHostKey {
@@ -1928,7 +3087,7 @@ type TrustedHostKey struct {
 
 func (x *TrustedHostKey) Reset() {
 	*x = TrustedHostKey{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[17]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1940,7 +3099,7 @@ func (x *TrustedHostKey) String() string {
 func (*TrustedHostKey) ProtoMessage() {}
 
 func (x *TrustedHostKey) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[17]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1953,7 +3112,7 @@ func (x *TrustedHostKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrustedHostKey.ProtoReflect.Descriptor instead.
 func (*TrustedHostKey) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{17}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TrustedHostKey) GetHost() string {
@@ -1979,7 +3138,7 @@ type Detach struct {
 
 func (x *Detach) Reset() {
 	*x = Detach{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[18]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1991,7 +3150,7 @@ func (x *Detach) String() string {
 func (*Detach) ProtoMessage() {}
 
 func (x *Detach) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[18]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2004,7 +3163,7 @@ func (x *Detach) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Detach.ProtoReflect.Descriptor instead.
 func (*Detach) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{18}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *Detach) GetTerminalId() uint64 {
@@ -2023,7 +3182,7 @@ type StartOver struct {
 
 func (x *StartOver) Reset() {
 	*x = StartOver{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[19]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2035,7 +3194,7 @@ func (x *StartOver) String() string {
 func (*StartOver) ProtoMessage() {}
 
 func (x *StartOver) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[19]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2048,7 +3207,7 @@ func (x *StartOver) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartOver.ProtoReflect.Descriptor instead.
 func (*StartOver) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{19}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *StartOver) GetTerminalId() uint64 {
@@ -2084,6 +3243,15 @@ type CoreToApp struct {
 	//	*CoreToApp_SshFolder
 	//	*CoreToApp_PatternChecked
 	//	*CoreToApp_Forward
+	//	*CoreToApp_Folder
+	//	*CoreToApp_FileOpDone
+	//	*CoreToApp_NameTaken
+	//	*CoreToApp_Info
+	//	*CoreToApp_Found
+	//	*CoreToApp_Places
+	//	*CoreToApp_Thumbnail
+	//	*CoreToApp_FileText
+	//	*CoreToApp_FileWritten
 	Kind          isCoreToApp_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2091,7 +3259,7 @@ type CoreToApp struct {
 
 func (x *CoreToApp) Reset() {
 	*x = CoreToApp{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[20]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2103,7 +3271,7 @@ func (x *CoreToApp) String() string {
 func (*CoreToApp) ProtoMessage() {}
 
 func (x *CoreToApp) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[20]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2116,7 +3284,7 @@ func (x *CoreToApp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoreToApp.ProtoReflect.Descriptor instead.
 func (*CoreToApp) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{20}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CoreToApp) GetKind() isCoreToApp_Kind {
@@ -2315,6 +3483,87 @@ func (x *CoreToApp) GetForward() *Forward {
 	return nil
 }
 
+func (x *CoreToApp) GetFolder() *Folder {
+	if x != nil {
+		if x, ok := x.Kind.(*CoreToApp_Folder); ok {
+			return x.Folder
+		}
+	}
+	return nil
+}
+
+func (x *CoreToApp) GetFileOpDone() *FileOpDone {
+	if x != nil {
+		if x, ok := x.Kind.(*CoreToApp_FileOpDone); ok {
+			return x.FileOpDone
+		}
+	}
+	return nil
+}
+
+func (x *CoreToApp) GetNameTaken() *NameTaken {
+	if x != nil {
+		if x, ok := x.Kind.(*CoreToApp_NameTaken); ok {
+			return x.NameTaken
+		}
+	}
+	return nil
+}
+
+func (x *CoreToApp) GetInfo() *Info {
+	if x != nil {
+		if x, ok := x.Kind.(*CoreToApp_Info); ok {
+			return x.Info
+		}
+	}
+	return nil
+}
+
+func (x *CoreToApp) GetFound() *Found {
+	if x != nil {
+		if x, ok := x.Kind.(*CoreToApp_Found); ok {
+			return x.Found
+		}
+	}
+	return nil
+}
+
+func (x *CoreToApp) GetPlaces() *Places {
+	if x != nil {
+		if x, ok := x.Kind.(*CoreToApp_Places); ok {
+			return x.Places
+		}
+	}
+	return nil
+}
+
+func (x *CoreToApp) GetThumbnail() *Thumbnail {
+	if x != nil {
+		if x, ok := x.Kind.(*CoreToApp_Thumbnail); ok {
+			return x.Thumbnail
+		}
+	}
+	return nil
+}
+
+func (x *CoreToApp) GetFileText() *FileText {
+	if x != nil {
+		if x, ok := x.Kind.(*CoreToApp_FileText); ok {
+			return x.FileText
+		}
+	}
+	return nil
+}
+
+func (x *CoreToApp) GetFileWritten() *FileWritten {
+	if x != nil {
+		if x, ok := x.Kind.(*CoreToApp_FileWritten); ok {
+			return x.FileWritten
+		}
+	}
+	return nil
+}
+
 type isCoreToApp_Kind interface {
 	isCoreToApp_Kind()
 }
@@ -2421,6 +3670,51 @@ type CoreToApp_Forward struct {
 	Forward *Forward `protobuf:"bytes,21,opt,name=forward,proto3,oneof"`
 }
 
+type CoreToApp_Folder struct {
+	// The answer to ListFolder.
+	Folder *Folder `protobuf:"bytes,22,opt,name=folder,proto3,oneof"`
+}
+
+type CoreToApp_FileOpDone struct {
+	// The end of a FileOp.
+	FileOpDone *FileOpDone `protobuf:"bytes,23,opt,name=file_op_done,json=fileOpDone,proto3,oneof"`
+}
+
+type CoreToApp_NameTaken struct {
+	// A FileOp met a name taken, and waits for AnswerNameTaken.
+	NameTaken *NameTaken `protobuf:"bytes,24,opt,name=name_taken,json=nameTaken,proto3,oneof"`
+}
+
+type CoreToApp_Info struct {
+	// The answer to GetInfo, sent again as a folder's count grows.
+	Info *Info `protobuf:"bytes,25,opt,name=info,proto3,oneof"`
+}
+
+type CoreToApp_Found struct {
+	// What a SearchFiles found since its last Found.
+	Found *Found `protobuf:"bytes,26,opt,name=found,proto3,oneof"`
+}
+
+type CoreToApp_Places struct {
+	// The answer to ListPlaces.
+	Places *Places `protobuf:"bytes,27,opt,name=places,proto3,oneof"`
+}
+
+type CoreToApp_Thumbnail struct {
+	// The answer to MakeThumbnail.
+	Thumbnail *Thumbnail `protobuf:"bytes,28,opt,name=thumbnail,proto3,oneof"`
+}
+
+type CoreToApp_FileText struct {
+	// The answer to ReadFile.
+	FileText *FileText `protobuf:"bytes,29,opt,name=file_text,json=fileText,proto3,oneof"`
+}
+
+type CoreToApp_FileWritten struct {
+	// The answer to WriteFile.
+	FileWritten *FileWritten `protobuf:"bytes,30,opt,name=file_written,json=fileWritten,proto3,oneof"`
+}
+
 func (*CoreToApp_Ready) isCoreToApp_Kind() {}
 
 func (*CoreToApp_Frame) isCoreToApp_Kind() {}
@@ -2463,6 +3757,1161 @@ func (*CoreToApp_PatternChecked) isCoreToApp_Kind() {}
 
 func (*CoreToApp_Forward) isCoreToApp_Kind() {}
 
+func (*CoreToApp_Folder) isCoreToApp_Kind() {}
+
+func (*CoreToApp_FileOpDone) isCoreToApp_Kind() {}
+
+func (*CoreToApp_NameTaken) isCoreToApp_Kind() {}
+
+func (*CoreToApp_Info) isCoreToApp_Kind() {}
+
+func (*CoreToApp_Found) isCoreToApp_Kind() {}
+
+func (*CoreToApp_Places) isCoreToApp_Kind() {}
+
+func (*CoreToApp_Thumbnail) isCoreToApp_Kind() {}
+
+func (*CoreToApp_FileText) isCoreToApp_Kind() {}
+
+func (*CoreToApp_FileWritten) isCoreToApp_Kind() {}
+
+type Folder struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// The folder's absolute path, cleaned, and the user's home on the host.
+	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Home string `protobuf:"bytes,3,opt,name=home,proto3" json:"home,omitempty"`
+	// Its last change (Unix seconds), for ListFolder.unless_modified.
+	Modified int64 `protobuf:"varint,4,opt,name=modified,proto3" json:"modified,omitempty"`
+	// It has not changed since unless_modified: entries is empty and the app keeps its own.
+	Unchanged bool         `protobuf:"varint,5,opt,name=unchanged,proto3" json:"unchanged,omitempty"`
+	Entries   []*FileEntry `protobuf:"bytes,6,rep,name=entries,proto3" json:"entries,omitempty"`
+	// Why it could not be listed (it is gone, it may not be read, the host serves no SFTP); empty
+	// when it was.
+	Error string `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	// It is the Trash's folder of items: its entries say where each was and when it was trashed.
+	Trash         bool `protobuf:"varint,8,opt,name=trash,proto3" json:"trash,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Folder) Reset() {
+	*x = Folder{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Folder) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Folder) ProtoMessage() {}
+
+func (x *Folder) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Folder.ProtoReflect.Descriptor instead.
+func (*Folder) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *Folder) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *Folder) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *Folder) GetHome() string {
+	if x != nil {
+		return x.Home
+	}
+	return ""
+}
+
+func (x *Folder) GetModified() int64 {
+	if x != nil {
+		return x.Modified
+	}
+	return 0
+}
+
+func (x *Folder) GetUnchanged() bool {
+	if x != nil {
+		return x.Unchanged
+	}
+	return false
+}
+
+func (x *Folder) GetEntries() []*FileEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *Folder) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *Folder) GetTrash() bool {
+	if x != nil {
+		return x.Trash
+	}
+	return false
+}
+
+type FileOpDone struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// What each item done became, in order — those skipped and those after a failure or a stop left
+	// out — for the app to say it and to undo it.
+	Changes []*FileChange `protobuf:"bytes,2,rep,name=changes,proto3" json:"changes,omitempty"`
+	// What failed, the items done before it staying done; empty when all was done.
+	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	// Stopped by CancelFileOp, or at a NameTaken.
+	Cancelled bool `protobuf:"varint,4,opt,name=cancelled,proto3" json:"cancelled,omitempty"`
+	// KIND_EXTRACT: the links the archive held that pointed outside it, left out.
+	LinksLeftOut  uint32 `protobuf:"varint,5,opt,name=links_left_out,json=linksLeftOut,proto3" json:"links_left_out,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileOpDone) Reset() {
+	*x = FileOpDone{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileOpDone) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileOpDone) ProtoMessage() {}
+
+func (x *FileOpDone) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileOpDone.ProtoReflect.Descriptor instead.
+func (*FileOpDone) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *FileOpDone) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *FileOpDone) GetChanges() []*FileChange {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+func (x *FileOpDone) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *FileOpDone) GetCancelled() bool {
+	if x != nil {
+		return x.Cancelled
+	}
+	return false
+}
+
+func (x *FileOpDone) GetLinksLeftOut() uint32 {
+	if x != nil {
+		return x.LinksLeftOut
+	}
+	return 0
+}
+
+type FileChange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Where the item was (empty for a new folder or an archive made), and where it now is (empty
+	// when deleted for good). A copy's from is its original, which stays.
+	From string `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
+	To   string `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	// The item at from is gone (a move, a rename, Move to Trash, Put Back): false for a copy.
+	Moved bool `protobuf:"varint,3,opt,name=moved,proto3" json:"moved,omitempty"`
+	// A Replace put the item that held the name in the Trash: where it went there.
+	Replaced      string `protobuf:"bytes,4,opt,name=replaced,proto3" json:"replaced,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileChange) Reset() {
+	*x = FileChange{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileChange) ProtoMessage() {}
+
+func (x *FileChange) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileChange.ProtoReflect.Descriptor instead.
+func (*FileChange) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *FileChange) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *FileChange) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+func (x *FileChange) GetMoved() bool {
+	if x != nil {
+		return x.Moved
+	}
+	return false
+}
+
+func (x *FileChange) GetReplaced() string {
+	if x != nil {
+		return x.Replaced
+	}
+	return ""
+}
+
+type NameTaken struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The FileOp's.
+	RequestId uint64 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// The item placed, and the one by the same name in folder.
+	Incoming *FileEntry `protobuf:"bytes,2,opt,name=incoming,proto3" json:"incoming,omitempty"`
+	Existing *FileEntry `protobuf:"bytes,3,opt,name=existing,proto3" json:"existing,omitempty"`
+	Folder   string     `protobuf:"bytes,4,opt,name=folder,proto3" json:"folder,omitempty"`
+	// The items still to place after this one, for which "apply to all" is offered.
+	Remaining     uint32 `protobuf:"varint,5,opt,name=remaining,proto3" json:"remaining,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NameTaken) Reset() {
+	*x = NameTaken{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NameTaken) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NameTaken) ProtoMessage() {}
+
+func (x *NameTaken) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NameTaken.ProtoReflect.Descriptor instead.
+func (*NameTaken) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *NameTaken) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *NameTaken) GetIncoming() *FileEntry {
+	if x != nil {
+		return x.Incoming
+	}
+	return nil
+}
+
+func (x *NameTaken) GetExisting() *FileEntry {
+	if x != nil {
+		return x.Existing
+	}
+	return nil
+}
+
+func (x *NameTaken) GetFolder() string {
+	if x != nil {
+		return x.Folder
+	}
+	return ""
+}
+
+func (x *NameTaken) GetRemaining() uint32 {
+	if x != nil {
+		return x.Remaining
+	}
+	return 0
+}
+
+type Info struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// The item as a folder lists it, with dir.
+	Entry *FileEntry `protobuf:"bytes,2,opt,name=entry,proto3" json:"entry,omitempty"`
+	// Its owner and group by name (by number when the host names none).
+	Owner string `protobuf:"bytes,3,opt,name=owner,proto3" json:"owner,omitempty"`
+	Group string `protobuf:"bytes,4,opt,name=group,proto3" json:"group,omitempty"`
+	// Its inode's last change (Unix seconds): Linux keeps no creation date that stat reports.
+	Changed int64 `protobuf:"varint,5,opt,name=changed,proto3" json:"changed,omitempty"`
+	// A folder's bytes and items, counted below it (links not followed), sent as the count grows;
+	// a file's own size.
+	Size  int64 `protobuf:"varint,6,opt,name=size,proto3" json:"size,omitempty"`
+	Items int64 `protobuf:"varint,7,opt,name=items,proto3" json:"items,omitempty"`
+	// Counted; no more Info follows.
+	Done          bool   `protobuf:"varint,8,opt,name=done,proto3" json:"done,omitempty"`
+	Error         string `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Info) Reset() {
+	*x = Info{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Info) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Info) ProtoMessage() {}
+
+func (x *Info) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Info.ProtoReflect.Descriptor instead.
+func (*Info) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *Info) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *Info) GetEntry() *FileEntry {
+	if x != nil {
+		return x.Entry
+	}
+	return nil
+}
+
+func (x *Info) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+func (x *Info) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *Info) GetChanged() int64 {
+	if x != nil {
+		return x.Changed
+	}
+	return 0
+}
+
+func (x *Info) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *Info) GetItems() int64 {
+	if x != nil {
+		return x.Items
+	}
+	return 0
+}
+
+func (x *Info) GetDone() bool {
+	if x != nil {
+		return x.Done
+	}
+	return false
+}
+
+func (x *Info) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type Found struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// Found since the last Found, each with its folder (dir).
+	Entries []*FileEntry `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	// Folders searched so far.
+	Searched int64 `protobuf:"varint,3,opt,name=searched,proto3" json:"searched,omitempty"`
+	// The search ended; no more Found follows.
+	Done bool `protobuf:"varint,4,opt,name=done,proto3" json:"done,omitempty"`
+	// It stopped at its limit of results (5,000, as sdfile's).
+	Limited bool `protobuf:"varint,5,opt,name=limited,proto3" json:"limited,omitempty"`
+	// Why it stopped early; folders that may not be read are passed over, not errors.
+	Error         string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Found) Reset() {
+	*x = Found{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Found) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Found) ProtoMessage() {}
+
+func (x *Found) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Found.ProtoReflect.Descriptor instead.
+func (*Found) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *Found) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *Found) GetEntries() []*FileEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *Found) GetSearched() int64 {
+	if x != nil {
+		return x.Searched
+	}
+	return 0
+}
+
+func (x *Found) GetDone() bool {
+	if x != nil {
+		return x.Done
+	}
+	return false
+}
+
+func (x *Found) GetLimited() bool {
+	if x != nil {
+		return x.Limited
+	}
+	return false
+}
+
+func (x *Found) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type Places struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Home      string                 `protobuf:"bytes,2,opt,name=home,proto3" json:"home,omitempty"`
+	// The user's folders that exist (Desktop, Documents, Downloads, by XDG user-dirs so a localised
+	// name is found), the ComfyUI folders in the home, then the computer's root.
+	Places []*Place `protobuf:"bytes,3,rep,name=places,proto3" json:"places,omitempty"`
+	// Disks and shares mounted outside the system's own places (Linux's mountinfo; a Mac's
+	// /Volumes).
+	Disks []*Place `protobuf:"bytes,4,rep,name=disks,proto3" json:"disks,omitempty"`
+	// The Trash's folder of items, and whether it records where each came from (freedesktop.org's
+	// Trash Info; a Mac's Trash keeps none the host can read).
+	Trash         string `protobuf:"bytes,5,opt,name=trash,proto3" json:"trash,omitempty"`
+	TrashRecords  bool   `protobuf:"varint,6,opt,name=trash_records,json=trashRecords,proto3" json:"trash_records,omitempty"`
+	Error         string `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Places) Reset() {
+	*x = Places{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Places) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Places) ProtoMessage() {}
+
+func (x *Places) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Places.ProtoReflect.Descriptor instead.
+func (*Places) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *Places) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *Places) GetHome() string {
+	if x != nil {
+		return x.Home
+	}
+	return ""
+}
+
+func (x *Places) GetPlaces() []*Place {
+	if x != nil {
+		return x.Places
+	}
+	return nil
+}
+
+func (x *Places) GetDisks() []*Place {
+	if x != nil {
+		return x.Disks
+	}
+	return nil
+}
+
+func (x *Places) GetTrash() string {
+	if x != nil {
+		return x.Trash
+	}
+	return ""
+}
+
+func (x *Places) GetTrashRecords() bool {
+	if x != nil {
+		return x.TrashRecords
+	}
+	return false
+}
+
+func (x *Places) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type Place struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          Place_Kind             `protobuf:"varint,1,opt,name=kind,proto3,enum=sdterm.core.v1.Place_Kind" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Place) Reset() {
+	*x = Place{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Place) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Place) ProtoMessage() {}
+
+func (x *Place) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Place.ProtoReflect.Descriptor instead.
+func (*Place) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *Place) GetKind() Place_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return Place_KIND_UNSPECIFIED
+}
+
+func (x *Place) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Place) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+type ReadFile struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	RequestId   uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Destination *Destination           `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	Path        string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	// Where to start, in bytes: from the start, or, negative, back from the end (-limit: the last
+	// limit bytes, a log's end).
+	Offset int64 `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	// At most this many bytes (capped at 8 MiB; 0: the cap).
+	Limit         int64 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadFile) Reset() {
+	*x = ReadFile{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadFile) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadFile) ProtoMessage() {}
+
+func (x *ReadFile) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadFile.ProtoReflect.Descriptor instead.
+func (*ReadFile) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *ReadFile) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *ReadFile) GetDestination() *Destination {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+func (x *ReadFile) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ReadFile) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ReadFile) GetLimit() int64 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type FileText struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// The bytes read, from offset.
+	Data   []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	Offset int64  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	// The file's size and last change (Unix seconds) as read.
+	Size     int64 `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
+	Modified int64 `protobuf:"varint,5,opt,name=modified,proto3" json:"modified,omitempty"`
+	// The bytes look like text: valid UTF-8 (a character cut at either end aside) without NUL in
+	// their first 8 KiB (sdfile's rule).
+	Text          bool   `protobuf:"varint,6,opt,name=text,proto3" json:"text,omitempty"`
+	Error         string `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileText) Reset() {
+	*x = FileText{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileText) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileText) ProtoMessage() {}
+
+func (x *FileText) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileText.ProtoReflect.Descriptor instead.
+func (*FileText) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *FileText) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *FileText) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *FileText) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *FileText) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *FileText) GetModified() int64 {
+	if x != nil {
+		return x.Modified
+	}
+	return 0
+}
+
+func (x *FileText) GetText() bool {
+	if x != nil {
+		return x.Text
+	}
+	return false
+}
+
+func (x *FileText) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// A file's new contents (DESIGN.md §5.6): written beside it under a hidden name, its mode kept,
+// and renamed over it — only when it is as it was read: its size, time and SHA-256 as the viewer
+// had them, unless force.
+type WriteFile struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	RequestId   uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Destination *Destination           `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	Path        string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	Data        []byte                 `protobuf:"bytes,4,opt,name=data,proto3" json:"data,omitempty"`
+	// The file as it was read (FileText's size and modified, and the SHA-256 of all its bytes).
+	ExpectedSize     int64  `protobuf:"varint,5,opt,name=expected_size,json=expectedSize,proto3" json:"expected_size,omitempty"`
+	ExpectedModified int64  `protobuf:"varint,6,opt,name=expected_modified,json=expectedModified,proto3" json:"expected_modified,omitempty"`
+	ExpectedDigest   []byte `protobuf:"bytes,7,opt,name=expected_digest,json=expectedDigest,proto3" json:"expected_digest,omitempty"`
+	// Write whatever the file holds now (the user's Save Anyway).
+	Force         bool `protobuf:"varint,8,opt,name=force,proto3" json:"force,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WriteFile) Reset() {
+	*x = WriteFile{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WriteFile) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WriteFile) ProtoMessage() {}
+
+func (x *WriteFile) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WriteFile.ProtoReflect.Descriptor instead.
+func (*WriteFile) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *WriteFile) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *WriteFile) GetDestination() *Destination {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+func (x *WriteFile) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *WriteFile) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *WriteFile) GetExpectedSize() int64 {
+	if x != nil {
+		return x.ExpectedSize
+	}
+	return 0
+}
+
+func (x *WriteFile) GetExpectedModified() int64 {
+	if x != nil {
+		return x.ExpectedModified
+	}
+	return 0
+}
+
+func (x *WriteFile) GetExpectedDigest() []byte {
+	if x != nil {
+		return x.ExpectedDigest
+	}
+	return nil
+}
+
+func (x *WriteFile) GetForce() bool {
+	if x != nil {
+		return x.Force
+	}
+	return false
+}
+
+type FileWritten struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// The file as written: its size, time and SHA-256, for the next save.
+	Size     int64  `protobuf:"varint,2,opt,name=size,proto3" json:"size,omitempty"`
+	Modified int64  `protobuf:"varint,3,opt,name=modified,proto3" json:"modified,omitempty"`
+	Digest   []byte `protobuf:"bytes,4,opt,name=digest,proto3" json:"digest,omitempty"`
+	// The file changed since it was read, and was not written; size and modified are its own now.
+	Changed       bool   `protobuf:"varint,5,opt,name=changed,proto3" json:"changed,omitempty"`
+	Error         string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileWritten) Reset() {
+	*x = FileWritten{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileWritten) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileWritten) ProtoMessage() {}
+
+func (x *FileWritten) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileWritten.ProtoReflect.Descriptor instead.
+func (*FileWritten) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *FileWritten) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *FileWritten) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *FileWritten) GetModified() int64 {
+	if x != nil {
+		return x.Modified
+	}
+	return 0
+}
+
+func (x *FileWritten) GetDigest() []byte {
+	if x != nil {
+		return x.Digest
+	}
+	return nil
+}
+
+func (x *FileWritten) GetChanged() bool {
+	if x != nil {
+		return x.Changed
+	}
+	return false
+}
+
+func (x *FileWritten) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type Thumbnail struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// A JPEG or PNG at most MakeThumbnail.pixels on its longer side, made on the host; or, when the
+	// host has nothing that makes one, the file itself (whole_file), when it is small enough to send,
+	// for the device to scale.
+	Data      []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	WholeFile bool   `protobuf:"varint,3,opt,name=whole_file,json=wholeFile,proto3" json:"whole_file,omitempty"`
+	// Why there is none: no tool on the host and the file too large to send, or not a picture.
+	Error         string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Thumbnail) Reset() {
+	*x = Thumbnail{}
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Thumbnail) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Thumbnail) ProtoMessage() {}
+
+func (x *Thumbnail) ProtoReflect() protoreflect.Message {
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Thumbnail.ProtoReflect.Descriptor instead.
+func (*Thumbnail) Descriptor() ([]byte, []int) {
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *Thumbnail) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
+func (x *Thumbnail) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *Thumbnail) GetWholeFile() bool {
+	if x != nil {
+		return x.WholeFile
+	}
+	return false
+}
+
+func (x *Thumbnail) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 type Forward struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ForwardId uint64                 `protobuf:"varint,1,opt,name=forward_id,json=forwardId,proto3" json:"forward_id,omitempty"`
@@ -2477,7 +4926,7 @@ type Forward struct {
 
 func (x *Forward) Reset() {
 	*x = Forward{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[21]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2489,7 +4938,7 @@ func (x *Forward) String() string {
 func (*Forward) ProtoMessage() {}
 
 func (x *Forward) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[21]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2502,7 +4951,7 @@ func (x *Forward) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Forward.ProtoReflect.Descriptor instead.
 func (*Forward) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{21}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *Forward) GetForwardId() uint64 {
@@ -2544,7 +4993,7 @@ type PatternChecked struct {
 
 func (x *PatternChecked) Reset() {
 	*x = PatternChecked{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[22]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2556,7 +5005,7 @@ func (x *PatternChecked) String() string {
 func (*PatternChecked) ProtoMessage() {}
 
 func (x *PatternChecked) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[22]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2569,7 +5018,7 @@ func (x *PatternChecked) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PatternChecked.ProtoReflect.Descriptor instead.
 func (*PatternChecked) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{22}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *PatternChecked) GetRequestId() uint64 {
@@ -2601,7 +5050,7 @@ type DeviceKeyInstalled struct {
 
 func (x *DeviceKeyInstalled) Reset() {
 	*x = DeviceKeyInstalled{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[23]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2613,7 +5062,7 @@ func (x *DeviceKeyInstalled) String() string {
 func (*DeviceKeyInstalled) ProtoMessage() {}
 
 func (x *DeviceKeyInstalled) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[23]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2626,7 +5075,7 @@ func (x *DeviceKeyInstalled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceKeyInstalled.ProtoReflect.Descriptor instead.
 func (*DeviceKeyInstalled) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{23}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *DeviceKeyInstalled) GetTerminalId() uint64 {
@@ -2652,7 +5101,7 @@ type ReadSSHFolder struct {
 
 func (x *ReadSSHFolder) Reset() {
 	*x = ReadSSHFolder{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[24]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2664,7 +5113,7 @@ func (x *ReadSSHFolder) String() string {
 func (*ReadSSHFolder) ProtoMessage() {}
 
 func (x *ReadSSHFolder) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[24]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2677,7 +5126,7 @@ func (x *ReadSSHFolder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadSSHFolder.ProtoReflect.Descriptor instead.
 func (*ReadSSHFolder) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{24}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ReadSSHFolder) GetRequestId() uint64 {
@@ -2703,7 +5152,7 @@ type LocalKey struct {
 
 func (x *LocalKey) Reset() {
 	*x = LocalKey{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[25]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2715,7 +5164,7 @@ func (x *LocalKey) String() string {
 func (*LocalKey) ProtoMessage() {}
 
 func (x *LocalKey) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[25]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2728,7 +5177,7 @@ func (x *LocalKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalKey.ProtoReflect.Descriptor instead.
 func (*LocalKey) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{25}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *LocalKey) GetPath() string {
@@ -2774,7 +5223,7 @@ type KnownHostEntry struct {
 
 func (x *KnownHostEntry) Reset() {
 	*x = KnownHostEntry{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[26]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2786,7 +5235,7 @@ func (x *KnownHostEntry) String() string {
 func (*KnownHostEntry) ProtoMessage() {}
 
 func (x *KnownHostEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[26]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2799,7 +5248,7 @@ func (x *KnownHostEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KnownHostEntry.ProtoReflect.Descriptor instead.
 func (*KnownHostEntry) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{26}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *KnownHostEntry) GetHosts() string {
@@ -2846,7 +5295,7 @@ type SSHFolder struct {
 
 func (x *SSHFolder) Reset() {
 	*x = SSHFolder{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[27]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2858,7 +5307,7 @@ func (x *SSHFolder) String() string {
 func (*SSHFolder) ProtoMessage() {}
 
 func (x *SSHFolder) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[27]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2871,7 +5320,7 @@ func (x *SSHFolder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SSHFolder.ProtoReflect.Descriptor instead.
 func (*SSHFolder) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{27}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SSHFolder) GetRequestId() uint64 {
@@ -2926,7 +5375,7 @@ type Transfer struct {
 
 func (x *Transfer) Reset() {
 	*x = Transfer{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[28]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2938,7 +5387,7 @@ func (x *Transfer) String() string {
 func (*Transfer) ProtoMessage() {}
 
 func (x *Transfer) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[28]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2951,7 +5400,7 @@ func (x *Transfer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Transfer.ProtoReflect.Descriptor instead.
 func (*Transfer) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{28}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *Transfer) GetTransferId() uint64 {
@@ -3007,7 +5456,7 @@ type RemotePaths struct {
 
 func (x *RemotePaths) Reset() {
 	*x = RemotePaths{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[29]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3019,7 +5468,7 @@ func (x *RemotePaths) String() string {
 func (*RemotePaths) ProtoMessage() {}
 
 func (x *RemotePaths) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[29]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3032,7 +5481,7 @@ func (x *RemotePaths) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemotePaths.ProtoReflect.Descriptor instead.
 func (*RemotePaths) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{29}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *RemotePaths) GetRequestId() uint64 {
@@ -3061,7 +5510,7 @@ type TrustedHostKeys struct {
 
 func (x *TrustedHostKeys) Reset() {
 	*x = TrustedHostKeys{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[30]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3073,7 +5522,7 @@ func (x *TrustedHostKeys) String() string {
 func (*TrustedHostKeys) ProtoMessage() {}
 
 func (x *TrustedHostKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[30]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3086,7 +5535,7 @@ func (x *TrustedHostKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrustedHostKeys.ProtoReflect.Descriptor instead.
 func (*TrustedHostKeys) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{30}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *TrustedHostKeys) GetKeys() []*TrustedHostKey {
@@ -3121,7 +5570,7 @@ type KeptOnHost struct {
 
 func (x *KeptOnHost) Reset() {
 	*x = KeptOnHost{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[31]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3133,7 +5582,7 @@ func (x *KeptOnHost) String() string {
 func (*KeptOnHost) ProtoMessage() {}
 
 func (x *KeptOnHost) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[31]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3146,7 +5595,7 @@ func (x *KeptOnHost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeptOnHost.ProtoReflect.Descriptor instead.
 func (*KeptOnHost) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{31}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *KeptOnHost) GetRequestId() uint64 {
@@ -3196,7 +5645,7 @@ type KeeperGone struct {
 
 func (x *KeeperGone) Reset() {
 	*x = KeeperGone{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[32]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3208,7 +5657,7 @@ func (x *KeeperGone) String() string {
 func (*KeeperGone) ProtoMessage() {}
 
 func (x *KeeperGone) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[32]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3221,7 +5670,7 @@ func (x *KeeperGone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeeperGone.ProtoReflect.Descriptor instead.
 func (*KeeperGone) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{32}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *KeeperGone) GetTerminalId() uint64 {
@@ -3259,7 +5708,7 @@ type Question struct {
 
 func (x *Question) Reset() {
 	*x = Question{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[33]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3271,7 +5720,7 @@ func (x *Question) String() string {
 func (*Question) ProtoMessage() {}
 
 func (x *Question) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[33]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3284,7 +5733,7 @@ func (x *Question) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Question.ProtoReflect.Descriptor instead.
 func (*Question) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{33}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *Question) GetId() uint64 {
@@ -3391,7 +5840,7 @@ type HostKeyQuestion struct {
 
 func (x *HostKeyQuestion) Reset() {
 	*x = HostKeyQuestion{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[34]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3403,7 +5852,7 @@ func (x *HostKeyQuestion) String() string {
 func (*HostKeyQuestion) ProtoMessage() {}
 
 func (x *HostKeyQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[34]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3416,7 +5865,7 @@ func (x *HostKeyQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostKeyQuestion.ProtoReflect.Descriptor instead.
 func (*HostKeyQuestion) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{34}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *HostKeyQuestion) GetAlgorithm() string {
@@ -3451,7 +5900,7 @@ type SecretQuestion struct {
 
 func (x *SecretQuestion) Reset() {
 	*x = SecretQuestion{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[35]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3463,7 +5912,7 @@ func (x *SecretQuestion) String() string {
 func (*SecretQuestion) ProtoMessage() {}
 
 func (x *SecretQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[35]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3476,7 +5925,7 @@ func (x *SecretQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretQuestion.ProtoReflect.Descriptor instead.
 func (*SecretQuestion) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{35}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *SecretQuestion) GetKind() SecretQuestion_Kind {
@@ -3525,7 +5974,7 @@ type SignQuestion struct {
 
 func (x *SignQuestion) Reset() {
 	*x = SignQuestion{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[36]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3537,7 +5986,7 @@ func (x *SignQuestion) String() string {
 func (*SignQuestion) ProtoMessage() {}
 
 func (x *SignQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[36]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3550,7 +5999,7 @@ func (x *SignQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignQuestion.ProtoReflect.Descriptor instead.
 func (*SignQuestion) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{36}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *SignQuestion) GetData() []byte {
@@ -3572,7 +6021,7 @@ type InstallKeyQuestion struct {
 
 func (x *InstallKeyQuestion) Reset() {
 	*x = InstallKeyQuestion{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[37]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3584,7 +6033,7 @@ func (x *InstallKeyQuestion) String() string {
 func (*InstallKeyQuestion) ProtoMessage() {}
 
 func (x *InstallKeyQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[37]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3597,7 +6046,7 @@ func (x *InstallKeyQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallKeyQuestion.ProtoReflect.Descriptor instead.
 func (*InstallKeyQuestion) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{37}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *InstallKeyQuestion) GetFingerprint() string {
@@ -3616,7 +6065,7 @@ type QuestionWithdrawn struct {
 
 func (x *QuestionWithdrawn) Reset() {
 	*x = QuestionWithdrawn{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[38]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3628,7 +6077,7 @@ func (x *QuestionWithdrawn) String() string {
 func (*QuestionWithdrawn) ProtoMessage() {}
 
 func (x *QuestionWithdrawn) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[38]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3641,7 +6090,7 @@ func (x *QuestionWithdrawn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuestionWithdrawn.ProtoReflect.Descriptor instead.
 func (*QuestionWithdrawn) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{38}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *QuestionWithdrawn) GetId() uint64 {
@@ -3663,7 +6112,7 @@ type Hosts struct {
 
 func (x *Hosts) Reset() {
 	*x = Hosts{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[39]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3675,7 +6124,7 @@ func (x *Hosts) String() string {
 func (*Hosts) ProtoMessage() {}
 
 func (x *Hosts) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[39]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3688,7 +6137,7 @@ func (x *Hosts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hosts.ProtoReflect.Descriptor instead.
 func (*Hosts) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{39}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *Hosts) GetHosts() []*ConfigHost {
@@ -3722,7 +6171,7 @@ type ConfigHost struct {
 
 func (x *ConfigHost) Reset() {
 	*x = ConfigHost{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[40]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3734,7 +6183,7 @@ func (x *ConfigHost) String() string {
 func (*ConfigHost) ProtoMessage() {}
 
 func (x *ConfigHost) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[40]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3747,7 +6196,7 @@ func (x *ConfigHost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigHost.ProtoReflect.Descriptor instead.
 func (*ConfigHost) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{40}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ConfigHost) GetAlias() string {
@@ -3807,7 +6256,7 @@ type HostKeyChanged struct {
 
 func (x *HostKeyChanged) Reset() {
 	*x = HostKeyChanged{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[41]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3819,7 +6268,7 @@ func (x *HostKeyChanged) String() string {
 func (*HostKeyChanged) ProtoMessage() {}
 
 func (x *HostKeyChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[41]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3832,7 +6281,7 @@ func (x *HostKeyChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostKeyChanged.ProtoReflect.Descriptor instead.
 func (*HostKeyChanged) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{41}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *HostKeyChanged) GetTerminalId() uint64 {
@@ -3892,7 +6341,7 @@ type Opened struct {
 
 func (x *Opened) Reset() {
 	*x = Opened{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[42]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3904,7 +6353,7 @@ func (x *Opened) String() string {
 func (*Opened) ProtoMessage() {}
 
 func (x *Opened) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[42]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3917,7 +6366,7 @@ func (x *Opened) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Opened.ProtoReflect.Descriptor instead.
 func (*Opened) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{42}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *Opened) GetTerminalId() uint64 {
@@ -3972,7 +6421,7 @@ type Ready struct {
 
 func (x *Ready) Reset() {
 	*x = Ready{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[43]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3984,7 +6433,7 @@ func (x *Ready) String() string {
 func (*Ready) ProtoMessage() {}
 
 func (x *Ready) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[43]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3997,7 +6446,7 @@ func (x *Ready) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ready.ProtoReflect.Descriptor instead.
 func (*Ready) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{43}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *Ready) GetKept() []*v1.KeptTerminal {
@@ -4030,7 +6479,7 @@ type Clipboard struct {
 
 func (x *Clipboard) Reset() {
 	*x = Clipboard{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[44]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4042,7 +6491,7 @@ func (x *Clipboard) String() string {
 func (*Clipboard) ProtoMessage() {}
 
 func (x *Clipboard) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[44]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4055,7 +6504,7 @@ func (x *Clipboard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Clipboard.ProtoReflect.Descriptor instead.
 func (*Clipboard) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{44}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *Clipboard) GetText() string {
@@ -4081,7 +6530,7 @@ type Lost struct {
 
 func (x *Lost) Reset() {
 	*x = Lost{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[45]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4093,7 +6542,7 @@ func (x *Lost) String() string {
 func (*Lost) ProtoMessage() {}
 
 func (x *Lost) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[45]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4106,7 +6555,7 @@ func (x *Lost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Lost.ProtoReflect.Descriptor instead.
 func (*Lost) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{45}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *Lost) GetTerminalId() uint64 {
@@ -4147,7 +6596,7 @@ type Log struct {
 
 func (x *Log) Reset() {
 	*x = Log{}
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[46]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4159,7 +6608,7 @@ func (x *Log) String() string {
 func (*Log) ProtoMessage() {}
 
 func (x *Log) ProtoReflect() protoreflect.Message {
-	mi := &file_sdterm_core_v1_core_proto_msgTypes[46]
+	mi := &file_sdterm_core_v1_core_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4172,7 +6621,7 @@ func (x *Log) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Log.ProtoReflect.Descriptor instead.
 func (*Log) Descriptor() ([]byte, []int) {
-	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{46}
+	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *Log) GetLevel() Log_Level {
@@ -4193,7 +6642,7 @@ var File_sdterm_core_v1_core_proto protoreflect.FileDescriptor
 
 const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\n" +
-	"\x19sdterm/core/v1/core.proto\x12\x0esdterm.core.v1\x1a\x1aterminal/v1/terminal.proto\"\xbd\f\n" +
+	"\x19sdterm/core/v1/core.proto\x12\x0esdterm.core.v1\x1a\x1aterminal/v1/terminal.proto\"\xb8\x11\n" +
 	"\tAppToCore\x12-\n" +
 	"\x05start\x18\x01 \x01(\v2\x15.sdterm.core.v1.StartH\x00R\x05start\x12:\n" +
 	"\n" +
@@ -4224,8 +6673,113 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\btriggers\x18\x17 \x01(\v2\x1d.terminal.v1.TerminalTriggersH\x00R\btriggers\x12C\n" +
 	"\rcheck_pattern\x18\x18 \x01(\v2\x1c.sdterm.core.v1.CheckPatternH\x00R\fcheckPattern\x12C\n" +
 	"\rstart_forward\x18\x19 \x01(\v2\x1c.sdterm.core.v1.StartForwardH\x00R\fstartForward\x12@\n" +
-	"\fstop_forward\x18\x1a \x01(\v2\x1b.sdterm.core.v1.StopForwardH\x00R\vstopForwardB\x06\n" +
-	"\x04kind\"\xac\x01\n" +
+	"\fstop_forward\x18\x1a \x01(\v2\x1b.sdterm.core.v1.StopForwardH\x00R\vstopForward\x12=\n" +
+	"\vlist_folder\x18\x1b \x01(\v2\x1a.sdterm.core.v1.ListFolderH\x00R\n" +
+	"listFolder\x121\n" +
+	"\afile_op\x18\x1c \x01(\v2\x16.sdterm.core.v1.FileOpH\x00R\x06fileOp\x12D\n" +
+	"\x0ecancel_file_op\x18\x1d \x01(\v2\x1c.sdterm.core.v1.CancelFileOpH\x00R\fcancelFileOp\x12M\n" +
+	"\x11answer_name_taken\x18\x1e \x01(\v2\x1f.sdterm.core.v1.AnswerNameTakenH\x00R\x0fanswerNameTaken\x124\n" +
+	"\bget_info\x18\x1f \x01(\v2\x17.sdterm.core.v1.GetInfoH\x00R\agetInfo\x12@\n" +
+	"\fsearch_files\x18  \x01(\v2\x1b.sdterm.core.v1.SearchFilesH\x00R\vsearchFiles\x12=\n" +
+	"\vlist_places\x18! \x01(\v2\x1a.sdterm.core.v1.ListPlacesH\x00R\n" +
+	"listPlaces\x12F\n" +
+	"\x0emake_thumbnail\x18\" \x01(\v2\x1d.sdterm.core.v1.MakeThumbnailH\x00R\rmakeThumbnail\x127\n" +
+	"\tread_file\x18# \x01(\v2\x18.sdterm.core.v1.ReadFileH\x00R\breadFile\x12:\n" +
+	"\n" +
+	"write_file\x18$ \x01(\v2\x19.sdterm.core.v1.WriteFileH\x00R\twriteFileB\x06\n" +
+	"\x04kind\"\xa7\x01\n" +
+	"\n" +
+	"ListFolder\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12=\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12'\n" +
+	"\x0funless_modified\x18\x04 \x01(\x03R\x0eunlessModified\"\x9c\x02\n" +
+	"\tFileEntry\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
+	"\x06folder\x18\x02 \x01(\bR\x06folder\x12\x12\n" +
+	"\x04link\x18\x03 \x01(\bR\x04link\x12\x1f\n" +
+	"\vlink_target\x18\x04 \x01(\tR\n" +
+	"linkTarget\x12\x16\n" +
+	"\x06broken\x18\x05 \x01(\bR\x06broken\x12\x12\n" +
+	"\x04size\x18\x06 \x01(\x03R\x04size\x12\x1a\n" +
+	"\bmodified\x18\a \x01(\x03R\bmodified\x12\x12\n" +
+	"\x04mode\x18\b \x01(\rR\x04mode\x12\x10\n" +
+	"\x03dir\x18\t \x01(\tR\x03dir\x12!\n" +
+	"\ftrashed_from\x18\n" +
+	" \x01(\tR\vtrashedFrom\x12\x1d\n" +
+	"\n" +
+	"trashed_at\x18\v \x01(\x03R\ttrashedAt\"\x9a\x05\n" +
+	"\x06FileOp\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12=\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\x12/\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x1b.sdterm.core.v1.FileOp.KindR\x04kind\x12\x14\n" +
+	"\x05paths\x18\x04 \x03(\tR\x05paths\x12\x16\n" +
+	"\x06target\x18\x05 \x01(\tR\x06target\x12\x14\n" +
+	"\x05exact\x18\x06 \x03(\tR\x05exact\x12;\n" +
+	"\bconflict\x18\a \x01(\x0e2\x1f.sdterm.core.v1.FileOp.ConflictR\bconflict\x12\x12\n" +
+	"\x04mode\x18\b \x01(\rR\x04mode\"\xf2\x01\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fKIND_NEW_FOLDER\x10\x01\x12\x0f\n" +
+	"\vKIND_RENAME\x10\x02\x12\x0e\n" +
+	"\n" +
+	"KIND_TRASH\x10\x03\x12\r\n" +
+	"\tKIND_COPY\x10\x04\x12\r\n" +
+	"\tKIND_MOVE\x10\x05\x12\x0e\n" +
+	"\n" +
+	"KIND_PLACE\x10\x06\x12\x11\n" +
+	"\rKIND_PUT_BACK\x10\a\x12\x0f\n" +
+	"\vKIND_DELETE\x10\b\x12\x14\n" +
+	"\x10KIND_EMPTY_TRASH\x10\t\x12\x11\n" +
+	"\rKIND_SET_MODE\x10\n" +
+	"\x12\x11\n" +
+	"\rKIND_COMPRESS\x10\v\x12\x10\n" +
+	"\fKIND_EXTRACT\x10\f\"w\n" +
+	"\bConflict\x12\x18\n" +
+	"\x14CONFLICT_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12CONFLICT_KEEP_BOTH\x10\x01\x12\x10\n" +
+	"\fCONFLICT_ASK\x10\x02\x12\x14\n" +
+	"\x10CONFLICT_REPLACE\x10\x03\x12\x11\n" +
+	"\rCONFLICT_SKIP\x10\x04\"-\n" +
+	"\fCancelFileOp\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\"\xf7\x01\n" +
+	"\x0fAnswerNameTaken\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12>\n" +
+	"\x06choice\x18\x02 \x01(\x0e2&.sdterm.core.v1.AnswerNameTaken.ChoiceR\x06choice\x12\x17\n" +
+	"\afor_all\x18\x03 \x01(\bR\x06forAll\"l\n" +
+	"\x06Choice\x12\x16\n" +
+	"\x12CHOICE_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eCHOICE_REPLACE\x10\x01\x12\x14\n" +
+	"\x10CHOICE_KEEP_BOTH\x10\x02\x12\x0f\n" +
+	"\vCHOICE_SKIP\x10\x03\x12\x0f\n" +
+	"\vCHOICE_STOP\x10\x04\"{\n" +
+	"\aGetInfo\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12=\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\"\xad\x01\n" +
+	"\vSearchFiles\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12=\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x14\n" +
+	"\x05query\x18\x04 \x01(\tR\x05query\x12\x16\n" +
+	"\x06hidden\x18\x05 \x01(\bR\x06hidden\"j\n" +
+	"\n" +
+	"ListPlaces\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12=\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\"\x99\x01\n" +
+	"\rMakeThumbnail\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12=\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x16\n" +
+	"\x06pixels\x18\x04 \x01(\rR\x06pixels\"\xac\x01\n" +
 	"\fStartForward\x12\x1d\n" +
 	"\n" +
 	"forward_id\x18\x01 \x01(\x04R\tforwardId\x12=\n" +
@@ -4240,7 +6794,7 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\fCheckPattern\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\x04R\trequestId\x12\x18\n" +
-	"\apattern\x18\x02 \x01(\tR\apattern\"}\n" +
+	"\apattern\x18\x02 \x01(\tR\apattern\"\xda\x01\n" +
 	"\x06Upload\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\x04R\n" +
 	"transferId\x12\x1f\n" +
@@ -4248,7 +6802,9 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"terminalId\x12\x1d\n" +
 	"\n" +
 	"local_path\x18\x03 \x01(\tR\tlocalPath\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\"\x8c\x01\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12=\n" +
+	"\vdestination\x18\x05 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\x12\x1c\n" +
+	"\tdirectory\x18\x06 \x01(\tR\tdirectory\"\xcb\x01\n" +
 	"\bDownload\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\x04R\n" +
 	"transferId\x12\x1f\n" +
@@ -4257,7 +6813,8 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\vremote_path\x18\x03 \x01(\tR\n" +
 	"remotePath\x12\x1d\n" +
 	"\n" +
-	"local_path\x18\x04 \x01(\tR\tlocalPath\"1\n" +
+	"local_path\x18\x04 \x01(\tR\tlocalPath\x12=\n" +
+	"\vdestination\x18\x05 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\"1\n" +
 	"\x0eCancelTransfer\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\x04R\n" +
 	"transferId\"\x85\x01\n" +
@@ -4334,8 +6891,7 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"terminalId\",\n" +
 	"\tStartOver\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
-	"terminalId\"\x86\n" +
-	"\n" +
+	"terminalId\"\xf7\r\n" +
 	"\tCoreToApp\x12-\n" +
 	"\x05ready\x18\x01 \x01(\v2\x15.sdterm.core.v1.ReadyH\x00R\x05ready\x122\n" +
 	"\x05frame\x18\x02 \x01(\v2\x1a.terminal.v1.TerminalFrameH\x00R\x05frame\x122\n" +
@@ -4361,8 +6917,133 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\n" +
 	"ssh_folder\x18\x13 \x01(\v2\x19.sdterm.core.v1.SSHFolderH\x00R\tsshFolder\x12I\n" +
 	"\x0fpattern_checked\x18\x14 \x01(\v2\x1e.sdterm.core.v1.PatternCheckedH\x00R\x0epatternChecked\x123\n" +
-	"\aforward\x18\x15 \x01(\v2\x17.sdterm.core.v1.ForwardH\x00R\aforwardB\x06\n" +
-	"\x04kind\"\xfe\x01\n" +
+	"\aforward\x18\x15 \x01(\v2\x17.sdterm.core.v1.ForwardH\x00R\aforward\x120\n" +
+	"\x06folder\x18\x16 \x01(\v2\x16.sdterm.core.v1.FolderH\x00R\x06folder\x12>\n" +
+	"\ffile_op_done\x18\x17 \x01(\v2\x1a.sdterm.core.v1.FileOpDoneH\x00R\n" +
+	"fileOpDone\x12:\n" +
+	"\n" +
+	"name_taken\x18\x18 \x01(\v2\x19.sdterm.core.v1.NameTakenH\x00R\tnameTaken\x12*\n" +
+	"\x04info\x18\x19 \x01(\v2\x14.sdterm.core.v1.InfoH\x00R\x04info\x12-\n" +
+	"\x05found\x18\x1a \x01(\v2\x15.sdterm.core.v1.FoundH\x00R\x05found\x120\n" +
+	"\x06places\x18\x1b \x01(\v2\x16.sdterm.core.v1.PlacesH\x00R\x06places\x129\n" +
+	"\tthumbnail\x18\x1c \x01(\v2\x19.sdterm.core.v1.ThumbnailH\x00R\tthumbnail\x127\n" +
+	"\tfile_text\x18\x1d \x01(\v2\x18.sdterm.core.v1.FileTextH\x00R\bfileText\x12@\n" +
+	"\ffile_written\x18\x1e \x01(\v2\x1b.sdterm.core.v1.FileWrittenH\x00R\vfileWrittenB\x06\n" +
+	"\x04kind\"\xea\x01\n" +
+	"\x06Folder\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x12\n" +
+	"\x04home\x18\x03 \x01(\tR\x04home\x12\x1a\n" +
+	"\bmodified\x18\x04 \x01(\x03R\bmodified\x12\x1c\n" +
+	"\tunchanged\x18\x05 \x01(\bR\tunchanged\x123\n" +
+	"\aentries\x18\x06 \x03(\v2\x19.sdterm.core.v1.FileEntryR\aentries\x12\x14\n" +
+	"\x05error\x18\a \x01(\tR\x05error\x12\x14\n" +
+	"\x05trash\x18\b \x01(\bR\x05trash\"\xbb\x01\n" +
+	"\n" +
+	"FileOpDone\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x124\n" +
+	"\achanges\x18\x02 \x03(\v2\x1a.sdterm.core.v1.FileChangeR\achanges\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1c\n" +
+	"\tcancelled\x18\x04 \x01(\bR\tcancelled\x12$\n" +
+	"\x0elinks_left_out\x18\x05 \x01(\rR\flinksLeftOut\"b\n" +
+	"\n" +
+	"FileChange\x12\x12\n" +
+	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x02 \x01(\tR\x02to\x12\x14\n" +
+	"\x05moved\x18\x03 \x01(\bR\x05moved\x12\x1a\n" +
+	"\breplaced\x18\x04 \x01(\tR\breplaced\"\xce\x01\n" +
+	"\tNameTaken\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x125\n" +
+	"\bincoming\x18\x02 \x01(\v2\x19.sdterm.core.v1.FileEntryR\bincoming\x125\n" +
+	"\bexisting\x18\x03 \x01(\v2\x19.sdterm.core.v1.FileEntryR\bexisting\x12\x16\n" +
+	"\x06folder\x18\x04 \x01(\tR\x06folder\x12\x1c\n" +
+	"\tremaining\x18\x05 \x01(\rR\tremaining\"\xf0\x01\n" +
+	"\x04Info\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12/\n" +
+	"\x05entry\x18\x02 \x01(\v2\x19.sdterm.core.v1.FileEntryR\x05entry\x12\x14\n" +
+	"\x05owner\x18\x03 \x01(\tR\x05owner\x12\x14\n" +
+	"\x05group\x18\x04 \x01(\tR\x05group\x12\x18\n" +
+	"\achanged\x18\x05 \x01(\x03R\achanged\x12\x12\n" +
+	"\x04size\x18\x06 \x01(\x03R\x04size\x12\x14\n" +
+	"\x05items\x18\a \x01(\x03R\x05items\x12\x12\n" +
+	"\x04done\x18\b \x01(\bR\x04done\x12\x14\n" +
+	"\x05error\x18\t \x01(\tR\x05error\"\xbb\x01\n" +
+	"\x05Found\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x123\n" +
+	"\aentries\x18\x02 \x03(\v2\x19.sdterm.core.v1.FileEntryR\aentries\x12\x1a\n" +
+	"\bsearched\x18\x03 \x01(\x03R\bsearched\x12\x12\n" +
+	"\x04done\x18\x04 \x01(\bR\x04done\x12\x18\n" +
+	"\alimited\x18\x05 \x01(\bR\alimited\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\"\xe8\x01\n" +
+	"\x06Places\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12\x12\n" +
+	"\x04home\x18\x02 \x01(\tR\x04home\x12-\n" +
+	"\x06places\x18\x03 \x03(\v2\x15.sdterm.core.v1.PlaceR\x06places\x12+\n" +
+	"\x05disks\x18\x04 \x03(\v2\x15.sdterm.core.v1.PlaceR\x05disks\x12\x14\n" +
+	"\x05trash\x18\x05 \x01(\tR\x05trash\x12#\n" +
+	"\rtrash_records\x18\x06 \x01(\bR\ftrashRecords\x12\x14\n" +
+	"\x05error\x18\a \x01(\tR\x05error\"\x8d\x02\n" +
+	"\x05Place\x12.\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1a.sdterm.core.v1.Place.KindR\x04kind\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\"\xab\x01\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
+	"\tKIND_HOME\x10\x01\x12\x10\n" +
+	"\fKIND_DESKTOP\x10\x02\x12\x12\n" +
+	"\x0eKIND_DOCUMENTS\x10\x03\x12\x12\n" +
+	"\x0eKIND_DOWNLOADS\x10\x04\x12\x10\n" +
+	"\fKIND_COMFYUI\x10\x05\x12\x11\n" +
+	"\rKIND_COMPUTER\x10\x06\x12\r\n" +
+	"\tKIND_DISK\x10\a\x12\x10\n" +
+	"\fKIND_NETWORK\x10\b\"\xaa\x01\n" +
+	"\bReadFile\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12=\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x03R\x06offset\x12\x14\n" +
+	"\x05limit\x18\x05 \x01(\x03R\x05limit\"\xaf\x01\n" +
+	"\bFileText\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x03R\x06offset\x12\x12\n" +
+	"\x04size\x18\x04 \x01(\x03R\x04size\x12\x1a\n" +
+	"\bmodified\x18\x05 \x01(\x03R\bmodified\x12\x12\n" +
+	"\x04text\x18\x06 \x01(\bR\x04text\x12\x14\n" +
+	"\x05error\x18\a \x01(\tR\x05error\"\xa2\x02\n" +
+	"\tWriteFile\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12=\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.sdterm.core.v1.DestinationR\vdestination\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x12\n" +
+	"\x04data\x18\x04 \x01(\fR\x04data\x12#\n" +
+	"\rexpected_size\x18\x05 \x01(\x03R\fexpectedSize\x12+\n" +
+	"\x11expected_modified\x18\x06 \x01(\x03R\x10expectedModified\x12'\n" +
+	"\x0fexpected_digest\x18\a \x01(\fR\x0eexpectedDigest\x12\x14\n" +
+	"\x05force\x18\b \x01(\bR\x05force\"\xa4\x01\n" +
+	"\vFileWritten\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12\x12\n" +
+	"\x04size\x18\x02 \x01(\x03R\x04size\x12\x1a\n" +
+	"\bmodified\x18\x03 \x01(\x03R\bmodified\x12\x16\n" +
+	"\x06digest\x18\x04 \x01(\fR\x06digest\x12\x18\n" +
+	"\achanged\x18\x05 \x01(\bR\achanged\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\"s\n" +
+	"\tThumbnail\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x1d\n" +
+	"\n" +
+	"whole_file\x18\x03 \x01(\bR\twholeFile\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\xfe\x01\n" +
 	"\aForward\x12\x1d\n" +
 	"\n" +
 	"forward_id\x18\x01 \x01(\x04R\tforwardId\x123\n" +
@@ -4540,146 +7221,213 @@ func file_sdterm_core_v1_core_proto_rawDescGZIP() []byte {
 	return file_sdterm_core_v1_core_proto_rawDescData
 }
 
-var file_sdterm_core_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_sdterm_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
+var file_sdterm_core_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_sdterm_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 69)
 var file_sdterm_core_v1_core_proto_goTypes = []any{
-	(Forward_State)(0),          // 0: sdterm.core.v1.Forward.State
-	(Transfer_State)(0),         // 1: sdterm.core.v1.Transfer.State
-	(SecretQuestion_Kind)(0),    // 2: sdterm.core.v1.SecretQuestion.Kind
-	(Log_Level)(0),              // 3: sdterm.core.v1.Log.Level
-	(*AppToCore)(nil),           // 4: sdterm.core.v1.AppToCore
-	(*StartForward)(nil),        // 5: sdterm.core.v1.StartForward
-	(*StopForward)(nil),         // 6: sdterm.core.v1.StopForward
-	(*CheckPattern)(nil),        // 7: sdterm.core.v1.CheckPattern
-	(*Upload)(nil),              // 8: sdterm.core.v1.Upload
-	(*Download)(nil),            // 9: sdterm.core.v1.Download
-	(*CancelTransfer)(nil),      // 10: sdterm.core.v1.CancelTransfer
-	(*FindRemotePaths)(nil),     // 11: sdterm.core.v1.FindRemotePaths
-	(*Start)(nil),               // 12: sdterm.core.v1.Start
-	(*Destination)(nil),         // 13: sdterm.core.v1.Destination
-	(*OpenHost)(nil),            // 14: sdterm.core.v1.OpenHost
-	(*CheckConnections)(nil),    // 15: sdterm.core.v1.CheckConnections
-	(*ListKept)(nil),            // 16: sdterm.core.v1.ListKept
-	(*Answer)(nil),              // 17: sdterm.core.v1.Answer
-	(*ListHosts)(nil),           // 18: sdterm.core.v1.ListHosts
-	(*ForgetHostKey)(nil),       // 19: sdterm.core.v1.ForgetHostKey
-	(*TrustHostKeys)(nil),       // 20: sdterm.core.v1.TrustHostKeys
-	(*TrustedHostKey)(nil),      // 21: sdterm.core.v1.TrustedHostKey
-	(*Detach)(nil),              // 22: sdterm.core.v1.Detach
-	(*StartOver)(nil),           // 23: sdterm.core.v1.StartOver
-	(*CoreToApp)(nil),           // 24: sdterm.core.v1.CoreToApp
-	(*Forward)(nil),             // 25: sdterm.core.v1.Forward
-	(*PatternChecked)(nil),      // 26: sdterm.core.v1.PatternChecked
-	(*DeviceKeyInstalled)(nil),  // 27: sdterm.core.v1.DeviceKeyInstalled
-	(*ReadSSHFolder)(nil),       // 28: sdterm.core.v1.ReadSSHFolder
-	(*LocalKey)(nil),            // 29: sdterm.core.v1.LocalKey
-	(*KnownHostEntry)(nil),      // 30: sdterm.core.v1.KnownHostEntry
-	(*SSHFolder)(nil),           // 31: sdterm.core.v1.SSHFolder
-	(*Transfer)(nil),            // 32: sdterm.core.v1.Transfer
-	(*RemotePaths)(nil),         // 33: sdterm.core.v1.RemotePaths
-	(*TrustedHostKeys)(nil),     // 34: sdterm.core.v1.TrustedHostKeys
-	(*KeptOnHost)(nil),          // 35: sdterm.core.v1.KeptOnHost
-	(*KeeperGone)(nil),          // 36: sdterm.core.v1.KeeperGone
-	(*Question)(nil),            // 37: sdterm.core.v1.Question
-	(*HostKeyQuestion)(nil),     // 38: sdterm.core.v1.HostKeyQuestion
-	(*SecretQuestion)(nil),      // 39: sdterm.core.v1.SecretQuestion
-	(*SignQuestion)(nil),        // 40: sdterm.core.v1.SignQuestion
-	(*InstallKeyQuestion)(nil),  // 41: sdterm.core.v1.InstallKeyQuestion
-	(*QuestionWithdrawn)(nil),   // 42: sdterm.core.v1.QuestionWithdrawn
-	(*Hosts)(nil),               // 43: sdterm.core.v1.Hosts
-	(*ConfigHost)(nil),          // 44: sdterm.core.v1.ConfigHost
-	(*HostKeyChanged)(nil),      // 45: sdterm.core.v1.HostKeyChanged
-	(*Opened)(nil),              // 46: sdterm.core.v1.Opened
-	(*Ready)(nil),               // 47: sdterm.core.v1.Ready
-	(*Clipboard)(nil),           // 48: sdterm.core.v1.Clipboard
-	(*Lost)(nil),                // 49: sdterm.core.v1.Lost
-	(*Log)(nil),                 // 50: sdterm.core.v1.Log
-	(*v1.TerminalOpen)(nil),     // 51: terminal.v1.TerminalOpen
-	(*v1.TerminalInput)(nil),    // 52: terminal.v1.TerminalInput
-	(*v1.TerminalResize)(nil),   // 53: terminal.v1.TerminalResize
-	(*v1.TerminalAck)(nil),      // 54: terminal.v1.TerminalAck
-	(*v1.TerminalWrite)(nil),    // 55: terminal.v1.TerminalWrite
-	(*v1.TerminalClose)(nil),    // 56: terminal.v1.TerminalClose
-	(*v1.TerminalColors)(nil),   // 57: terminal.v1.TerminalColors
-	(*v1.TerminalTriggers)(nil), // 58: terminal.v1.TerminalTriggers
-	(*v1.TerminalFrame)(nil),    // 59: terminal.v1.TerminalFrame
-	(*v1.TerminalEvent)(nil),    // 60: terminal.v1.TerminalEvent
-	(*v1.TerminalClosed)(nil),   // 61: terminal.v1.TerminalClosed
-	(*v1.KeptTerminal)(nil),     // 62: terminal.v1.KeptTerminal
+	(FileOp_Kind)(0),            // 0: sdterm.core.v1.FileOp.Kind
+	(FileOp_Conflict)(0),        // 1: sdterm.core.v1.FileOp.Conflict
+	(AnswerNameTaken_Choice)(0), // 2: sdterm.core.v1.AnswerNameTaken.Choice
+	(Place_Kind)(0),             // 3: sdterm.core.v1.Place.Kind
+	(Forward_State)(0),          // 4: sdterm.core.v1.Forward.State
+	(Transfer_State)(0),         // 5: sdterm.core.v1.Transfer.State
+	(SecretQuestion_Kind)(0),    // 6: sdterm.core.v1.SecretQuestion.Kind
+	(Log_Level)(0),              // 7: sdterm.core.v1.Log.Level
+	(*AppToCore)(nil),           // 8: sdterm.core.v1.AppToCore
+	(*ListFolder)(nil),          // 9: sdterm.core.v1.ListFolder
+	(*FileEntry)(nil),           // 10: sdterm.core.v1.FileEntry
+	(*FileOp)(nil),              // 11: sdterm.core.v1.FileOp
+	(*CancelFileOp)(nil),        // 12: sdterm.core.v1.CancelFileOp
+	(*AnswerNameTaken)(nil),     // 13: sdterm.core.v1.AnswerNameTaken
+	(*GetInfo)(nil),             // 14: sdterm.core.v1.GetInfo
+	(*SearchFiles)(nil),         // 15: sdterm.core.v1.SearchFiles
+	(*ListPlaces)(nil),          // 16: sdterm.core.v1.ListPlaces
+	(*MakeThumbnail)(nil),       // 17: sdterm.core.v1.MakeThumbnail
+	(*StartForward)(nil),        // 18: sdterm.core.v1.StartForward
+	(*StopForward)(nil),         // 19: sdterm.core.v1.StopForward
+	(*CheckPattern)(nil),        // 20: sdterm.core.v1.CheckPattern
+	(*Upload)(nil),              // 21: sdterm.core.v1.Upload
+	(*Download)(nil),            // 22: sdterm.core.v1.Download
+	(*CancelTransfer)(nil),      // 23: sdterm.core.v1.CancelTransfer
+	(*FindRemotePaths)(nil),     // 24: sdterm.core.v1.FindRemotePaths
+	(*Start)(nil),               // 25: sdterm.core.v1.Start
+	(*Destination)(nil),         // 26: sdterm.core.v1.Destination
+	(*OpenHost)(nil),            // 27: sdterm.core.v1.OpenHost
+	(*CheckConnections)(nil),    // 28: sdterm.core.v1.CheckConnections
+	(*ListKept)(nil),            // 29: sdterm.core.v1.ListKept
+	(*Answer)(nil),              // 30: sdterm.core.v1.Answer
+	(*ListHosts)(nil),           // 31: sdterm.core.v1.ListHosts
+	(*ForgetHostKey)(nil),       // 32: sdterm.core.v1.ForgetHostKey
+	(*TrustHostKeys)(nil),       // 33: sdterm.core.v1.TrustHostKeys
+	(*TrustedHostKey)(nil),      // 34: sdterm.core.v1.TrustedHostKey
+	(*Detach)(nil),              // 35: sdterm.core.v1.Detach
+	(*StartOver)(nil),           // 36: sdterm.core.v1.StartOver
+	(*CoreToApp)(nil),           // 37: sdterm.core.v1.CoreToApp
+	(*Folder)(nil),              // 38: sdterm.core.v1.Folder
+	(*FileOpDone)(nil),          // 39: sdterm.core.v1.FileOpDone
+	(*FileChange)(nil),          // 40: sdterm.core.v1.FileChange
+	(*NameTaken)(nil),           // 41: sdterm.core.v1.NameTaken
+	(*Info)(nil),                // 42: sdterm.core.v1.Info
+	(*Found)(nil),               // 43: sdterm.core.v1.Found
+	(*Places)(nil),              // 44: sdterm.core.v1.Places
+	(*Place)(nil),               // 45: sdterm.core.v1.Place
+	(*ReadFile)(nil),            // 46: sdterm.core.v1.ReadFile
+	(*FileText)(nil),            // 47: sdterm.core.v1.FileText
+	(*WriteFile)(nil),           // 48: sdterm.core.v1.WriteFile
+	(*FileWritten)(nil),         // 49: sdterm.core.v1.FileWritten
+	(*Thumbnail)(nil),           // 50: sdterm.core.v1.Thumbnail
+	(*Forward)(nil),             // 51: sdterm.core.v1.Forward
+	(*PatternChecked)(nil),      // 52: sdterm.core.v1.PatternChecked
+	(*DeviceKeyInstalled)(nil),  // 53: sdterm.core.v1.DeviceKeyInstalled
+	(*ReadSSHFolder)(nil),       // 54: sdterm.core.v1.ReadSSHFolder
+	(*LocalKey)(nil),            // 55: sdterm.core.v1.LocalKey
+	(*KnownHostEntry)(nil),      // 56: sdterm.core.v1.KnownHostEntry
+	(*SSHFolder)(nil),           // 57: sdterm.core.v1.SSHFolder
+	(*Transfer)(nil),            // 58: sdterm.core.v1.Transfer
+	(*RemotePaths)(nil),         // 59: sdterm.core.v1.RemotePaths
+	(*TrustedHostKeys)(nil),     // 60: sdterm.core.v1.TrustedHostKeys
+	(*KeptOnHost)(nil),          // 61: sdterm.core.v1.KeptOnHost
+	(*KeeperGone)(nil),          // 62: sdterm.core.v1.KeeperGone
+	(*Question)(nil),            // 63: sdterm.core.v1.Question
+	(*HostKeyQuestion)(nil),     // 64: sdterm.core.v1.HostKeyQuestion
+	(*SecretQuestion)(nil),      // 65: sdterm.core.v1.SecretQuestion
+	(*SignQuestion)(nil),        // 66: sdterm.core.v1.SignQuestion
+	(*InstallKeyQuestion)(nil),  // 67: sdterm.core.v1.InstallKeyQuestion
+	(*QuestionWithdrawn)(nil),   // 68: sdterm.core.v1.QuestionWithdrawn
+	(*Hosts)(nil),               // 69: sdterm.core.v1.Hosts
+	(*ConfigHost)(nil),          // 70: sdterm.core.v1.ConfigHost
+	(*HostKeyChanged)(nil),      // 71: sdterm.core.v1.HostKeyChanged
+	(*Opened)(nil),              // 72: sdterm.core.v1.Opened
+	(*Ready)(nil),               // 73: sdterm.core.v1.Ready
+	(*Clipboard)(nil),           // 74: sdterm.core.v1.Clipboard
+	(*Lost)(nil),                // 75: sdterm.core.v1.Lost
+	(*Log)(nil),                 // 76: sdterm.core.v1.Log
+	(*v1.TerminalOpen)(nil),     // 77: terminal.v1.TerminalOpen
+	(*v1.TerminalInput)(nil),    // 78: terminal.v1.TerminalInput
+	(*v1.TerminalResize)(nil),   // 79: terminal.v1.TerminalResize
+	(*v1.TerminalAck)(nil),      // 80: terminal.v1.TerminalAck
+	(*v1.TerminalWrite)(nil),    // 81: terminal.v1.TerminalWrite
+	(*v1.TerminalClose)(nil),    // 82: terminal.v1.TerminalClose
+	(*v1.TerminalColors)(nil),   // 83: terminal.v1.TerminalColors
+	(*v1.TerminalTriggers)(nil), // 84: terminal.v1.TerminalTriggers
+	(*v1.TerminalFrame)(nil),    // 85: terminal.v1.TerminalFrame
+	(*v1.TerminalEvent)(nil),    // 86: terminal.v1.TerminalEvent
+	(*v1.TerminalClosed)(nil),   // 87: terminal.v1.TerminalClosed
+	(*v1.KeptTerminal)(nil),     // 88: terminal.v1.KeptTerminal
 }
 var file_sdterm_core_v1_core_proto_depIdxs = []int32{
-	12, // 0: sdterm.core.v1.AppToCore.start:type_name -> sdterm.core.v1.Start
-	51, // 1: sdterm.core.v1.AppToCore.open_local:type_name -> terminal.v1.TerminalOpen
-	52, // 2: sdterm.core.v1.AppToCore.input:type_name -> terminal.v1.TerminalInput
-	53, // 3: sdterm.core.v1.AppToCore.resize:type_name -> terminal.v1.TerminalResize
-	54, // 4: sdterm.core.v1.AppToCore.ack:type_name -> terminal.v1.TerminalAck
-	55, // 5: sdterm.core.v1.AppToCore.write:type_name -> terminal.v1.TerminalWrite
-	56, // 6: sdterm.core.v1.AppToCore.close:type_name -> terminal.v1.TerminalClose
-	22, // 7: sdterm.core.v1.AppToCore.detach:type_name -> sdterm.core.v1.Detach
-	57, // 8: sdterm.core.v1.AppToCore.colors:type_name -> terminal.v1.TerminalColors
-	23, // 9: sdterm.core.v1.AppToCore.start_over:type_name -> sdterm.core.v1.StartOver
-	14, // 10: sdterm.core.v1.AppToCore.open_host:type_name -> sdterm.core.v1.OpenHost
-	17, // 11: sdterm.core.v1.AppToCore.answer:type_name -> sdterm.core.v1.Answer
-	18, // 12: sdterm.core.v1.AppToCore.list_hosts:type_name -> sdterm.core.v1.ListHosts
-	19, // 13: sdterm.core.v1.AppToCore.forget_host_key:type_name -> sdterm.core.v1.ForgetHostKey
-	15, // 14: sdterm.core.v1.AppToCore.check_connections:type_name -> sdterm.core.v1.CheckConnections
-	16, // 15: sdterm.core.v1.AppToCore.list_kept:type_name -> sdterm.core.v1.ListKept
-	20, // 16: sdterm.core.v1.AppToCore.trust_host_keys:type_name -> sdterm.core.v1.TrustHostKeys
-	8,  // 17: sdterm.core.v1.AppToCore.upload:type_name -> sdterm.core.v1.Upload
-	9,  // 18: sdterm.core.v1.AppToCore.download:type_name -> sdterm.core.v1.Download
-	10, // 19: sdterm.core.v1.AppToCore.cancel_transfer:type_name -> sdterm.core.v1.CancelTransfer
-	11, // 20: sdterm.core.v1.AppToCore.find_remote_paths:type_name -> sdterm.core.v1.FindRemotePaths
-	28, // 21: sdterm.core.v1.AppToCore.read_ssh_folder:type_name -> sdterm.core.v1.ReadSSHFolder
-	58, // 22: sdterm.core.v1.AppToCore.triggers:type_name -> terminal.v1.TerminalTriggers
-	7,  // 23: sdterm.core.v1.AppToCore.check_pattern:type_name -> sdterm.core.v1.CheckPattern
-	5,  // 24: sdterm.core.v1.AppToCore.start_forward:type_name -> sdterm.core.v1.StartForward
-	6,  // 25: sdterm.core.v1.AppToCore.stop_forward:type_name -> sdterm.core.v1.StopForward
-	13, // 26: sdterm.core.v1.StartForward.destination:type_name -> sdterm.core.v1.Destination
-	51, // 27: sdterm.core.v1.OpenHost.terminal:type_name -> terminal.v1.TerminalOpen
-	13, // 28: sdterm.core.v1.OpenHost.destination:type_name -> sdterm.core.v1.Destination
-	13, // 29: sdterm.core.v1.ListKept.destination:type_name -> sdterm.core.v1.Destination
-	21, // 30: sdterm.core.v1.TrustHostKeys.keys:type_name -> sdterm.core.v1.TrustedHostKey
-	47, // 31: sdterm.core.v1.CoreToApp.ready:type_name -> sdterm.core.v1.Ready
-	59, // 32: sdterm.core.v1.CoreToApp.frame:type_name -> terminal.v1.TerminalFrame
-	60, // 33: sdterm.core.v1.CoreToApp.event:type_name -> terminal.v1.TerminalEvent
-	61, // 34: sdterm.core.v1.CoreToApp.closed:type_name -> terminal.v1.TerminalClosed
-	48, // 35: sdterm.core.v1.CoreToApp.clipboard:type_name -> sdterm.core.v1.Clipboard
-	49, // 36: sdterm.core.v1.CoreToApp.lost:type_name -> sdterm.core.v1.Lost
-	50, // 37: sdterm.core.v1.CoreToApp.log:type_name -> sdterm.core.v1.Log
-	46, // 38: sdterm.core.v1.CoreToApp.opened:type_name -> sdterm.core.v1.Opened
-	37, // 39: sdterm.core.v1.CoreToApp.question:type_name -> sdterm.core.v1.Question
-	42, // 40: sdterm.core.v1.CoreToApp.question_withdrawn:type_name -> sdterm.core.v1.QuestionWithdrawn
-	43, // 41: sdterm.core.v1.CoreToApp.hosts:type_name -> sdterm.core.v1.Hosts
-	45, // 42: sdterm.core.v1.CoreToApp.host_key_changed:type_name -> sdterm.core.v1.HostKeyChanged
-	36, // 43: sdterm.core.v1.CoreToApp.keeper_gone:type_name -> sdterm.core.v1.KeeperGone
-	35, // 44: sdterm.core.v1.CoreToApp.kept_on_host:type_name -> sdterm.core.v1.KeptOnHost
-	34, // 45: sdterm.core.v1.CoreToApp.trusted_host_keys:type_name -> sdterm.core.v1.TrustedHostKeys
-	32, // 46: sdterm.core.v1.CoreToApp.transfer:type_name -> sdterm.core.v1.Transfer
-	33, // 47: sdterm.core.v1.CoreToApp.remote_paths:type_name -> sdterm.core.v1.RemotePaths
-	27, // 48: sdterm.core.v1.CoreToApp.device_key_installed:type_name -> sdterm.core.v1.DeviceKeyInstalled
-	31, // 49: sdterm.core.v1.CoreToApp.ssh_folder:type_name -> sdterm.core.v1.SSHFolder
-	26, // 50: sdterm.core.v1.CoreToApp.pattern_checked:type_name -> sdterm.core.v1.PatternChecked
-	25, // 51: sdterm.core.v1.CoreToApp.forward:type_name -> sdterm.core.v1.Forward
-	0,  // 52: sdterm.core.v1.Forward.state:type_name -> sdterm.core.v1.Forward.State
-	29, // 53: sdterm.core.v1.SSHFolder.keys:type_name -> sdterm.core.v1.LocalKey
-	29, // 54: sdterm.core.v1.SSHFolder.agent_keys:type_name -> sdterm.core.v1.LocalKey
-	30, // 55: sdterm.core.v1.SSHFolder.known_hosts:type_name -> sdterm.core.v1.KnownHostEntry
-	1,  // 56: sdterm.core.v1.Transfer.state:type_name -> sdterm.core.v1.Transfer.State
-	21, // 57: sdterm.core.v1.TrustedHostKeys.keys:type_name -> sdterm.core.v1.TrustedHostKey
-	62, // 58: sdterm.core.v1.KeptOnHost.kept:type_name -> terminal.v1.KeptTerminal
-	38, // 59: sdterm.core.v1.Question.host_key:type_name -> sdterm.core.v1.HostKeyQuestion
-	39, // 60: sdterm.core.v1.Question.secret:type_name -> sdterm.core.v1.SecretQuestion
-	40, // 61: sdterm.core.v1.Question.sign:type_name -> sdterm.core.v1.SignQuestion
-	41, // 62: sdterm.core.v1.Question.install_key:type_name -> sdterm.core.v1.InstallKeyQuestion
-	2,  // 63: sdterm.core.v1.SecretQuestion.kind:type_name -> sdterm.core.v1.SecretQuestion.Kind
-	44, // 64: sdterm.core.v1.Hosts.hosts:type_name -> sdterm.core.v1.ConfigHost
-	62, // 65: sdterm.core.v1.Ready.kept:type_name -> terminal.v1.KeptTerminal
-	3,  // 66: sdterm.core.v1.Log.level:type_name -> sdterm.core.v1.Log.Level
-	67, // [67:67] is the sub-list for method output_type
-	67, // [67:67] is the sub-list for method input_type
-	67, // [67:67] is the sub-list for extension type_name
-	67, // [67:67] is the sub-list for extension extendee
-	0,  // [0:67] is the sub-list for field type_name
+	25,  // 0: sdterm.core.v1.AppToCore.start:type_name -> sdterm.core.v1.Start
+	77,  // 1: sdterm.core.v1.AppToCore.open_local:type_name -> terminal.v1.TerminalOpen
+	78,  // 2: sdterm.core.v1.AppToCore.input:type_name -> terminal.v1.TerminalInput
+	79,  // 3: sdterm.core.v1.AppToCore.resize:type_name -> terminal.v1.TerminalResize
+	80,  // 4: sdterm.core.v1.AppToCore.ack:type_name -> terminal.v1.TerminalAck
+	81,  // 5: sdterm.core.v1.AppToCore.write:type_name -> terminal.v1.TerminalWrite
+	82,  // 6: sdterm.core.v1.AppToCore.close:type_name -> terminal.v1.TerminalClose
+	35,  // 7: sdterm.core.v1.AppToCore.detach:type_name -> sdterm.core.v1.Detach
+	83,  // 8: sdterm.core.v1.AppToCore.colors:type_name -> terminal.v1.TerminalColors
+	36,  // 9: sdterm.core.v1.AppToCore.start_over:type_name -> sdterm.core.v1.StartOver
+	27,  // 10: sdterm.core.v1.AppToCore.open_host:type_name -> sdterm.core.v1.OpenHost
+	30,  // 11: sdterm.core.v1.AppToCore.answer:type_name -> sdterm.core.v1.Answer
+	31,  // 12: sdterm.core.v1.AppToCore.list_hosts:type_name -> sdterm.core.v1.ListHosts
+	32,  // 13: sdterm.core.v1.AppToCore.forget_host_key:type_name -> sdterm.core.v1.ForgetHostKey
+	28,  // 14: sdterm.core.v1.AppToCore.check_connections:type_name -> sdterm.core.v1.CheckConnections
+	29,  // 15: sdterm.core.v1.AppToCore.list_kept:type_name -> sdterm.core.v1.ListKept
+	33,  // 16: sdterm.core.v1.AppToCore.trust_host_keys:type_name -> sdterm.core.v1.TrustHostKeys
+	21,  // 17: sdterm.core.v1.AppToCore.upload:type_name -> sdterm.core.v1.Upload
+	22,  // 18: sdterm.core.v1.AppToCore.download:type_name -> sdterm.core.v1.Download
+	23,  // 19: sdterm.core.v1.AppToCore.cancel_transfer:type_name -> sdterm.core.v1.CancelTransfer
+	24,  // 20: sdterm.core.v1.AppToCore.find_remote_paths:type_name -> sdterm.core.v1.FindRemotePaths
+	54,  // 21: sdterm.core.v1.AppToCore.read_ssh_folder:type_name -> sdterm.core.v1.ReadSSHFolder
+	84,  // 22: sdterm.core.v1.AppToCore.triggers:type_name -> terminal.v1.TerminalTriggers
+	20,  // 23: sdterm.core.v1.AppToCore.check_pattern:type_name -> sdterm.core.v1.CheckPattern
+	18,  // 24: sdterm.core.v1.AppToCore.start_forward:type_name -> sdterm.core.v1.StartForward
+	19,  // 25: sdterm.core.v1.AppToCore.stop_forward:type_name -> sdterm.core.v1.StopForward
+	9,   // 26: sdterm.core.v1.AppToCore.list_folder:type_name -> sdterm.core.v1.ListFolder
+	11,  // 27: sdterm.core.v1.AppToCore.file_op:type_name -> sdterm.core.v1.FileOp
+	12,  // 28: sdterm.core.v1.AppToCore.cancel_file_op:type_name -> sdterm.core.v1.CancelFileOp
+	13,  // 29: sdterm.core.v1.AppToCore.answer_name_taken:type_name -> sdterm.core.v1.AnswerNameTaken
+	14,  // 30: sdterm.core.v1.AppToCore.get_info:type_name -> sdterm.core.v1.GetInfo
+	15,  // 31: sdterm.core.v1.AppToCore.search_files:type_name -> sdterm.core.v1.SearchFiles
+	16,  // 32: sdterm.core.v1.AppToCore.list_places:type_name -> sdterm.core.v1.ListPlaces
+	17,  // 33: sdterm.core.v1.AppToCore.make_thumbnail:type_name -> sdterm.core.v1.MakeThumbnail
+	46,  // 34: sdterm.core.v1.AppToCore.read_file:type_name -> sdterm.core.v1.ReadFile
+	48,  // 35: sdterm.core.v1.AppToCore.write_file:type_name -> sdterm.core.v1.WriteFile
+	26,  // 36: sdterm.core.v1.ListFolder.destination:type_name -> sdterm.core.v1.Destination
+	26,  // 37: sdterm.core.v1.FileOp.destination:type_name -> sdterm.core.v1.Destination
+	0,   // 38: sdterm.core.v1.FileOp.kind:type_name -> sdterm.core.v1.FileOp.Kind
+	1,   // 39: sdterm.core.v1.FileOp.conflict:type_name -> sdterm.core.v1.FileOp.Conflict
+	2,   // 40: sdterm.core.v1.AnswerNameTaken.choice:type_name -> sdterm.core.v1.AnswerNameTaken.Choice
+	26,  // 41: sdterm.core.v1.GetInfo.destination:type_name -> sdterm.core.v1.Destination
+	26,  // 42: sdterm.core.v1.SearchFiles.destination:type_name -> sdterm.core.v1.Destination
+	26,  // 43: sdterm.core.v1.ListPlaces.destination:type_name -> sdterm.core.v1.Destination
+	26,  // 44: sdterm.core.v1.MakeThumbnail.destination:type_name -> sdterm.core.v1.Destination
+	26,  // 45: sdterm.core.v1.StartForward.destination:type_name -> sdterm.core.v1.Destination
+	26,  // 46: sdterm.core.v1.Upload.destination:type_name -> sdterm.core.v1.Destination
+	26,  // 47: sdterm.core.v1.Download.destination:type_name -> sdterm.core.v1.Destination
+	77,  // 48: sdterm.core.v1.OpenHost.terminal:type_name -> terminal.v1.TerminalOpen
+	26,  // 49: sdterm.core.v1.OpenHost.destination:type_name -> sdterm.core.v1.Destination
+	26,  // 50: sdterm.core.v1.ListKept.destination:type_name -> sdterm.core.v1.Destination
+	34,  // 51: sdterm.core.v1.TrustHostKeys.keys:type_name -> sdterm.core.v1.TrustedHostKey
+	73,  // 52: sdterm.core.v1.CoreToApp.ready:type_name -> sdterm.core.v1.Ready
+	85,  // 53: sdterm.core.v1.CoreToApp.frame:type_name -> terminal.v1.TerminalFrame
+	86,  // 54: sdterm.core.v1.CoreToApp.event:type_name -> terminal.v1.TerminalEvent
+	87,  // 55: sdterm.core.v1.CoreToApp.closed:type_name -> terminal.v1.TerminalClosed
+	74,  // 56: sdterm.core.v1.CoreToApp.clipboard:type_name -> sdterm.core.v1.Clipboard
+	75,  // 57: sdterm.core.v1.CoreToApp.lost:type_name -> sdterm.core.v1.Lost
+	76,  // 58: sdterm.core.v1.CoreToApp.log:type_name -> sdterm.core.v1.Log
+	72,  // 59: sdterm.core.v1.CoreToApp.opened:type_name -> sdterm.core.v1.Opened
+	63,  // 60: sdterm.core.v1.CoreToApp.question:type_name -> sdterm.core.v1.Question
+	68,  // 61: sdterm.core.v1.CoreToApp.question_withdrawn:type_name -> sdterm.core.v1.QuestionWithdrawn
+	69,  // 62: sdterm.core.v1.CoreToApp.hosts:type_name -> sdterm.core.v1.Hosts
+	71,  // 63: sdterm.core.v1.CoreToApp.host_key_changed:type_name -> sdterm.core.v1.HostKeyChanged
+	62,  // 64: sdterm.core.v1.CoreToApp.keeper_gone:type_name -> sdterm.core.v1.KeeperGone
+	61,  // 65: sdterm.core.v1.CoreToApp.kept_on_host:type_name -> sdterm.core.v1.KeptOnHost
+	60,  // 66: sdterm.core.v1.CoreToApp.trusted_host_keys:type_name -> sdterm.core.v1.TrustedHostKeys
+	58,  // 67: sdterm.core.v1.CoreToApp.transfer:type_name -> sdterm.core.v1.Transfer
+	59,  // 68: sdterm.core.v1.CoreToApp.remote_paths:type_name -> sdterm.core.v1.RemotePaths
+	53,  // 69: sdterm.core.v1.CoreToApp.device_key_installed:type_name -> sdterm.core.v1.DeviceKeyInstalled
+	57,  // 70: sdterm.core.v1.CoreToApp.ssh_folder:type_name -> sdterm.core.v1.SSHFolder
+	52,  // 71: sdterm.core.v1.CoreToApp.pattern_checked:type_name -> sdterm.core.v1.PatternChecked
+	51,  // 72: sdterm.core.v1.CoreToApp.forward:type_name -> sdterm.core.v1.Forward
+	38,  // 73: sdterm.core.v1.CoreToApp.folder:type_name -> sdterm.core.v1.Folder
+	39,  // 74: sdterm.core.v1.CoreToApp.file_op_done:type_name -> sdterm.core.v1.FileOpDone
+	41,  // 75: sdterm.core.v1.CoreToApp.name_taken:type_name -> sdterm.core.v1.NameTaken
+	42,  // 76: sdterm.core.v1.CoreToApp.info:type_name -> sdterm.core.v1.Info
+	43,  // 77: sdterm.core.v1.CoreToApp.found:type_name -> sdterm.core.v1.Found
+	44,  // 78: sdterm.core.v1.CoreToApp.places:type_name -> sdterm.core.v1.Places
+	50,  // 79: sdterm.core.v1.CoreToApp.thumbnail:type_name -> sdterm.core.v1.Thumbnail
+	47,  // 80: sdterm.core.v1.CoreToApp.file_text:type_name -> sdterm.core.v1.FileText
+	49,  // 81: sdterm.core.v1.CoreToApp.file_written:type_name -> sdterm.core.v1.FileWritten
+	10,  // 82: sdterm.core.v1.Folder.entries:type_name -> sdterm.core.v1.FileEntry
+	40,  // 83: sdterm.core.v1.FileOpDone.changes:type_name -> sdterm.core.v1.FileChange
+	10,  // 84: sdterm.core.v1.NameTaken.incoming:type_name -> sdterm.core.v1.FileEntry
+	10,  // 85: sdterm.core.v1.NameTaken.existing:type_name -> sdterm.core.v1.FileEntry
+	10,  // 86: sdterm.core.v1.Info.entry:type_name -> sdterm.core.v1.FileEntry
+	10,  // 87: sdterm.core.v1.Found.entries:type_name -> sdterm.core.v1.FileEntry
+	45,  // 88: sdterm.core.v1.Places.places:type_name -> sdterm.core.v1.Place
+	45,  // 89: sdterm.core.v1.Places.disks:type_name -> sdterm.core.v1.Place
+	3,   // 90: sdterm.core.v1.Place.kind:type_name -> sdterm.core.v1.Place.Kind
+	26,  // 91: sdterm.core.v1.ReadFile.destination:type_name -> sdterm.core.v1.Destination
+	26,  // 92: sdterm.core.v1.WriteFile.destination:type_name -> sdterm.core.v1.Destination
+	4,   // 93: sdterm.core.v1.Forward.state:type_name -> sdterm.core.v1.Forward.State
+	55,  // 94: sdterm.core.v1.SSHFolder.keys:type_name -> sdterm.core.v1.LocalKey
+	55,  // 95: sdterm.core.v1.SSHFolder.agent_keys:type_name -> sdterm.core.v1.LocalKey
+	56,  // 96: sdterm.core.v1.SSHFolder.known_hosts:type_name -> sdterm.core.v1.KnownHostEntry
+	5,   // 97: sdterm.core.v1.Transfer.state:type_name -> sdterm.core.v1.Transfer.State
+	34,  // 98: sdterm.core.v1.TrustedHostKeys.keys:type_name -> sdterm.core.v1.TrustedHostKey
+	88,  // 99: sdterm.core.v1.KeptOnHost.kept:type_name -> terminal.v1.KeptTerminal
+	64,  // 100: sdterm.core.v1.Question.host_key:type_name -> sdterm.core.v1.HostKeyQuestion
+	65,  // 101: sdterm.core.v1.Question.secret:type_name -> sdterm.core.v1.SecretQuestion
+	66,  // 102: sdterm.core.v1.Question.sign:type_name -> sdterm.core.v1.SignQuestion
+	67,  // 103: sdterm.core.v1.Question.install_key:type_name -> sdterm.core.v1.InstallKeyQuestion
+	6,   // 104: sdterm.core.v1.SecretQuestion.kind:type_name -> sdterm.core.v1.SecretQuestion.Kind
+	70,  // 105: sdterm.core.v1.Hosts.hosts:type_name -> sdterm.core.v1.ConfigHost
+	88,  // 106: sdterm.core.v1.Ready.kept:type_name -> terminal.v1.KeptTerminal
+	7,   // 107: sdterm.core.v1.Log.level:type_name -> sdterm.core.v1.Log.Level
+	108, // [108:108] is the sub-list for method output_type
+	108, // [108:108] is the sub-list for method input_type
+	108, // [108:108] is the sub-list for extension type_name
+	108, // [108:108] is the sub-list for extension extendee
+	0,   // [0:108] is the sub-list for field type_name
 }
 
 func init() { file_sdterm_core_v1_core_proto_init() }
@@ -4714,14 +7462,24 @@ func file_sdterm_core_v1_core_proto_init() {
 		(*AppToCore_CheckPattern)(nil),
 		(*AppToCore_StartForward)(nil),
 		(*AppToCore_StopForward)(nil),
+		(*AppToCore_ListFolder)(nil),
+		(*AppToCore_FileOp)(nil),
+		(*AppToCore_CancelFileOp)(nil),
+		(*AppToCore_AnswerNameTaken)(nil),
+		(*AppToCore_GetInfo)(nil),
+		(*AppToCore_SearchFiles)(nil),
+		(*AppToCore_ListPlaces)(nil),
+		(*AppToCore_MakeThumbnail)(nil),
+		(*AppToCore_ReadFile)(nil),
+		(*AppToCore_WriteFile)(nil),
 	}
-	file_sdterm_core_v1_core_proto_msgTypes[13].OneofWrappers = []any{
+	file_sdterm_core_v1_core_proto_msgTypes[22].OneofWrappers = []any{
 		(*Answer_Yes)(nil),
 		(*Answer_Text)(nil),
 		(*Answer_Signature)(nil),
 		(*Answer_Cancel)(nil),
 	}
-	file_sdterm_core_v1_core_proto_msgTypes[20].OneofWrappers = []any{
+	file_sdterm_core_v1_core_proto_msgTypes[29].OneofWrappers = []any{
 		(*CoreToApp_Ready)(nil),
 		(*CoreToApp_Frame)(nil),
 		(*CoreToApp_Event)(nil),
@@ -4743,8 +7501,17 @@ func file_sdterm_core_v1_core_proto_init() {
 		(*CoreToApp_SshFolder)(nil),
 		(*CoreToApp_PatternChecked)(nil),
 		(*CoreToApp_Forward)(nil),
+		(*CoreToApp_Folder)(nil),
+		(*CoreToApp_FileOpDone)(nil),
+		(*CoreToApp_NameTaken)(nil),
+		(*CoreToApp_Info)(nil),
+		(*CoreToApp_Found)(nil),
+		(*CoreToApp_Places)(nil),
+		(*CoreToApp_Thumbnail)(nil),
+		(*CoreToApp_FileText)(nil),
+		(*CoreToApp_FileWritten)(nil),
 	}
-	file_sdterm_core_v1_core_proto_msgTypes[33].OneofWrappers = []any{
+	file_sdterm_core_v1_core_proto_msgTypes[55].OneofWrappers = []any{
 		(*Question_HostKey)(nil),
 		(*Question_Secret)(nil),
 		(*Question_Sign)(nil),
@@ -4755,8 +7522,8 @@ func file_sdterm_core_v1_core_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sdterm_core_v1_core_proto_rawDesc), len(file_sdterm_core_v1_core_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   47,
+			NumEnums:      8,
+			NumMessages:   69,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -1,6 +1,6 @@
 // files.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
 // Purpose: a host's files over its SSH connection (Docs/DESIGN.md §5.5) — what the terminal needs
 // where files meet it: a file dropped on a pane uploaded into the user's Downloads there, a path
@@ -36,6 +36,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -48,6 +49,15 @@ type Host struct {
 	sftp *sftp.Client
 	// Home and Downloads are the user's folders there.
 	Home, Downloads string
+
+	// mu guards what is asked of the host once and kept for the connection: where its Trash is
+	// (trash.go), the tools it has (thumbs.go, archives.go) and the login's user id (write.go). A
+	// Host is used by several requests at once.
+	mu       sync.Mutex
+	trash    *trashDirs
+	tools    map[string]bool
+	uidAsked bool
+	uid      int64
 }
 
 // ErrNotFound is a path that names nothing on the host.

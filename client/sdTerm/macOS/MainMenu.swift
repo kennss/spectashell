@@ -7,11 +7,13 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  The menu bar holds the keys, not the views (TerminalKit's TerminalActions.swift): a key equivalent is answered by
 //  the menu first, so every shortcut lives here. Shell's keys are sdterm's (sdterm.md §2.3): Command-W closes the pane
-//  in use, Option-Command-W the tab, Shift-Command-W the window with all its tabs.
+//  in use, Option-Command-W the tab, Shift-Command-W the window with all its tabs. Edit's Undo, Redo, Cut, Copy, Paste
+//  and Select All go to whatever holds the keyboard: a text field, a terminal, or the file manager's table, which
+//  titles Undo after the change it undoes (FilesTableMac.swift).
 //
 
 import AppKit
@@ -84,6 +86,11 @@ enum MainMenu {
 
     private static func editMenu() -> NSMenu {
         let menu = NSMenu(title: "Edit")
+        // Undo and Redo, titled by whatever holds the keyboard (a text field's, the file manager's "Undo Move").
+        menu.addItem(item("Undo", Selector(("undo:")), "z"))
+        menu.addItem(item("Redo", Selector(("redo:")), "z", [.command, .shift]))
+        menu.addItem(.separator())
+        menu.addItem(item("Cut", #selector(NSText.cut(_:)), "x"))
         menu.addItem(item("Copy", #selector(NSText.copy(_:)), "c"))
         menu.addItem(item("Paste", #selector(NSText.paste(_:)), "v"))
         menu.addItem(terminalItem(.pasteHistory))

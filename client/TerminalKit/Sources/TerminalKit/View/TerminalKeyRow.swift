@@ -17,8 +17,13 @@
 //  keys is not shown. The Snippets button opens the engine's user's own view instead of a menu when it gives one
 //  (TerminalHooks.openSnippets: the iPhone's snippets sheet, design ROUND3.md §3.3).
 //
-//  The keys are kept in palette order whatever order they were chosen in, so the row always reads the same way. The
-//  default adds | ~ / and Snippets to the row the iPad had (esc, tab, ctrl, the four arrows).
+//  The keys are kept in palette order whatever order they were chosen in, so the row always reads the same way: the
+//  design's (README §4), ⌨ esc tab ctrl ↑ ↓ ← → { } | ~ / -, which is also the default. ⌨ hides the on-screen keyboard
+//  and leaves the row docked at the bottom, the terminal taking the height (the view's input view becomes an empty
+//  one); ⌨ again, or a tap on the terminal, brings it back.
+//
+//  How the row looks is the engine's user's (TerminalKeyRowStyle, through the SwiftUI environment): sdTerm's colours,
+//  heights and radii; the system's buttons without one.
 //
 //  With a hardware keyboard connected (GameController's GCKeyboard) the row is not shown unless the settings say so
 //  (TerminalPreferences.keyRowWithKeyboardKey) or the on-screen keyboard is up all the same: iPadOS shows an input
@@ -39,26 +44,29 @@
 //
 
 import Foundation
+import SwiftUI
 
 /// A key the row can hold.
 public enum TerminalRowKey: String, CaseIterable, Identifiable, Sendable {
+    // In the order the row shows them (design README §4: ⌨ esc tab ctrl ↑ ↓ ← → { } | ~ / -), then the rest.
+    case keyboard
     case escape = "esc"
     case tab
     case control = "ctrl"
     case alt
     case up, down, left, right
-    case home, end
-    case pageUp = "pgup"
-    case pageDown = "pgdn"
+    case snippets
     case pipe = "|"
     case tilde = "~"
     case slash = "/"
     case dash = "-"
     case backtick = "`"
+    case home, end
+    case pageUp = "pgup"
+    case pageDown = "pgdn"
     case controlC = "^C"
     case controlD = "^D"
     case controlR = "^R"
-    case snippets
     case hosts
 
     public var id: String { rawValue }
@@ -74,7 +82,8 @@ public enum TerminalRowKey: String, CaseIterable, Identifiable, Sendable {
         case .end: "end"
         case .pageUp: "pg↑"
         case .pageDown: "pg↓"
-        case .snippets: "Snippets"
+        case .keyboard: "⌨"
+        case .snippets: "{ }"
         case .hosts: "Hosts"
         default: rawValue
         }
@@ -83,6 +92,7 @@ public enum TerminalRowKey: String, CaseIterable, Identifiable, Sendable {
     /// What it is, for the setting's list and for VoiceOver.
     public var name: String {
         switch self {
+        case .keyboard: "Show or Hide the Keyboard"
         case .escape: "Escape"
         case .tab: "Tab"
         case .control: "Control (for the next key)"
@@ -114,9 +124,12 @@ public enum TerminalRowKey: String, CaseIterable, Identifiable, Sendable {
     /// A button that opens a menu (its items are the engine's user's) rather than a key.
     public var opensMenu: Bool { self == .snippets || self == .hosts }
 
-    /// The row the iPad had, with | ~ / and Snippets.
-    public static let defaults: [TerminalRowKey] = [.escape, .tab, .control, .up, .down, .left, .right, .pipe, .tilde,
-                                                    .slash, .snippets]
+    /// The design's row (README §4): the keyboard's key, esc, tab, ctrl, the arrows, snippets, | ~ / -.
+    public static let defaults: [TerminalRowKey] = [.keyboard, .escape, .tab, .control, .up, .down, .left, .right,
+                                                    .snippets, .pipe, .tilde, .slash, .dash]
+
+    /// A key drawn in the row's accent (the keyboard's and the snippets' keys, README §4).
+    var accented: Bool { self == .keyboard || self == .snippets }
 
     /// What is stored for a row with no keys (an empty value is no choice yet: the defaults).
     static let noKeys = "none"
@@ -133,6 +146,56 @@ public enum TerminalRowKey: String, CaseIterable, Identifiable, Sendable {
     public static func stored(_ keys: [TerminalRowKey]) -> String {
         keys.isEmpty ? noKeys : allCases.filter(keys.contains).map(\.rawValue).joined(separator: ",")
     }
+}
+
+/// How the key row looks, given by the engine's user (`terminalKeyRowStyle` in the SwiftUI environment). A colour left
+/// nil is the system's; the row's height and its keys' are points.
+public struct TerminalKeyRowStyle: Equatable, Sendable {
+    public var background: Color?
+    public var key: Color?
+    public var text: Color?
+    /// The keyboard's and the snippets' keys' text, and a latched modifier's background.
+    public var accent: Color?
+    /// A latched modifier's text.
+    public var onAccent: Color?
+    /// The line along the row's top.
+    public var separator: Color?
+    /// The 1-point shadow under each key.
+    public var keyShadow: Color?
+    public var rowHeight: CGFloat = 44
+    public var keyHeight: CGFloat = 34
+    public var keyRadius: CGFloat = 8
+    /// The least width of a key, and of one whose face has three letters or more ("esc", "ctrl").
+    public var keyWidth: CGFloat = 40
+    public var wordKeyWidth: CGFloat = 50
+    public var fontSize: CGFloat = 13.5
+
+    public init(background: Color? = nil, key: Color? = nil, text: Color? = nil, accent: Color? = nil,
+                onAccent: Color? = nil, separator: Color? = nil, keyShadow: Color? = nil, rowHeight: CGFloat = 44,
+                keyHeight: CGFloat = 34, keyRadius: CGFloat = 8, keyWidth: CGFloat = 40, wordKeyWidth: CGFloat = 50,
+                fontSize: CGFloat = 13.5) {
+        self.background = background
+        self.key = key
+        self.text = text
+        self.accent = accent
+        self.onAccent = onAccent
+        self.separator = separator
+        self.keyShadow = keyShadow
+        self.rowHeight = rowHeight
+        self.keyHeight = keyHeight
+        self.keyRadius = keyRadius
+        self.keyWidth = keyWidth
+        self.wordKeyWidth = wordKeyWidth
+        self.fontSize = fontSize
+    }
+
+    /// The system's look: no colours of the engine's user.
+    var isSystem: Bool { background == nil && key == nil }
+}
+
+extension EnvironmentValues {
+    /// The key row's look in the panes below (TerminalKeyRowStyle).
+    @Entry public var terminalKeyRowStyle = TerminalKeyRowStyle()
 }
 
 #if os(iOS)
@@ -205,8 +268,14 @@ final class TerminalKeyRowBar: UIInputView, UIScrollViewDelegate {
     private var buttons: [TerminalRowKey: UIButton] = [:]
     private var shown: [TerminalRowKey] = []
     private var latched: Set<TerminalRowKey> = []
+    /// The look the row was made with (a change makes a new row: TerminalUIView), and its top line.
+    let style: TerminalKeyRowStyle
+    private let separator = UIView()
+    /// The on-screen keyboard is up (⌨'s face says what pressing it does).
+    private var keyboardShown = true
 
-    init(keys: [TerminalRowKey], onKey: @escaping (TerminalRowKey) -> Void,
+    init(keys: [TerminalRowKey], style: TerminalKeyRowStyle = TerminalKeyRowStyle(),
+         onKey: @escaping (TerminalRowKey) -> Void,
          repeatStart: @escaping (TerminalRowKey) -> Void, repeatEnd: @escaping () -> Void,
          menu: @escaping @MainActor (TerminalRowKey) -> [TerminalMenuItem],
          opens: @escaping @MainActor (TerminalRowKey) -> (@MainActor () -> Void)? = { _ in nil }) {
@@ -215,8 +284,22 @@ final class TerminalKeyRowBar: UIInputView, UIScrollViewDelegate {
         self.repeatEnd = repeatEnd
         self.menu = menu
         self.opens = opens
-        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 44), inputViewStyle: .keyboard)
+        self.style = style
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: style.rowHeight),
+                   inputViewStyle: style.isSystem ? .keyboard : .default)
         allowsSelfSizing = true
+        if let background = style.background { backgroundColor = UIColor(background) }
+        if let line = style.separator {
+            separator.backgroundColor = UIColor(line)
+            separator.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(separator)
+            NSLayoutConstraint.activate([
+                separator.topAnchor.constraint(equalTo: topAnchor),
+                separator.leadingAnchor.constraint(equalTo: leadingAnchor),
+                separator.trailingAnchor.constraint(equalTo: trailingAnchor),
+                separator.heightAnchor.constraint(equalToConstant: 1),
+            ])
+        }
         scroll.showsHorizontalScrollIndicator = false
         scroll.alwaysBounceHorizontal = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -234,11 +317,13 @@ final class TerminalKeyRowBar: UIInputView, UIScrollViewDelegate {
         // they do not), and the scroll view's content is the stack.
         let fill = stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
         fill.priority = .defaultLow
+        // The keys centred in the row's height: (row - key) / 2 above and below.
+        let inset = max(2, (style.rowHeight - style.keyHeight) / 2)
         NSLayoutConstraint.activate([
             scroll.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: topAnchor, constant: 5),
-            scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
+            scroll.topAnchor.constraint(equalTo: topAnchor, constant: inset),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -inset),
             stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
             stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
@@ -248,6 +333,10 @@ final class TerminalKeyRowBar: UIInputView, UIScrollViewDelegate {
             fill,
         ])
         show(keys)
+        // A shadow's colour is a CGColor, fixed when made: light and dark each have their own.
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (bar: TerminalKeyRowBar, _: UITraitCollection) in
+            for button in bar.buttons.values { bar.shade(button) }
+        }
     }
 
     @available(*, unavailable)
@@ -291,6 +380,15 @@ final class TerminalKeyRowBar: UIInputView, UIScrollViewDelegate {
         for key in shown {
             let button = UIButton(configuration: configuration(key, latched: latched.contains(key)))
             button.accessibilityLabel = key.name
+            if !style.isSystem {
+                button.translatesAutoresizingMaskIntoConstraints = false
+                let least = key.title.count >= 3 ? style.wordKeyWidth : style.keyWidth
+                NSLayoutConstraint.activate([
+                    button.heightAnchor.constraint(equalToConstant: style.keyHeight),
+                    button.widthAnchor.constraint(greaterThanOrEqualToConstant: least),
+                ])
+                shade(button)
+            }
             button.accessibilityIdentifier = "keyrow.\(key.rawValue)"
             if key.opensMenu, let open = opens(key) {
                 // The engine's user's own view (the iPhone's snippets sheet) instead of a menu, named as what it opens.
@@ -321,10 +419,46 @@ final class TerminalKeyRowBar: UIInputView, UIScrollViewDelegate {
     }
 
     private func configuration(_ key: TerminalRowKey, latched: Bool) -> UIButton.Configuration {
-        var config = latched ? UIButton.Configuration.filled() : UIButton.Configuration.gray()
-        config.title = key.title
-        config.buttonSize = .small
+        let keyboardSymbol = keyboardShown ? "keyboard.chevron.compact.down" : "keyboard"
+        guard !style.isSystem else {
+            var config = latched ? UIButton.Configuration.filled() : UIButton.Configuration.gray()
+            if key == .keyboard { config.image = UIImage(systemName: keyboardSymbol) } else { config.title = key.title }
+            config.buttonSize = .small
+            return config
+        }
+        var config = UIButton.Configuration.plain()
+        let text = latched ? style.onAccent : key.accented ? style.accent : style.text
+        config.baseForegroundColor = text.map(UIColor.init) ?? .label
+        config.background.backgroundColor = (latched ? style.accent : style.key).map(UIColor.init)
+        config.background.cornerRadius = style.keyRadius
+        config.cornerStyle = .fixed
+        config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10)
+        if key == .keyboard {
+            config.image = UIImage(systemName: keyboardSymbol)
+            config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: style.fontSize + 1,
+                                                                                     weight: .medium)
+        } else {
+            var title = AttributedString(key.title)
+            title.font = UIFont.monospacedSystemFont(ofSize: style.fontSize, weight: .medium)
+            config.attributedTitle = title
+        }
         return config
+    }
+
+    /// The 1-point shadow under a key (README §4's keyShadow), in the appearance the row is shown in.
+    private func shade(_ button: UIButton) {
+        guard let shadow = style.keyShadow else { return }
+        button.layer.shadowColor = UIColor(shadow).resolvedColor(with: traitCollection).cgColor
+        button.layer.shadowOffset = CGSize(width: 0, height: 1)
+        button.layer.shadowRadius = 0
+        button.layer.shadowOpacity = 1
+    }
+
+    /// The on-screen keyboard rose or fell: ⌨ shows what pressing it does next.
+    func setKeyboardShown(_ shownNow: Bool) {
+        guard shownNow != keyboardShown else { return }
+        keyboardShown = shownNow
+        buttons[.keyboard]?.configuration = configuration(.keyboard, latched: false)
     }
 
     /// ctrl or alt is latched for the next key (drawn filled), or let go.

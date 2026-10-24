@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Written after SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalWidget.swift (its `configure`
 //  wiring and its two representables), which showed a terminal as a widget of a remote window; here the engine's user
@@ -284,6 +284,7 @@ private struct TerminalViewRepresentable: UIViewRepresentable {
         configure(view.core, model: model, settings: settings, theme: theme, scale: view.traitCollection.displayScale,
                   find: find, scroll: scroll, hooks: hooks)
         view.setKeyRow(settings.keyRow, withKeyboard: settings.keyRowWithKeyboard)
+        view.setKeyRowStyle(context.environment.terminalKeyRowStyle)
         if focusRequest != context.coordinator.honoured {
             context.coordinator.honoured = focusRequest
             view.takeKeyboard()

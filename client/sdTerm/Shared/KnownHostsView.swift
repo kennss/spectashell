@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  The trusted keys are the core's known_hosts as AppSync holds it, with when and on which device each was trusted
 //  (KeyTrust; keys trusted before that was kept carry none). A refused key is KeyRecords'. Forgetting a key forgets it
@@ -440,27 +440,3 @@ private struct KnownHostDetail: View {
     }
 }
 #endif
-
-/// SDDialog in a sheet; on the iPhone a bottom sheet that stops at half height, as the window shows its dialogs.
-private struct DialogSheet: ViewModifier {
-    @Binding var item: DialogContent?
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
-
-    func body(content: Content) -> some View {
-        content.sheet(item: $item) { dialog in
-            SDDialog(content: dialog, dismiss: { item = nil })
-                .presentationBackground(SD.sheetCard)
-                #if os(iOS)
-                .presentationDetents(sizeClass == .compact ? [.medium, .large] : [.large])
-                #endif
-        }
-    }
-}
-
-private extension View {
-    func dialogSheet(item: Binding<DialogContent?>) -> some View {
-        modifier(DialogSheet(item: item))
-    }
-}

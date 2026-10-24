@@ -1,6 +1,6 @@
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-24
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md
@@ -86,7 +86,176 @@ message AppToCore {
     // again when it stops. Stop it with StopForward.
     StartForward start_forward = 25;
     StopForward stop_forward = 26;
+    // A folder of a host, for the file manager (DESIGN.md §5.6); answered with Folder. Connects
+    // when no connection to the host is there, asking what a connection asks (no terminal's).
+    ListFolder list_folder = 27;
+    // Change a host's files: a new folder, a rename, Move to Trash, a copy or a move; answered with
+    // FileOpDone. Copies and moves run on the host (cp, mv), so a large one never travels here.
+    FileOp file_op = 28;
+    // Stop a FileOp (FileOpDone follows, saying what was done before it stopped), a GetInfo's
+    // count or a SearchFiles, by its request id.
+    CancelFileOp cancel_file_op = 29;
+    // The user's answer to NameTaken.
+    AnswerNameTaken answer_name_taken = 30;
+    // An item's owner, group and last change, and a folder's size counted below it; answered with
+    // Info, again as the count grows.
+    GetInfo get_info = 31;
+    // The items whose names hold a text, in a folder and the folders below it; answered with Found
+    // as they are found.
+    SearchFiles search_files = 32;
+    // The user's folders, the disks and the Trash of a host, for the file manager's sidebar;
+    // answered with Places.
+    ListPlaces list_places = 33;
+    // A small picture of a file of a host, for the icon view; answered with Thumbnail.
+    MakeThumbnail make_thumbnail = 34;
+    // Part of a file of a host, for the file manager's text viewer; answered with FileText.
+    ReadFile read_file = 35;
+    // A text file of a host saved from the viewer, unless it changed since it was read; answered
+    // with FileWritten.
+    WriteFile write_file = 36;
   }
+}
+
+// A folder of a host (the file manager, DESIGN.md §5.6).
+message ListFolder {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  // An absolute path; "~" or "~/…" from the user's home there; empty: the home.
+  string path = 3;
+  // The folder's modification time the app holds (Folder.modified): while it is still that, the
+  // answer says unchanged and lists nothing, so a folder shown can be asked again every few
+  // seconds for what other programs add to it (ComfyUI's outputs).
+  int64 unless_modified = 4;
+}
+
+// What is in a folder of a host.
+message FileEntry {
+  string name = 1;
+  // A folder, or a link to one.
+  bool folder = 2;
+  // A symbolic link: what it names, and whether that is gone.
+  bool link = 3;
+  string link_target = 4;
+  bool broken = 5;
+  // Bytes, and the last change (Unix seconds); a link's are its target's.
+  int64 size = 6;
+  int64 modified = 7;
+  // Permission bits, as chmod takes them (0755).
+  uint32 mode = 8;
+  // The folder holding it, where the answer is not one folder's (Found, Info, NameTaken).
+  string dir = 9;
+  // In the Trash (Folder.trash): where it was, from its Trash Info (empty when the host keeps
+  // none, as a Mac's Trash), and when it was put there (Unix seconds, the host's local time read as
+  // UTC; 0 when not known).
+  string trashed_from = 10;
+  int64 trashed_at = 11;
+}
+
+message FileOp {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // A folder named target in paths[0].
+    KIND_NEW_FOLDER = 1;
+    // paths[0] renamed to target, in its folder.
+    KIND_RENAME = 2;
+    // paths moved into the user's freedesktop.org Trash (DESIGN.md §5.6).
+    KIND_TRASH = 3;
+    // paths copied, or moved, into the folder target (a move within one disk is a rename).
+    KIND_COPY = 4;
+    KIND_MOVE = 5;
+    // paths into the folder target as the Finder drops them: moved within one disk, copied from
+    // another, the original kept (DESIGN.md §5.6).
+    KIND_PLACE = 6;
+    // Items in the Trash put back where they were — their Trash Info's path, or exact — their
+    // folder made again when gone, their Trash Info removed.
+    KIND_PUT_BACK = 7;
+    // Items in the Trash deleted for good; an item outside the Trash is refused.
+    KIND_DELETE = 8;
+    // Everything in the Trash deleted for good.
+    KIND_EMPTY_TRASH = 9;
+    // paths[0]'s permission bits set to mode.
+    KIND_SET_MODE = 10;
+    // paths, all in one folder, put in one zip archive there named target (".zip" added; a name
+    // taken numbered).
+    KIND_COMPRESS = 11;
+    // paths[0], a zip or tar archive, taken apart beside it: an archive of one item gives that
+    // item, one of several a folder named after the archive.
+    KIND_EXTRACT = 12;
+  }
+  Kind kind = 3;
+  repeated string paths = 4;
+  string target = 5;
+  // Each item's exact new path, in place of target (COPY, MOVE, PUT_BACK): an undo puts items back
+  // where they were. A path taken is refused, never replaced; its folder is made when gone.
+  repeated string exact = 6;
+  // What a name taken in the target folder does (COPY, MOVE, PLACE, PUT_BACK). A copy into its
+  // own folder (Duplicate) never asks: it is "name 2".
+  enum Conflict {
+    // As CONFLICT_KEEP_BOTH.
+    CONFLICT_UNSPECIFIED = 0;
+    // The new item is numbered: "name 2" (the Finder's Keep Both).
+    CONFLICT_KEEP_BOTH = 1;
+    // NameTaken asks the user, and the change waits for AnswerNameTaken.
+    CONFLICT_ASK = 2;
+    // The item holding the name goes to the Trash first, so the change can be undone.
+    CONFLICT_REPLACE = 3;
+    CONFLICT_SKIP = 4;
+  }
+  Conflict conflict = 7;
+  // KIND_SET_MODE's permission bits.
+  uint32 mode = 8;
+}
+
+message CancelFileOp {
+  uint64 request_id = 1;
+}
+
+message AnswerNameTaken {
+  // The FileOp's.
+  uint64 request_id = 1;
+  enum Choice {
+    // Stop the change, as CHOICE_STOP.
+    CHOICE_UNSPECIFIED = 0;
+    CHOICE_REPLACE = 1;
+    CHOICE_KEEP_BOTH = 2;
+    CHOICE_SKIP = 3;
+    CHOICE_STOP = 4;
+  }
+  Choice choice = 2;
+  // The same for every name taken after this one in the change.
+  bool for_all = 3;
+}
+
+message GetInfo {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  string path = 3;
+}
+
+message SearchFiles {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  // The folder searched, with every folder below it (links not followed).
+  string path = 3;
+  // Found in a name, case and accents' encoding aside (a Mac host's names are decomposed).
+  string query = 4;
+  // Hidden items (a leading dot) are searched too, and the folders under hidden ones.
+  bool hidden = 5;
+}
+
+message ListPlaces {
+  uint64 request_id = 1;
+  Destination destination = 2;
+}
+
+message MakeThumbnail {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  string path = 3;
+  // The longer side, in pixels.
+  uint32 pixels = 4;
 }
 
 // A port of a host, opened on this device: connections to 127.0.0.1:local_port here go, over the
@@ -112,20 +281,26 @@ message CheckPattern {
 message Upload {
   // Chosen by the app, unique while it runs: names the transfer's Transfer messages.
   uint64 transfer_id = 1;
-  // The terminal whose host the file goes to.
+  // The terminal whose host the file goes to, over its connection; 0: destination's (the file
+  // manager), connecting when there is none.
   uint64 terminal_id = 2;
   // The file on this device, which the core reads, and the name it takes on the host (" 2" and
   // so on added when it is taken there).
   string local_path = 3;
   string name = 4;
+  Destination destination = 5;
+  // The folder it goes into; empty: the user's Downloads (a drop on a pane).
+  string directory = 6;
 }
 
 message Download {
   uint64 transfer_id = 1;
+  // As Upload's: the terminal's host, or with 0, destination's.
   uint64 terminal_id = 2;
   // The file on the host, and where on this device it is written (replaced when it is there).
   string remote_path = 3;
   string local_path = 4;
+  Destination destination = 5;
 }
 
 message CancelTransfer {
@@ -319,7 +494,207 @@ message CoreToApp {
     PatternChecked pattern_checked = 20;
     // A forward's state: running (with the port opened here), failed, or stopped.
     Forward forward = 21;
+    // The answer to ListFolder.
+    Folder folder = 22;
+    // The end of a FileOp.
+    FileOpDone file_op_done = 23;
+    // A FileOp met a name taken, and waits for AnswerNameTaken.
+    NameTaken name_taken = 24;
+    // The answer to GetInfo, sent again as a folder's count grows.
+    Info info = 25;
+    // What a SearchFiles found since its last Found.
+    Found found = 26;
+    // The answer to ListPlaces.
+    Places places = 27;
+    // The answer to MakeThumbnail.
+    Thumbnail thumbnail = 28;
+    // The answer to ReadFile.
+    FileText file_text = 29;
+    // The answer to WriteFile.
+    FileWritten file_written = 30;
   }
+}
+
+message Folder {
+  uint64 request_id = 1;
+  // The folder's absolute path, cleaned, and the user's home on the host.
+  string path = 2;
+  string home = 3;
+  // Its last change (Unix seconds), for ListFolder.unless_modified.
+  int64 modified = 4;
+  // It has not changed since unless_modified: entries is empty and the app keeps its own.
+  bool unchanged = 5;
+  repeated FileEntry entries = 6;
+  // Why it could not be listed (it is gone, it may not be read, the host serves no SFTP); empty
+  // when it was.
+  string error = 7;
+  // It is the Trash's folder of items: its entries say where each was and when it was trashed.
+  bool trash = 8;
+}
+
+message FileOpDone {
+  uint64 request_id = 1;
+  // What each item done became, in order — those skipped and those after a failure or a stop left
+  // out — for the app to say it and to undo it.
+  repeated FileChange changes = 2;
+  // What failed, the items done before it staying done; empty when all was done.
+  string error = 3;
+  // Stopped by CancelFileOp, or at a NameTaken.
+  bool cancelled = 4;
+  // KIND_EXTRACT: the links the archive held that pointed outside it, left out.
+  uint32 links_left_out = 5;
+}
+
+message FileChange {
+  // Where the item was (empty for a new folder or an archive made), and where it now is (empty
+  // when deleted for good). A copy's from is its original, which stays.
+  string from = 1;
+  string to = 2;
+  // The item at from is gone (a move, a rename, Move to Trash, Put Back): false for a copy.
+  bool moved = 3;
+  // A Replace put the item that held the name in the Trash: where it went there.
+  string replaced = 4;
+}
+
+message NameTaken {
+  // The FileOp's.
+  uint64 request_id = 1;
+  // The item placed, and the one by the same name in folder.
+  FileEntry incoming = 2;
+  FileEntry existing = 3;
+  string folder = 4;
+  // The items still to place after this one, for which "apply to all" is offered.
+  uint32 remaining = 5;
+}
+
+message Info {
+  uint64 request_id = 1;
+  // The item as a folder lists it, with dir.
+  FileEntry entry = 2;
+  // Its owner and group by name (by number when the host names none).
+  string owner = 3;
+  string group = 4;
+  // Its inode's last change (Unix seconds): Linux keeps no creation date that stat reports.
+  int64 changed = 5;
+  // A folder's bytes and items, counted below it (links not followed), sent as the count grows;
+  // a file's own size.
+  int64 size = 6;
+  int64 items = 7;
+  // Counted; no more Info follows.
+  bool done = 8;
+  string error = 9;
+}
+
+message Found {
+  uint64 request_id = 1;
+  // Found since the last Found, each with its folder (dir).
+  repeated FileEntry entries = 2;
+  // Folders searched so far.
+  int64 searched = 3;
+  // The search ended; no more Found follows.
+  bool done = 4;
+  // It stopped at its limit of results (5,000, as sdfile's).
+  bool limited = 5;
+  // Why it stopped early; folders that may not be read are passed over, not errors.
+  string error = 6;
+}
+
+message Places {
+  uint64 request_id = 1;
+  string home = 2;
+  // The user's folders that exist (Desktop, Documents, Downloads, by XDG user-dirs so a localised
+  // name is found), the ComfyUI folders in the home, then the computer's root.
+  repeated Place places = 3;
+  // Disks and shares mounted outside the system's own places (Linux's mountinfo; a Mac's
+  // /Volumes).
+  repeated Place disks = 4;
+  // The Trash's folder of items, and whether it records where each came from (freedesktop.org's
+  // Trash Info; a Mac's Trash keeps none the host can read).
+  string trash = 5;
+  bool trash_records = 6;
+  string error = 7;
+}
+
+message Place {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_HOME = 1;
+    KIND_DESKTOP = 2;
+    KIND_DOCUMENTS = 3;
+    KIND_DOWNLOADS = 4;
+    // A ComfyUI folder in the home: the models and outputs people come for.
+    KIND_COMFYUI = 5;
+    // The computer's root, /.
+    KIND_COMPUTER = 6;
+    KIND_DISK = 7;
+    KIND_NETWORK = 8;
+  }
+  Kind kind = 1;
+  string name = 2;
+  string path = 3;
+}
+
+message ReadFile {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  string path = 3;
+  // Where to start, in bytes: from the start, or, negative, back from the end (-limit: the last
+  // limit bytes, a log's end).
+  int64 offset = 4;
+  // At most this many bytes (capped at 8 MiB; 0: the cap).
+  int64 limit = 5;
+}
+
+message FileText {
+  uint64 request_id = 1;
+  // The bytes read, from offset.
+  bytes data = 2;
+  int64 offset = 3;
+  // The file's size and last change (Unix seconds) as read.
+  int64 size = 4;
+  int64 modified = 5;
+  // The bytes look like text: valid UTF-8 (a character cut at either end aside) without NUL in
+  // their first 8 KiB (sdfile's rule).
+  bool text = 6;
+  string error = 7;
+}
+
+// A file's new contents (DESIGN.md §5.6): written beside it under a hidden name, its mode kept,
+// and renamed over it — only when it is as it was read: its size, time and SHA-256 as the viewer
+// had them, unless force.
+message WriteFile {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  string path = 3;
+  bytes data = 4;
+  // The file as it was read (FileText's size and modified, and the SHA-256 of all its bytes).
+  int64 expected_size = 5;
+  int64 expected_modified = 6;
+  bytes expected_digest = 7;
+  // Write whatever the file holds now (the user's Save Anyway).
+  bool force = 8;
+}
+
+message FileWritten {
+  uint64 request_id = 1;
+  // The file as written: its size, time and SHA-256, for the next save.
+  int64 size = 2;
+  int64 modified = 3;
+  bytes digest = 4;
+  // The file changed since it was read, and was not written; size and modified are its own now.
+  bool changed = 5;
+  string error = 6;
+}
+
+message Thumbnail {
+  uint64 request_id = 1;
+  // A JPEG or PNG at most MakeThumbnail.pixels on its longer side, made on the host; or, when the
+  // host has nothing that makes one, the file itself (whole_file), when it is small enough to send,
+  // for the device to scale.
+  bytes data = 2;
+  bool whole_file = 3;
+  // Why there is none: no tool on the host and the file too large to send, or not a picture.
+  string error = 4;
 }
 
 message Forward {

@@ -34,8 +34,10 @@ Decided with Kennt on 2026-10-23, after the direction:
   the windows, every sentence that names the app (`AppName.shown`, from the bundle's display name in
   `client/project.yml`). sdTerm stays the name of what depends on it: the code, its modules and the
   repository, the bundle id and iCloud container (a new one would start the synced data and the
-  device key anew), the keepers' owner and `TERM_PROGRAM`, `sdterm-keeper` and its folder on hosts,
-  and the device key's comment in hosts' authorized_keys.
+  device key anew), the keepers' owner and `TERM_PROGRAM`, `sdterm-keeper` and its folder on hosts.
+  The device key's comment in hosts' authorized_keys is "SpectaShell on <device>" from 2026-10-24
+  (Kennt: the Add Key question shows it); keys put there before keep "sdTerm on …", and Add Key
+  finds a key by itself, not its line, so none is added twice.
 
 - **The Mac opens local shells, so the Mac app is distributed directly** (Developer ID,
   notarized, not sandboxed), as iTerm2 and Ghostty are: a sandboxed shell cannot reach the user's

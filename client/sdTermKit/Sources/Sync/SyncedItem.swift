@@ -2,12 +2,12 @@
 //  @file        SyncedItem.swift
 //  @description What syncs through iCloud (Docs/DESIGN.md §6.7) — the app's hosts and their groups, the choices of
 //               keeping shells on a host, the trusted host keys with when and where each was trusted, the snippets,
-//               triggers and saved port forwards —
+//               triggers, saved port forwards and the file manager's favourite folders —
 //               one CloudKit record each, and how each is written to its record and read back.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 //  Records live in one zone of the private database (`zoneID`), so CKSyncEngine follows its changes. A record's name
 //  says what it is, the same on every device: a host, a group and a snippet by its id ("host-<uuid>"), a choice and a
@@ -69,6 +69,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     case trigger(Trigger)
     /// A saved port forward, with its host's id.
     case forward(SavedForward)
+    /// A favourite folder of the file manager, with its host's id.
+    case favourite(SavedFavourite)
 
     /// The zone every record is in.
     public static let zoneID = CKRecordZone.ID(zoneName: "sdTerm", ownerName: CKCurrentUserDefaultName)
@@ -83,6 +85,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .snippet(let snippet): "snippet-" + snippet.id.uuidString
         case .trigger(let trigger): "trigger-" + trigger.id
         case .forward(let forward): "forward-" + forward.id.uuidString
+        case .favourite(let favourite): "favourite-" + favourite.id.uuidString
         }
     }
 
@@ -98,6 +101,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .snippet(let snippet): snippet.modified
         case .trigger(let trigger): trigger.modified
         case .forward(let forward): forward.modified
+        case .favourite(let favourite): favourite.modified
         }
     }
 
@@ -109,7 +113,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
 
     private enum Kind: String {
         case host = "Host", group = "HostGroup", keepShells = "KeepShells", hostKey = "HostKey", snippet = "Snippet",
-             trigger = "Trigger", forward = "Forward"
+             trigger = "Trigger", forward = "Forward", favourite = "Favourite"
     }
 
     /// Its record, written on `base` — the server's copy, rebuilt from its system fields — or new.
@@ -168,6 +172,11 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["startsWithConnection"] = forward.startsWithConnection
             record["created"] = forward.created
             record["modified"] = forward.modified
+        case .favourite(let favourite):
+            record["host"] = favourite.hostID.uuidString
+            record["path"] = favourite.path
+            record["created"] = favourite.created
+            record["modified"] = favourite.modified
         }
         return record
     }
@@ -181,6 +190,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .snippet: .snippet
         case .trigger: .trigger
         case .forward: .forward
+        case .favourite: .favourite
         }
     }
 
@@ -254,6 +264,15 @@ public enum SyncedItem: Codable, Hashable, Sendable {
                                          label: record["label"] as? String ?? "",
                                          startsWithConnection: record["startsWithConnection"] as? Bool ?? true,
                                          created: created, modified: modified))
+        case .favourite:
+            let prefix = "favourite-"
+            guard record.recordID.recordName.hasPrefix(prefix),
+                  let id = UUID(uuidString: String(record.recordID.recordName.dropFirst(prefix.count))),
+                  let host = (record["host"] as? String).flatMap(UUID.init(uuidString:)),
+                  let path = record["path"] as? String, path.hasPrefix("/"),
+                  let created = record["created"] as? Date, let modified = record["modified"] as? Date
+            else { return nil }
+            self = .favourite(SavedFavourite(id: id, hostID: host, path: path, created: created, modified: modified))
         case nil:
             return nil
         }

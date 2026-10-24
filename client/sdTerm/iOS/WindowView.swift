@@ -51,6 +51,8 @@ struct WindowView: View {
         }
         // The app's light or dark (Settings ▸ Colours), for the window and every sheet shown from it.
         .preferredColorScheme(settings.appearance.colorScheme)
+        // The panes' key row in sdTerm's colours and sizes (README §4).
+        .environment(\.terminalKeyRowStyle, SD.keyRowStyle(phone: UIDevice.current.userInterfaceIdiom == .phone))
         .onAppear {
             if windowID.isEmpty { windowID = UUID().uuidString }
             model = app.window(windowID)
@@ -109,13 +111,9 @@ private struct WindowContent: View {
         .onChange(of: TerminalColorsKey(scheme: settings.colorScheme, dark: colorScheme == .dark), initial: true) {
             _, key in app.session.setColors(key.scheme.reported(dark: key.dark))
         }
-        // A dialog swiped away cancels its own question (SDDialog), not whichever is shown by then.
-        .sheet(item: $dialog) { content in
-            SDDialog(content: content, dismiss: { dialog = nil })
-                .presentationSizing(.fitted)
-                .presentationDetents(usesPhoneLayout ? [.medium, .large] : [.large])
-                .presentationBackground(SD.sheetCard)
-        }
+        // A dialog swiped away cancels its own question (SDDialog), not whichever is shown by then; the next one comes in
+        // a sheet of its own once this one has gone (DialogSheet).
+        .dialogSheet(item: $dialog)
         .sheet(isPresented: $showsSettings) {
             NavigationStack {
                 SettingsView(store: settings, sync: app.sync, triggers: app.triggers)
@@ -175,7 +173,13 @@ private struct WindowContent: View {
                        if UIDevice.current.orientation.isPortrait { columns = .detailOnly }
                    },
                    openSettings: { showsSettings = true },
-                   collapse: { setSidebar(open: false) })
+                   collapse: { setSidebar(open: false) },
+                   files: model.files, connect: app.connect,
+                   openPlace: { path in
+                       model.showPage(.files)
+                       model.files.go(to: path)
+                       if UIDevice.current.orientation.isPortrait { columns = .detailOnly }
+                   })
     }
 
     private var detail: some View {
@@ -189,6 +193,8 @@ private struct WindowContent: View {
                 case .snippets:
                     SnippetsView(snippets: app.snippets, connect: app.connect, syncing: app.sync.isSyncing,
                                  search: $search)
+                case .files:
+                    FilesView(model: model.files, connect: app.connect, search: $search)
                 case .forwarding:
                     PortForwardingView(forwards: app.forwards, connect: app.connect)
                 case .keys:
@@ -271,6 +277,10 @@ private struct WindowContent: View {
                 Button("Split Top and Bottom", systemImage: "rectangle.split.1x2") { model.split(along: .vertical) }
                     .disabled(model.focused?.destination == nil)
             }
+            Button("Open Folder in SFTP", systemImage: "arrow.up.arrow.down") {
+                if let handle = model.focused { model.openFolder(of: handle) }
+            }
+            .disabled(model.focused?.destination == nil)
             Button("Find…", systemImage: "magnifyingglass") {
                 UIApplication.shared.sendAction(TerminalAction.find.selector, to: nil, from: nil, for: nil)
             }

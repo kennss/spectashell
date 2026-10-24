@@ -53,7 +53,13 @@ struct TabTitleTests {
 
     @Test func aNameTheUserGaveStaysAsGiven() {
         let titles = TabModel.titles([tab(1, named: "logs"), tab(2), tab(3)])
-        #expect(titles == ["logs", "GPU Box · bash", "GPU Box · bash"])
+        #expect(titles == ["logs", "GPU Box · bash", "GPU Box · bash 2"])
+    }
+
+    @Test func tabsAlikeInEverythingAreNumberedFromTheSecond() {
+        let shells = (1...3).map { tab(UInt64($0), program: "zsh", folder: "/home/stan") }
+        let titles = TabModel.titles(shells)
+        #expect(titles == ["GPU Box · zsh · ~", "GPU Box · zsh · ~ 2", "GPU Box · zsh · ~ 3"])
     }
 
     @Test func theHeaderSaysWhatTheNameDoesNot() {

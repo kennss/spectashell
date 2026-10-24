@@ -64,6 +64,8 @@ final class WindowModel {
     var panelSegment = SidePanelSegment.snippets
     /// The iPhone's tab bar: its tab in front, the pages pushed in its Settings tab, and the tab switcher.
     var phoneTab = PhoneTab.hosts
+    /// The window's file manager (the SFTP page, DESIGN.md §5.6).
+    let files: FilesModel
     var settingsPath: [SidebarDestination] = []
     var showsSwitcher = false
 
@@ -74,6 +76,16 @@ final class WindowModel {
     init(id: String, app: AppModel) {
         self.id = id
         self.app = app
+        files = FilesModel(session: app.session)
+    }
+
+    /// Opens the SFTP page on a pane's host, in the pane's folder (the ⋯ menu's Open Folder in SFTP).
+    func openFolder(of handle: TerminalHandle) {
+        guard let destination = handle.destination else { return }
+        let folder = handle.info.directory.isEmpty ? handle.directory : handle.info.directory
+        files.open(destination, hostName: hostName(of: handle), hostID: app.connect.savedHost(destination)?.id,
+                   path: folder.isEmpty ? "~" : folder)
+        showPage(.files)
     }
 
     var session: TerminalSession { app.session }
@@ -312,15 +324,16 @@ final class WindowModel {
     }
 }
 
-/// The iPhone's tab bar (design README §6, ROUND3.md §9): Hosts (Running is its section), Snippets, and Settings, whose
-/// Connections section holds Keys, Known Hosts, Port Forwarding and History. SFTP joins with the file manager (M7).
+/// The iPhone's tab bar (design README §6, ROUND3.md §9): Hosts (Running is its section), SFTP (the file manager),
+/// Snippets, and Settings, whose Connections section holds Keys, Known Hosts, Port Forwarding and History.
 enum PhoneTab: Hashable {
-    case hosts, snippets, settings
+    case hosts, files, snippets, settings
 
     /// The tab that shows a sidebar page.
     init(_ destination: SidebarDestination) {
         switch destination {
         case .hosts, .running: self = .hosts
+        case .files: self = .files
         case .snippets: self = .snippets
         case .forwarding, .keys, .knownHosts, .history: self = .settings
         }
@@ -329,6 +342,7 @@ enum PhoneTab: Hashable {
     var title: String {
         switch self {
         case .hosts: "Hosts"
+        case .files: "SFTP"
         case .snippets: "Snippets"
         case .settings: "Settings"
         }

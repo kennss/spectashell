@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-24
 //
 
 import Foundation
@@ -135,5 +135,25 @@ struct HostBookTests {
         #expect(book.forwards.map(\.remotePort) == [5000], "a removed host takes its forwards")
         let json = #"{"hosts":[]}"#
         #expect((try? JSONDecoder().decode(HostBook.self, from: Data(json.utf8)))?.forwards == [])
+    }
+
+    @Test func favouritesBelongToTheirHostOnce() {
+        var book = HostBook()
+        let gpu = SavedHost(label: "gpu", address: "10.0.0.2")
+        let nas = SavedHost(label: "nas", address: "nas.local")
+        book.add(gpu)
+        book.add(nas)
+        let outputs = SavedFavourite(hostID: gpu.id, path: "/home/kennt/ComfyUI/output")
+        book.add(outputs)
+        book.add(SavedFavourite(hostID: gpu.id, path: "/home/kennt/ComfyUI/output"))
+        book.add(SavedFavourite(hostID: gpu.id, path: "/"))
+        book.add(SavedFavourite(hostID: nas.id, path: "/volume1/photo"))
+        #expect(book.favourites(of: gpu.id).map(\.name) == ["output", "/"], "a folder is a favourite once")
+        book.removeFavourite(outputs.id)
+        #expect(book.favourites(of: gpu.id).map(\.path) == ["/"])
+        book.remove(gpu.id)
+        #expect(book.favourites.map(\.path) == ["/volume1/photo"], "a removed host takes its favourites")
+        let json = #"{"hosts":[]}"#
+        #expect((try? JSONDecoder().decode(HostBook.self, from: Data(json.utf8)))?.favourites == [])
     }
 }
