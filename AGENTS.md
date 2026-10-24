@@ -61,7 +61,7 @@ The design is [Docs/DESIGN.md](Docs/DESIGN.md); read the section for the part yo
 | `engine/` | The terminal engine (DESIGN.md §3.2): the emulator (`term`), a terminal on a link with its frames and pacing (`termhost`), the keeper (`keeper`, its protocol in `Docs/KEEPER.md`), shell integration (`shellinteg`); its messages in `proto/terminal/v1` | Go |
 | `core/` | The app layer's Go: SDCore's message layer (`internal/bus`), its C interface (`cmd/sdcore`), the keeper program (`cmd/sdterm-keeper`); its messages in `proto/sdterm/core/v1` | Go |
 | `client/TerminalKit/` | The engine's Swift side: the terminal model and views, renderer, fonts, themes, find, links, key row | Swift 6 |
-| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, DESIGN.md §6.7) | Swift 6 |
+| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, DESIGN.md §6.7), `Cloud` (a cloud's machines and their credentials, DESIGN.md §6.8) | Swift 6 |
 | `client/sdTerm/` | The app: Mac and iOS targets (XcodeGen, `client/project.yml`) | Swift 6 |
 | `scripts/` | Builds (`build-core.sh`, `build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
 | `Docs/` | The design (`DESIGN.md`), the keeper protocol (`KEEPER.md`) | Markdown |
@@ -115,7 +115,7 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
 | `client/TerminalKit/Sources/TerminalKit/Generated/`, `client/sdTermKit/Sources/SDCoreBridge/Generated/` | `engine/proto/`, `core/proto/` | `scripts/gen-swift.sh` |
 | `client/sdTerm.xcodeproj` (not committed) | `client/project.yml` | `cd client && xcodegen generate` |
 | `client/sdTerm/{iOS,macOS}/Assets.xcassets/AppIcon.appiconset/` | `client/Icon/` (the designer's 1024-pixel pictures) | `xcrun swift scripts/make-app-icons.swift` |
-| `client/sdTerm/Shared/HostIcons.xcassets/` | `scripts/make-host-icons.py` (the host kinds' icons, drawn there) and `client/Icon/OS/` (the systems' logos, Simple Icons') | `scripts/make-host-icons.py` |
+| `client/sdTerm/Shared/HostIcons.xcassets/` | `scripts/make-host-icons.py` (the host kinds' icons, drawn there), `client/Icon/OS/` (the systems' logos) and `client/Icon/Providers/` (the clouds' logos), Simple Icons' | `scripts/make-host-icons.py` |
 | `client/sdTerm/Shared/Generated/DeviceModels.swift` | Xcode's Simulator device types (each model's marketing name) | `scripts/make-device-names.py`, with each new Xcode |
 
 ## Conventions

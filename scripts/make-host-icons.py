@@ -8,7 +8,9 @@
 # which HostTile and the Mac's tab titles tint with the tile's colour; and the operating systems'
 # logos, one per name SDCore's probe gives (`os.<name>`: "ubuntu", "synology", "macos"…), each with
 # its brand's colour (`os.<name>.fill`) and the colour its logo is drawn in on it (`os.<name>.mark`,
-# white or black, whichever reads on the fill), for a host tile's badge.
+# white or black, whichever reads on the fill), for a host tile's badge; and the clouds' logos
+# (`provider.<CloudProvider raw value>`, with `.fill` and `.mark` the same way), for a cloud's group
+# (DESIGN.md §6.8).
 #
 # Usage: scripts/make-host-icons.py   (rewrites the catalog; commit what it writes)
 #
@@ -34,6 +36,14 @@ import shutil
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "client/sdTerm/Shared/HostIcons.xcassets"
 LOGOS = ROOT / "client/Icon/OS"
+PROVIDER_LOGOS = ROOT / "client/Icon/Providers"
+
+# Each cloud (HostBook's CloudProvider) with its Simple Icons logo (in client/Icon/Providers/, fetched
+# as the systems' are) and that logo's brand colour.
+PROVIDERS = {
+    "digitalOcean": ("digitalocean", "0080FF"),
+    "aws": ("amazonwebservices", "232F3E"),
+}
 
 # Each name SDCore's probe gives (/etc/os-release's ID, or a NAS or hypervisor system's own) with its
 # Simple Icons logo and that logo's brand colour. Names not here show no badge: Synology's and QNAP's
@@ -200,11 +210,16 @@ def main():
         image_set(f"os.{name}", f"{slug}.svg", logo((LOGOS / f"{slug}.svg").read_text()))
         colour_set(CATALOG / f"os.{name}.fill.colorset", fill)
         colour_set(CATALOG / f"os.{name}.mark.colorset", mark(fill))
+    for name, (slug, fill) in PROVIDERS.items():
+        image_set(f"provider.{name}", f"{slug}.svg", logo((PROVIDER_LOGOS / f"{slug}.svg").read_text()))
+        colour_set(CATALOG / f"provider.{name}.fill.colorset", fill)
+        colour_set(CATALOG / f"provider.{name}.mark.colorset", mark(fill))
     for kind, elements in ICONS.items():
         body = "\n  ".join(elements)
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">\n  {body}\n</svg>\n'
         image_set(f"kind.{kind}", f"{kind}.svg", svg)
-    print(f"make-host-icons.py: wrote {len(ICONS)} icons and {len(OS)} logos to {CATALOG.relative_to(ROOT)}")
+    print(f"make-host-icons.py: wrote {len(ICONS)} icons, {len(OS)} logos and {len(PROVIDERS)} clouds' logos "
+          f"to {CATALOG.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

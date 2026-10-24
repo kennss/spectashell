@@ -1529,6 +1529,13 @@ public nonisolated struct SCListHosts: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
+  /// A config file to read instead of the Mac's ~/.ssh/config: one the user picked to import hosts
+  /// from (DESIGN.md §6.8), its Include lines relative to its folder. Empty: ~/.ssh/config.
+  public var path: String = String()
+
+  /// Named again by the Hosts that answers; 0 for ~/.ssh/config's list.
+  public var requestID: UInt64 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2968,6 +2975,9 @@ public nonisolated struct SCHosts: Sendable {
   /// Why the file could not be read; empty when it was, or is not there.
   public var error: String = String()
 
+  /// The ListHosts this answers (its request_id).
+  public var requestID: UInt64 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2992,6 +3002,9 @@ public nonisolated struct SCConfigHost: Sendable {
 
   /// A Match block may change what is shown (it is not evaluated).
   public var mayDiffer: Bool = false
+
+  /// The hosts to go through, as ProxyJump gives them; empty: none.
+  public var proxyJump: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5267,18 +5280,34 @@ nonisolated extension SCAnswer: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
 
 nonisolated extension SCListHosts: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListHosts"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{3}request_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 2: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 1)
+    }
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: SCListHosts, rhs: SCListHosts) -> Bool {
+    if lhs.path != rhs.path {return false}
+    if lhs.requestID != rhs.requestID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -7645,7 +7674,7 @@ nonisolated extension SCQuestionWithdrawn: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension SCHosts: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Hosts"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}hosts\0\u{1}error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}hosts\0\u{1}error\0\u{3}request_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -7655,6 +7684,7 @@ nonisolated extension SCHosts: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.hosts) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
       default: break
       }
     }
@@ -7667,12 +7697,16 @@ nonisolated extension SCHosts: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     if !self.error.isEmpty {
       try visitor.visitSingularStringField(value: self.error, fieldNumber: 2)
     }
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: SCHosts, rhs: SCHosts) -> Bool {
     if lhs.hosts != rhs.hosts {return false}
     if lhs.error != rhs.error {return false}
+    if lhs.requestID != rhs.requestID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -7680,7 +7714,7 @@ nonisolated extension SCHosts: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
 
 nonisolated extension SCConfigHost: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ConfigHost"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}alias\0\u{1}aliases\0\u{1}user\0\u{3}host_name\0\u{1}port\0\u{3}may_differ\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}alias\0\u{1}aliases\0\u{1}user\0\u{3}host_name\0\u{1}port\0\u{3}may_differ\0\u{3}proxy_jump\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -7694,6 +7728,7 @@ nonisolated extension SCConfigHost: SwiftProtobuf.Message, SwiftProtobuf._Messag
       case 4: try { try decoder.decodeSingularStringField(value: &self.hostName) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.port) }()
       case 6: try { try decoder.decodeSingularBoolField(value: &self.mayDiffer) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.proxyJump) }()
       default: break
       }
     }
@@ -7718,6 +7753,9 @@ nonisolated extension SCConfigHost: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if self.mayDiffer != false {
       try visitor.visitSingularBoolField(value: self.mayDiffer, fieldNumber: 6)
     }
+    if !self.proxyJump.isEmpty {
+      try visitor.visitSingularStringField(value: self.proxyJump, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -7728,6 +7766,7 @@ nonisolated extension SCConfigHost: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if lhs.hostName != rhs.hostName {return false}
     if lhs.port != rhs.port {return false}
     if lhs.mayDiffer != rhs.mayDiffer {return false}
+    if lhs.proxyJump != rhs.proxyJump {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

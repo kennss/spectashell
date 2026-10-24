@@ -915,21 +915,26 @@ func (c *Core) getenv(key string) string {
 	return ""
 }
 
-// onListHosts reads the host book and sends it.
-func (c *Core) onListHosts() {
+// onListHosts reads the host book — ~/.ssh/config, or the file the app names to import hosts from
+// (DESIGN.md §6.8) — and sends it, naming the request.
+func (c *Core) onListHosts(l *cpb.ListHosts) {
 	c.mu.Lock()
 	start := c.start
 	c.mu.Unlock()
-	hosts := &cpb.Hosts{}
-	if dir := start.GetSshDir(); dir != "" {
-		list, err := sshconfig.Read(filepath.Join(dir, "config"), filepath.Dir(dir))
-		if err != nil {
-			hosts.Error = err.Error()
-		}
-		for _, h := range list {
-			hosts.Hosts = append(hosts.Hosts, &cpb.ConfigHost{Alias: h.Alias, Aliases: h.Aliases, User: h.User,
-				HostName: h.HostName, Port: h.Port, MayDiffer: h.MayDiffer})
-		}
+	hosts := &cpb.Hosts{RequestId: l.GetRequestId()}
+	var list []sshconfig.Host
+	var err error
+	if l.GetPath() != "" {
+		list, err = sshconfig.ReadFile(l.GetPath())
+	} else if dir := start.GetSshDir(); dir != "" {
+		list, err = sshconfig.Read(filepath.Join(dir, "config"), filepath.Dir(dir))
+	}
+	if err != nil {
+		hosts.Error = err.Error()
+	}
+	for _, h := range list {
+		hosts.Hosts = append(hosts.Hosts, &cpb.ConfigHost{Alias: h.Alias, Aliases: h.Aliases, User: h.User,
+			HostName: h.HostName, Port: h.Port, ProxyJump: h.ProxyJump, MayDiffer: h.MayDiffer})
 	}
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Hosts{Hosts: hosts}})
 }

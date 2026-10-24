@@ -275,7 +275,7 @@ func (c *Core) handle(m *cpb.AppToCore) {
 	case *cpb.AppToCore_Answer:
 		c.onAnswer(k.Answer)
 	case *cpb.AppToCore_ListHosts:
-		go c.onListHosts()
+		go c.onListHosts(k.ListHosts)
 	case *cpb.AppToCore_ForgetHostKey:
 		c.onForgetHostKey(k.ForgetHostKey)
 	case *cpb.AppToCore_CheckConnections:

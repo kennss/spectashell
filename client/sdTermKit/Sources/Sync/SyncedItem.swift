@@ -2,8 +2,9 @@
 //  @file        SyncedItem.swift
 //  @description What syncs through iCloud (Docs/DESIGN.md §6.7) — the app's hosts and their groups, the choices of
 //               keeping shells on a host, the trusted host keys with when and where each was trusted, the snippets,
-//               triggers, saved port forwards and the file manager's favourite folders —
-//               one CloudKit record each, and how each is written to its record and read back.
+//               triggers, saved port forwards, the file manager's favourite folders, the devices' listing keys and the
+//               cloud inventories — one CloudKit record each, and how each is written to its record and read back.
+//               A cloud's credentials are never one: they sync through iCloud Keychain (DESIGN.md §6.8).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -20,6 +21,10 @@
 //  (KeyTrust; DESIGN.md §6, round 3), which a known_hosts line has no room for; a key trusted before that carries
 //  neither. Hosts, groups, choices and snippets carry `modified`, and of two devices' changes the later wins
 //  (SyncLedger).
+//
+//  A list field is left out when the list is empty: CloudKit cannot make a new field from an empty list ("cannot use an
+//  empty list to initialize a new field", 2026-10-25, the first cloud inventory), and a list read back missing is
+//  empty.
 //
 //  A field this build does not know (one a later build adds) is left alone: a record is written on the server's copy
 //  (its system fields), and only the fields set here are sent.
@@ -73,6 +78,13 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     case favourite(SavedFavourite)
     /// One of the user's devices' listing key (a public key, restricted on hosts to listing their keepers).
     case listingKey(DeviceListingKey)
+    /// A cloud whose machines are hosts (DESIGN.md §6.8), without its credentials.
+    case cloud(CloudInventory)
+
+    /// The fields this build reads, as a number: raised whenever a record gains a field, so a record an earlier build
+    /// read without it is read again (SyncLedger.catchUp). 1: up to 2026-10-24; 2: a host's platform, os and cloud
+    /// machine, listing keys and clouds (2026-10-25).
+    public static let schema = 2
 
     /// The zone every record is in.
     public static let zoneID = CKRecordZone.ID(zoneName: "sdTerm", ownerName: CKCurrentUserDefaultName)
@@ -89,6 +101,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .forward(let forward): "forward-" + forward.id.uuidString
         case .favourite(let favourite): "favourite-" + favourite.id.uuidString
         case .listingKey(let key): "listing-" + Self.digest(key.deviceID)
+        case .cloud(let cloud): "cloud-" + cloud.id.uuidString
         }
     }
 
@@ -106,6 +119,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .forward(let forward): forward.modified
         case .favourite(let favourite): favourite.modified
         case .listingKey(let key): key.modified
+        case .cloud(let cloud): cloud.modified
         }
     }
 
@@ -117,7 +131,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
 
     private enum Kind: String {
         case host = "Host", group = "HostGroup", keepShells = "KeepShells", hostKey = "HostKey", snippet = "Snippet",
-             trigger = "Trigger", forward = "Forward", favourite = "Favourite", listingKey = "ListingKey"
+             trigger = "Trigger", forward = "Forward", favourite = "Favourite", listingKey = "ListingKey",
+             cloud = "CloudInventory"
     }
 
     /// Its record, written on `base` — the server's copy, rebuilt from its system fields — or new.
@@ -139,6 +154,11 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["os"] = host.os
             record["colour"] = host.colour.map(Self.colourField)
             record["group"] = host.groupID?.uuidString
+            record["cloud"] = host.cloud?.inventory.uuidString
+            record["cloudMachine"] = host.cloud?.machine
+            record["cloudName"] = host.cloud?.name
+            record["cloudUser"] = host.cloud?.user
+            record["cloudAdopted"] = host.cloud?.adopted
         case .group(let group):
             record["name"] = group.name
             record["colour"] = Self.colourField(group.colour)
@@ -158,7 +178,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["name"] = snippet.name
             record["text"] = snippet.text
             record["pressReturn"] = snippet.pressReturn
-            record["hosts"] = snippet.hosts.map(\.field)
+            record["hosts"] = snippet.hosts.isEmpty ? nil : snippet.hosts.map(\.field)  // no field from an empty list
             record["group"] = snippet.group
             record["order"] = snippet.order
             record["created"] = snippet.created
@@ -188,6 +208,18 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["deviceName"] = key.deviceName
             record["key"] = key.key
             record["modified"] = key.modified
+        case .cloud(let cloud):
+            record["provider"] = cloud.provider.rawValue
+            record["name"] = cloud.name
+            record["group"] = cloud.groupID.uuidString
+            record["user"] = cloud.user
+            record["privateAddresses"] = cloud.privateAddresses
+            // An empty list is no field: CloudKit cannot make a new field from one ("cannot use an empty list to
+            // initialize a new field", 2026-10-25), and a list read back missing is empty.
+            record["regions"] = cloud.regions.isEmpty ? nil : cloud.regions
+            record["removed"] = cloud.removed.isEmpty ? nil : cloud.removed
+            record["created"] = cloud.created
+            record["modified"] = cloud.modified
         }
         return record
     }
@@ -203,6 +235,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .forward: .forward
         case .favourite: .favourite
         case .listingKey: .listingKey
+        case .cloud: .cloud
         }
     }
 
@@ -225,7 +258,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
                                    platform: record["platform"] as? String ?? "",
                                    os: record["os"] as? String ?? "",
                                    colour: (record["colour"] as? String).flatMap(Self.colour),
-                                   groupID: (record["group"] as? String).flatMap(UUID.init(uuidString:))))
+                                   groupID: (record["group"] as? String).flatMap(UUID.init(uuidString:)),
+                                   cloud: Self.cloudOrigin(record)))
         case .group:
             let prefix = "group-"
             guard record.recordID.recordName.hasPrefix(prefix),
@@ -293,11 +327,33 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             else { return nil }
             self = .listingKey(DeviceListingKey(deviceID: device, deviceName: record["deviceName"] as? String ?? "",
                                                 key: key, modified: modified))
+        case .cloud:
+            let prefix = "cloud-"
+            guard record.recordID.recordName.hasPrefix(prefix),
+                  let id = UUID(uuidString: String(record.recordID.recordName.dropFirst(prefix.count))),
+                  let provider = (record["provider"] as? String).flatMap(CloudProvider.init(rawValue:)),
+                  let group = (record["group"] as? String).flatMap(UUID.init(uuidString:)),
+                  let created = record["created"] as? Date, let modified = record["modified"] as? Date
+            else { return nil }
+            self = .cloud(CloudInventory(id: id, provider: provider, name: record["name"] as? String ?? provider.name,
+                                         groupID: group, user: record["user"] as? String ?? "",
+                                         privateAddresses: record["privateAddresses"] as? Bool ?? false,
+                                         regions: record["regions"] as? [String] ?? [],
+                                         removed: record["removed"] as? [String] ?? [],
+                                         created: created, modified: modified))
         case nil:
             return nil
         }
         // A record under another item's name (written by hand, or by a build with a bug) is not taken.
         guard name == record.recordID.recordName else { return nil }
+    }
+
+    /// A host record's cloud machine, when it is one.
+    private static func cloudOrigin(_ record: CKRecord) -> CloudOrigin? {
+        guard let inventory = (record["cloud"] as? String).flatMap(UUID.init(uuidString:)),
+              let machine = record["cloudMachine"] as? String else { return nil }
+        return CloudOrigin(inventory: inventory, machine: machine, name: record["cloudName"] as? String ?? "",
+                           user: record["cloudUser"] as? String ?? "", adopted: record["cloudAdopted"] as? Bool ?? false)
     }
 
     /// A colour as a record field: the hue's number, or "gray".

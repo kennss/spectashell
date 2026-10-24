@@ -85,7 +85,7 @@ struct MacSidebar: View {
     var openPlace: ((String) -> Void)?
 
     var body: some View {
-        AppSidebar(hostCount: context.connect.book.hosts.count + context.connect.configHosts.count,
+        AppSidebar(hostCount: context.connect.book.hosts.count + context.connect.configHostsApart.count,
                    running: context.running, snippetCount: context.snippets.book.snippets.count,
                    knownHostCount: context.connect.trustedKeys.count, forwardCount: context.forwards.runningCount,
                    selection: selection,

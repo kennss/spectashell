@@ -127,7 +127,7 @@ final class HostsWindowController: NSWindowController, NSWindowDelegate {
                 window?.subtitle = state.files.destination == nil ? "Choose a host"
                     : "\(state.files.hostName) · \(state.files.shownPath)"
             default:
-                let hosts = context.connect.book.hosts.count + context.connect.configHosts.count
+                let hosts = context.connect.book.hosts.count + context.connect.configHostsApart.count
                 let shells = context.running.shells.count
                 window?.subtitle = "\(hosts) host\(hosts == 1 ? "" : "s") · \(shells) shell\(shells == 1 ? "" : "s") running"
             }

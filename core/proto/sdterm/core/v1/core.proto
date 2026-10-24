@@ -464,7 +464,13 @@ message Answer {
   }
 }
 
-message ListHosts {}
+message ListHosts {
+  // A config file to read instead of the Mac's ~/.ssh/config: one the user picked to import hosts
+  // from (DESIGN.md §6.8), its Include lines relative to its folder. Empty: ~/.ssh/config.
+  string path = 1;
+  // Named again by the Hosts that answers; 0 for ~/.ssh/config's list.
+  uint64 request_id = 2;
+}
 
 message ForgetHostKey {
   // As known_hosts names it: the host, or "[host]:port" for a port other than 22.
@@ -933,6 +939,8 @@ message Hosts {
   repeated ConfigHost hosts = 1;
   // Why the file could not be read; empty when it was, or is not there.
   string error = 2;
+  // The ListHosts this answers (its request_id).
+  uint64 request_id = 3;
 }
 
 message ConfigHost {
@@ -945,6 +953,8 @@ message ConfigHost {
   string port = 5;
   // A Match block may change what is shown (it is not evaluated).
   bool may_differ = 6;
+  // The hosts to go through, as ProxyJump gives them; empty: none.
+  string proxy_jump = 7;
 }
 
 message HostKeyChanged {

@@ -1,7 +1,7 @@
 //
 //  @file        SyncTests.swift
 //  @description What syncs and how it is weighed (SyncedItem.swift, SyncLedger.swift), without CloudKit's servers:
-//               each kind (snippets and a key's trust among them) written to its record and read back under the same
+//               each kind (snippets, a key's trust and clouds among them) written to its record and read back under the same
 //               name on every device; what is sent; a
 //               record from another device taken, or this device's later change kept; deletions both ways; a read of
 //               the whole zone catching up on a missed change and a deletion while leaving alone what changed during
@@ -70,6 +70,12 @@ struct SyncTests {
             .favourite(SavedFavourite(hostID: UUID(), path: "/home/kennt/ComfyUI/output", created: day, modified: day)),
             .listingKey(DeviceListingKey(deviceID: "6F9619FF-8B86-D011", deviceName: "iPad Pro 11-inch (M5)",
                                          key: "ecdsa-sha2-nistp256 AAAAE2 SpectaShell listing on iPad", modified: day)),
+            // A cloud and one of its machines; its credentials are never a record (DESIGN.md §6.8).
+            .cloud(CloudInventory(provider: .aws, name: "AWS work", groupID: UUID(), user: "ubuntu", privateAddresses: true,
+                                  regions: ["eu-west-1", "us-east-1"], removed: ["i-0abc"], created: day, modified: day)),
+            .host(SavedHost(label: "web-1", address: "203.0.113.7", user: "root", created: day, modified: day,
+                            platform: "cloud", os: "ubuntu", groupID: UUID(),
+                            cloud: CloudOrigin(inventory: UUID(), machine: "556355773", name: "web-1", user: "root", adopted: true))),
         ]
         for item in items {
             let record = serverRecord(item, tag: "t1")
@@ -77,6 +83,11 @@ struct SyncTests {
             #expect(record.recordID.zoneID == SyncedItem.zoneID && record.recordID.recordName == item.name)
             #expect(item.name.utf8.count <= 255 && item.name.allSatisfy(\.isASCII))
         }
+        // An empty list is no field, which CloudKit could not make from it; read back, it is empty.
+        let bare = SyncedItem.cloud(CloudInventory(provider: .digitalOcean, name: "DO", groupID: UUID(), created: day,
+                                                   modified: day))
+        let bareRecord = serverRecord(bare, tag: "t1")
+        #expect(bareRecord["regions"] == nil && bareRecord["removed"] == nil && SyncedItem(bareRecord) == bare)
         // The same key, or choice, is the same record on every device.
         #expect(items[2].name == SyncedItem.hostKey(TrustedKey(host: "[nas]:2222",
                                                                key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA"),
@@ -179,6 +190,26 @@ struct SyncTests {
         let quiet = ledger.catchUp([serverRecord(.host(a2), tag: "2"), serverRecord(.host(c2), tag: "2"),
                                     serverRecord(key, tag: "1")], before: again, current: { _ in nil })
         #expect(quiet.incoming.isEmpty && quiet.deletions.isEmpty)
+    }
+
+    @Test func aRecordAnEarlierBuildReadIsTakenAgainWithItsNewFields() {
+        // An earlier build read the host without the field it did not know (its cloud machine), at change tag 1; this
+        // build reads the whole zone, the record still at tag 1: it takes the record again, the field with it
+        // (2026-10-25: the M5 iPad's CalidaLab kept no cloud until the record changed again).
+        guard case .host(var full) = SyncedItem.host(host("203.0.113.10")) else { return }
+        full.cloud = CloudOrigin(inventory: UUID(), machine: "556355773", name: "web-1", user: "root", adopted: true)
+        var bare = full
+        bare.cloud = nil
+        var ledger = SyncLedger()
+        ledger.saved(serverRecord(.host(full), tag: "1"), item: .host(bare), schema: SyncedItem.schema - 1)
+        let before = ledger.changeTags
+        let (incoming, _) = ledger.catchUp([serverRecord(.host(full), tag: "1")], before: before,
+                                           current: { _ in .host(bare) })
+        #expect(incoming == [.take(.host(full))])
+        // Read by this build now: the next read leaves it.
+        let again = ledger.catchUp([serverRecord(.host(full), tag: "1")], before: ledger.changeTags,
+                                   current: { _ in .host(full) })
+        #expect(again.incoming.isEmpty)
     }
 
     @Test func theLedgerSurvivesItsFile() throws {

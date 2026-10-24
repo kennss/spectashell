@@ -50,6 +50,8 @@ struct SDSheet<Content: View>: View {
         .frame(width: 560)
         .frame(minHeight: 420, idealHeight: 620)
         .background(SD.sheetBg)
+        // A sheet is a window of its own on the Mac, which does not take its parent's tint: its switches were gray.
+        .tint(SD.tint)
         #else
         NavigationStack {
             ScrollView { VStack(alignment: .leading, spacing: 20) { content() }.padding(.horizontal, 18).padding(.vertical, 14) }

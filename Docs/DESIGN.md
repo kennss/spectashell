@@ -1190,6 +1190,7 @@ did — it would ask for Face ID tab by tab, and leave the background tabs' mark
 | Hosts: name, address, port, user, jump, kind, colour, group, what each was seen to be (system, platform, operating system), whether a keeper may be put there | The device key, which cannot leave its Secure Enclave |
 | Groups: name, colour, the host to go through | Passwords and passphrases: never stored anywhere |
 | Snippets and triggers; saved port forwards; the file manager's favourite folders (§5.6) | The Mac's `~/.ssh/config` and `~/.ssh` keys: the Mac's files, read there, never uploaded |
+| Cloud inventories (§6.8): provider, name, group, login user, regions, machines removed; their machines as hosts | Cloud credentials: in the Keychain, synced by iCloud Keychain, never in CloudKit |
 | Trusted host keys (public; once one device has checked a host, the others need not ask), with when and where each was trusted | Settings (fonts and sizes differ by device), windows and tabs |
 | | History (a command line can hold a token), refused keys, where the device key was put |
 
@@ -1228,6 +1229,20 @@ deletion followed.
   and system fields, `sync.plist`, 0600); whatever differs from it is sent. An edit made while sync
   was off, a key the core trusted, a send cut short by a crash: all are found by the same comparison,
   and nothing is sent twice.
+- **A record an earlier build read is read again by a build that knows more of its fields**
+  (2026-10-25). The ledger keeps, with each record, which fields it was read with
+  (`SyncedItem.schema`, raised whenever a record gains a field), and the read of the whole zone
+  takes a record again when its change tag is known but its fields were not. *Evidence:* the M5
+  iPad, still on the build before clouds, took the Mac's change to CalidaLab without its cloud
+  machine; the next build, reading the zone, saw the change tag it knew and left the record — so the
+  field stayed out, and the next change made there would have cleared it on every device. A list
+  field is also left out of a record when the list is empty: CloudKit refused to make the first
+  cloud's `regions` from an empty list ("cannot use an empty list to initialize a new field").
+- **A new record type or field reaches the production environment by hand.** Development builds make
+  them as they are first saved; the App Store and TestFlight builds use the production schema, which
+  only CloudKit Console's Deploy Schema Changes fills. Before a TestFlight build after 2026-10-25
+  that means the `ListingKey` and `CloudInventory` record types and the Host record's `platform`,
+  `os` and `cloud…` fields.
 - **Of two devices' changes to one host, the later wins** (`modified`, set where the user made the
   change). A deletion here wins over a change there; a deletion there wins unless this device
   changed the host since it last synced. Two hosts added at once on two devices are both kept, in
@@ -1255,6 +1270,73 @@ deletion followed.
   container. `AppSync.isEntitled` reads the running app's entitlements on the Mac and the embedded
   profile on the iPad and iPhone (a build from the App Store or TestFlight has none and always has
   the container); Settings says when a build is not signed for iCloud.
+
+### 6.8 Hosts from elsewhere: ssh config files and clouds
+
+New Host carries a menu beside it, as Termius's does (Kennt, 2026-10-25): New Group, Import from SSH
+Config, and the clouds — DigitalOcean and AWS; Azure later. Everything it adds is an ordinary host
+in the book, so Running, the listing keys, the logos, groups and their Through work for it
+unchanged.
+
+**Import copies hosts of an ssh config file into the book, resolved.** On the Mac the list is
+`~/.ssh/config`'s, already read (§5.2); on the iPad and iPhone, which have none, it is a file the
+user picks, read by the core's parser (`ListHosts.path`). Each host is copied with what ssh would
+take for it — its HostName, User, Port and ProxyJump — not its alias, since the alias means nothing
+on a device without the file. A host already in the book (the same address, user and port) is shown
+as added and not copied again, and a config host copied into the book leaves the Mac's "From
+~/.ssh/config" section, so it is not shown twice. IdentityFile is not copied: the device key logs in
+on every device (§5.2). *Turned down:* Termius's CSV — Termius imports one but documents no export
+to it (2026-10-25); its command-line tool writes an ssh config, which Import reads.
+
+**A cloud is an inventory in the book, and its machines are hosts with ids of their own making**
+(Kennt, 2026-10-25). An inventory (`CloudInventory`: provider, name, its group, the login user,
+public or private addresses, AWS's regions, machines the user removed) syncs like a group. Listing
+it gives the provider's machines; each becomes a host whose id is made from the inventory's and the
+machine's (a SHA-256 of both, as a UUID), so two devices listing the same account make the same
+hosts, and a sync of the one meets the other as the same record. A listing changes only what it
+differs on, keeping `modified`: the address (a machine stopped and started gets a new one), the name
+while the user has not renamed it, and the system when nothing better is known; what the user set —
+label, user, kind, colour, group — stays. A machine no longer listed is removed, with its forwards
+and favourites. A host the user removes is remembered in the inventory and not listed again, since
+it would come back at the next listing. Removing the inventory removes its hosts, its group and its
+credentials.
+
+**A machine whose address is a host the user already keeps adopts that host** (2026-10-25). Adding
+DigitalOcean made a second card, "ubuntu-s-2vcpu-…", beside the Mac's "CalidaLab", which is that
+droplet. The adopted host keeps its id, name, user and group (one in no group joins the cloud's),
+and is the user's: a machine gone, or the inventory removed, lets go of it — it stays, no longer a
+cloud's — where a host the listing made is removed. A host is found by its machine before its made
+id, an adopted one first, so a host adopted on one device and made on another before they synced are
+one host after the next listing.
+
+**The credentials live in the Keychain, and sync through iCloud Keychain** (Kennt, 2026-10-25: for a
+read-only token). One generic-password item per inventory (service `ai.calidalab.sdterm.cloud`, the
+inventory's id), synchronizable, in the data-protection keychain on the Mac too, which its
+provisioning profile allows (`8677QL77VJ.ai.calidalab.sdterm`, the iPad's application identifier as
+well, so both reach the same items). They never enter the core: the listing is Swift's, over
+URLSession, and a token never crosses the boundary (§4.2) or reaches the host book or CloudKit. A
+device without them (iCloud Keychain off) shows the inventory's hosts as synced and says it cannot
+list. Neither provider can say what a token may do — DigitalOcean has no endpoint that lists a
+token's scopes — so the sheet asks for a read-only one and says how to make it (DigitalOcean: custom
+scopes, `droplet:read`; AWS: an IAM user allowed `ec2:DescribeRegions`, `ec2:DescribeInstances` and
+`ec2:DescribeImages`). *Turned down:* probing a token with a write that must fail, which would show
+in the account's audit log as an attempt to change it.
+
+**No SDK: each provider is a few REST calls.** DigitalOcean: `GET /v2/droplets`, a page of 200 after
+another. AWS: EC2's Query API, `DescribeRegions`, then `DescribeInstances` in each region (pages by
+NextToken) and `DescribeImages` for the images in use, signed with Signature Version 4 written here
+(CryptoKit's HMAC-SHA256) and checked against the AWS signing test suite. *Turned down:* the AWS SDK
+for Go, whose EC2 package alone would add tens of megabytes to SDCore, and would put the credentials
+in the core.
+
+**What a machine is follows from what the provider says.** Its system's logo from DigitalOcean's
+image distribution, or the name of AWS's image (`ubuntu/…`, `al2023-ami-…`, `debian-…`); its login
+user from the inventory, else the provider's custom: root on DigitalOcean, and on AWS the image's —
+ubuntu, ec2-user, admin for Debian, rocky, fedora. Its address is the public one, else the private
+one, or the private one always when the inventory says so (reached through the group's Through).
+Terminated machines are left out; stopped ones are listed, without an address until they run. Each
+device with the credentials lists when the Hosts page shows and its last listing is five minutes
+old, and when asked (Refresh in the group).
 
 ## 7. What comes from SiliconDesk
 
@@ -1402,7 +1484,8 @@ Checked on 2026-10-23, for what §3 to §7 name:
 | `apple/swift-protobuf` | Apache 2.0 |
 | Sparkle 2 (Mac updates) | MIT; inside it bsdiff (BSD-2-Clause), sais-lite (MIT), orlp/ed25519 (zlib) |
 | D2Coding | SIL OFL 1.1 (font) |
-| Simple Icons 13.21.0, the systems' logos (`client/Icon/OS/`, 2026-10-25) | CC0 1.0 (public domain); the marks drawn stay their owners' trademarks |
+| Simple Icons 13.21.0, the systems' logos (`client/Icon/OS/`, 2026-10-25) and the clouds' (`client/Icon/Providers/`) | CC0 1.0 (public domain); the marks drawn stay their owners' trademarks |
+| The AWS signing test suite's cases (`awslabs/aws-c-auth`, in sdTermKit's CloudTests only, not shipped) | Apache 2.0 |
 | SiliconDesk's code taken (§7) | Kennt's own: all 72 commits touching it are his, with no co-author or sign-off trailers from anyone else, so he may license it as he likes; its shell scripts follow kitty's injection technique, in code of their own |
 
 ### 8.2 Distribution

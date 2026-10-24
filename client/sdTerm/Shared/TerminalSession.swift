@@ -207,6 +207,8 @@ final class TerminalSession {
     /// The file manager's folders asked for, its changes running with what each asks when a name is taken, its counts
     /// and searches (each told until it says done), places and thumbnails (DESIGN.md §5.6).
     private var listings: [UInt64: (SCFolder) -> Void] = [:]
+    /// Config files read to import hosts from (readConfig), by request.
+    private var configReads: [UInt64: (SCHosts) -> Void] = [:]
     private var fileOps: [UInt64: (done: (SCFileOpDone) -> Void, nameTaken: (SCNameTaken) -> Void)] = [:]
     private var infoRequests: [UInt64: (SCInfo) -> Void] = [:]
     private var searches: [UInt64: (SCFound) -> Void] = [:]
@@ -822,6 +824,20 @@ final class TerminalSession {
         core.send(SCAppToCore.with { $0.listHosts = SCListHosts() })
     }
 
+    /// Reads the hosts of the ssh config file at `path`, to import them (DESIGN.md §6.8); a file the user picked, read
+    /// while the app holds access to it.
+    func readConfig(_ path: String, answer: @escaping (SCHosts) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        configReads[id] = answer
+        core.send(SCAppToCore.with {
+            $0.listHosts = SCListHosts.with {
+                $0.path = path
+                $0.requestID = id
+            }
+        })
+    }
+
     /// Forgets the keys trusted for a host (as known_hosts names it), or only `key` ("ssh-ed25519 AAAA…"); the keys
     /// left come to onTrustedHostKeys, answering `request`.
     func forgetHostKey(_ host: String, key: String = "", request: UInt64 = 0) {
@@ -996,7 +1012,11 @@ final class TerminalSession {
         case .questionWithdrawn(let withdrawn):
             onQuestionWithdrawn?(withdrawn.id)
         case .hosts(let hosts):
-            onHosts?(hosts)
+            if hosts.requestID == 0 {
+                onHosts?(hosts)
+            } else {
+                configReads.removeValue(forKey: hosts.requestID)?(hosts)
+            }
         case .hostKeyChanged(let changed):
             terminals[changed.terminalID]?.hostKeyChanged = changed
             onHostKeyChanged?(changed, terminals[changed.terminalID])

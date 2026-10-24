@@ -3222,7 +3222,12 @@ func (*Answer_Signature) isAnswer_Kind() {}
 func (*Answer_Cancel) isAnswer_Kind() {}
 
 type ListHosts struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A config file to read instead of the Mac's ~/.ssh/config: one the user picked to import hosts
+	// from (DESIGN.md §6.8), its Include lines relative to its folder. Empty: ~/.ssh/config.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Named again by the Hosts that answers; 0 for ~/.ssh/config's list.
+	RequestId     uint64 `protobuf:"varint,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3255,6 +3260,20 @@ func (x *ListHosts) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListHosts.ProtoReflect.Descriptor instead.
 func (*ListHosts) Descriptor() ([]byte, []int) {
 	return file_sdterm_core_v1_core_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ListHosts) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ListHosts) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
 }
 
 type ForgetHostKey struct {
@@ -6430,7 +6449,9 @@ type Hosts struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Hosts []*ConfigHost          `protobuf:"bytes,1,rep,name=hosts,proto3" json:"hosts,omitempty"`
 	// Why the file could not be read; empty when it was, or is not there.
-	Error         string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	// The ListHosts this answers (its request_id).
+	RequestId     uint64 `protobuf:"varint,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6479,6 +6500,13 @@ func (x *Hosts) GetError() string {
 	return ""
 }
 
+func (x *Hosts) GetRequestId() uint64 {
+	if x != nil {
+		return x.RequestId
+	}
+	return 0
+}
+
 type ConfigHost struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The name to connect with (`nas`), and the other names of its Host line.
@@ -6489,7 +6517,9 @@ type ConfigHost struct {
 	HostName string `protobuf:"bytes,4,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"`
 	Port     string `protobuf:"bytes,5,opt,name=port,proto3" json:"port,omitempty"`
 	// A Match block may change what is shown (it is not evaluated).
-	MayDiffer     bool `protobuf:"varint,6,opt,name=may_differ,json=mayDiffer,proto3" json:"may_differ,omitempty"`
+	MayDiffer bool `protobuf:"varint,6,opt,name=may_differ,json=mayDiffer,proto3" json:"may_differ,omitempty"`
+	// The hosts to go through, as ProxyJump gives them; empty: none.
+	ProxyJump     string `protobuf:"bytes,7,opt,name=proxy_jump,json=proxyJump,proto3" json:"proxy_jump,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6564,6 +6594,13 @@ func (x *ConfigHost) GetMayDiffer() bool {
 		return x.MayDiffer
 	}
 	return false
+}
+
+func (x *ConfigHost) GetProxyJump() string {
+	if x != nil {
+		return x.ProxyJump
+	}
+	return ""
 }
 
 type HostKeyChanged struct {
@@ -7242,8 +7279,11 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\x04text\x18\x03 \x01(\tH\x00R\x04text\x12\x1e\n" +
 	"\tsignature\x18\x04 \x01(\fH\x00R\tsignature\x12\x18\n" +
 	"\x06cancel\x18\x05 \x01(\bH\x00R\x06cancelB\x06\n" +
-	"\x04kind\"\v\n" +
-	"\tListHosts\"T\n" +
+	"\x04kind\">\n" +
+	"\tListHosts\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\x04R\trequestId\"T\n" +
 	"\rForgetHostKey\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x1d\n" +
@@ -7528,10 +7568,12 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\x12InstallKeyQuestion\x12 \n" +
 	"\vfingerprint\x18\x01 \x01(\tR\vfingerprint\"#\n" +
 	"\x11QuestionWithdrawn\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x04R\x02id\"O\n" +
+	"\x02id\x18\x01 \x01(\x04R\x02id\"n\n" +
 	"\x05Hosts\x120\n" +
 	"\x05hosts\x18\x01 \x03(\v2\x1a.sdterm.core.v1.ConfigHostR\x05hosts\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"\xa0\x01\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x03 \x01(\x04R\trequestId\"\xbf\x01\n" +
 	"\n" +
 	"ConfigHost\x12\x14\n" +
 	"\x05alias\x18\x01 \x01(\tR\x05alias\x12\x18\n" +
@@ -7540,7 +7582,9 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\thost_name\x18\x04 \x01(\tR\bhostName\x12\x12\n" +
 	"\x04port\x18\x05 \x01(\tR\x04port\x12\x1d\n" +
 	"\n" +
-	"may_differ\x18\x06 \x01(\bR\tmayDiffer\"\xb6\x01\n" +
+	"may_differ\x18\x06 \x01(\bR\tmayDiffer\x12\x1d\n" +
+	"\n" +
+	"proxy_jump\x18\a \x01(\tR\tproxyJump\"\xb6\x01\n" +
 	"\x0eHostKeyChanged\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x12\n" +

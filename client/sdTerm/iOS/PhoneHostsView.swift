@@ -10,7 +10,9 @@
 //
 //  The iPad's Hosts view (HostsView) laid out as a phone's lists: the same models, the same editors and dialogs, the
 //  same quick connection (a "user@host" typed in the search is offered as a row). A group opens as a page of its own.
-//  Edit and a swipe remove a host, after the same confirmation as the iPad's menu.
+//  Edit and a swipe remove a host, after the same confirmation as the iPad's menu. "+" opens New Host's menu
+//  (HostSources.swift): a host, a group, Import from SSH Config, a cloud; a cloud's group page lists it again when
+//  pulled down, and its Edit opens the cloud's sheet.
 //
 
 import Hosts
@@ -26,6 +28,7 @@ struct PhoneHostsView: View {
     @State private var search = ""
     @State private var editing: HostEditorItem?
     @State private var editingGroup: GroupEditorItem?
+    @State private var source: HostSource?
     @State private var listing: PhoneListing?
     @State private var removing: SavedHost?
     /// A host whose shells to continue, chosen among (more than one kept there).
@@ -49,12 +52,19 @@ struct PhoneHostsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { EditButton() }
             ToolbarItem(placement: .topBarTrailing) {
-                Button(action: newHost) { Image(systemName: "plus") }
-                    .accessibilityLabel("New Host")
+                Menu {
+                    Button("New Host", systemImage: "plus", action: newHost)
+                    HostSourceMenu(newGroup: { editingGroup = GroupEditorItem(group: HostGroup(name: ""), isNew: true) },
+                                   choose: { source = $0 })
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Add")
             }
         }
         .navigationDestination(for: PhoneGroupPage.self) { page in
-            PhoneGroupView(connect: connect, groupID: page.id, row: hostRow, edit: { editingGroup = $0 })
+            PhoneGroupView(connect: connect, groupID: page.id, row: hostRow, edit: { editingGroup = $0 },
+                           editCloud: { source = .cloud($0.provider, $0) })
         }
         .navigationDestination(for: PhoneRunningPage.self) { _ in
             List {
@@ -65,7 +75,10 @@ struct PhoneHostsView: View {
             .background(SD.bg)
             .navigationTitle("Running")
         }
-        .onAppear { running.shown() }
+        .onAppear {
+            running.shown()
+            connect.clouds.listStale()
+        }
         .onDisappear { running.hidden() }
         .sheet(item: $editing) { item in
             HostEditorSheet(model: connect, host: item.host, isNew: item.isNew, done: { editing = nil })
@@ -73,6 +86,7 @@ struct PhoneHostsView: View {
         .sheet(item: $editingGroup) { item in
             GroupEditorSheet(model: connect, group: item.group, isNew: item.isNew, done: { editingGroup = nil })
         }
+        .hostSourceSheet($source, model: connect, session: session)
         .continueChooser($choosing, actions: actions)
         .dialogSheet(item: Binding(get: { running.removeFailure.map(HostsView.removeFailed) },
                                    set: { if $0 == nil { running.removeFailure = nil } }))
@@ -90,9 +104,9 @@ struct PhoneHostsView: View {
         }
         .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
-            Button("Remove Host", role: .destructive) { if let host = removing { connect.remove(host.id) } }
+            Button("Remove Host", role: .destructive) { if let host = removing { HostsView.remove(host, from: connect) } }
         } message: {
-            Text("It is removed on all your devices. Shells running there keep running.")
+            Text(removing.map { HostsView.removalNote($0, model: connect) } ?? "")
         }
     }
 
@@ -206,7 +220,7 @@ struct PhoneHostsView: View {
             ForEach(connect.book.groups) { group in
                 NavigationLink(value: PhoneGroupPage(id: group.id)) {
                     HStack(spacing: 12) {
-                        GroupTile(colour: group.colour, size: 36)
+                        GroupTile(colour: group.colour, size: 36, provider: connect.book.cloud(ofGroup: group.id)?.provider)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(group.name).font(.system(size: 16, weight: .medium)).lineLimit(1)
                             Text(group.note(count: connect.book.hosts(in: group.id).count))
@@ -313,21 +327,27 @@ struct PhoneHostsView: View {
     }
 }
 
-/// A group's page: its hosts, and Edit Group….
+/// A group's page: its hosts, and Edit Group… — or, for a cloud's group, how its listing went, Refresh by pulling
+/// down, and the cloud's sheet.
 private struct PhoneGroupView<Row: View>: View {
     @Bindable var connect: ConnectModel
     let groupID: UUID
     let row: (SavedHost) -> Row
     let edit: (GroupEditorItem) -> Void
+    let editCloud: (CloudInventory) -> Void
 
     var body: some View {
         if let group = connect.book.group(groupID) {
             let hosts = connect.book.hosts(in: group.id)
+            let cloud = connect.book.cloud(ofGroup: group.id)
             List {
                 Section {
                     ForEach(hosts) { host in row(host) }
+                } header: {
+                    if let cloud { CloudStatusLine(clouds: connect.clouds, cloud: cloud).textCase(nil) }
                 } footer: {
-                    Text(hosts.isEmpty ? "Choose this group in a host's editor to put the host here."
+                    Text(hosts.isEmpty ? (cloud == nil ? "Choose this group in a host's editor to put the host here."
+                                                       : "No \(cloud?.provider.machines ?? "machines") listed.")
                          : group.note(count: hosts.count))
                 }
             }
@@ -335,8 +355,15 @@ private struct PhoneGroupView<Row: View>: View {
             .scrollContentBackground(.hidden)
             .background(SD.bg)
             .navigationTitle(group.name)
+            .refreshable {
+                if let cloud { await connect.clouds.list(cloud.id) }
+            }
             .toolbar {
-                Button("Edit") { edit(GroupEditorItem(group: group, isNew: false)) }
+                if let cloud {
+                    Button("Edit") { editCloud(cloud) }
+                } else {
+                    Button("Edit") { edit(GroupEditorItem(group: group, isNew: false)) }
+                }
             }
         } else {
             // The group was removed (here or on another device) while its page showed.

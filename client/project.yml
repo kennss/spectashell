@@ -4,7 +4,7 @@
 # @author      Kennt Kim
 # @company     Calida Lab
 # @created     2026-10-23
-# @lastUpdated 2026-10-24
+# @lastUpdated 2026-10-25
 #
 # The apps are shown as SpectaShell, of the Specta family (Kennt, 2026-10-23): CFBundleName, CFBundleDisplayName and
 # PRODUCT_NAME, so the Mac's app is SpectaShell.app. sdTerm stays the name of everything the user does not see and
@@ -87,6 +87,8 @@ targets:
         product: Triggers
       - package: sdTermKit
         product: Sync
+      - package: sdTermKit
+        product: Cloud
     info:
       path: sdTerm/macOS/Info.plist
       properties:
@@ -175,6 +177,8 @@ targets:
         product: Triggers
       - package: sdTermKit
         product: Sync
+      - package: sdTermKit
+        product: Cloud
     info:
       path: sdTerm/iOS/Info.plist
       properties:

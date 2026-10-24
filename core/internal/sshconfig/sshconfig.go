@@ -1,6 +1,6 @@
 // sshconfig.go
 // Author: Kennt Kim
-// Created: 2026-10-20 · Last updated: 2026-10-23
+// Created: 2026-10-20 · Last updated: 2026-10-25
 //
 // Purpose: the user's ~/.ssh/config, the Mac's host book (Docs/DESIGN.md §5.2): the places it names,
 // each with the user, host name and port ssh would take for it, and everything ssh would take to
@@ -21,7 +21,8 @@
 //   the list. `Match` blocks are not evaluated — that runs `Match exec` commands and DNS lookups — and
 //   a key one sets before the value is decided is marked as possibly different (MayDiffer).
 // - `Include` is followed in place: globs in lexical order, relative paths from ~/.ssh, `~` allowed,
-//   at most maxDepth deep (OpenSSH's limit). A `Host` or `Match` line inside an included file does not
+//   at most maxDepth deep (OpenSSH's limit); for a file picked away from ~/.ssh (ReadFile, the iPad's
+//   Import), relative paths and `~` are from the file's own folder. A `Host` or `Match` line inside an included file does not
 //   end the including file's block: after the include, its lines are its block's again.
 // - Keywords are case-insensitive and take `=` or blanks; arguments may be double-quoted. HostName's
 //   `%h` is the name. A missing file is an empty book, not an error.
@@ -46,6 +47,8 @@ type Host struct {
 	Aliases []string
 	// As ssh would take them; empty: ssh's own default (the local user, the alias, port 22).
 	User, HostName, Port string
+	// The hosts to go through (ProxyJump); empty: none.
+	ProxyJump string
 	// A Match block may change one of the values shown.
 	MayDiffer bool
 }
@@ -63,7 +66,9 @@ type option struct {
 }
 
 type parser struct {
-	home    string
+	home string
+	// The folder relative Include paths start from: ~/.ssh, or a picked file's own (ReadFile).
+	dotSSH  string
 	options []option
 	hosts   [][]string // the names of each listable Host line, in order
 }
@@ -74,14 +79,29 @@ type Book struct{ p *parser }
 // Load reads the book from path (normally ~/.ssh/config); home is the user's home, for `~` and
 // relative Include paths. A missing file is an empty book.
 func Load(path, home string) (*Book, error) {
-	p := &parser{home: home}
+	return load(path, home, filepath.Join(home, ".ssh"))
+}
+
+func load(path, home, dotSSH string) (*Book, error) {
+	p := &parser{home: home, dotSSH: dotSSH}
 	if err := p.file(path, &block{}, 0); err != nil {
 		if os.IsNotExist(err) {
-			return &Book{p: &parser{home: home}}, nil
+			return &Book{p: &parser{home: home, dotSSH: dotSSH}}, nil
 		}
 		return nil, err
 	}
 	return &Book{p: p}, nil
+}
+
+// ReadFile lists the hosts of a config file away from any ~/.ssh — one picked on the iPad to
+// import hosts from (Docs/DESIGN.md §6.8): its own folder stands for ~/.ssh and for `~`.
+func ReadFile(path string) ([]Host, error) {
+	dir := filepath.Dir(path)
+	b, err := load(path, dir, dir)
+	if err != nil {
+		return nil, err
+	}
+	return b.Hosts(), nil
 }
 
 // Read reads the book from path and lists its hosts (Load, Hosts).
@@ -105,7 +125,7 @@ func (b *Book) Hosts() []Host {
 		seen[alias] = true
 		o := b.Resolve(alias)
 		out = append(out, Host{Alias: alias, Aliases: names[1:], User: o.User, HostName: o.HostName, Port: o.Port,
-			MayDiffer: o.MayDiffer})
+			ProxyJump: o.ProxyJump, MayDiffer: o.MayDiffer})
 	}
 	return out
 }
@@ -163,7 +183,7 @@ func (p *parser) includePath(s string) string {
 		return filepath.Join(p.home, s[1:])
 	}
 	if !filepath.IsAbs(s) {
-		return filepath.Join(p.home, ".ssh", s)
+		return filepath.Join(p.dotSSH, s)
 	}
 	return s
 }

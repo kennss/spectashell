@@ -30,6 +30,9 @@
 //  removed takes its forwards with it. The file manager's favourite folders (DESIGN.md §5.6) do the same: a folder of
 //  a host, by its path there, in the order they were added.
 //
+//  Clouds (DESIGN.md §6.8, CloudInventory.swift): an inventory of a provider's machines, synced like a group, whose
+//  machines are hosts of the book with ids made from the inventory's and the machine's (`cloud` on each).
+//
 //  Kinds, colours and groups (round 3 of the design, DESIGN.md §6): a host's kind gives its tile's icon and default
 //  hue; left automatic, it follows what the host was last seen to be (set after a connection): its platform beyond its
 //  system — a NAS, a router, a container, a Raspberry Pi, a GPU server, a cloud machine (`platform`, SDCore's probe) —
@@ -205,11 +208,13 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     public var colour: TileColour?
     /// The group it is in; nil: none.
     public var groupID: UUID?
+    /// The cloud machine it is (DESIGN.md §6.8); nil: a host the user added.
+    public var cloud: CloudOrigin?
 
     public init(id: UUID = UUID(), label: String = "", address: String = "", user: String = "", port: Int = 0,
                 jump: String = "", forwardAgent: Bool = false, created: Date = .now, modified: Date = .now,
                 kind: HostKind? = nil, system: String = "", platform: String = "", os: String = "",
-                colour: TileColour? = nil, groupID: UUID? = nil) {
+                colour: TileColour? = nil, groupID: UUID? = nil, cloud: CloudOrigin? = nil) {
         self.id = id
         self.label = label
         self.address = address
@@ -225,11 +230,12 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         self.os = os
         self.colour = colour
         self.groupID = groupID
+        self.cloud = cloud
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, label, address, user, port, jump, forwardAgent, created, modified, kind, system, platform, os, colour
-        case groupID
+        case groupID, cloud
     }
 
     /// A field added later is read as empty from a book saved before it.
@@ -250,6 +256,7 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         os = try f.decodeIfPresent(String.self, forKey: .os) ?? ""
         colour = try f.decodeIfPresent(TileColour.self, forKey: .colour)
         groupID = try f.decodeIfPresent(UUID.self, forKey: .groupID)
+        cloud = try f.decodeIfPresent(CloudOrigin.self, forKey: .cloud)
     }
 
     /// The kind shown: the user's, else what it was seen to be, else Other.
@@ -391,7 +398,7 @@ public struct KeepChoice: Codable, Hashable, Sendable {
 
 /// The hosts, in the order they were added, and for each host connected to whether its shells are kept there.
 public struct HostBook: Codable, Equatable, Sendable {
-    public private(set) var hosts: [SavedHost]
+    public internal(set) var hosts: [SavedHost]
     /// Keep shells running on the host (a keeper there), by host as the app connects to it; absent: not asked yet.
     public private(set) var keepShells: [String: KeepChoice]
     /// The groups, in the order they were created.
@@ -404,10 +411,12 @@ public struct HostBook: Codable, Equatable, Sendable {
     public private(set) var seen: [String: SeenSystem]
     /// The listing keys of the user's devices, this one's among them, by device.
     public private(set) var listingKeys: [DeviceListingKey]
+    /// The clouds whose machines are hosts here (CloudInventory.swift), in the order they were added.
+    public internal(set) var clouds: [CloudInventory]
 
     public init(hosts: [SavedHost] = [], keepShells: [String: KeepChoice] = [:], groups: [HostGroup] = [],
                 forwards: [SavedForward] = [], favourites: [SavedFavourite] = [], seen: [String: SeenSystem] = [:],
-                listingKeys: [DeviceListingKey] = []) {
+                listingKeys: [DeviceListingKey] = [], clouds: [CloudInventory] = []) {
         self.hosts = hosts
         self.keepShells = keepShells
         self.groups = groups
@@ -415,9 +424,12 @@ public struct HostBook: Codable, Equatable, Sendable {
         self.favourites = favourites
         self.seen = seen
         self.listingKeys = listingKeys
+        self.clouds = clouds
     }
 
-    private enum CodingKeys: String, CodingKey { case hosts, keepShells, groups, forwards, favourites, seen, listingKeys }
+    private enum CodingKeys: String, CodingKey {
+        case hosts, keepShells, groups, forwards, favourites, seen, listingKeys, clouds
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -428,6 +440,7 @@ public struct HostBook: Codable, Equatable, Sendable {
         favourites = try c.decodeIfPresent([SavedFavourite].self, forKey: .favourites) ?? []
         seen = try c.decodeIfPresent([String: SeenSystem].self, forKey: .seen) ?? [:]
         listingKeys = try c.decodeIfPresent([DeviceListingKey].self, forKey: .listingKeys) ?? []
+        clouds = try c.decodeIfPresent([CloudInventory].self, forKey: .clouds) ?? []
     }
 
     // MARK: Listing keys

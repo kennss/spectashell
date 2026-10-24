@@ -228,6 +228,23 @@ func TestATerminalOnAHost(t *testing.T) {
 	if len(hosts.GetHosts()) != 2 || hosts.GetHosts()[0].GetAlias() != "box" || hosts.GetHosts()[0].GetUser() != "u" {
 		t.Fatalf("Hosts = %v", hosts)
 	}
+
+	// A file picked to import hosts from (the iPad has no ~/.ssh): read where it is, its Include
+	// relative to its folder, each host with the hosts to go through, the answer naming its request.
+	picked := t.TempDir()
+	os.WriteFile(filepath.Join(picked, "more"), []byte("Host db\n  HostName 10.0.0.9\n  ProxyJump bastion\n"), 0o600)
+	os.WriteFile(filepath.Join(picked, "config"), []byte("Host web\n  HostName web.example\n  User deploy\n  Port 2200\n"+
+		"Include more\n"), 0o600)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListHosts{ListHosts: &cpb.ListHosts{Path: filepath.Join(picked, "config"),
+		RequestId: 7}}})
+	hosts = a.find("Hosts 7", func(m *cpb.CoreToApp) bool { return m.GetHosts().GetRequestId() == 7 }).GetHosts()
+	got := []string{}
+	for _, h := range hosts.GetHosts() {
+		got = append(got, h.GetAlias()+" "+h.GetUser()+"@"+h.GetHostName()+":"+h.GetPort()+" via "+h.GetProxyJump())
+	}
+	if want := "web deploy@web.example:2200 via ,db @10.0.0.9: via bastion"; strings.Join(got, ",") != want || hosts.GetError() != "" {
+		t.Fatalf("Hosts 7 = %q, %q; want %q", got, hosts.GetError(), want)
+	}
 }
 
 // trustedKeys waits for the n-th TrustedHostKeys (from 1) and returns its keys as "host key" lines,

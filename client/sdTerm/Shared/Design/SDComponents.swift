@@ -180,9 +180,31 @@ extension HostKind {
 struct GroupTile: View {
     let colour: TileColour
     var size: CGFloat = 32
+    /// The cloud whose machines the group holds (DESIGN.md §6.8): its logo on its brand's colour is the tile.
+    var provider: CloudProvider?
 
     var body: some View {
         let tile = SD.tile(colour)
+        if let provider {
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .fill(Color("provider.\(provider.rawValue).fill"))
+                .frame(width: size, height: size)
+                .overlay {
+                    Image("provider.\(provider.rawValue)")
+                        .resizable()
+                        .renderingMode(.template)
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: size * 0.6, height: size * 0.6)
+                        .foregroundStyle(Color("provider.\(provider.rawValue).mark"))
+                }
+                .accessibilityLabel(provider.name)
+        } else {
+            squares(tile)
+        }
+    }
+
+    private func squares(_ tile: (bg: Color, fg: Color)) -> some View {
         RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
             .fill(tile.bg)
             .frame(width: size, height: size)

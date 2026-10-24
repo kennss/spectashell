@@ -38,6 +38,12 @@ struct HostEditorFields: View {
                                 text: $host.address)
                         .focused($addressFocused)
                 }
+                if let origin = host.cloud, let cloud = model.book.cloud(origin.inventory) {
+                    // A cloud's machine (DESIGN.md §6.8): the listing keeps its address current.
+                    Text("A \(String(cloud.provider.machines.dropLast())) of \(cloud.name): its address follows "
+                         + "\(cloud.provider.name) at each listing.")
+                        .font(.system(size: 12)).foregroundStyle(SD.faint)
+                }
             }
             EditorCard(title: "General") {
                 EditorField(icon: "tag", prompt: "Label (the address names it when empty)", text: $host.label)

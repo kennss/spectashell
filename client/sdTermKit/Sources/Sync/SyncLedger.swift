@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  Why a ledger, not a list of changes to send: whatever changed the device's items — an edit while sync was off, the
 //  core trusting a key, a crash before a send — the difference from the ledger is what has to go, so nothing is lost
@@ -19,6 +19,11 @@
 //    - a deletion here wins over a change there: it is still sent. A deletion there wins over this device's copy,
 //      unless this device changed it since it last synced — then it is sent again as new.
 //    - a host key is never changed: one device's copy is the other's.
+//
+//  Each entry says which fields its item was read with (`schema`, SyncedItem.schema then): a build that did not know a
+//  field reads a record without it, and the record's change tag alone would tell a later build it holds that record
+//  already — so the field stayed out until the record changed again, and a change made then would have cleared it on
+//  every device (2026-10-25, a host's cloud machine). A read of the whole zone takes such a record again (`catchUp`).
 //
 //  Its file holds hosts and accounts, as hosts.json does: mode 0600.
 //
@@ -32,6 +37,8 @@ public struct SyncLedger: Codable, Sendable {
         public var item: SyncedItem
         /// The server's system fields: its change tag, which a save must carry.
         public var systemFields: Data
+        /// The fields the item was read with (SyncedItem.schema at the time); nil: kept before this was, the oldest.
+        public var schema: Int?
 
         /// The record's change tag on the server.
         public var changeTag: String? { SyncedItem.record(systemFields: systemFields)?.recordChangeTag }
@@ -77,7 +84,7 @@ public struct SyncLedger: Codable, Sendable {
         guard let remote = SyncedItem(record) else { return .nothing }
         let name = record.recordID.recordName
         let synced = entries[name]?.item
-        entries[name] = Entry(item: remote, systemFields: SyncedItem.systemFields(of: record))
+        entries[name] = Entry(item: remote, systemFields: SyncedItem.systemFields(of: record), schema: SyncedItem.schema)
         if current == remote { return .nothing }
         let changedHere = current != synced
         if changedHere {
@@ -106,7 +113,13 @@ public struct SyncLedger: Codable, Sendable {
 
     /// The server saved `item` as `record`.
     public mutating func saved(_ record: CKRecord, item: SyncedItem) {
-        entries[record.recordID.recordName] = Entry(item: item, systemFields: SyncedItem.systemFields(of: record))
+        saved(record, item: item, schema: SyncedItem.schema)
+    }
+
+    /// As an earlier build kept it, for the tests.
+    mutating func saved(_ record: CKRecord, item: SyncedItem, schema: Int) {
+        entries[record.recordID.recordName] = Entry(item: item, systemFields: SyncedItem.systemFields(of: record),
+                                                    schema: schema)
     }
 
     /// The server deleted `name`, or never had it.
@@ -143,7 +156,9 @@ public struct SyncLedger: Codable, Sendable {
             let name = record.recordID.recordName
             seen.insert(name)
             guard entries[name]?.changeTag == before[name] else { continue }   // changed during the read
-            if let tag = before[name], tag == record.recordChangeTag { continue }   // already known
+            // Already known, unless an earlier build read it without fields this one knows.
+            if let tag = before[name], tag == record.recordChangeTag,
+               (entries[name]?.schema ?? 0) >= SyncedItem.schema { continue }
             incoming.append(receive(record, current: current(name)))
         }
         var deletions: [Deletion] = []

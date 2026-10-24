@@ -22,7 +22,11 @@
 //  own there (`shareListingKeys`), and the session hands the core all of them, which it puts on a host whenever a key
 //  logs in there — so a shell started on the Mac is listed on the iPad with no Face ID (Kennt, 2026-10-25).
 //
+//  Hosts also come from elsewhere (DESIGN.md §6.8): copied from an ssh config file (`importable`, `importHosts`), and
+//  listed from a cloud (`clouds`, CloudInventories.swift), whose inventory and machines are kept here like the rest.
+//
 
+import Cloud
 import Hosts
 import SDCoreBridge
 import Sync
@@ -45,9 +49,16 @@ final class ConnectModel {
     /// This device's listing key as an authorized_keys line, once shared.
     @ObservationIgnored private var ownListingKey: String?
     @ObservationIgnored private let store: HostBookStore
+    @ObservationIgnored private let cloudStore: any CloudCredentialStore
+    @ObservationIgnored private let transport: any HTTPTransport
+    /// The clouds' listings, made the first time they are asked for.
+    @ObservationIgnored lazy var clouds = CloudInventories(connect: self, store: cloudStore, transport: transport)
 
-    init(store: HostBookStore) {
+    init(store: HostBookStore, cloudStore: any CloudCredentialStore = CloudKeychain(),
+         transport: any HTTPTransport = URLSessionTransport()) {
         self.store = store
+        self.cloudStore = cloudStore
+        self.transport = transport
         self.book = store.load()
     }
 
@@ -106,6 +117,96 @@ final class ConnectModel {
         for (host, choice) in choices { book.receiveKeepsShells(choice, on: host) }
         persist()
         if !removedHosts.isEmpty { onHostsRemoved?(removedHosts) }
+    }
+
+    // MARK: Importing (DESIGN.md §6.8)
+
+    /// A host of an ssh config file as a host of the book: what ssh would take for it, not its alias, which means
+    /// nothing on a device without the file.
+    static func importable(_ config: SCConfigHost) -> SavedHost {
+        let jump = config.proxyJump.trimmingCharacters(in: .whitespaces)
+        return SavedHost(label: config.alias, address: config.hostName.isEmpty ? config.alias : config.hostName,
+                         user: config.user, port: Int(config.port) ?? 0,
+                         jump: jump.lowercased() == "none" ? "" : jump)
+    }
+
+    /// The book's host that goes where `host` goes (the same address, user and port), if any.
+    func bookHost(like host: SavedHost) -> SavedHost? {
+        let port = host.port == 0 ? 22 : host.port
+        return book.hosts.first {
+            $0.address.trimmingCharacters(in: .whitespaces).lowercased()
+                == host.address.trimmingCharacters(in: .whitespaces).lowercased()
+                && $0.user.trimmingCharacters(in: .whitespaces) == host.user.trimmingCharacters(in: .whitespaces)
+                && ($0.port == 0 ? 22 : $0.port) == port
+        }
+    }
+
+    /// Whether a host of ~/.ssh/config is in the book already, copied by Import.
+    func isInBook(_ config: SCConfigHost) -> Bool {
+        bookHost(like: Self.importable(config)) != nil
+    }
+
+    /// ~/.ssh/config's hosts not copied into the book: the ones shown apart from it (a copied one is shown once).
+    var configHostsApart: [SCConfigHost] {
+        configHosts.filter { !isInBook($0) }
+    }
+
+    /// Adds hosts copied from an ssh config file, into `group` (nil: none); those already in the book are left.
+    func importHosts(_ hosts: [SavedHost], into group: UUID?) {
+        var added = false
+        for var host in hosts where bookHost(like: host) == nil {
+            host.groupID = group
+            book.add(host)
+            added = true
+        }
+        guard added else { return }
+        persist()
+        onChange?()
+    }
+
+    // MARK: Clouds (DESIGN.md §6.8)
+
+    /// Adds an inventory with its group, or keeps a changed one.
+    func save(_ cloud: CloudInventory, group: HostGroup? = nil) {
+        if let group { book.add(group) }
+        book.add(cloud)
+        persist()
+        onChange?()
+    }
+
+    /// Removes an inventory with its hosts and group.
+    func removeCloud(_ id: UUID) {
+        let gone = book.removeCloud(id)
+        persist()
+        onChange?()
+        if !gone.isEmpty { onHostsRemoved?(gone) }
+    }
+
+    /// Takes a listing of an inventory in; nothing is saved or sent when nothing changed.
+    func merge(_ machines: [ListedMachine], into cloud: UUID) {
+        let (changed, gone) = book.merge(machines, into: cloud)
+        guard changed else { return }
+        persist()
+        onChange?()
+        if !gone.isEmpty { onHostsRemoved?(gone) }
+    }
+
+    /// Removes a cloud's host, which its listing does not bring back.
+    func removeFromCloud(_ id: UUID) {
+        book.removeFromCloud(id)
+        persist()
+        onChange?()
+        onHostsRemoved?([id])
+    }
+
+    /// Inventories another device added, changed or removed; a removed one's credentials kept only here go too.
+    func receive(clouds: [CloudInventory], removing removed: [UUID]) {
+        for cloud in clouds { book.receive(cloud) }
+        for id in removed {
+            book.receiveCloudRemoval(id)
+            self.clouds.forget(id)
+        }
+        persist()
     }
 
     // MARK: Listing keys

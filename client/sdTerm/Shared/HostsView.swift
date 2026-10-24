@@ -15,6 +15,10 @@
 //  It replaces New Connection: typing "user@host" (or a name from ~/.ssh/config on the Mac) in the search field offers
 //  it as a card to connect to, as the old field did.
 //
+//  New Host has a menu beside it (HostSources.swift, DESIGN.md §6.8): New Group, Import from SSH Config, and the
+//  clouds. A cloud's group wears its logo, says how its listing went, and offers Refresh and the cloud's sheet; its
+//  hosts, removed, are not listed again. The clouds are listed again when the page shows (CloudInventories.listStale).
+//
 
 import Hosts
 import SDCoreBridge
@@ -49,6 +53,8 @@ struct HostsView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var editingGroup: GroupEditorItem?
+    /// Import, or a cloud's sheet, from New Host's menu or a cloud's group.
+    @State private var source: HostSource?
     @State private var openGroup: UUID?
     @State private var listing: SCDestination?
     @State private var removing: SavedHost?
@@ -79,7 +85,10 @@ struct HostsView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: editing?.id)
-        .onAppear { running.shown() }
+        .onAppear {
+            running.shown()
+            model.clouds.listStale()
+        }
         .onDisappear { running.hidden() }
         .onChange(of: newHostRequest) { editing = HostEditorItem(host: SavedHost(), isNew: true) }
         .sheet(item: Binding(get: { editsBeside ? nil : editing }, set: { editing = $0 })) { item in
@@ -88,6 +97,7 @@ struct HostsView: View {
         .sheet(item: $editingGroup) { item in
             GroupEditorSheet(model: model, group: item.group, isNew: item.isNew, done: { editingGroup = nil })
         }
+        .hostSourceSheet($source, model: model, session: session, added: { openGroup = $0.groupID })
         .continueChooser($choosing, actions: actions)
         .dialogSheet(item: Binding(get: { running.removeFailure.map(Self.removeFailed) },
                                    set: { if $0 == nil { running.removeFailure = nil } }))
@@ -105,10 +115,24 @@ struct HostsView: View {
         }
         .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
-            Button("Remove Host", role: .destructive) { if let host = removing { model.remove(host.id) } }
+            Button("Remove Host", role: .destructive) { if let host = removing { Self.remove(host, from: model) } }
         } message: {
-            Text("It is removed on all your devices. Shells running there keep running.")
+            Text(removing.map { Self.removalNote($0, model: model) } ?? "")
         }
+    }
+
+    /// Removes a host; a cloud's is kept from being listed again.
+    static func remove(_ host: SavedHost, from model: ConnectModel) {
+        if host.cloud != nil { model.removeFromCloud(host.id) } else { model.remove(host.id) }
+    }
+
+    /// What removing `host` does, as its confirmation says.
+    static func removalNote(_ host: SavedHost, model: ConnectModel) -> String {
+        guard let origin = host.cloud, let cloud = model.book.cloud(origin.inventory) else {
+            return "It is removed on all your devices. Shells running there keep running."
+        }
+        return "It is removed on all your devices and not listed from \(cloud.name) again. Nothing changes in "
+            + "\(cloud.provider.name)."
     }
 
     /// The hosts: search, Running, groups, the book's hosts and ~/.ssh/config's.
@@ -144,11 +168,14 @@ struct HostsView: View {
         HStack(spacing: 10) {
             SDSearchField(prompt: ConnectModel.needsUser ? "Search hosts, or type user@host"
                           : "Search hosts, or type user@host or a ~/.ssh/config name", text: $search, height: 38)
-            Button { editing = HostEditorItem(host: SavedHost(), isNew: true) } label: {
-                Label("New Host", systemImage: "plus")
-            }
-            .buttonStyle(SDButtonStyle(kind: .primary, height: 38))
+            newHostButton
         }
+    }
+
+    private var newHostButton: some View {
+        NewHostButton(newHost: { editing = HostEditorItem(host: SavedHost(), isNew: true) },
+                      newGroup: { editingGroup = GroupEditorItem(group: HostGroup(name: ""), isNew: true) },
+                      choose: { source = $0 })
     }
 
     /// The search text as a host to connect to, when it names one that is not in the book.
@@ -273,9 +300,10 @@ struct HostsView: View {
     private func groupCard(_ group: HostGroup) -> some View {
         let count = model.book.hosts(in: group.id).count
         let target = dropTarget == group.id
+        let cloud = model.book.cloud(ofGroup: group.id)
         return Button { openGroup = group.id } label: {
             HStack(spacing: 11) {
-                GroupTile(colour: group.colour)
+                GroupTile(colour: group.colour, provider: cloud?.provider)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(group.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     Text(target ? "Move here" : groupNote(group, count: count))
@@ -296,7 +324,12 @@ struct HostsView: View {
     private func groupNote(_ group: HostGroup, count: Int) -> String {
         let hosts = count == 1 ? "1 host" : "\(count) hosts"
         let jump = group.jump.trimmingCharacters(in: .whitespaces)
-        return jump.isEmpty ? hosts : "\(count) · via \(jump)"
+        let note = jump.isEmpty ? hosts : "\(count) · via \(jump)"
+        guard let cloud = model.book.cloud(ofGroup: group.id) else { return note }
+        let status = model.clouds.status[cloud.id]
+        if status?.listing == true { return "\(cloud.provider.name) · listing…" }
+        if status?.error != nil { return "\(cloud.provider.name) · could not list" }
+        return "\(cloud.provider.name) · \(note)"
     }
 
     private func moveHosts(_ ids: [String], to group: UUID?) -> Bool {
@@ -325,16 +358,24 @@ struct HostsView: View {
                 .accessibilityIdentifier("hosts.group.back")
                 Spacer()
             }
+            let cloud = model.book.cloud(ofGroup: group.id)
             HStack(spacing: 14) {
-                GroupTile(colour: group.colour, size: 40)
+                GroupTile(colour: group.colour, size: 40, provider: cloud?.provider)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(group.name).font(.system(size: 22, weight: .bold))
                     Text(groupNote(group, count: hosts.count)).font(.system(size: 12.5)).foregroundStyle(SD.sub)
                 }
                 Spacer()
-                Button("Edit Group…") { editingGroup = GroupEditorItem(group: group, isNew: false) }
-                    .buttonStyle(.sdSecondary)
+                if let cloud {
+                    CloudRefreshButton(clouds: model.clouds, cloud: cloud)
+                    Button("Edit \(cloud.provider.name)…") { source = .cloud(cloud.provider, cloud) }
+                        .buttonStyle(.sdSecondary)
+                } else {
+                    Button("Edit Group…") { editingGroup = GroupEditorItem(group: group, isNew: false) }
+                        .buttonStyle(.sdSecondary)
+                }
             }
+            if let cloud { CloudStatusLine(clouds: model.clouds, cloud: cloud) }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
                 ForEach(hosts) { host in hostCard(host) }
                 Text("Drag hosts here")
@@ -361,8 +402,8 @@ struct HostsView: View {
 
     private var filteredConfigHosts: [SCConfigHost] {
         let text = search.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !text.isEmpty else { return model.configHosts }
-        return model.configHosts.filter {
+        guard !text.isEmpty else { return model.configHostsApart }
+        return model.configHostsApart.filter {
             $0.alias.lowercased().contains(text) || $0.hostName.lowercased().contains(text)
         }
     }
@@ -485,8 +526,7 @@ struct HostsView: View {
             Text("\(AppName.shown) opens shells on your servers, NAS and routers over SSH. Where it may keep them, shells keep "
                  + "running when you leave and come back with their screen.")
                 .font(.system(size: 14)).foregroundStyle(SD.sub).multilineTextAlignment(.center)
-            Button { editing = HostEditorItem(host: SavedHost(), isNew: true) } label: { Label("New Host", systemImage: "plus") }
-                .buttonStyle(SDButtonStyle(kind: .primary, height: 38))
+            newHostButton
             Text("Hosts you add on your other devices arrive here through iCloud.")
                 .font(.system(size: 12)).foregroundStyle(SD.faint)
         }
