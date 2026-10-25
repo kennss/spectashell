@@ -174,7 +174,7 @@ private struct HostsContent: View {
             KnownHostsView(session: context.session, connect: context.connect, sync: context.sync,
                            records: context.records, search: $state.search)
         case .history:
-            HistoryView(history: context.history, search: $state.search,
+            HistoryView(history: context.history, connect: context.connect, search: $state.search,
                         paneInUse: context.paneInUse) { command, pane in
                 context.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
                 context.showPane(pane)

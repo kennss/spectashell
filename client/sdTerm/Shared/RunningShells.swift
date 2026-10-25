@@ -62,6 +62,11 @@ struct RunningShell: Identifiable {
     let hostBoot: String
     /// The host's tile.
     let look: TileLook
+    /// Its program draws its whole screen (the alternate screen: Claude Code, an editor, top), so its last lines are a
+    /// piece of that interface; the card shows the title it set instead (a review of 2026-10-25: Claude Code's card
+    /// showed the borders of its input box).
+    var fullScreen = false
+    var screenTitle = ""
 
     var isOpenHere: Bool { handle != nil }
     /// Whether its screen's last lines are known: a pane's here, a keeper's elsewhere (a keeper from before
@@ -242,7 +247,7 @@ final class RunningShells {
         return RunningShell(id: handle.keeperID, name: program.isEmpty ? "shell" : program, host: name,
                             folder: handle.tilde(folder), state: state, preview: Self.lastLines(handle.model),
                             handle: handle, destination: handle.destination, kept: nil, hostBoot: handle.hostBoot,
-                            look: look)
+                            look: look, fullScreen: handle.model.alternateScreen, screenTitle: handle.title)
     }
 
     private func elsewhere(_ kept: TKKeptTerminal, destination: SCDestination?, boot: String, home: String,
@@ -262,7 +267,8 @@ final class RunningShells {
         let (name, look) = place(destination)
         return RunningShell(id: kept.keeperID, name: program.isEmpty ? "shell" : program, host: name,
                             folder: TerminalHandle.tilde(kept.workingDirectory, home: home), state: state, preview: kept.preview, handle: nil,
-                            destination: destination, kept: kept, hostBoot: boot, look: look)
+                            destination: destination, kept: kept, hostBoot: boot, look: look, fullScreen: kept.fullScreen,
+                            screenTitle: kept.screenTitle)
     }
 
     /// The host's name and tile: a saved host's name, else the name or address it was reached by (an alias of

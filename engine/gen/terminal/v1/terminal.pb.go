@@ -965,7 +965,12 @@ type KeptTerminal struct {
 	Preview []string `protobuf:"bytes,12,rep,name=preview,proto3" json:"preview,omitempty"`
 	// Which device holds it (held_by names it), told apart from others of the same name; empty from
 	// a client before 2026-10-25.
-	HeldById      string `protobuf:"bytes,13,opt,name=held_by_id,json=heldById,proto3" json:"held_by_id,omitempty"`
+	HeldById string `protobuf:"bytes,13,opt,name=held_by_id,json=heldById,proto3" json:"held_by_id,omitempty"`
+	// Its program draws its whole screen (the alternate screen), so preview is a piece of that
+	// interface, and the title the program set (KEEPER.md §4, `full_screen`, `screen_title`); false
+	// and empty from a keeper before 2026-10-25.
+	FullScreen    bool   `protobuf:"varint,14,opt,name=full_screen,json=fullScreen,proto3" json:"full_screen,omitempty"`
+	ScreenTitle   string `protobuf:"bytes,15,opt,name=screen_title,json=screenTitle,proto3" json:"screen_title,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1087,6 +1092,20 @@ func (x *KeptTerminal) GetPreview() []string {
 func (x *KeptTerminal) GetHeldById() string {
 	if x != nil {
 		return x.HeldById
+	}
+	return ""
+}
+
+func (x *KeptTerminal) GetFullScreen() bool {
+	if x != nil {
+		return x.FullScreen
+	}
+	return false
+}
+
+func (x *KeptTerminal) GetScreenTitle() string {
+	if x != nil {
+		return x.ScreenTitle
 	}
 	return ""
 }
@@ -3291,7 +3310,7 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\btriggers\x18\x02 \x03(\v2\x1c.terminal.v1.TerminalTriggerR\btriggers\"7\n" +
 	"\x11TerminalTriggered\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04line\x18\x02 \x01(\tR\x04line\"\x8c\x03\n" +
+	"\x04line\x18\x02 \x01(\tR\x04line\"\xd0\x03\n" +
 	"\fKeptTerminal\x12\x1b\n" +
 	"\tkeeper_id\x18\x01 \x01(\tR\bkeeperId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12+\n" +
@@ -3308,7 +3327,10 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"exitSignal\x12\x18\n" +
 	"\apreview\x18\f \x03(\tR\apreview\x12\x1c\n" +
 	"\n" +
-	"held_by_id\x18\r \x01(\tR\bheldById\"Z\n" +
+	"held_by_id\x18\r \x01(\tR\bheldById\x12\x1f\n" +
+	"\vfull_screen\x18\x0e \x01(\bR\n" +
+	"fullScreen\x12!\n" +
+	"\fscreen_title\x18\x0f \x01(\tR\vscreenTitle\"Z\n" +
 	"\rTerminalWrite\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x12\n" +

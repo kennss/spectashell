@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  A row dropped on another goes just before it, into its group; dropped on a section's foot, it goes to that group's
 //  end (SnippetBook.move). While a search is typed the library is filtered and not reordered. The editor opens as a
@@ -125,10 +125,7 @@ struct SnippetsView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Snippets").font(.system(size: 22, weight: .bold))
-                Text(countText).font(.system(size: 12.5)).foregroundStyle(SD.sub)
-            }
+            PageHeading(title: "Snippets", subtitle: countText)
             Spacer(minLength: 12)
             if showsHeaderSearch {
                 SDSearchField(prompt: "Search snippets", text: $search, height: 34).frame(width: 240)

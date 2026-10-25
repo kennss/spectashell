@@ -123,7 +123,9 @@ enum MacChrome {
         sizedByTheWindow(content)
         if let inspector { sizedByTheWindow(inspector) }
         let side = NSSplitViewItem(sidebarWithViewController: sideHost)
-        side.minimumThickness = 200
+        // The handoff's width (README "Sidebar": 220 pt on the Mac): at 200 a scroller's room wrapped "Port Forwarding"
+        // and cut the sync line ("Synced 58 sec. a…", 2026-10-25).
+        side.minimumThickness = 220
         side.maximumThickness = 280
         side.preferredThicknessFraction = 0.17
         side.canCollapse = true

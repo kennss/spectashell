@@ -119,6 +119,11 @@ message KeptTerminal {
   // Which device holds it (held_by names it), told apart from others of the same name; empty from
   // a client before 2026-10-25.
   string held_by_id = 13;
+  // Its program draws its whole screen (the alternate screen), so preview is a piece of that
+  // interface, and the title the program set (KEEPER.md §4, `full_screen`, `screen_title`); false
+  // and empty from a keeper before 2026-10-25.
+  bool full_screen = 14;
+  string screen_title = 15;
 }
 
 // Write bytes to the program's input as if typed (app -> session), e.g. a "Run" button.

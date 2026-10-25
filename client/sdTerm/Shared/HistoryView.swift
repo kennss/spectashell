@@ -7,11 +7,16 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  The commands are CommandHistory's: shell integration's, kept on this device only for 30 days (DESIGN.md §6). Run
 //  Again sends the command to the pane in use as the snippets do (one paste, then Return) and brings that pane to the
 //  front; with no pane in use it is off.
+//
+//  A command's host is its saved host when it has one, by its id, under that host's name now (a host renamed keeps its
+//  commands together); a command recorded by the place it was written as before (an alias of ~/.ssh/config, an
+//  address) is matched to the saved host that place goes to, so one machine is one chip (2026-10-25: "CalidaLab" and
+//  "calidalab" were two). Failed is another kind of filter than the hosts, set apart after them.
 //
 //  On the iPhone (a compact width) the page is pushed from Settings: the navigation bar holds its title, search and
 //  Clear History…; the filter chips head an inset grouped list of the days; tapping a command offers Run Again and
@@ -22,6 +27,8 @@ import SwiftUI
 
 struct HistoryView: View {
     let history: CommandHistory
+    /// The book, for each command's saved host.
+    let connect: ConnectModel
     @Binding var search: String
     var showsHeaderSearch = true
     /// The pane a command runs again in: the window's pane in use; nil when there is none.
@@ -38,7 +45,16 @@ struct HistoryView: View {
 
     enum Filter: Hashable {
         case all, failed
+        /// A host by its key (`place(of:)`).
         case host(String)
+    }
+
+    /// Where a command ran, as History groups it: a key — the saved host's id, else the place as written — and the name
+    /// shown.
+    private func place(of record: CommandRecord) -> (key: String, name: String) {
+        let saved = record.hostID.flatMap { connect.book[$0] } ?? connect.savedHost(written: record.host)
+        if let saved { return ("id:" + saved.id.uuidString, saved.title) }
+        return ("place:" + record.host, record.host)
     }
 
     private static let subtitle = "Commands run in every shell, from shell integration"
@@ -79,10 +95,7 @@ struct HistoryView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("History").font(.system(size: 22, weight: .bold))
-                Text(Self.subtitle).font(.system(size: 12.5)).foregroundStyle(SD.sub)
-            }
+            PageHeading(title: "History", subtitle: Self.subtitle)
             Spacer(minLength: 12)
             if showsHeaderSearch {
                 SDSearchField(prompt: "Search commands", text: $search, height: 34).frame(width: 240)
@@ -99,16 +112,18 @@ struct HistoryView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 chip("All hosts", .all)
-                ForEach(hosts, id: \.self) { chip($0, .host($0)) }
+                ForEach(hosts, id: \.key) { chip($0.name, .host($0.key)) }
+                // How a command ended is another kind of filter than where it ran.
+                Rectangle().fill(SD.sep).frame(width: 1, height: 18).padding(.horizontal, 4)
                 chip("Failed", .failed)
             }
         }
     }
 
-    /// The hosts commands ran on, most recent first.
-    private var hosts: [String] {
+    /// The hosts commands ran on, most recent first, each once.
+    private var hosts: [(key: String, name: String)] {
         var seen: Set<String> = []
-        return history.records.reversed().compactMap { seen.insert($0.host).inserted ? $0.host : nil }
+        return history.records.reversed().map(place(of:)).filter { seen.insert($0.key).inserted }
     }
 
     private func chip(_ title: String, _ value: Filter) -> some View {
@@ -130,7 +145,7 @@ struct HistoryView: View {
             switch filter {
             case .all: break
             case .failed: if !record.failed { return false }
-            case .host(let host): if record.host != host { return false }
+            case .host(let key): if place(of: record).key != key { return false }
             }
             return query.isEmpty || record.command.localizedCaseInsensitiveContains(query)
                 || record.folder.localizedCaseInsensitiveContains(query)
@@ -188,7 +203,7 @@ struct HistoryView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(record.command).font(.system(size: 13.5, design: .monospaced)).lineLimit(open ? nil : 1)
                             .truncationMode(.tail)
-                        Text([record.host, record.folder].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text([place(of: record).name, record.folder].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.system(size: 11.5)).foregroundStyle(SD.sub).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -299,7 +314,7 @@ struct HistoryView: View {
 
     /// A command: its mark, the command on up to two lines, and where, how long and when under it.
     private func compactRow(_ record: CommandRecord) -> some View {
-        let place = [record.host, record.folder].filter { !$0.isEmpty }.joined(separator: " · ")
+        let whereRan = [place(of: record).name, record.folder].filter { !$0.isEmpty }.joined(separator: " · ")
         return Button { chosen = record } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(record.failed ? "✗" : "✓").font(.system(size: 12, weight: .bold))
@@ -309,8 +324,8 @@ struct HistoryView: View {
                         .lineLimit(2).truncationMode(.tail)
                     // Where it ran gives way to how long and when, which stay whole.
                     HStack(spacing: 0) {
-                        if !place.isEmpty {
-                            Text(place).lineLimit(1).truncationMode(.middle)
+                        if !whereRan.isEmpty {
+                            Text(whereRan).lineLimit(1).truncationMode(.middle)
                             Text(" · ")
                         }
                         Text([record.durationMs.map(Self.duration),

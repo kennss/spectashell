@@ -184,6 +184,23 @@ func TestADescriptionCarriesTheScreensLastLines(t *testing.T) {
 	waitFor(t, "the keeper to end", func() bool { return len(List(dir)) == 0 })
 }
 
+// A program drawing its whole screen (the alternate screen) is said to, with the title it set: its last lines are a
+// piece of its interface, which a device shows by that title instead.
+func TestADescriptionSaysAFullScreenProgramAndItsTitle(t *testing.T) {
+	dir := shortDir(t)
+	c := startKeeper(t, dir, "f1", []string{"/bin/sh"})
+	r := record(c)
+	r.wait(t, "the replay", func(_ string, replayEnd int, _ *Exit) bool { return replayEnd >= 0 })
+	_ = c.Input([]byte("printf '\\033]2;Review the panes\\007\\033[?1049h+--+\\n| > |\\n'; sleep 30\n"))
+	var found []Description
+	waitFor(t, "the full screen", func() bool {
+		found = List(dir)
+		return len(found) == 1 && found[0].FullScreen && found[0].ScreenTitle == "Review the panes"
+	})
+	c.Hangup()
+	waitFor(t, "the keeper to end", func() bool { return len(List(dir)) == 0 })
+}
+
 // A keeper hung up while its program runs leaves no description: the program's end, which the hangup brings, wrote it
 // back after the keeper removed it (2026-10-25: six keepers left six descriptions).
 func TestAHungUpKeeperLeavesNoDescription(t *testing.T) {

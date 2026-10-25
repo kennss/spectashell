@@ -748,6 +748,13 @@ public nonisolated struct TKKeptTerminal: Sendable {
   /// a client before 2026-10-25.
   public var heldByID: String = String()
 
+  /// Its program draws its whole screen (the alternate screen), so preview is a piece of that
+  /// interface, and the title the program set (KEEPER.md §4, `full_screen`, `screen_title`); false
+  /// and empty from a keeper before 2026-10-25.
+  public var fullScreen: Bool = false
+
+  public var screenTitle: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1908,7 +1915,7 @@ nonisolated extension TKTerminalTriggered: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".KeptTerminal"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0\u{1}preview\0\u{3}held_by_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0\u{1}preview\0\u{3}held_by_id\0\u{3}full_screen\0\u{3}screen_title\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1929,6 +1936,8 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 11: try { try decoder.decodeSingularStringField(value: &self.exitSignal) }()
       case 12: try { try decoder.decodeRepeatedStringField(value: &self.preview) }()
       case 13: try { try decoder.decodeSingularStringField(value: &self.heldByID) }()
+      case 14: try { try decoder.decodeSingularBoolField(value: &self.fullScreen) }()
+      case 15: try { try decoder.decodeSingularStringField(value: &self.screenTitle) }()
       default: break
       }
     }
@@ -1974,6 +1983,12 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.heldByID.isEmpty {
       try visitor.visitSingularStringField(value: self.heldByID, fieldNumber: 13)
     }
+    if self.fullScreen != false {
+      try visitor.visitSingularBoolField(value: self.fullScreen, fieldNumber: 14)
+    }
+    if !self.screenTitle.isEmpty {
+      try visitor.visitSingularStringField(value: self.screenTitle, fieldNumber: 15)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1991,6 +2006,8 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.exitSignal != rhs.exitSignal {return false}
     if lhs.preview != rhs.preview {return false}
     if lhs.heldByID != rhs.heldByID {return false}
+    if lhs.fullScreen != rhs.fullScreen {return false}
+    if lhs.screenTitle != rhs.screenTitle {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

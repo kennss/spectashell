@@ -203,7 +203,7 @@ private struct WindowContent: View {
                     KnownHostsView(session: app.session, connect: app.connect, sync: app.sync, records: app.keyRecords,
                                    search: $search)
                 case .history:
-                    HistoryView(history: app.history, search: $search, paneInUse: { model.focused }) { command, pane in
+                    HistoryView(history: app.history, connect: app.connect, search: $search, paneInUse: { model.focused }) { command, pane in
                         app.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
                         model.show(pane)
                     }

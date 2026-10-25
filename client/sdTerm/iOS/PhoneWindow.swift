@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  The window is the iPad's (WindowModel), shown another way: WindowView keeps the dialogs, the pickers, connecting and
 //  everything the panes ask, and hands this layout what it needs (PhoneWindowActions). The terminal is drawn over the
@@ -143,7 +143,7 @@ struct PhoneWindow<Menu: View>: View {
         case .forwarding:
             PortForwardingView(forwards: app.forwards, connect: app.connect)
         case .history:
-            HistoryView(history: app.history, search: $historySearch, paneInUse: { model.focused }) { command, pane in
+            HistoryView(history: app.history, connect: app.connect, search: $historySearch, paneInUse: { model.focused }) { command, pane in
                 app.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
                 model.show(pane)
             }

@@ -107,6 +107,10 @@ struct FilesTable: NSViewRepresentable {
         scroll.borderType = .noBorder
         scroll.drawsBackground = true
         scroll.backgroundColor = NSColor(SD.card)
+        // Its width tells which columns fit (FilesColumns.columns(fitting:gap:)).
+        scroll.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(coordinator, selector: #selector(FilesTableCoordinator.widthChanged(_:)),
+                                               name: NSView.frameDidChangeNotification, object: scroll.contentView)
         return scroll
     }
 
@@ -296,6 +300,31 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
     /// The columns are being replaced: the table shows no rows meanwhile (setColumns).
     private var replacingColumns = false
     private var typeSelect = TypeSelectRun()
+    /// Each column's kind, by its identifier.
+    private var kinds: [String: FilesColumns.Column.Kind] = [:]
+
+    /// The table's width changed (a pane, a window resized): the columns that do not fit hide.
+    @objc func widthChanged(_ note: Notification) {
+        guard let clip = note.object as? NSView else { return }
+        fit(to: clip.bounds.width)
+    }
+
+    /// Shows the columns that fit `width`, the others hidden, the name keeping at least FilesColumns.nameMinimum (two
+    /// panes left the Mac's names cut, "Calida...Brain", 2026-10-25).
+    private func fit(to width: CGFloat) {
+        guard let table, let columns = shownColumns, width > 0 else { return }
+        let shown = Set(columns.columns(fitting: width - 16, gap: table.intercellSpacing.width).map(\.kind))
+        var changed = false
+        for column in table.tableColumns {
+            guard let kind = kinds[column.identifier.rawValue] else { continue }
+            let hidden = !shown.contains(kind)
+            if column.isHidden != hidden {
+                column.isHidden = hidden
+                changed = true
+            }
+        }
+        if changed { table.sizeToFit() }
+    }
 
     // MARK: Applying the view's state
 
@@ -340,8 +369,10 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
             table.reloadData()
         }
         for column in table.tableColumns { table.removeTableColumn(column) }
+        kinds = [:]
         for (index, column) in columns.columns.enumerated() {
             let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(Self.id(of: column, index)))
+            kinds[tableColumn.identifier.rawValue] = column.kind
             tableColumn.title = column.title
             tableColumn.headerCell.attributedStringValue = NSAttributedString(string: column.title, attributes: [
                 .font: NSFont.systemFont(ofSize: 11.5), .foregroundColor: NSColor(SD.faint),
@@ -362,6 +393,7 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
         // The name takes the room the others leave, as the Finder's does.
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.sizeToFit()
+        if let clip = table.enclosingScrollView?.contentView { fit(to: clip.bounds.width) }
     }
 
     /// A column's identifier: its sort's name when it sorts (what the sort descriptors name), else its kind's.

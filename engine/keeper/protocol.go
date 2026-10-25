@@ -134,6 +134,12 @@ type Description struct {
 	// output (sdTerm, added 2026-10-25; absent from earlier keepers): what a device that has not
 	// opened the shell shows of it.
 	Preview []string `json:"preview,omitempty"`
+	// FullScreen says the program draws its whole screen (the alternate screen: an editor, top, an
+	// agent's interface), so Preview is a piece of that interface rather than output; ScreenTitle
+	// is the title the program set (OSC 0 or 2: Claude Code's names its task). Both sdTerm's,
+	// added 2026-10-25; absent from earlier keepers.
+	FullScreen  bool   `json:"full_screen,omitempty"`
+	ScreenTitle string `json:"screen_title,omitempty"`
 }
 
 // Info is what runs in the shell, as the keeper reads it beside it (Docs/DESIGN.md §5.3; the

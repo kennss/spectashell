@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  Running forwards are ForwardsModel's; saved ones are the host book's, synced with their hosts (DESIGN.md §5.7). A
 //  forward is made from the Info panel's ports and the status line's too; New Forward here saves one for a host of the
@@ -105,10 +105,7 @@ struct PortForwardingView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Port Forwarding").font(.system(size: 22, weight: .bold))
-                Text("Ports on your hosts, opened on this device").font(.system(size: 12.5)).foregroundStyle(SD.sub)
-            }
+            PageHeading(title: "Port Forwarding", subtitle: "Ports on your hosts, opened on this device")
             Spacer(minLength: 12)
             if showsHeaderButton {
                 Button(action: newForward) { Label("New Forward", systemImage: "plus") }

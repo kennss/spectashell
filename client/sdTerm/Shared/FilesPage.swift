@@ -72,6 +72,9 @@ struct FilesPage: View {
             .simultaneousGesture(TapGesture().onEnded { focus(right) })
             .onChange(of: model.path) { focus(right) }
             .onChange(of: model.selection) { if !model.selection.isEmpty { focus(right) } }
+            // A container of its own: an identifier on a view that is not an element is given to each element in it,
+            // over their own ("files.split" was read as "files.pane.left", 2026-10-25).
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier(right ? "files.pane.right" : "files.pane.left")
     }
 

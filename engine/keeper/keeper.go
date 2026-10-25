@@ -140,6 +140,8 @@ type keeper struct {
 	ending     bool           // finish began: the description is not written again
 	drawn      bool           // the screen read output since the preview was last taken
 	preview    []string       // the preview last described
+	fullScreen bool           // the alternate screen was on when the preview was taken
+	title      string         // the title the program had set then
 	fed        int
 	sizes      []sizeMark // the size in effect from each offset of kept on; the first is at 0
 	conn       net.Conn
@@ -281,8 +283,9 @@ func (k *keeper) writePreviews() {
 		k.out.Lock()
 		if k.drawn {
 			k.drawn = false
-			if lines := lastLines(k.screen, previewLines); !slices.Equal(lines, k.preview) {
-				k.preview = lines
+			lines, full, title := lastLines(k.screen, previewLines), k.screen.AltScreen(), k.screen.Title()
+			if !slices.Equal(lines, k.preview) || full != k.fullScreen || title != k.title {
+				k.preview, k.fullScreen, k.title = lines, full, title
 				k.describe()
 			}
 		}
@@ -706,7 +709,7 @@ func (k *keeper) describe() {
 	}
 	d := Description{Version: Version, KeeperID: k.cfg.KeeperID, KeeperPID: os.Getpid(), PID: k.cmd.Process.Pid,
 		Started: k.started.Unix(), Meta: k.meta, Exited: k.exit != nil, Build: k.cfg.Build, Attached: k.conn != nil,
-		Exit: k.exit, Preview: k.preview}
+		Exit: k.exit, Preview: k.preview, FullScreen: k.fullScreen, ScreenTitle: k.title}
 	b, err := json.Marshal(d)
 	if err != nil {
 		return

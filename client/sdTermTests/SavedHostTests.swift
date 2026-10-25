@@ -1,0 +1,91 @@
+//
+//  @file        SavedHostTests.swift
+//  @description Which saved host a connection goes to (ConnectModel.savedHost): by its address, user and port, and by
+//               an alias of ~/.ssh/config that goes to the same machine — `ssh calidalab` is the book's CalidaLab at
+//               203.0.113.10 — with the connection's own user and port before the alias'; and by a place as History
+//               wrote it ("calidalab", "root@203.0.113.10:2222"); and Known Hosts and Keys showing each thing once.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-25
+//  @lastUpdated 2026-10-25
+//
+
+import Foundation
+import Hosts
+import SDCoreBridge
+import Testing
+@testable import sdTerm
+
+@MainActor
+struct SavedHostTests {
+    private func model() -> (ConnectModel, SavedHost) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json")
+        let connect = ConnectModel(store: HostBookStore(url: url))
+        let host = SavedHost(label: "CalidaLab", address: "203.0.113.10", user: "root")
+        connect.importHosts([host], into: nil)
+        connect.configHosts = [SCConfigHost.with {
+            $0.alias = "calidalab"
+            $0.aliases = ["cl"]
+            $0.hostName = "203.0.113.10"
+            $0.user = "root"
+        }]
+        return (connect, host)
+    }
+
+    @Test func anAliasOfTheSSHConfigIsTheSavedHostItGoesTo() {
+        let (connect, host) = model()
+        #expect(connect.savedHost(SCDestination.with { $0.host = "203.0.113.10"; $0.user = "root" })?.id == host.id)
+        #expect(connect.savedHost(SCDestination.with { $0.host = "calidalab" })?.id == host.id, "the alias goes there")
+        #expect(connect.savedHost(SCDestination.with { $0.host = "cl" })?.id == host.id, "and its other names")
+        #expect(connect.savedHost(SCDestination.with { $0.host = "calidalab"; $0.user = "deploy" }) == nil,
+                "another user is another login")
+        #expect(connect.savedHost(SCDestination.with { $0.host = "calidalab"; $0.port = 2222 }) == nil,
+                "another port is another server")
+        #expect(connect.savedHost(SCDestination.with { $0.host = "nas" }) == nil)
+    }
+
+    @Test func aPlaceAsHistoryWroteItIsTheSavedHostItGoesTo() {
+        let (connect, host) = model()
+        #expect(connect.savedHost(written: "calidalab")?.id == host.id)
+        #expect(connect.savedHost(written: "root@203.0.113.10")?.id == host.id)
+        #expect(connect.savedHost(written: "root@203.0.113.10:2222") == nil)
+        #expect(connect.savedHost(written: "this Mac") == nil && connect.savedHost(written: "") == nil)
+    }
+}
+
+/// Known Hosts and Keys show each thing once (a review of 2026-10-25): a trusted key with the book's hosts it is for, the
+/// user's known_hosts by host, a key in ~/.ssh and the agent as one.
+@MainActor
+struct KeyListsTests {
+    @Test func aTrustedKeyNamesTheBooksHostsItIsFor() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json")
+        let connect = ConnectModel(store: HostBookStore(url: url))
+        connect.importHosts([SavedHost(label: "GPU Box", address: "100.64.0.20", user: "kennt"),
+                             SavedHost(label: "NAS admin", address: "nas.local", user: "admin", port: 2222)], into: nil)
+        connect.configHosts = [SCConfigHost.with { $0.alias = "gpu"; $0.hostName = "100.64.0.20" }]
+        #expect(connect.savedHosts(knownAs: "100.64.0.20").map(\.title) == ["GPU Box"])
+        #expect(connect.savedHosts(knownAs: "gpu").map(\.title) == ["GPU Box"], "an alias as known_hosts may name it")
+        #expect(connect.savedHosts(knownAs: "[nas.local]:2222").map(\.title) == ["NAS admin"])
+        #expect(connect.savedHosts(knownAs: "nas.local").isEmpty, "port 22 is another server")
+    }
+
+    @Test func knownHostsLinesAreOneEntryPerHost() {
+        func line(_ hosts: String, _ algorithm: String) -> SCKnownHostEntry {
+            SCKnownHostEntry.with { $0.hosts = hosts; $0.algorithm = algorithm; $0.fingerprint = "SHA256:" + algorithm }
+        }
+        let grouped = KnownHostsView.byHost([line("gpu", "ssh-ed25519"), line("nas", "ssh-rsa"), line("gpu", "ssh-rsa"),
+                                             line("|1|a=|b=", "ssh-rsa"), line("|1|a=|b=", "ssh-ed25519")])
+        #expect(grouped.map(\.hosts) == ["gpu", "nas", "|1|a=|b=", "|1|a=|b="], "hashed lines stay apart")
+        #expect(grouped[0].lines.map(\.algorithm) == ["ssh-ed25519", "ssh-rsa"])
+    }
+
+    @Test func aKeyInTheFolderAndTheAgentIsOneRow() {
+        func key(_ path: String, _ fingerprint: String) -> SCLocalKey {
+            SCLocalKey.with { $0.path = path; $0.fingerprint = fingerprint }
+        }
+        let merged = KeysView.merged(files: [key("~/.ssh/id_ed25519.pub", "SHA256:a")],
+                                     agent: [key("", "SHA256:a"), key("", "SHA256:b")])
+        #expect(merged.map(\.places) == [["~/.ssh", "agent"], ["agent"]])
+        #expect(merged[0].key.path == "~/.ssh/id_ed25519.pub", "the file names it")
+    }
+}

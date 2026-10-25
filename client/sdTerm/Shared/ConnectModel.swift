@@ -348,12 +348,59 @@ final class ConnectModel {
         }
     }
 
-    /// The saved host `destination` goes to, if it is one.
+    /// The saved host `destination` goes to, if it is one: the host it names, or, when it names a host of
+    /// ~/.ssh/config by its alias, the saved host that alias goes to (its HostName, User and Port, the destination's own
+    /// user and port before them). Without the alias, `ssh calidalab` was another host than the book's CalidaLab at
+    /// 203.0.113.10: its commands, tab and system were kept apart (2026-10-25).
     func savedHost(_ destination: SCDestination) -> SavedHost? {
-        book.hosts.first { host in
+        if let host = book.hosts.first(where: { host in
             host.address.trimmingCharacters(in: .whitespaces) == destination.host
                 && host.user.trimmingCharacters(in: .whitespaces) == destination.user && UInt32(host.port) == destination.port
+        }) {
+            return host
         }
+        guard !destination.host.isEmpty, let config = configHosts.first(where: {
+            $0.alias == destination.host || $0.aliases.contains(destination.host)
+        }) else { return nil }
+        var host = Self.importable(config)
+        if !destination.user.isEmpty { host.user = destination.user }
+        if destination.port != 0 { host.port = Int(destination.port) }
+        return bookHost(like: host)
+    }
+
+    /// The book's hosts a host key is trusted for, by the name known_hosts gives it ("203.0.113.10", "[nas]:2222"):
+    /// those going to that address and port, whatever their user; an alias of ~/.ssh/config is read as where it goes.
+    func savedHosts(knownAs name: String) -> [SavedHost] {
+        var address = name
+        var port = 22
+        if name.hasPrefix("["), let close = name.firstIndex(of: "]") {
+            address = String(name[name.index(after: name.startIndex)..<close])
+            port = Int(name[close...].dropFirst(2)) ?? 22
+        }
+        address = address.lowercased()
+        if let config = configHosts.first(where: { $0.alias.lowercased() == address }), !config.hostName.isEmpty {
+            address = config.hostName.lowercased()
+        }
+        return book.hosts.filter {
+            $0.address.trimmingCharacters(in: .whitespaces).lowercased() == address && ($0.port == 0 ? 22 : $0.port) == port
+        }
+    }
+
+    /// The saved host a place written as History keeps it names ("calidalab", "root@203.0.113.10:2222"), if any.
+    func savedHost(written place: String) -> SavedHost? {
+        var rest = place.trimmingCharacters(in: .whitespaces)
+        var user = ""
+        if let at = rest.lastIndex(of: "@") {
+            user = String(rest[..<at])
+            rest = String(rest[rest.index(after: at)...])
+        }
+        var port: UInt32 = 0
+        if let colon = rest.lastIndex(of: ":"), let number = UInt32(rest[rest.index(after: colon)...]), !rest.contains("]") {
+            port = number
+            rest = String(rest[..<colon])
+        }
+        guard !rest.isEmpty else { return nil }
+        return savedHost(SCDestination.with { $0.host = rest; $0.user = user; $0.port = port })
     }
 
     /// What a host was seen to be on connecting to it (its system and platform): a saved host's kind follows when left

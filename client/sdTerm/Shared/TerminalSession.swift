@@ -95,6 +95,9 @@ final class TerminalHandle: Identifiable {
     /// Files going to or coming from the pane's host now, and those that failed until the user dismisses them
     /// (HostFiles.swift).
     var transfers: [FileTransfer] = []
+    /// A command the shell did not find, typed with the Korean input on, and the keys it was meant as ("ㅣㄴ", "ls"),
+    /// which the pane offers to run (HangulKeys); nil after the next command or once answered.
+    var typedInKorean: (typed: String, meant: String)?
 
     /// Whether the shell is on a host.
     var isRemote: Bool { destination != nil }
@@ -1099,6 +1102,8 @@ final class TerminalSession {
         case .commandFinished(let command):
             attention?.commandFinished(command, in: handle)
             onCommandFinished?(command, handle)
+            handle.typedInKorean = HangulKeys.suggestion(for: command.command, exitCode: command.exitCode)
+                .map { (command.command, $0) }
         case .info(let info):
             handle.info = info
         case .triggered(let triggered):

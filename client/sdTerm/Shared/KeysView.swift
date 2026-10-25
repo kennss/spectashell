@@ -55,11 +55,7 @@ struct KeysView: View {
     private var regular: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Keys").font(.system(size: 22, weight: .bold))
-                    Text(Self.subtitle).font(.system(size: 12.5))
-                        .foregroundStyle(SD.sub)
-                }
+                PageHeading(title: "Keys", subtitle: Self.subtitle)
                 if let identity {
                     deviceCard(identity)
                     if let listing = session.listingIdentity { listingCard(listing) }
@@ -340,7 +336,7 @@ struct KeysView: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "In ~/.ssh and the SSH agent", note: "used by \(AppName.shown), owned by you")
             if let folder {
-                let keys = folder.keys.map { ($0, "~/.ssh") } + folder.agentKeys.map { ($0, "agent") }
+                let keys = Self.merged(files: folder.keys, agent: folder.agentKeys)
                 if keys.isEmpty {
                     Text("No keys in ~/.ssh or the SSH agent.").font(.system(size: 12.5)).foregroundStyle(SD.faint)
                         .padding(14)
@@ -348,7 +344,7 @@ struct KeysView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(keys.enumerated()), id: \.offset) { index, item in
                             if index > 0 { Rectangle().fill(SD.sep).frame(height: 0.5) }
-                            userKeyRow(item.0, place: item.1)
+                            userKeyRow(item.key, places: item.places)
                         }
                     }
                     .sdCard(dashed: true)
@@ -362,7 +358,7 @@ struct KeysView: View {
         }
     }
 
-    private func userKeyRow(_ key: SCLocalKey, place: String) -> some View {
+    private func userKeyRow(_ key: SCLocalKey, places: [String]) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(key.path.isEmpty ? (key.comment.isEmpty ? "Agent key" : key.comment) : key.path)
@@ -372,10 +368,27 @@ struct KeysView: View {
             }
             Spacer(minLength: 10)
             Text(KeyText.algorithm(key.algorithm)).font(.system(size: 12)).foregroundStyle(SD.sub)
-            Text(place).font(.system(size: 12)).foregroundStyle(SD.faint).frame(width: 56, alignment: .leading)
+            Text(places.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(SD.faint)
+                .frame(width: 100, alignment: .leading)
             Text("read-only").font(.system(size: 11.5)).foregroundStyle(SD.faint)
         }
         .padding(.horizontal, 14).padding(.vertical, 9)
     }
     #endif
+}
+
+extension KeysView {
+    /// The user's keys once each: a key in ~/.ssh and in the agent (the same fingerprint) is one, with both places, its
+    /// file named (a review of 2026-10-25: the same key was two rows).
+    static func merged(files: [SCLocalKey], agent: [SCLocalKey]) -> [(key: SCLocalKey, places: [String])] {
+        var out = files.map { (key: $0, places: ["~/.ssh"]) }
+        for key in agent {
+            if let at = out.firstIndex(where: { !key.fingerprint.isEmpty && $0.key.fingerprint == key.fingerprint }) {
+                if !out[at].places.contains("agent") { out[at].places.append("agent") }
+            } else {
+                out.append((key, ["agent"]))
+            }
+        }
+        return out
+    }
 }

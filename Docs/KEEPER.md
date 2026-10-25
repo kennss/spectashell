@@ -98,6 +98,8 @@ to a temporary name and renamed, so a reader never sees half of one.
 | `attached` | *(2026-10-23)* A client is connected now — `meta.client`, once it told its name. Written again on every attach and detach |
 | `exit` | *(2026-10-23)* How the program ended, as the Exit frame says it (`code`, `signal`); absent while it runs |
 | `preview` | *(2026-10-25)* The last lines of the terminal's screen, at most 4, as the keeper's own emulator draws the output: blank lines at the bottom left out, and each line's trailing spaces. Written at most every 2 seconds, when they changed; absent from earlier keepers |
+| `full_screen` | *(2026-10-25)* The program draws its whole screen (the alternate screen: an editor, `top`, an agent's interface), so `preview` is a piece of that interface rather than output; absent while it does not |
+| `screen_title` | *(2026-10-25)* The title the program set (OSC 0 or 2), as the keeper's emulator holds it: Claude Code names its task in it; absent while it set none |
 
 A keeper touches its socket, its description and the two folders above them every hour, so that
 age-based cleaning of `/tmp` (systemd-tmpfiles) never removes them while it runs.

@@ -174,7 +174,9 @@ struct ScreenSnapshots {
                     $0.durationMs = UInt64(ms) }, in: handle, host: "gpu-box", hostID: nil)
             }
             try snapshot("history", size: NSSize(width: 960, height: 560), dark: dark) {
-                HistoryView(history: history, search: .constant(""), paneInUse: { nil }) { _, _ in }
+                let book = FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json")
+                HistoryView(history: history, connect: ConnectModel(store: HostBookStore(url: book)), search: .constant(""),
+                            paneInUse: { nil }) { _, _ in }
             }
         }
     }

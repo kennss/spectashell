@@ -209,6 +209,12 @@ struct FilesView: View {
                 }
                 .font(.system(size: 13.5))
             }
+            // A path longer than its room scrolls, kept at its end: the folder shown is the step that must be seen.
+            .defaultScrollAnchor(.trailing, for: .initialOffset)
+            .defaultScrollAnchor(.trailing, for: .sizeChanges)
+            // Two panes leave each half little room: the path is laid out first and the search takes what is left,
+            // so a place's name ("This iPad") is not cut by a field of a fixed width.
+            .layoutPriority(split?.wrappedValue == true ? 1 : 0)
             if !search.trimmingCharacters(in: .whitespaces).isEmpty {
                 Picker("Search", selection: $model.searchScope) {
                     ForEach(FileSearchScope.allCases) { Text($0.title).tag($0) }
@@ -221,7 +227,7 @@ struct FilesView: View {
                 let halved = split?.wrappedValue == true
                 SDSearchField(prompt: halved ? "Search" : "Search in \(model.steps.last?.name ?? "folder")", text: $search,
                               height: 32)
-                    .frame(width: halved ? 140 : 220)
+                    .frame(minWidth: halved ? 96 : 220, maxWidth: halved ? 140 : 220)
             }
             folderMenu
             if let split {

@@ -78,8 +78,10 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         MacChrome.install(MacChrome.split(sidebar: MacSidebar(context: context, window: window), content: panes,
                                           collapsed: true, inspector: panel),
                           in: window, size: NSSize(width: 740, height: 480))
-        let toolbar = WindowToolbar(id: "sdTerm.terminal", showsSearch: false, showsInspector: true, addHelp: "New Tab",
-                                    onAdd: { [weak self] in self?.newWindowForTab(nil) })
+        // No "+" of its own: the tab bar's makes a new tab, as ⌘T and Shell › New Tab do (a review of 2026-10-25: two
+        // "+" side by side did the same).
+        let toolbar = WindowToolbar(id: "sdTerm.terminal", showsSearch: false, showsAdd: false, showsInspector: true,
+                                    addHelp: "", onAdd: {})
         toolbarDelegate = toolbar
         window.toolbar = toolbar.toolbar
         window.tab.accessoryView = mark

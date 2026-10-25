@@ -878,10 +878,29 @@ day, against the handoff's round 2:
   three columns of the handoff's README §4 grew without end). A card of the Hosts page's grids is
   255 to 360 points wide, the columns as few as keep it at most that; the handoff's window still
   gets its three (`HostsView.columns(for:)`).
+- **Each thing once on the Mac** (a review of 2026-10-25): a library page's title and what it holds
+  are its window's title and subtitle, so the page draws no heading of its own there (the iPad,
+  without a title bar, keeps it; `PageHeading`); a terminal window's toolbar has no "+" beside the
+  tab bar's; a host card says its kept shells before its address, which stays; Known Hosts names
+  the book's hosts beside a trusted key and shows the user's known_hosts by host; Keys shows a key
+  in `~/.ssh` and the agent once, with both places.
+- **A full-screen program's Running card shows its title, not its last lines** (2026-10-25): an
+  agent's or an editor's last lines are a piece of its interface (Claude Code's showed the borders
+  of its input box), so a keeper says when the alternate screen is on and the title the program set
+  (KEEPER.md §4, `full_screen`, `screen_title`), and the card shows that title.
+- **A command typed with the Korean input on is offered back as its keys** (a review of
+  2026-10-25; History held `ㅣㄴ`, which was `ls`): when the shell did not find a command (127) whose
+  first word is Korean, a line under the pane offers it as the Latin letters its keys carry on the
+  two-set (두벌식) keyboard, `HangulKeys`, with Run. Only then: a warning while typing would catch
+  Korean meant as Korean (`echo 안녕`, `cd 문서`), and a command found is never second-guessed.
 - **A narrow table keeps its names readable** (2026-10-25, two panes on the iPad, §5.6.1): the
-  iPad's file table drops the columns that leave the name under 180 points, permissions first, then
-  the size, then the date (`FilesColumns.columns(fitting:gap:)`); the Mac's table keeps the name at
-  least its own width and scrolls.
+  file table drops the columns that leave the name under 180 points, permissions first, then the
+  size, then the date (`FilesColumns.columns(fitting:gap:)`), on the iPad and, since a review of the
+  Mac's two panes the same day ("Calida...Brain"), on the Mac. A half's path bar is laid out before
+  its search field, which takes what is left down to 96 points, and a path longer than its room
+  scrolls to its end, so the place's name and the folder shown are not cut (the iPad's read
+  "This iPa", 2026-10-25). The Mac's sidebar is the handoff's 220 points at its narrowest; at 200 a
+  scroller's room wrapped "Port Forwarding" and cut the sync line.
 - **The Mac's sidebar size is SpectaShell's own setting** (Settings › Colours › Sidebar): Automatic
   takes the system's (System Settings › Appearance › Sidebar icon size), read from AppKit — a source
   list's row measured — and again when it changes; Small, Medium and Large are the system's sizes of
@@ -1111,6 +1130,12 @@ Settled while building it:
   The colour schemes keep the terminal's names, drawn as round 3's swatches.
 - **History's Run Again runs the command in the pane in use**, as a snippet is run, and brings that
   pane forward; it is off while no pane is open. Clear History is on the History page.
+- **A host of the book is the same host by any name that goes to it** (2026-10-25, found in a
+  review of History: "CalidaLab" and "calidalab" were two chips). `ssh calidalab`, an alias of
+  `~/.ssh/config` whose HostName and User are the book's CalidaLab's, is that host
+  (`ConnectModel.savedHost`): its commands, tab, system and keys go with it. History groups by the
+  saved host's id, under its name now, and matches a command recorded by its place before to the
+  host that place goes to; Failed, another kind of filter, stands apart after the hosts.
 
 ### 6.1 Windows, tabs and panes
 

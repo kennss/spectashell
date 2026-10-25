@@ -461,8 +461,7 @@ struct HostsView: View {
         let keeps = model.keepsShells(destination) == true
         let shells = running.shells.filter { $0.destination.map(ConnectModel.key) == ConnectModel.key(destination) }.count
         return HostCard(tile: HostTile(host: host, keeps: keeps), title: host.title,
-                        subtitle: shells > 0 ? (shells == 1 ? "1 shell kept" : "\(shells) shells kept") : hostSubtitle(host),
-                        live: shells > 0, connect: { open(destination) }) {
+                        subtitle: hostSubtitle(host), kept: shells, connect: { open(destination) }) {
             Button("New Shell") { actions.connect(destination) }
             if keeps { Button("Running Shells…") { listing = destination } }
             Toggle("Keep Shells Running", isOn: Binding(get: { keeps }, set: { model.setKeepsShells($0, destination) }))
@@ -521,7 +520,7 @@ struct HostsView: View {
         let keeps = model.keepsShells(destination) == true
         let detail = [host.hostName, host.user].filter { !$0.isEmpty }.joined(separator: " · ")
         return HostCard(tile: HostTile(look: model.look(of: destination), keeps: keeps),
-                        title: host.alias, subtitle: detail, live: false, monoTitle: true, tag: "config", dashed: true,
+                        title: host.alias, subtitle: detail, monoTitle: true, tag: "config", dashed: true,
                         connect: { open(destination) }) {
             Button("New Shell") { actions.connect(destination) }
             if keeps { Button("Running Shells…") { listing = destination } }
@@ -559,18 +558,27 @@ struct HostsView: View {
     }
 }
 
-/// A host card (README §2, 60 pt): tile, name, subtitle, and ••• with the host's menu; tapped, it connects.
+/// A host card (README §2, 60 pt): tile, name, subtitle, and ••• with the host's menu; tapped, it connects. Its shells
+/// kept there are said in front of its address, which stays (a review of 2026-10-25: "1 shell kept" took its place).
 struct HostCard<Menu: View>: View {
     let tile: HostTile
     let title: String
     let subtitle: String
-    var live = false
+    /// The shells kept on it, said first in `tint`.
+    var kept = 0
     var monoTitle = false
     var tag = ""
     var dashed = false
     let connect: () -> Void
     @ViewBuilder var menu: () -> Menu
     @State private var hovering = false
+
+    /// "1 shell kept · kennt · 100.64.0.40": the shells first, so a line too long gives up its address's end.
+    static func subtitleText(_ subtitle: String, kept: Int) -> Text {
+        guard kept > 0 else { return Text(subtitle).foregroundStyle(SD.sub) }
+        let shells = Text(kept == 1 ? "1 shell kept" : "\(kept) shells kept").foregroundStyle(SD.tint)
+        return subtitle.isEmpty ? shells : shells + Text(" · " + subtitle).foregroundStyle(SD.sub)
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -579,7 +587,7 @@ struct HostCard<Menu: View>: View {
                 Text(title)
                     .font(monoTitle ? .system(size: 13, design: .monospaced) : .system(size: 14, weight: .medium))
                     .lineLimit(1)
-                Text(subtitle).font(.system(size: 11.5)).foregroundStyle(live ? SD.tint : SD.sub).lineLimit(1)
+                Self.subtitleText(subtitle, kept: kept).font(.system(size: 11.5)).lineLimit(1)
             }
             Spacer(minLength: 0)
             if !tag.isEmpty {
@@ -623,7 +631,19 @@ struct RunningCard: View {
         let waiting = shell.state == .waiting
         Button(action: open) {
             VStack(spacing: 0) {
-                if shell.showsScreen {
+                if shell.showsScreen && shell.fullScreen {
+                    // A full-screen program's last lines are a piece of its interface: what it is doing says more.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(shell.screenTitle.isEmpty ? shell.name : shell.screenTitle)
+                            .font(.system(size: 12.5, weight: .medium)).foregroundStyle(SD.text).lineLimit(2)
+                        Text("\(shell.name) · full screen").font(.system(size: 10.5)).foregroundStyle(SD.faint)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 11).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(SD.termBg)
+                    .overlay(alignment: .bottom) { Rectangle().fill(SD.sep).frame(height: 1) }
+                } else if shell.showsScreen {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(shell.preview.enumerated()), id: \.offset) { _, line in
                             Text(line.isEmpty ? " " : line).lineLimit(1)

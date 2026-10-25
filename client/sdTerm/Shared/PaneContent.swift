@@ -7,15 +7,18 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  The settings are the device's (TerminalSettingsStore, from the environment). Links open on this device: web pages
 //  in the browser; a local terminal's files with their app; a host's files downloaded and shown in Quick Look, which
 //  offers their app, Share and Save to Files (DESIGN.md §5.5). A file dropped on a pane on a host is uploaded into the
-//  user's Downloads there and its path typed (HostFiles.swift); its progress shows under the pane.
+//  user's Downloads there and its path typed (HostFiles.swift); its progress shows under the pane. A command the shell
+//  did not find, typed with the Korean input on ("ㅣㄴ"), is offered back as the keys it was meant as ("ls"), to run with
+//  one tap (HangulKeys.swift).
 //
 
 import QuickLook
+import Snippets
 import SwiftUI
 import TerminalKit
 import UniformTypeIdentifiers
@@ -78,12 +81,38 @@ struct PaneContent: View {
                 }
             } else {
                 if !handle.transfers.isEmpty { TransfersLine(handle: handle, session: session) }
+                if let slip = handle.typedInKorean { koreanLine(slip) }
                 if store.showStatusLine && !handle.summary.isEmpty {
                     StatusLine(handle: handle, place: place(host), open: open, forward: forwardPort)
                 }
             }
         }
         .quickLookPreview($preview)
+    }
+
+    /// "ㅣㄴ was typed with the Korean input on. Run ls?" with Run and ×.
+    private func koreanLine(_ slip: (typed: String, meant: String)) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "keyboard").foregroundStyle(SD.amber)
+            (Text(slip.typed).font(.system(size: 12, design: .monospaced))
+                + Text(" was typed with the Korean input on. Run ")
+                + Text(slip.meant).font(.system(size: 12, design: .monospaced)).foregroundStyle(SD.text)
+                + Text("?"))
+                .lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 8)
+            Button("Run") {
+                handle.typedInKorean = nil
+                session.send(Snippet(text: slip.meant, pressReturn: true), to: handle, run: true)
+            }
+            .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(SD.tint)
+            .accessibilityIdentifier("pane.korean.run")
+            Button { handle.typedInKorean = nil } label: { Image(systemName: "xmark") }
+                .buttonStyle(.plain).foregroundStyle(SD.faint).accessibilityLabel("Dismiss")
+        }
+        .font(.system(size: 12)).foregroundStyle(SD.sub)
+        .padding(.horizontal, 12).frame(height: 30)
+        .background(SD.status)
+        .overlay(alignment: .top) { Rectangle().fill(SD.sep).frame(height: 1) }
     }
 
     private var hooks: TerminalHooks {

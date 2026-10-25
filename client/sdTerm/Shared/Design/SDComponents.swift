@@ -234,6 +234,23 @@ struct StatusDot: View {
     }
 }
 
+/// A library page's title and what it holds, as its body's first line on the iPad, whose page has no title bar. The Mac
+/// shows none: its window's title and subtitle say it already, and the tab names the page too (a review of 2026-10-25:
+/// "Keys" three times), as the Hosts page never had one.
+struct PageHeading: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 22, weight: .bold))
+            Text(subtitle).font(.system(size: 12.5)).foregroundStyle(SD.sub)
+        }
+        #endif
+    }
+}
+
 /// A section's heading: 12 pt semibold, letter-spaced, with a note after it and an action at the right.
 struct SectionHeading<Trailing: View>: View {
     let title: String

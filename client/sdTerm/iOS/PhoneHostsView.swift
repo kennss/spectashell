@@ -279,8 +279,7 @@ struct PhoneHostsView: View {
                 HostTile(host: host, keeps: keeps)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(host.title).font(.system(size: 16)).lineLimit(1)
-                    Text(shells > 0 ? (shells == 1 ? "1 shell kept" : "\(shells) shells kept") : subtitle(host))
-                        .font(.system(size: 12.5)).foregroundStyle(shells > 0 ? SD.tint : SD.sub).lineLimit(1)
+                    HostCard<EmptyView>.subtitleText(subtitle(host), kept: shells).font(.system(size: 12.5)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(SD.faint)

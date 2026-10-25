@@ -144,7 +144,7 @@ struct AppSidebar: View {
                     .font(.system(size: alwaysTint ? 8 : metrics.text - 1))
                     .foregroundStyle(alwaysTint || selected ? SD.tint : SD.sub)
                     .frame(width: 18)
-                Text(title).font(.system(size: metrics.text)).foregroundStyle(SD.text)
+                Text(title).font(.system(size: metrics.text)).foregroundStyle(SD.text).lineLimit(1)
                 Spacer(minLength: 0)
                 if count > 0 { Text("\(count)").font(.system(size: metrics.count)).foregroundStyle(SD.faint) }
             }
@@ -165,7 +165,15 @@ struct AppSidebar: View {
                     .overlay(Text(Self.initials).font(.system(size: 11, weight: .semibold)).foregroundStyle(SD.tint))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(TerminalSession.deviceName).font(.system(size: 13)).lineLimit(1)
-                    Text(syncLine.text).font(.system(size: 11)).foregroundStyle(syncLine.colour).lineLimit(1)
+                    // iCloud as its symbol, not its name: the words left the time cut ("synced 2 mi…", a review of
+                    // 2026-10-25).
+                    HStack(spacing: 4) {
+                        Image(systemName: syncLine.symbol).font(.system(size: 10))
+                        Text(syncLine.text).font(.system(size: 11)).lineLimit(1)
+                    }
+                    .foregroundStyle(syncLine.colour)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("iCloud, " + syncLine.text)
                 }
                 Spacer(minLength: 0)
             }
@@ -176,18 +184,18 @@ struct AppSidebar: View {
         .accessibilityIdentifier("sidebar.device")
     }
 
-    /// The device row's second line (ROUND3.md §1.3).
-    private var syncLine: (text: String, colour: Color) {
-        guard let sync, let cloud = sync.cloud else { return ("iCloud sync is off", SD.faint) }
-        guard sync.isEnabled else { return ("iCloud sync is off", SD.faint) }
+    /// The device row's second line (ROUND3.md §1.3): iCloud's symbol and its state, the time short ("2 min. ago").
+    private var syncLine: (symbol: String, text: String, colour: Color) {
+        guard let sync, let cloud = sync.cloud, sync.isEnabled else { return ("icloud.slash", "Sync is off", SD.faint) }
         switch cloud.phase {
-        case .noAccount: return ("Not signed in to iCloud", SD.amber)
-        case .off: return ("iCloud sync is off", SD.faint)
-        case .problem(let sentence): return (sentence, SD.red)
-        case .working: return ("iCloud · syncing…", SD.faint)
+        case .noAccount: return ("icloud.slash", "Not signed in", SD.amber)
+        case .off: return ("icloud.slash", "Sync is off", SD.faint)
+        case .problem(let sentence): return ("exclamationmark.icloud", sentence, SD.red)
+        case .working: return ("arrow.triangle.2.circlepath.icloud", "Syncing…", SD.faint)
         case .upToDate:
-            guard let last = cloud.lastSynced else { return ("iCloud · up to date", SD.faint) }
-            return ("iCloud · synced " + last.formatted(.relative(presentation: .named)), SD.faint)
+            guard let last = cloud.lastSynced else { return ("checkmark.icloud", "Up to date", SD.faint) }
+            return ("checkmark.icloud", "Synced " + last.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)),
+                    SD.faint)
         }
     }
 
