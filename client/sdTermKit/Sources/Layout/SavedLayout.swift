@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/layout.go (savedPane, savedTab, savedWindow, restore,
 //  loadLayouts, storeLayouts). A pane is named by its shell's keeper id, which a local shell keeps across launches, so
@@ -20,6 +20,9 @@
 //  A pane on a host is saved with its host and its keeper there, and the host's boot (Docs/DESIGN.md §5.3): the next
 //  launch attaches to it again, and a keeper that is gone is said so in its pane. A host's shells do not end with the
 //  Mac, so a window holding one is never one a restart of the Mac took. A pane on a host without a keeper is not saved.
+//
+//  A page beside a shell (Docs/DESIGN.md §6.1.1) is saved as its host, its port there and its path (`SavedPage`); it
+//  comes back with its tab, which comes back only with a shell: a page alone keeps no tab.
 //
 //  A window here is what the system draws as one window with tabs: on the Mac a tab group, on the iPad a scene.
 //
@@ -54,7 +57,25 @@ public struct SavedDestination: Codable, Hashable, Sendable {
     }
 }
 
-/// One pane as saved: a shell (`keeper`), or a split of panes.
+/// A page beside a shell (Docs/DESIGN.md §6.1.1): a port of a host, or of this device, and the path shown.
+public struct SavedPage: Codable, Hashable, Sendable {
+    /// Names the pane in its tab (`SavedTab.focus`), as a keeper id names a shell's.
+    public var id: String
+    /// The host whose port it shows; nil: this device's own.
+    public var host: SavedDestination?
+    /// The port on that host (or here), and the path, query and fragment shown ("/lab?token=…").
+    public var port: Int
+    public var path: String
+
+    public init(id: String, host: SavedDestination?, port: Int, path: String) {
+        self.id = id
+        self.host = host
+        self.port = port
+        self.path = path
+    }
+}
+
+/// One pane as saved: a shell (`keeper`), a page (`page`), or a split of panes.
 public struct SavedPane: Codable, Hashable, Sendable {
     /// The keeper holding the pane's shell — this Mac's, or the host's when `host` is set; empty for a split.
     public var keeper: String
@@ -70,10 +91,12 @@ public struct SavedPane: Codable, Hashable, Sendable {
     public var axis: SplitAxis?
     public var children: [SavedPane]
     public var fractions: [Double]
+    /// The page the pane shows, for a page pane; nil for a shell or a split.
+    public var page: SavedPage?
 
     public init(keeper: String = "", host: SavedDestination? = nil, hostBoot: String = "", hostHome: String = "",
                 directory: String = "", resume: String = "", axis: SplitAxis? = nil, children: [SavedPane] = [],
-                fractions: [Double] = []) {
+                fractions: [Double] = [], page: SavedPage? = nil) {
         self.keeper = keeper
         self.host = host
         self.hostBoot = hostBoot
@@ -83,10 +106,14 @@ public struct SavedPane: Codable, Hashable, Sendable {
         self.axis = axis
         self.children = children
         self.fractions = fractions
+        self.page = page
     }
 
+    /// The name of the pane in its tab: its shell's keeper, or its page's id.
+    public var name: String { page?.id ?? keeper }
+
     private enum CodingKeys: String, CodingKey {
-        case keeper, host, hostBoot, hostHome, directory, resume, axis, children, fractions
+        case keeper, host, hostBoot, hostHome, directory, resume, axis, children, fractions, page
     }
 
     public init(from decoder: Decoder) throws {
@@ -100,6 +127,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
         axis = try c.decodeIfPresent(SplitAxis.self, forKey: .axis)
         children = try c.decodeIfPresent([SavedPane].self, forKey: .children) ?? []
         fractions = try c.decodeIfPresent([Double].self, forKey: .fractions) ?? []
+        page = try c.decodeIfPresent(SavedPage.self, forKey: .page)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -113,6 +141,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
         try c.encodeIfPresent(axis, forKey: .axis)
         if !children.isEmpty { try c.encode(children, forKey: .children) }
         if !fractions.isEmpty { try c.encode(fractions, forKey: .fractions) }
+        try c.encodeIfPresent(page, forKey: .page)
     }
 
     /// A saved pane from a tree whose leaves describe themselves.
@@ -128,7 +157,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
     /// The tree this pane saves, its leaves the saved leaves; nil when it holds none.
     public var tree: PaneTree<SavedPane>? {
         if axis == nil || children.isEmpty {
-            return keeper.isEmpty ? nil : .leaf(self)
+            return keeper.isEmpty && page == nil ? nil : .leaf(self)
         }
         let kids = children.compactMap(\.tree)
         switch kids.count {
@@ -144,7 +173,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
 
 public struct SavedTab: Codable, Equatable, Sendable {
     public var root: SavedPane
-    /// The keeper of the pane that held the keyboard.
+    /// The pane that held the keyboard (`SavedPane.name`): a shell's keeper, or a page's id.
     public var focus: String
     /// The name the user gave the tab (Rename Tab…); empty: it is named after its pane in use.
     public var name: String
@@ -200,9 +229,9 @@ public struct SavedWindow: Codable, Equatable, Sendable {
         boot = try c.decodeIfPresent(String.self, forKey: .boot) ?? ""
     }
 
-    /// Every pane's saved form, in order.
+    /// Every shell's saved form, in order; pages are left out.
     public var panes: [SavedPane] {
-        tabs.flatMap { $0.root.tree?.leaves ?? [] }
+        tabs.flatMap { $0.root.tree?.leaves.filter { $0.page == nil } ?? [] }
     }
 
     /// Whether a restart took the window: it was saved in another boot than `current` (both known), none of its
@@ -220,9 +249,9 @@ public struct SavedLayout: Codable, Equatable, Sendable {
         self.windows = windows
     }
 
-    /// The keeper of every pane, in order.
+    /// The keeper of every shell, in order.
     public var keepers: [String] {
-        windows.flatMap { $0.tabs.flatMap { $0.root.tree?.leaves.map(\.keeper) ?? [] } }
+        windows.flatMap { $0.panes.map(\.keeper) }
     }
 }
 
@@ -235,10 +264,13 @@ public struct RestoredTab<Leaf: Hashable & Sendable>: Sendable {
 }
 
 extension SavedTab {
-    /// The tab rebuilt from the shells still there (`back`: keeper id → the leaf the app gives it), or nil when none is.
-    public func restore<Leaf: Hashable & Sendable>(_ back: [String: Leaf]) -> RestoredTab<Leaf>? {
-        guard let tree = root.tree?.compactMap({ back[$0.keeper] }) else { return nil }
-        let focus = back[self.focus].flatMap { tree.contains($0) ? $0 : nil } ?? tree.first
+    /// The tab rebuilt from the panes that came back (`back`: a pane's name, `SavedPane.name`, → the leaf the app gave
+    /// it), or nil when none did, or when only pages did (`isShell` tells a shell's leaf): a page is a shell's
+    /// companion and keeps no tab of its own.
+    public func restore<Leaf: Hashable & Sendable>(_ back: [String: Leaf],
+                                                  isShell: (Leaf) -> Bool = { _ in true }) -> RestoredTab<Leaf>? {
+        guard let tree = root.tree?.compactMap({ back[$0.name] }), tree.leaves.contains(where: isShell) else { return nil }
+        let focus = back[self.focus].flatMap { tree.contains($0) ? $0 : nil } ?? tree.leaves.first(where: isShell) ?? tree.first
         return RestoredTab(tree: tree, focus: focus, name: name)
     }
 }

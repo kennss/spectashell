@@ -89,12 +89,15 @@ private struct WindowContent: View {
     @State private var pickingFiles = false
     @State private var pickingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
+    /// A page beside a shell opened in Safari inside the app (its Open in Browser): Safari itself would put the app
+    /// in the background and stop the forward (DESIGN.md §5.7).
+    @State private var browsing: BrowsedPage?
 
     var body: some View {
         Group {
             if usesPhoneLayout {
                 PhoneWindow(model: model, actions: PhoneWindowActions(connect: connect, openRunning: openRunning,
-                                                                      newTab: newTab, pane: pane),
+                                                                      newTab: newTab, pane: pane, page: page),
                             menu: { terminalMenu })
             } else {
                 NavigationSplitView(columnVisibility: $columns) {
@@ -114,6 +117,9 @@ private struct WindowContent: View {
         // A dialog swiped away cancels its own question (SDDialog), not whichever is shown by then; the next one comes in
         // a sheet of its own once this one has gone (DialogSheet).
         .dialogSheet(item: $dialog)
+        .fullScreenCover(item: $browsing) { page in
+            InAppSafari(url: page.url) { browsing = nil }.ignoresSafeArea()
+        }
         .sheet(isPresented: $showsSettings) {
             NavigationStack {
                 SettingsView(store: settings, sync: app.sync, triggers: app.triggers)
@@ -245,22 +251,38 @@ private struct WindowContent: View {
     }
 
     private func panes(_ tab: WindowTab) -> some View {
-        PaneSplitView(tree: tab.tab.tree, resize: { model.resize(tab, at: $0, to: $1) }) { id in
-            if let handle = tab.handles[id] { pane(handle, of: tab) }
+        PaneSplitView(tree: tab.tab.tree, resize: { model.resize(tab, at: $0, to: $1) }) { pane in
+            switch pane {
+            case .terminal(let id):
+                if let handle = tab.handles[id] { self.pane(handle, of: tab) }
+            case .page(let id):
+                if let page = tab.tab.pages[id] { self.page(page, of: tab) }
+            }
         }
+    }
+
+    /// A page beside a shell of a tab (DESIGN.md §6.1.1), wired to the window.
+    private func page(_ page: WebPage, of tab: WindowTab) -> PagePane {
+        let pane = PaneID.page(page.id)
+        return PagePane(page: page, focusRequest: tab.tab.focusRequests[pane] ?? 0,
+                        tookFocus: { model.paneTookKeyboard(pane, in: tab) },
+                        retry: { app.pages.retry(page) },
+                        openInBrowser: { browsing = BrowsedPage(url: $0) },
+                        close: { model.close(pane) })
     }
 
     /// A terminal of a tab, wired to the window: the iPad's split view and the iPhone's single pane draw the same.
     private func pane(_ handle: TerminalHandle, of tab: WindowTab) -> PaneContent {
         let id = handle.id
         return PaneContent(handle: handle, session: app.session, find: tab.find,
-                           focusRequest: tab.tab.focusRequests[id] ?? 0,
-                           focusChanged: { took in if took { model.paneTookKeyboard(id, in: tab) } },
+                           focusRequest: tab.tab.focusRequests[.terminal(id)] ?? 0,
+                           focusChanged: { took in if took { model.paneTookKeyboard(.terminal(id), in: tab) } },
                            takeBack: { model.takeBack(id) },
                            forgetHostKey: { forgetKey(id) },
                            reopen: { model.reopen(id) },
                            hostName: model.hostName(of: handle),
                            forwardPort: { port in forward(port, of: handle) },
+                           openPage: { port, path in model.openPage(port: port, path: path, beside: handle, in: tab) },
                            snippetMenu: { snippetMenu(for: handle) })
     }
 

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  A drag moves one divider: the two children beside it trade length, each kept at least `minimum` points, and the
 //  others stay put. The new shares go to `resize` (the split's path from the root, and its shares) as the drag moves;
@@ -23,15 +23,15 @@ import AppKit
 #endif
 
 struct PaneSplitView<Leaf: View>: View {
-    let tree: PaneTree<UInt64>
+    let tree: PaneTree<PaneID>
     let resize: ([Int], [Double]) -> Void
-    @ViewBuilder let leaf: (UInt64) -> Leaf
+    @ViewBuilder let leaf: (PaneID) -> Leaf
 
     var body: some View {
         node(tree, path: [])
     }
 
-    private func node(_ tree: PaneTree<UInt64>, path: [Int]) -> AnyView {
+    private func node(_ tree: PaneTree<PaneID>, path: [Int]) -> AnyView {
         switch tree {
         case .leaf(let id):
             AnyView(leaf(id))

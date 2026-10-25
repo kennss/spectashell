@@ -36,6 +36,8 @@ final class MacContext {
     let history: CommandHistory
     let records: KeyRecords
     let forwards: ForwardsModel
+    /// The pages beside shells (DESIGN.md §6.1.1).
+    let pages: WebPages
     /// Connects to a host in a new tab beside `window` (asking about keeping shells the first time).
     var connectTo: (SCDestination, NSWindow?) -> Void = { _, _ in }
     /// Shows a running shell: its pane here, or takes it from its host into a new tab beside `window`.
@@ -59,6 +61,7 @@ final class MacContext {
         self.history = history
         self.records = records
         self.forwards = forwards
+        pages = WebPages(forwards: forwards, connect: connect)
     }
 
     /// A port a pane's program listens on: on a host, opened here and the Port Forwarding page shown beside `window`;

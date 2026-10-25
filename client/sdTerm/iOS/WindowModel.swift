@@ -13,6 +13,9 @@
 //  split goes beside the pane in use and opens on its host, over the same connection; the pane that closes gives the
 //  keyboard to the one before it; a tab closes with its last pane; a shell that exits with 0 closes its pane.
 //
+//  A pane may be a page beside a shell (DESIGN.md §6.1.1): a link to a loopback address in a pane's output opens it
+//  to the right of that pane, over a forward of the host's port (`openPage`); the tab is still its shells'.
+//
 //  The iPad has no local shells: every pane is on a host. A tab with no pane yet does not exist — New Tab with no pane
 //  in use asks where to connect (WindowView).
 //
@@ -37,17 +40,23 @@ final class WindowTab: Identifiable {
     var handles: [UInt64: TerminalHandle]
     @ObservationIgnored let find = TerminalFind()
 
-    init(tree: PaneTree<UInt64>, focus: UInt64, handles: [UInt64: TerminalHandle]) {
-        tab = TabModel(tree: tree, focus: focus)
+    init(tree: PaneTree<PaneID>, focus: PaneID, handles: [UInt64: TerminalHandle], pages: [UInt64: WebPage] = [:]) {
+        tab = TabModel(tree: tree, focus: focus, pages: pages)
         self.handles = handles
         find.terminals = { [weak self] in
             guard let self else { return [] }
-            return self.tab.tree.leaves.compactMap { self.handles[$0]?.model }
+            return self.tab.terminals.compactMap { self.handles[$0]?.model }
         }
-        find.showTerminal = { [weak self] id in self?.tab.requestFocus(id.rawValue) }
+        find.showTerminal = { [weak self] id in self?.tab.requestFocus(.terminal(id.rawValue)) }
     }
 
-    var focused: TerminalHandle? { handles[tab.focus] }
+    /// A tab of one shell.
+    convenience init(shell handle: TerminalHandle) {
+        self.init(tree: .leaf(.terminal(handle.id)), focus: .terminal(handle.id), handles: [handle.id: handle])
+    }
+
+    /// The terminal in use: the pane in use, or the terminal last in use while a page is (TabModel.terminalInUse).
+    var focused: TerminalHandle? { tab.terminalInUse.flatMap { handles[$0] } }
 }
 
 @MainActor @Observable
@@ -159,7 +168,7 @@ final class WindowModel {
     /// A new tab with a shell on `destination`, in front.
     func open(_ destination: SCDestination) {
         let handle = session.openHost(destination)
-        tabs.append(WindowTab(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle]))
+        tabs.append(WindowTab(shell: handle))
         selected = tabs.count - 1
         showsHosts = false
         app.changed()
@@ -169,7 +178,7 @@ final class WindowModel {
     func adopt(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String) {
         let handle = session.openHost(destination, adopt: kept.keeperID, hostBoot: hostBoot)
         handle.savedDirectory = kept.workingDirectory
-        tabs.append(WindowTab(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle]))
+        tabs.append(WindowTab(shell: handle))
         selected = tabs.count - 1
         showsHosts = false
         app.changed()
@@ -187,36 +196,62 @@ final class WindowModel {
         guard let tab = currentTab, let destination = tab.focused?.destination else { return }
         let new = session.openHost(destination)
         tab.handles[new.id] = new
-        tab.tab.tree = tab.tab.tree.splitting(tab.tab.focus, with: new.id, along: axis)
-        tab.tab.requestFocus(new.id)
+        tab.tab.tree = tab.tab.tree.splitting(tab.tab.focus, with: .terminal(new.id), along: axis)
+        tab.tab.requestFocus(.terminal(new.id))
         app.changed()
     }
 
-    /// Closes pane `id`, hanging its shell up; its tab closes with its last pane.
-    func closePane(_ id: UInt64) {
-        guard let index = tabs.firstIndex(where: { $0.handles[id] != nil }) else { return }
+    /// Closes terminal `id`, hanging its shell up.
+    func closePane(_ id: UInt64) { close(.terminal(id)) }
+
+    /// Closes a pane: a terminal hangs its shell up, a page lets its forward go; its tab closes with its last shell.
+    func close(_ pane: PaneID) {
+        guard let index = tabs.firstIndex(where: { $0.tab.tree.contains(pane) }) else { return }
         let tab = tabs[index]
-        guard let handle = tab.handles[id] else { return }
-        session.close(handle)
-        tab.handles[id] = nil
-        guard let rest = tab.tab.tree.removing(id), let neighbour = tab.tab.tree.neighbour(of: id) else {
+        guard let (rest, neighbour) = tab.tab.without(pane) else {
             closeTab(at: index)
             return
         }
+        switch pane {
+        case .terminal(let id):
+            if let handle = tab.handles[id] { session.close(handle) }
+            tab.handles[id] = nil
+        case .page(let id):
+            if let page = tab.tab.pages[id] { app.pages.close(page) }
+            tab.tab.pages[id] = nil
+        }
         tab.tab.tree = rest
-        if tab.tab.focus == id { tab.tab.requestFocus(neighbour) }
+        if tab.tab.focus == pane { tab.tab.requestFocus(neighbour) }
+        app.changed()
+    }
+
+    /// A page of `port` beside terminal `handle` of `tab`, on its host, at `path` (DESIGN.md §6.1.1); the tab's page of
+    /// that port, when there is one, goes to `path` instead.
+    func openPage(port: Int, path: String, beside handle: TerminalHandle, in tab: WindowTab) {
+        guard let destination = handle.destination else { return }
+        if let page = tab.tab.page(port: port, hostKey: ConnectModel.key(destination)) {
+            page.go(to: path)
+            tab.tab.requestFocus(.page(page.id))
+            app.changed()
+            return
+        }
+        let page = app.pages.open(on: destination, port: port, path: path)
+        tab.tab.pages[page.id] = page
+        tab.tab.tree = tab.tab.tree.splitting(.terminal(handle.id), with: .page(page.id), along: .horizontal)
+        tab.tab.requestFocus(.page(page.id))
         app.changed()
     }
 
     /// Closes the pane in use.
     func closePaneInUse() {
-        if let focus = currentTab?.tab.focus { closePane(focus) }
+        if let focus = currentTab?.tab.focus { close(focus) }
     }
 
     /// Closes a tab and hangs up its shells.
     func closeTab(at index: Int) {
         guard tabs.indices.contains(index) else { return }
         for handle in tabs[index].handles.values { session.close(handle) }
+        for page in tabs[index].tab.pages.values { app.pages.close(page) }
         tabs.remove(at: index)
         selected = min(selected, max(tabs.count - 1, 0))
         app.changed()
@@ -240,14 +275,14 @@ final class WindowModel {
         guard let index = tabs.firstIndex(where: { $0.handles[handle.id] === handle }) else { return }
         selected = index
         showsHosts = false
-        tabs[index].tab.requestFocus(handle.id)
+        tabs[index].tab.requestFocus(.terminal(handle.id))
     }
 
-    /// The pane `id` took the keyboard.
-    func paneTookKeyboard(_ id: UInt64, in tab: WindowTab) {
-        if let handle = tab.handles[id] { app.attention.seen(handle) }
-        guard tab.tab.focus != id else { return }
-        tab.tab.focus = id
+    /// The pane `pane` took the keyboard.
+    func paneTookKeyboard(_ pane: PaneID, in tab: WindowTab) {
+        if let id = pane.terminal, let handle = tab.handles[id] { app.attention.seen(handle) }
+        guard tab.tab.focus != pane else { return }
+        tab.tab.focus = pane
         app.changed()
     }
 
@@ -288,8 +323,8 @@ final class WindowModel {
               let fresh = make(old) else { return }
         tab.handles[id] = nil
         tab.handles[fresh.id] = fresh
-        tab.tab.tree = tab.tab.tree.replacing(id, with: fresh.id)
-        if tab.tab.focus == id { tab.tab.requestFocus(fresh.id) }
+        tab.tab.tree = tab.tab.tree.replacing(.terminal(id), with: .terminal(fresh.id))
+        if tab.tab.focus == .terminal(id) { tab.tab.requestFocus(.terminal(fresh.id)) }
         app.changed()
     }
 
@@ -300,15 +335,27 @@ final class WindowModel {
     /// last tab, 2026-10-25).
     func restore(_ window: SavedWindow) {
         for savedTab in window.tabs {
-            var back: [String: UInt64] = [:]
+            var back: [String: PaneID] = [:]
             var handles: [UInt64: TerminalHandle] = [:]
-            for pane in savedTab.root.tree?.leaves ?? [] {
+            var pages: [UInt64: WebPage] = [:]
+            for pane in savedTab.root.tree?.leaves ?? [] where pane.page == nil {
                 guard let handle = session.reopen(pane) else { continue }
-                back[pane.keeper] = handle.id
+                back[pane.keeper] = .terminal(handle.id)
                 handles[handle.id] = handle
             }
-            guard let restored = savedTab.restore(back) else { continue }
-            let tab = WindowTab(tree: restored.tree, focus: restored.focus, handles: handles)
+            // A page comes back only beside a shell that did (DESIGN.md §6.1.1).
+            if !handles.isEmpty {
+                for saved in (savedTab.root.tree?.leaves ?? []).compactMap(\.page) {
+                    let page = app.pages.restore(saved)
+                    back[saved.id] = .page(page.id)
+                    pages[page.id] = page
+                }
+            }
+            guard let restored = savedTab.restore(back, isShell: { $0.terminal != nil }) else {
+                for page in pages.values { app.pages.close(page) }
+                continue
+            }
+            let tab = WindowTab(tree: restored.tree, focus: restored.focus, handles: handles, pages: pages)
             tab.tab.name = restored.name
             tabs.append(tab)
         }
@@ -318,10 +365,7 @@ final class WindowModel {
 
     /// The window as saved; nil when no pane of it can come back.
     func saved() -> SavedWindow? {
-        let saved = tabs.compactMap { tab -> SavedTab? in
-            guard let tree = tab.tab.tree.compactMap({ id in tab.handles[id].flatMap(SavedPane.init) }) else { return nil }
-            return SavedTab(root: SavedPane(tree), focus: tab.focused?.keeperID ?? "", name: tab.tab.name)
-        }
+        let saved = tabs.compactMap { tab in SavedTab(tab.tab) { tab.handles[$0] } }
         guard !saved.isEmpty else { return nil }
         return SavedWindow(id: id, tabs: saved, selected: min(selected, saved.count - 1))
     }

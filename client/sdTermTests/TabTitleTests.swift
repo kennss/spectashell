@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Three "MacBook pro" tabs on the iPad and two "GPU Box" ones could not be told apart (Kennt, 2026-10-24).
 //
@@ -30,7 +30,7 @@ struct TabTitleTests {
         handle.info.program = program
         handle.info.directory = folder
         handle.hostHome = "/home/stan"
-        let model = TabModel(tree: .leaf(id), focus: id)
+        let model = TabModel(tree: .leaf(.terminal(id)), focus: .terminal(id))
         model.name = named
         return (model, handle, destination == nil ? "" : "GPU Box")
     }

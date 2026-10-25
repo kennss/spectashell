@@ -34,6 +34,8 @@ struct PhoneWindowActions {
     let newTab: () -> Void
     /// The pane for a terminal of a tab, wired as the iPad wires it.
     let pane: (TerminalHandle, WindowTab) -> PaneContent
+    /// The pane for a page beside a shell of a tab (DESIGN.md §6.1.1).
+    let page: (WebPage, WindowTab) -> PagePane
 }
 
 struct PhoneWindow<Menu: View>: View {

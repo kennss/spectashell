@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  A key equivalent is matched against the items a menu holds when the key is pressed, so the items are kept current
 //  rather than made when the menu opens: they are made again when the snippets change, another window comes to the
@@ -67,7 +67,7 @@ final class SnippetsMenu: NSObject {
 
     private func fill() {
         menu.removeAllItems()
-        let handle = front.flatMap { $0.handle($0.tab.focus) }
+        let handle = front?.focused
         let shown = snippets.shown(for: handle, connect: connect)
         for (index, snippet) in shown.enumerated() {
             let item = NSMenuItem(title: snippet.title, action: #selector(run(_:)), keyEquivalent: index < 9 ? "\(index + 1)" : "")
@@ -86,7 +86,7 @@ final class SnippetsMenu: NSObject {
 
     @objc private func run(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID, let snippet = snippets.book[id],
-              let front, let handle = front.handle(front.tab.focus) else { return }
+              let front, let handle = front.focused else { return }
         session.send(snippet, to: handle, run: true)
     }
 

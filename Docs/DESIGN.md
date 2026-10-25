@@ -847,7 +847,8 @@ line, from New Forward, or with the host's first connection for a saved one.
   M5 iPad, ComfyUI's page gave its title and stayed empty, its scripts and WebSocket cut off. Safari
   inside the app keeps the app on screen and keeps Safari's downloads, image saving and uploads; a
   web tab of the app's own (WKWebView) would have to build those again. Safari beside the app in
-  Split View or Stage Manager works too, as the app stays on screen.
+  Split View or Stage Manager works too, as the app stays on screen. A page beside a shell, in a
+  pane of its tab, is the app's own web view (§6.1.1).
 
 ## 6. The app
 
@@ -1195,6 +1196,48 @@ quit. The model is the app's, in Swift, since the platform's windows and tabs ho
   app's on the Mac, where a tab can be dragged to any window (`TabModel.titles`). It is the tab's, saved with the layout
   (`SavedTab.name`), and stays on the device: a shell taken over on another device is named there
   by what runs in it. The Mac's system tabs offer no rename of their own, so it is a menu command.
+
+#### 6.1.1 Pages beside a shell
+
+**A page a shell serves opens in a pane beside it** (Kennt, 2026-10-25, after cmux's browser pane):
+what a shell on a GPU box starts — ComfyUI on 8188, JupyterLab, a dev server, TensorBoard — is
+seen next to the shell that started it, in the same tab, instead of in another app. On the iPad
+Safari inside the app (§5.7) covered the whole window, so the shell and its page could not be seen
+together, and a link a shell on a host printed (`http://localhost:8188`) opened this device's own
+localhost, where nothing listens.
+
+- **A page pane is a leaf of the tab's tree beside its terminals** (`PaneID.page`): it splits,
+  resizes, takes the keyboard and is saved with the layout as a terminal is. It is the shell's
+  companion, not a browser: a tab closes with its last shell, its pages with it, and a tab is named
+  after its terminal last in use, so a page in use leaves the tab named after the shell beside it.
+- **What opens one:** an `http` link to `localhost`, `127.0.0.1`, `0.0.0.0` or `[::1]`, in a
+  pane's output (`LocalPage`); and Open Page Beside in the menu of a port in the status line. A page of a host
+  opens over a forward of its port (§5.7); a page of this Mac at the address printed. Any other
+  link opens in the system's browser, as before: the web at large is Safari's.
+- **A page holds its forward.** It uses the forward of its host's port when one runs, else starts
+  one; a forward a page started stops when the last page holding it closes, and one started
+  otherwise (the Port Forwarding page, a saved forward) runs on. On the iPad and iPhone the forward
+  stops with the app away and starts again when it comes back (§5.7); a page whose port here
+  changed then loads again at the new one, at the path it showed.
+- **Each host's pages keep their own website data** (cookies, storage), in a store named after the
+  host (`WKWebsiteDataStore(forIdentifier:)`): every forwarded page is `127.0.0.1:<port>` here, so
+  one store would hand a login to GPU box A's 8888 to whatever host's 8888 is forwarded there next.
+- **The page stays on its host.** A link in it to another address opens in the system's browser;
+  a page that opens a window of its own (`target="_blank"`) opens in the same pane. Its alerts,
+  confirmations and prompts are asked as the platform asks them; a file to upload is picked with
+  the platform's picker; a download is saved where a file dropped on a pane goes (the Mac's
+  Downloads, the app's Documents on the iPad and iPhone, `DeviceFiles.downloads`), said in the
+  pane's bar.
+- **The pane's bar** says the host, the port there and the path ("GPU Box :8188 /lab"), not the
+  forward's address here, with Back, Forward, Reload, Open in Browser and Close.
+- **It is WKWebView.** §5.7 kept Safari inside the app for Open in Browser because a web view of
+  the app's own would have to build downloads and uploads again; Safari inside the app cannot be
+  laid out in a pane (it is presented over the window), so the pane builds them, and the Port
+  Forwarding page keeps Safari.
+- **The iPhone shows a page as it shows a pane**: one at a time, with a chip in the pane strip;
+  the sideways swipe stays the terminal's, as a page scrolls sideways itself.
+- *Not done:* tabs, bookmarks, history or passwords of a browser; a page driven by an agent, which
+  cmux offers for agents on the same machine, while sdTerm's run on hosts.
 
 ### 6.2 Menus and keys
 

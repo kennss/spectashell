@@ -7,11 +7,14 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  A tab split on the iPad keeps its panes here (DESIGN.md §6.1): the pane in use is shown, the others wait in the
 //  strip, and choosing one makes it the pane in use, so the iPad finds the same one in use. The panes are the iPad's
 //  (PaneContent, from WindowView), so their state lines, transfers and status line are the same.
+//
+//  A page beside a shell (DESIGN.md §6.1.1) is a pane like a terminal: a chip of its own ("2  :8188"), shown when it is
+//  the pane in use. The swipe stays the terminal's, as a page scrolls sideways itself.
 //
 //  The swipe is the terminal's sideways drag, told apart from its own vertical scrolling by direction: at least
 //  `swipeDistance` across and twice as far across as down.
@@ -38,7 +41,9 @@ struct PhoneTerminal<Menu: View>: View {
         VStack(spacing: 0) {
             header
             if panes.count > 1 { paneStrip(panes) }
-            if let handle = tab.focused {
+            if let id = tab.tab.focus.page, let page = tab.tab.pages[id] {
+                actions.page(page, tab).id(tab.tab.focus)
+            } else if let handle = tab.focused {
                 pane(handle)
                     .id(handle.id)
                     .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
@@ -130,12 +135,17 @@ struct PhoneTerminal<Menu: View>: View {
     // MARK: Panes
 
     /// ROUND3.md §11.2: a chip per pane — its number, what runs in it, its dot — the one in use selected.
-    private func paneStrip(_ panes: [UInt64]) -> some View {
+    private func paneStrip(_ panes: [PaneID]) -> some View {
         HStack(spacing: 6) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(Array(panes.enumerated()), id: \.element) { index, id in
-                        if let handle = tab.handles[id] { chip(index + 1, handle) }
+                    ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
+                        switch pane {
+                        case .terminal(let id):
+                            if let handle = tab.handles[id] { chip(index + 1, handle) }
+                        case .page(let id):
+                            if let page = tab.tab.pages[id] { chip(index + 1, page) }
+                        }
                     }
                 }
             }
@@ -148,13 +158,27 @@ struct PhoneTerminal<Menu: View>: View {
     }
 
     private func chip(_ number: Int, _ handle: TerminalHandle) -> some View {
-        let inUse = tab.tab.focus == handle.id
         let program = handle.info.program.isEmpty ? handle.title : handle.info.program
-        return Button { use(handle.id) } label: {
+        return chip(number, .terminal(handle.id), program.isEmpty ? "shell" : program) {
+            TabMarkView(marks: TabMarks.of([handle]), dotSize: 6)
+        }
+    }
+
+    /// A page's chip: its port there ("2  :8188").
+    private func chip(_ number: Int, _ page: WebPage) -> some View {
+        chip(number, .page(page.id), ":\(page.port)") {
+            Image(systemName: "globe").font(.system(size: 10))
+        }
+    }
+
+    private func chip<Mark: View>(_ number: Int, _ pane: PaneID, _ title: String,
+                                  @ViewBuilder mark: () -> Mark) -> some View {
+        let inUse = tab.tab.focus == pane
+        return Button { use(pane) } label: {
             HStack(spacing: 6) {
-                Text(verbatim: "\(number)  \(program.isEmpty ? "shell" : program)")
+                Text(verbatim: "\(number)  \(title)")
                     .font(.system(size: 12, design: .monospaced)).lineLimit(1)
-                TabMarkView(marks: TabMarks.of([handle]), dotSize: 6)
+                mark()
             }
             .foregroundStyle(inUse ? SD.text : SD.sub)
             .padding(.horizontal, 11)
@@ -166,7 +190,7 @@ struct PhoneTerminal<Menu: View>: View {
     }
 
     /// A sideways swipe moves to the pane after (leftwards) or before (rightwards) the one in use.
-    private func swiped(_ translation: CGSize, panes: [UInt64]) {
+    private func swiped(_ translation: CGSize, panes: [PaneID]) {
         guard panes.count > 1, abs(translation.width) >= Self.swipeDistance,
               abs(translation.width) >= 2 * abs(translation.height),
               let index = panes.firstIndex(of: tab.tab.focus) else { return }
@@ -175,9 +199,9 @@ struct PhoneTerminal<Menu: View>: View {
         use(panes[next])
     }
 
-    private func use(_ id: UInt64) {
-        tab.tab.requestFocus(id)
-        model.paneTookKeyboard(id, in: tab)
+    private func use(_ pane: PaneID) {
+        tab.tab.requestFocus(pane)
+        model.paneTookKeyboard(pane, in: tab)
     }
 }
 

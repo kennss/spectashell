@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  The splitting and closing cases follow SiliconDesk's host/internal/apps/terminal/layout_test.go.
 //
@@ -121,6 +121,30 @@ struct SavedLayoutTests {
         // A pane saved before hosts existed reads as this Mac's.
         let old = try JSONDecoder().decode(SavedPane.self, from: Data(#"{"keeper":"k"}"#.utf8))
         #expect(old.host == nil && old.hostBoot.isEmpty)
+    }
+
+    /// A page beside a shell (DESIGN.md §6.1.1) is saved with its host, port and path, and comes back with its tab,
+    /// which only a shell brings back.
+    @Test func aPageComesBackBesideItsShellAndNeverAlone() throws {
+        let page = SavedPage(id: "page-1", host: SavedDestination(host: "box"), port: 8188, path: "/lab?x=1")
+        let tree = PaneTree<SavedPane>.split(axis: .horizontal, children: [leaf("a"), .leaf(SavedPane(page: page))],
+                                             fractions: [0.4, 0.6])
+        let tab = SavedTab(root: SavedPane(tree), focus: "page-1")
+        let window = SavedWindow(tabs: [tab], selected: 0, boot: "boot-1")
+        let decoded = try JSONDecoder().decode(SavedWindow.self, from: JSONEncoder().encode(window))
+        #expect(decoded == window)
+        // Pages are not shells: not counted, not keepers, and they keep no window from a restart.
+        #expect(window.panes.map(\.keeper) == ["a"] && SavedLayout(windows: [window]).keepers == ["a"])
+        #expect(window.takenByRestart(current: "boot-2", alive: []))
+
+        let isShell: (Int) -> Bool = { $0 < 100 }
+        let restored = tab.restore(["a": 1, "page-1": 100], isShell: isShell)
+        #expect(restored?.tree == .split(axis: .horizontal, children: [.leaf(1), .leaf(100)], fractions: [0.4, 0.6]))
+        #expect(restored?.focus == 100)
+        // Its shell gone, the page does not come back alone.
+        #expect(tab.restore(["page-1": 100], isShell: isShell) == nil)
+        // The page not back, the focus falls to a shell.
+        #expect(tab.restore(["a": 1], isShell: isShell)?.focus == 1)
     }
 
     @Test func theLayoutSurvivesTheFile() throws {

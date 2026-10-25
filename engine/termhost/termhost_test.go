@@ -1,6 +1,6 @@
 // termhost_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: a terminal on a real keeper (this test binary re-run as `keep`): its frames show the
 // program's output and the replay after a reattach; a terminal whose keeper another client took
@@ -277,6 +277,27 @@ func TestAReplayIsDrawnAtTheSizesItWasWrittenAt(t *testing.T) {
 	if term2.emu.Columns() != 20 || term2.emu.Rows() != 10 {
 		t.Fatalf("after the replay the screen is %d × %d, want the terminal's 20 × 10", term2.emu.Columns(), term2.emu.Rows())
 	}
+}
+
+// A resize the program answers with nothing (a shell at its prompt prints nothing on SIGWINCH)
+// still reaches the views: the screen changed size, so a frame of the new size goes out without
+// waiting for output. A pane split, or closed beside another, kept drawing at its old size until
+// the next output (2026-10-25, in sdTerm on the Mac: "84 × 53" in a pane 170 columns wide).
+func TestAResizeIsSentWithoutOutput(t *testing.T) {
+	dir := shortDir(t)
+	conn := startKeeper(t, dir, "z1", []string{"/bin/sh", "-c", `printf '> '; read x`})
+	v := newViews()
+	term, p := attach(conn, v)
+	defer term.Close()
+	waitFor(t, "the prompt", func() bool { ackAll(v, p); return strings.HasPrefix(v.screen(), "> ") })
+	term.Resize(30, 8)
+	waitFor(t, "a frame of 30 × 8", func() bool {
+		ackAll(v, p)
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		last := v.frames[len(v.frames)-1]
+		return last.GetColumns() == 30 && last.GetRows() == 8
+	})
 }
 
 // getenv is what a C program reads: the first of two values (2026-10-23: a LANG the engine's user

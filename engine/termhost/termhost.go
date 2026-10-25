@@ -18,6 +18,9 @@
 //   events), as a client connected all along drew it; the screen then returns to its size. After
 //   the replay a full-screen program (alternate screen) gets its size nudged so it
 //   redraws.
+// - A resize changes the screen as output does, so it calls Config.OnChange too: a program that
+//   answers it with nothing (a shell at its prompt) left the views at the old size until its next
+//   output (2026-10-25).
 // - Goroutines: a reader feeds the link's output into the emulator and calls Config.OnChange,
 //   and reports the exit through Config.OnExit or the loss through Config.OnLost; a writer drains
 //   queued input (user input and the emulator's replies) to the link. The emulator is guarded by
@@ -104,6 +107,8 @@ type Terminal struct {
 	info      LinkInfo
 	replaying bool
 	meta      keeper.Meta
+	// onChange is Config.OnChange, for the changes the owner makes (Resize).
+	onChange func()
 
 	inMu      sync.Mutex
 	inCond    *sync.Cond
@@ -121,7 +126,7 @@ func Attach(link Link, info LinkInfo, cfg Config) *Terminal {
 	if cols <= 0 || rows <= 0 {
 		cols, rows = term.DefaultColumns, term.DefaultRows
 	}
-	t := &Terminal{link: link, info: info, replaying: true, meta: info.Meta}
+	t := &Terminal{link: link, info: info, replaying: true, meta: info.Meta, onChange: cfg.OnChange}
 	if cfg.Client != "" && (t.meta.Client != cfg.Client || t.meta.ClientID != cfg.ClientID) {
 		// The keeper says who holds it from now on (a link without a keeper ignores it).
 		t.meta.Client, t.meta.ClientID = cfg.Client, cfg.ClientID
@@ -391,18 +396,23 @@ func (t *Terminal) Input(in *pb.TerminalInput) {
 	t.queueInput(b)
 }
 
-// Resize changes the pseudo-terminal's size (the program gets SIGWINCH) and the screen's.
+// Resize changes the pseudo-terminal's size (the program gets SIGWINCH) and the screen's, which
+// goes to the views at once (Config.OnChange), whether or not the program writes anything.
 func (t *Terminal) Resize(cols, rows int) {
 	if !validSize(cols, rows) {
 		return
 	}
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	if cols == t.emu.Columns() && rows == t.emu.Rows() {
+		t.mu.Unlock()
 		return
 	}
 	t.emu.Resize(cols, rows)
 	_ = t.link.Resize(cols, rows)
+	t.mu.Unlock()
+	if t.onChange != nil {
+		t.onChange()
+	}
 }
 
 // SetColors sets what the program's colour queries answer.

@@ -17,6 +17,11 @@
 //  the one before it; a shell that exits with 0 closes its pane, the tab with its last pane; any other end keeps the
 //  pane, with a line saying why. The window is titled after the pane in use.
 //
+//  A pane may be a page beside a shell (DESIGN.md §6.1.1, PagePane): a link to a loopback address in a pane's output,
+//  or a port's Open Page Beside, opens it to the right of that pane, over a forward of the host's port; a page of the
+//  same port already in the tab is shown at the new path instead. The tab is still its shells': titled after the one
+//  last in use, closed with the last of them.
+//
 //  Closing a pane or a tab hangs its shells up, as closing a Terminal window does; quitting the app does not — the
 //  shells stay in their keepers for the next launch (DESIGN.md §5.1). AppDelegate.isTerminating tells the two apart.
 //
@@ -51,9 +56,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     let context: MacContext
     private var toolbarDelegate: WindowToolbar?
 
-    init(tree: PaneTree<UInt64>, focus: UInt64, handles: [UInt64: TerminalHandle], session: TerminalSession,
-         settings: TerminalSettingsStore, windows: TerminalWindows, context: MacContext) {
-        self.tab = TabModel(tree: tree, focus: focus)
+    init(tree: PaneTree<PaneID>, focus: PaneID, handles: [UInt64: TerminalHandle], pages: [UInt64: WebPage] = [:],
+         session: TerminalSession, settings: TerminalSettingsStore, windows: TerminalWindows, context: MacContext) {
+        self.tab = TabModel(tree: tree, focus: focus, pages: pages)
         self.handles = handles
         self.session = session
         self.windows = windows
@@ -70,9 +75,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         find.terminals = { [weak self] in
             guard let self else { return [] }
-            return self.tab.tree.leaves.compactMap { self.handles[$0]?.model }
+            return self.tab.terminals.compactMap { self.handles[$0]?.model }
         }
-        find.showTerminal = { [weak self] id in self?.tab.requestFocus(id.rawValue) }
+        find.showTerminal = { [weak self] id in self?.tab.requestFocus(.terminal(id.rawValue)) }
         let panes = NSHostingController(rootView: TabContent(controller: self).environment(settings).tint(SD.tint))
         let panel = NSHostingController(rootView: SidePanelContent(controller: self, context: context).tint(SD.tint))
         MacChrome.install(MacChrome.split(sidebar: MacSidebar(context: context, window: window), content: panes,
@@ -94,8 +99,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         fatalError("init(coder:) is not used")
     }
 
-    /// The pane in use.
-    var focused: TerminalHandle? { handles[tab.focus] }
+    /// The terminal in use: the pane in use, or the terminal last in use while a page is (TabModel.terminalInUse).
+    var focused: TerminalHandle? { tab.terminalInUse.flatMap { handles[$0] } }
 
     // MARK: Panes
 
@@ -109,23 +114,48 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             session.openLocal(directory: focused.flatMap { $0.directory.isEmpty ? nil : $0.directory })
         }
         handles[new.id] = new
-        tab.tree = tab.tree.splitting(tab.focus, with: new.id, along: axis)
-        tab.requestFocus(new.id)
+        tab.tree = tab.tree.splitting(tab.focus, with: .terminal(new.id), along: axis)
+        tab.requestFocus(.terminal(new.id))
         changed()
     }
 
-    /// Closes pane `id`, hanging its shell up; the tab closes with its last pane.
-    func closePane(_ id: UInt64) {
-        guard let handle = handles[id] else { return }
-        let neighbour = tab.tree.neighbour(of: id)
-        guard let rest = tab.tree.removing(id), let neighbour else {
+    /// Closes terminal `id`, hanging its shell up.
+    func closePane(_ id: UInt64) { close(.terminal(id)) }
+
+    /// Closes a pane: a terminal hangs its shell up, a page lets its forward go; the tab closes with its last shell.
+    func close(_ pane: PaneID) {
+        guard tab.tree.contains(pane) else { return }
+        guard let (rest, neighbour) = tab.without(pane) else {
             window?.performClose(nil)
             return
         }
-        session.close(handle)
-        handles[id] = nil
+        switch pane {
+        case .terminal(let id):
+            if let handle = handles[id] { session.close(handle) }
+            handles[id] = nil
+        case .page(let id):
+            if let page = tab.pages[id] { context.pages.close(page) }
+            tab.pages[id] = nil
+        }
         tab.tree = rest
-        if tab.focus == id { tab.requestFocus(neighbour) }
+        if tab.focus == pane { tab.requestFocus(neighbour) }
+        changed()
+    }
+
+    /// A page of `port` beside terminal `handle` — on its host, or this Mac — at `path` (DESIGN.md §6.1.1); the tab's
+    /// page of that port, when there is one, goes to `path` instead.
+    func openPage(port: Int, path: String, beside handle: TerminalHandle) {
+        let key = handle.destination.map(ConnectModel.key) ?? ""
+        if let page = tab.page(port: port, hostKey: key) {
+            page.go(to: path)
+            tab.requestFocus(.page(page.id))
+            changed()
+            return
+        }
+        let page = context.pages.open(on: handle.destination, port: port, path: path)
+        tab.pages[page.id] = page
+        tab.tree = tab.tree.splitting(.terminal(handle.id), with: .page(page.id), along: .horizontal)
+        tab.requestFocus(.page(page.id))
         changed()
     }
 
@@ -135,11 +165,11 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         changed()
     }
 
-    /// The pane `id` took the keyboard.
-    func paneTookKeyboard(_ id: UInt64) {
-        if window?.isKeyWindow == true, let handle = handles[id] { attention?.seen(handle) }
-        guard tab.focus != id else { return }
-        tab.focus = id
+    /// The pane `pane` took the keyboard.
+    func paneTookKeyboard(_ pane: PaneID) {
+        if window?.isKeyWindow == true, let id = pane.terminal, let handle = handles[id] { attention?.seen(handle) }
+        guard tab.focus != pane else { return }
+        tab.focus = pane
         followTitle()
         changed()
     }
@@ -168,8 +198,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         session.close(old)
         handles[id] = nil
         handles[fresh.id] = fresh
-        tab.tree = tab.tree.replacing(id, with: fresh.id)
-        if tab.focus == id { tab.requestFocus(fresh.id) }
+        tab.tree = tab.tree.replacing(.terminal(id), with: .terminal(fresh.id))
+        if tab.focus == .terminal(id) { tab.requestFocus(.terminal(fresh.id)) }
         changed()
     }
 
@@ -178,8 +208,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         guard let old = handles[id], let fresh = session.reattach(old) else { return }
         handles[id] = nil
         handles[fresh.id] = fresh
-        tab.tree = tab.tree.replacing(id, with: fresh.id)
-        if tab.focus == id { tab.requestFocus(fresh.id) }
+        tab.tree = tab.tree.replacing(.terminal(id), with: .terminal(fresh.id))
+        if tab.focus == .terminal(id) { tab.requestFocus(.terminal(fresh.id)) }
         changed()
     }
 
@@ -198,7 +228,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         guard let handle = focused else { return }
         withObservationTracking {
             let title = windows.title(of: self)
-            let waiting = TabMarks.of(tab.tree.leaves.compactMap { handles[$0] }).waiting
+            let waiting = TabMarks.of(tab.terminals.compactMap { handles[$0] }).waiting
             window?.title = waiting ? "● " + title : title
             window?.tab.attributedTitle = TabTitle.attributed(title, look: tile(of: handle))
             window?.subtitle = subtitle(of: handle)
@@ -241,7 +271,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     /// (followTitle), for the Window menu and Mission Control, where the tab is not seen.
     private func followMarks() {
         withObservationTracking {
-            let panes = tab.tree.leaves.compactMap { handles[$0] }
+            let panes = tab.terminals.compactMap { handles[$0] }
             mark.rootView = TabMarkView(marks: TabMarks.of(panes))
             mark.isHidden = panes.isEmpty
         } onChange: { [weak self] in
@@ -255,7 +285,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func splitTopAndBottom(_ sender: Any?) { split(along: .vertical) }
 
-    @objc func closePaneInUse(_ sender: Any?) { closePane(tab.focus) }
+    @objc func closePaneInUse(_ sender: Any?) { close(tab.focus) }
 
     /// Rename Tab…: the user's name for this tab, kept whatever runs in it; Clear Name names it after its pane again.
     @objc func renameTab(_ sender: Any?) {
@@ -292,6 +322,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         if !AppDelegate.isTerminating {
             for handle in handles.values { session.close(handle) }
         }
+        for page in tab.pages.values { context.pages.close(page) }
         windows.closed(self)
     }
 
@@ -313,8 +344,7 @@ private struct SidePanelContent: View {
     @State private var segment = SidePanelSegment.snippets
 
     var body: some View {
-        let focus = controller.tab.focus
-        let handle = controller.handle(focus)
+        let handle = controller.focused
         TerminalSidePanel(handle: handle, session: controller.session, snippets: context.snippets,
                           connect: context.connect, history: context.history, segment: $segment,
                           forwardPort: { port in
@@ -330,18 +360,30 @@ private struct TabContent: View {
 
     var body: some View {
         let tab = controller.tab
-        PaneSplitView(tree: tab.tree, resize: { controller.resize(at: $0, to: $1) }) { id in
-            if let handle = controller.handle(id) {
-                PaneContent(handle: handle, session: controller.session, find: controller.find,
-                            focusRequest: tab.focusRequests[id] ?? 0,
-                            focusChanged: { took in if took { controller.paneTookKeyboard(id) } },
-                            takeBack: { controller.takeBack(id) },
-                            forgetHostKey: { controller.forgetHostKey(id) },
-                            reopen: { controller.reopen(id) },
-                            hostName: controller.hostName(of: handle),
-                            forwardPort: { port in
-                                controller.context.forwardPort(port, of: handle, window: controller.window)
-                            })
+        PaneSplitView(tree: tab.tree, resize: { controller.resize(at: $0, to: $1) }) { pane in
+            switch pane {
+            case .terminal(let id):
+                if let handle = controller.handle(id) {
+                    PaneContent(handle: handle, session: controller.session, find: controller.find,
+                                focusRequest: tab.focusRequests[pane] ?? 0,
+                                focusChanged: { took in if took { controller.paneTookKeyboard(pane) } },
+                                takeBack: { controller.takeBack(id) },
+                                forgetHostKey: { controller.forgetHostKey(id) },
+                                reopen: { controller.reopen(id) },
+                                hostName: controller.hostName(of: handle),
+                                forwardPort: { port in
+                                    controller.context.forwardPort(port, of: handle, window: controller.window)
+                                },
+                                openPage: { port, path in controller.openPage(port: port, path: path, beside: handle) })
+                }
+            case .page(let id):
+                if let page = tab.pages[id] {
+                    PagePane(page: page, focusRequest: tab.focusRequests[pane] ?? 0,
+                             tookFocus: { controller.paneTookKeyboard(pane) },
+                             retry: { controller.context.pages.retry(page) },
+                             openInBrowser: { NSWorkspace.shared.open($0) },
+                             close: { controller.close(pane) })
+                }
             }
         }
     }

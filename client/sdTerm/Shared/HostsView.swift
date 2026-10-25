@@ -199,8 +199,11 @@ struct HostsView: View {
         return ConnectModel.destination(text)
     }
 
+    /// The card answers Return (`defaultAction`), so its action reads the field as it is when pressed: the shortcut
+    /// kept the action of the card as it first appeared, and Return after typing "kennt@100.64.0.20" connected to
+    /// "kennt@1" (2026-10-25).
     private func quickCard(_ destination: SCDestination) -> some View {
-        Button { actions.connect(destination) } label: {
+        Button { if let typed = quickConnect { actions.connect(typed) } } label: {
             HStack(spacing: 12) {
                 HostTile(glyph: ">", colour: .hue(160))
                 VStack(alignment: .leading, spacing: 2) {

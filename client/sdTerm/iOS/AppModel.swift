@@ -51,6 +51,8 @@ final class AppModel {
     let keyRecords = KeyRecords(url: AppFolders.support.appendingPathComponent("key-records.json"))
     /// The ports of hosts open here; stopped while the app is away (iOS suspends it), started again when it is back.
     @ObservationIgnored private(set) lazy var forwards = ForwardsModel(session: session, connect: connect)
+    /// The pages beside shells (DESIGN.md §6.1.1), each holding its forward.
+    @ObservationIgnored private(set) lazy var pages = WebPages(forwards: forwards, connect: connect)
     let questions = QuestionCenter()
     /// Open windows, by id.
     private(set) var windows: [String: WindowModel] = [:]
@@ -74,7 +76,8 @@ final class AppModel {
         saved = store.load()
         attention.isInView = { [unowned self] handle in
             guard let window = windows[activeWindow] else { return false }
-            return window.currentTab?.tab.focus == handle.id && window.currentTab?.handles[handle.id] === handle
+            return window.currentTab?.tab.focus == .terminal(handle.id)
+                && window.currentTab?.handles[handle.id] === handle
         }
         attention.show = { [unowned self] handle in
             windows.values.first { $0.holds(handle) }?.show(handle)

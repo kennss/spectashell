@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  Shared by the Mac's windows (TerminalWindows) and the iPad's (WindowModel). Layout knows nothing of SDCore's
 //  messages (sdTermKit's targets stay apart); the app joins the two here.
@@ -53,6 +53,26 @@ extension SavedPane {
         guard destination.keeper else { return nil }
         self.init(keeper: handle.keeperID, host: SavedDestination(destination), hostBoot: handle.hostBoot,
                   hostHome: handle.hostHome, directory: directory, resume: resume)
+    }
+}
+
+extension SavedTab {
+    /// `tab` as saved, its terminals' handles from `handle`: each shell that can come back, and each page (DESIGN.md
+    /// §6.1.1); nil when no shell can, as a page alone keeps no tab.
+    @MainActor
+    init?(_ tab: TabModel, handle: (UInt64) -> TerminalHandle?) {
+        let tree = tab.tree.compactMap { pane -> SavedPane? in
+            switch pane {
+            case .terminal(let id): handle(id).flatMap(SavedPane.init)
+            case .page(let id): tab.pages[id].map { SavedPane(page: $0.saved) }
+            }
+        }
+        guard let tree, tree.leaves.contains(where: { $0.page == nil }) else { return nil }
+        let focus: String = switch tab.focus {
+        case .terminal(let id): handle(id)?.keeperID ?? ""
+        case .page(let id): tab.pages[id]?.savedID ?? ""
+        }
+        self.init(root: SavedPane(tree), focus: focus, name: tab.name)
     }
 }
 

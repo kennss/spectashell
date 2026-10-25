@@ -2,11 +2,12 @@
 //  @file        TabModel.swift
 //  @description One tab's panes, which a window draws on the Mac and on the iPad (Docs/DESIGN.md §6.1): the tree of
 //               panes split side by side or stacked, the pane in use, the requests that give a pane the keyboard, and
-//               the tab's name — the user's, or its pane in use's.
+//               the tab's name — the user's, or its pane in use's. A pane is a terminal or a page beside one
+//               (DESIGN.md §6.1.1).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Moved out of the Mac's TerminalWindowController.swift on 2026-10-23, so the iPad's windows hold their tabs alike.
 //
@@ -26,28 +27,76 @@
 import Foundation
 import Layout
 import Observation
+import SDCoreBridge
+
+/// A pane of a tab: a terminal (by its id, TerminalHandle.id) or a page beside one (by its id, WebPage.id).
+enum PaneID: Hashable, Sendable {
+    case terminal(UInt64)
+    case page(UInt64)
+
+    var terminal: UInt64? {
+        if case .terminal(let id) = self { id } else { nil }
+    }
+
+    var page: UInt64? {
+        if case .page(let id) = self { id } else { nil }
+    }
+}
 
 /// One tab's panes, which the window draws.
 @MainActor @Observable
 final class TabModel {
-    var tree: PaneTree<UInt64>
+    var tree: PaneTree<PaneID>
     /// The pane in use: it holds the keyboard when the tab is in front.
-    var focus: UInt64
+    var focus: PaneID {
+        didSet { if let id = focus.terminal { lastTerminal = id } }
+    }
     /// Each pane's focus request (PaneContent.focusRequest): raised to give it the keyboard.
-    var focusRequests: [UInt64: Int] = [:]
+    var focusRequests: [PaneID: Int] = [:]
     /// The name the user gave the tab; empty: it is named after its pane in use.
     var name = ""
+    /// The pages beside the tab's shells (DESIGN.md §6.1.1), by id.
+    var pages: [UInt64: WebPage] = [:]
+    /// The terminal last in use, which stays the tab's while a page is in use.
+    private var lastTerminal: UInt64?
 
-    init(tree: PaneTree<UInt64>, focus: UInt64) {
+    init(tree: PaneTree<PaneID>, focus: PaneID, pages: [UInt64: WebPage] = [:]) {
         self.tree = tree
         self.focus = focus
+        self.pages = pages
         self.focusRequests[focus] = 1
+        lastTerminal = focus.terminal ?? tree.leaves.lazy.compactMap(\.terminal).first
     }
 
-    /// Gives pane `id` the keyboard.
-    func requestFocus(_ id: UInt64) {
-        focus = id
-        focusRequests[id, default: 0] += 1
+    /// Gives pane `pane` the keyboard.
+    func requestFocus(_ pane: PaneID) {
+        focus = pane
+        focusRequests[pane, default: 0] += 1
+    }
+
+    /// The tab's terminals, in reading order.
+    var terminals: [UInt64] { tree.leaves.compactMap(\.terminal) }
+
+    /// The terminal the tab is about — the pane in use, or, while a page is, the terminal last in use: the tab is
+    /// named after it, and New Tab and a split open on its host.
+    var terminalInUse: UInt64? {
+        if let id = focus.terminal { return id }
+        let all = terminals
+        if let lastTerminal, all.contains(lastTerminal) { return lastTerminal }
+        return all.first
+    }
+
+    /// The tree without `pane`, and the pane that takes the keyboard if it held it; nil when no terminal would be left —
+    /// the tab closes with its last shell, its pages with it (DESIGN.md §6.1.1).
+    func without(_ pane: PaneID) -> (tree: PaneTree<PaneID>, neighbour: PaneID)? {
+        guard let rest = tree.removing(pane), rest.leaves.contains(where: { $0.terminal != nil }),
+              let neighbour = tree.neighbour(of: pane) else { return nil }
+        return (rest, neighbour)
+    }
+
+    /// The page of this tab showing `port` of the host at `key` (ConnectModel.key; empty: this device).
+    func page(port: Int, hostKey: String) -> WebPage? {
+        pages.values.first { $0.port == port && ($0.destination.map(ConnectModel.key) ?? "") == hostKey }
     }
 
     /// The tab's title, with `focused` its pane in use and `hostName` its host's name: the user's name for the tab,

@@ -61,6 +61,8 @@ final class TerminalHandle: Identifiable {
 
     let id: UInt64
     @ObservationIgnored let model: TerminalModel
+    /// The screen's size, as its last frame said (the model's, which is not observed): the status line shows it.
+    private(set) var size = TerminalSize(columns: 0, rows: 0)
     /// The keeper holding the program (Opened), to attach to it again.
     var keeperID = ""
     var title = ""
@@ -139,7 +141,20 @@ final class TerminalHandle: Identifiable {
         self.id = id
         self.destination = destination
         self.model = TerminalModel(id: TerminalID(id))
+        size = TerminalSize(columns: model.columns, rows: model.rows)
     }
+
+    /// Takes the model's size after a frame, when it changed.
+    func noteSize() {
+        let now = TerminalSize(columns: model.columns, rows: model.rows)
+        if now != size { size = now }
+    }
+}
+
+/// A screen's size in cells.
+struct TerminalSize: Equatable {
+    var columns: Int
+    var rows: Int
 }
 
 /// The app's terminals and SDCore.
@@ -985,6 +1000,7 @@ final class TerminalSession {
             guard let handle = terminals[frame.terminalID] else { return }
             do {
                 try handle.model.apply(frame)
+                handle.noteSize()
                 if handle.state == .opening { handle.state = .running }
                 core.send(SCAppToCore.with {
                     $0.ack = TKTerminalAck.with { $0.terminalID = frame.terminalID; $0.seq = frame.seq }

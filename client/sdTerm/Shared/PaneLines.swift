@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-25
 //
 //  The states and their actions are DESIGN.md's (§5.2, §5.3); their words follow round 3 §8 where the app knows what
 //  they say. The transfer line is hidden while a state line shows.
@@ -168,6 +168,8 @@ struct StatusLine: View {
     let open: (URL) -> Void
     /// Opens a port of the pane's host here (Port Forwarding).
     var forward: (TKTerminalPort) -> Void = { _ in }
+    /// Opens a port's page in a pane beside (DESIGN.md §6.1.1), from the port's menu; nil: not offered.
+    var openPage: ((TKTerminalPort) -> Void)?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -180,23 +182,28 @@ struct StatusLine: View {
             if !handle.info.ports.isEmpty {
                 Text("│").foregroundStyle(SD.faint)
                 ForEach(handle.info.ports, id: \.port) { port in
-                    if handle.isRemote {
-                        Button(":" + String(port.port)) { forward(port) }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(SD.tint)
-                            .help((port.process.isEmpty ? "" : "\(port.process) — ") + "open this port here")
-                    } else {
-                        Button(":" + String(port.port)) {
-                            if let url = URL(string: "http://localhost:\(port.port)") { open(url) }
+                    Group {
+                        if handle.isRemote {
+                            Button(":" + String(port.port)) { forward(port) }
+                                .help((port.process.isEmpty ? "" : "\(port.process) — ") + "open this port here")
+                        } else {
+                            Button(":" + String(port.port)) {
+                                if let url = URL(string: "http://localhost:\(port.port)") { open(url) }
+                            }
+                            .help(port.process.isEmpty ? "Open in the browser" : "\(port.process) — open in the browser")
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(SD.tint)
-                        .help(port.process.isEmpty ? "Open in the browser" : "\(port.process) — open in the browser")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(SD.tint)
+                    .contextMenu {
+                        if let openPage {
+                            Button("Open Page Beside", systemImage: "rectangle.split.2x1") { openPage(port) }
+                        }
                     }
                 }
             }
             Spacer(minLength: 8)
-            Text("\(handle.model.columns) × \(handle.model.rows)").foregroundStyle(SD.faint)
+            Text("\(handle.size.columns) × \(handle.size.rows)").foregroundStyle(SD.faint)
         }
         .font(.system(size: Self.textSize, design: .monospaced))
         .foregroundStyle(SD.sub)

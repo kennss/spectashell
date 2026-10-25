@@ -110,7 +110,7 @@ final class TerminalWindows {
 
     /// Every pane of every window.
     var allHandles: [TerminalHandle] {
-        controllers.flatMap { controller in controller.tab.tree.leaves.compactMap { controller.handle($0) } }
+        controllers.flatMap { controller in controller.tab.terminals.compactMap { controller.handle($0) } }
     }
 
     /// The window of the pane `handle`, for a question its connection asks.
@@ -126,7 +126,7 @@ final class TerminalWindows {
     /// The user is looking at the pane: it is the one in use in the key window, and sdTerm is the active app.
     func isInView(_ handle: TerminalHandle) -> Bool {
         guard NSApp.isActive, let controller = controller(of: handle) else { return false }
-        return controller.window?.isKeyWindow == true && controller.tab.focus == handle.id
+        return controller.window?.isKeyWindow == true && controller.tab.focus == .terminal(handle.id)
     }
 
     /// Brings the pane's tab to the front and gives the pane the keyboard.
@@ -134,7 +134,7 @@ final class TerminalWindows {
         guard let controller = controller(of: handle) else { return }
         NSApp.activate()
         controller.window?.makeKeyAndOrderFront(nil)
-        controller.tab.requestFocus(handle.id)
+        controller.tab.requestFocus(.terminal(handle.id))
         controller.changed()
     }
 
@@ -150,7 +150,7 @@ final class TerminalWindows {
     /// A window for a new local shell in `directory` (nil: home), as a tab beside `window` when given.
     func openNew(directory: String? = nil, besides window: NSWindow? = nil) {
         let handle = session.openLocal(directory: directory)
-        let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
+        let controller = add(shell: handle)
         show(controller, besides: window)
         changed()
     }
@@ -158,7 +158,7 @@ final class TerminalWindows {
     /// A window for a shell on a host, as a tab beside `window` when given.
     func openHost(_ destination: SCDestination, besides window: NSWindow? = nil) {
         let handle = session.openHost(destination)
-        let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
+        let controller = add(shell: handle)
         show(controller, besides: window)
         changed()
     }
@@ -167,7 +167,7 @@ final class TerminalWindows {
     func adoptHost(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String, besides window: NSWindow?) {
         let handle = session.openHost(destination, adopt: kept.keeperID, hostBoot: hostBoot)
         handle.savedDirectory = kept.workingDirectory
-        let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
+        let controller = add(shell: handle)
         show(controller, besides: window)
         changed()
     }
@@ -177,7 +177,7 @@ final class TerminalWindows {
     func adoptLocal(_ kept: TKKeptTerminal, besides window: NSWindow?) {
         let handle = session.openLocal(adopt: kept.keeperID)
         handle.savedDirectory = kept.workingDirectory
-        let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
+        let controller = add(shell: handle)
         show(controller, besides: window)
         changed()
     }
@@ -198,21 +198,21 @@ final class TerminalWindows {
             var first: NSWindow?
             var front: NSWindow?
             for (index, tab) in window.tabs.enumerated() {
-                var back: [String: UInt64] = [:]
+                var back: [String: PaneID] = [:]
                 var handles: [UInt64: TerminalHandle] = [:]
-                for pane in tab.root.tree?.leaves ?? [] {
+                for pane in tab.root.tree?.leaves ?? [] where pane.page == nil {
                     if pane.host != nil, let handle = session.reopen(pane) {
-                        back[pane.keeper] = handle.id
+                        back[pane.keeper] = .terminal(handle.id)
                         handles[handle.id] = handle
                     } else if waiting.contains(pane.keeper) {
                         let handle = session.openLocal(adopt: pane.keeper)
-                        back[pane.keeper] = handle.id
+                        back[pane.keeper] = .terminal(handle.id)
                         handles[handle.id] = handle
                         waiting.remove(pane.keeper)
                     }
                 }
-                guard let restored = tab.restore(back) else { continue }
-                let controller = add(tree: restored.tree, focus: restored.focus, handles: handles)
+                guard let (restored, pages) = restore(tab, shells: back) else { continue }
+                let controller = add(tree: restored.tree, focus: restored.focus, handles: handles, pages: pages)
                 controller.tab.name = restored.name
                 guard let new = controller.window else { continue }
                 if let first {
@@ -232,7 +232,7 @@ final class TerminalWindows {
         }
         for keeper in kept.map(\.keeperID) where waiting.contains(keeper) {
             let handle = session.openLocal(adopt: keeper)
-            let controller = add(tree: .leaf(handle.id), focus: handle.id, handles: [handle.id: handle])
+            let controller = add(shell: handle)
             show(controller, besides: nil)
             lastFront = lastFront ?? controller.window
         }
@@ -282,16 +282,16 @@ final class TerminalWindows {
         var first: NSWindow?
         var front: NSWindow?
         for (index, tab) in window.tabs.enumerated() {
-            var back: [String: UInt64] = [:]
+            var back: [String: PaneID] = [:]
             var handles: [UInt64: TerminalHandle] = [:]
-            for pane in tab.root.tree?.leaves ?? [] {
+            for pane in tab.root.tree?.leaves ?? [] where pane.page == nil {
                 let handle = session.openLocal(directory: pane.directory.isEmpty ? nil : pane.directory)
                 session.typeAtFirstPrompt(handle, pane.resume)
-                back[pane.keeper] = handle.id
+                back[pane.keeper] = .terminal(handle.id)
                 handles[handle.id] = handle
             }
-            guard let restored = tab.restore(back) else { continue }
-            let controller = add(tree: restored.tree, focus: restored.focus, handles: handles)
+            guard let (restored, pages) = restore(tab, shells: back) else { continue }
+            let controller = add(tree: restored.tree, focus: restored.focus, handles: handles, pages: pages)
             controller.tab.name = restored.name
             guard let new = controller.window else { continue }
             if let first {
@@ -309,10 +309,35 @@ final class TerminalWindows {
         (front ?? first)?.makeKeyAndOrderFront(nil)
     }
 
-    private func add(tree: PaneTree<UInt64>, focus: UInt64, handles: [UInt64: TerminalHandle])
-        -> TerminalWindowController {
-        let controller = TerminalWindowController(tree: tree, focus: focus, handles: handles, session: session,
-                                                  settings: settings, windows: self, context: context)
+    /// A saved tab rebuilt from its shells that came back (`shells`: keeper → pane) and its pages, opened again; nil
+    /// when none of its shells came back, its pages then not opened (a page keeps no tab, DESIGN.md §6.1.1).
+    private func restore(_ tab: SavedTab, shells: [String: PaneID])
+        -> (tab: RestoredTab<PaneID>, pages: [UInt64: WebPage])? {
+        guard !shells.isEmpty else { return nil }
+        var back = shells
+        var pages: [UInt64: WebPage] = [:]
+        for pane in tab.root.tree?.leaves ?? [] {
+            guard let saved = pane.page else { continue }
+            let page = context.pages.restore(saved)
+            back[saved.id] = .page(page.id)
+            pages[page.id] = page
+        }
+        guard let restored = tab.restore(back, isShell: { $0.terminal != nil }) else {
+            for page in pages.values { context.pages.close(page) }
+            return nil
+        }
+        return (restored, pages)
+    }
+
+    /// A tab of one shell.
+    private func add(shell handle: TerminalHandle) -> TerminalWindowController {
+        add(tree: .leaf(.terminal(handle.id)), focus: .terminal(handle.id), handles: [handle.id: handle])
+    }
+
+    private func add(tree: PaneTree<PaneID>, focus: PaneID, handles: [UInt64: TerminalHandle],
+                     pages: [UInt64: WebPage] = [:]) -> TerminalWindowController {
+        let controller = TerminalWindowController(tree: tree, focus: focus, handles: handles, pages: pages,
+                                                  session: session, settings: settings, windows: self, context: context)
         controller.attention = attention
         controllers.append(controller)
         refreshTitles()
@@ -407,12 +432,9 @@ final class TerminalWindows {
         }
     }
 
-    /// A tab as saved: each pane named by its shell's keeper — a pane on a host with its host — with its folder; panes
-    /// whose keeper is not known yet, or that have none, are left out.
+    /// A tab as saved: each pane named by its shell's keeper — a pane on a host with its host — with its folder, and
+    /// its pages; panes whose keeper is not known yet, or that have none, are left out.
     private func savedTab(_ controller: TerminalWindowController) -> SavedTab? {
-        let tree = controller.tab.tree.compactMap { id in controller.handle(id).flatMap(SavedPane.init) }
-        guard let tree else { return nil }
-        let focus = controller.focused?.keeperID ?? ""
-        return SavedTab(root: SavedPane(tree), focus: focus, name: controller.tab.name)
+        SavedTab(controller.tab) { controller.handle($0) }
     }
 }
