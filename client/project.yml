@@ -16,8 +16,13 @@
 # App Store and TestFlight; it runs no local shells, so it carries no keeper of its own, only the keepers for hosts.
 #
 # SDCore.xcframework (scripts/build-core.sh) must exist before Xcode resolves the packages, since sdTermKit names it
-# as a binary target: generating the project builds it (postGenCommand), and every build runs the script again in
-# the SDCore aggregate target, which the app depends on — it returns at once when the Go sources have not changed.
+# as a binary target: generating the project builds it (postGenCommand). Every build of a scheme builds it again in
+# the scheme's build pre-action, before Xcode plans the build — it returns at once when the Go sources have not
+# changed. Built any later, by a target, it came too late: the package that links it had already found the
+# framework unchanged, so the app linked the previous core and was not signed again (2026-10-25). The SDCore target,
+# which the apps depend on, runs the script with --verify: a framework not built from the current sources (the
+# pre-action failed — Xcode ignores that — or a build without a scheme) fails the build instead of linking an old
+# core.
 #
 # Info.plist and the entitlements files are generated from `info.properties` and `entitlements.properties` below at
 # every `xcodegen generate` (so they are not committed): a file written by hand at `entitlements.path` is overwritten
@@ -54,13 +59,14 @@ packages:
     path: sdTermKit
 aggregateTargets:
   SDCore:
-    # Builds SDCore.xcframework before the app processes it: a build phase of the app itself would run after Xcode
-    # copied the framework, so the app would link the build before (seen on 2026-10-23: the app linked an SDCore of
-    # hours earlier). An aggregate target the app depends on finishes first.
+    # Checks that SDCore.xcframework was built from the current Go sources before this build began, by the scheme's
+    # pre-action (see the notes above); one that was not fails the build. A target cannot build it in time: the
+    # package that links it is not ordered after this target, and had found it unchanged already (2026-10-23: the
+    # app linked an SDCore of hours earlier; 2026-10-25: again, from this target).
     buildScripts:
-      - name: Build SDCore
+      - name: Verify SDCore
         script: |
-          "$SRCROOT/../scripts/build-core.sh"
+          "$SRCROOT/../scripts/build-core.sh" --verify
         basedOnDependencyAnalysis: false
 targets:
   sdTerm-macOS:
@@ -152,6 +158,15 @@ targets:
           rm -rf "$resources/keepers"
           cp -R "$DERIVED_FILE_DIR/keeper/hosts" "$resources/keepers"
           cp "$DERIVED_FILE_DIR/keeper/sdterm-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"
+        # What it writes into the bundle, so the bundle is signed again when they change: without them, keepers
+        # replaced after the app's signature broke it ("a sealed resource is missing or invalid", 2026-10-25).
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/sdterm-keeper
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/build
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-linux-amd64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-linux-arm64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-darwin-amd64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-darwin-arm64.gz
         basedOnDependencyAnalysis: false
   sdTerm-iOS:
     type: application
@@ -246,6 +261,13 @@ targets:
           resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           rm -rf "$resources/keepers"
           cp -R "$DERIVED_FILE_DIR/keeper/hosts" "$resources/keepers"
+        # What it writes into the bundle, so the bundle is signed again when they change (as the Mac's).
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/build
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-linux-amd64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-linux-arm64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-darwin-amd64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-darwin-arm64.gz
         basedOnDependencyAnalysis: false
   sdTermTests:
     type: bundle.unit-test
@@ -280,6 +302,11 @@ schemes:
     build:
       targets:
         sdTerm-iOS: all
+      preActions:
+        - name: Build SDCore
+          # Before Xcode plans the build (see the notes at the top); its failure is the SDCore target's error.
+          script: '"$SRCROOT/../scripts/build-core.sh"'
+          settingsTarget: sdTerm-iOS
     test:
       targets:
         - sdTermUITests
@@ -287,6 +314,11 @@ schemes:
     build:
       targets:
         sdTerm-macOS: all
+      preActions:
+        - name: Build SDCore
+          # Before Xcode plans the build (see the notes at the top); its failure is the SDCore target's error.
+          script: '"$SRCROOT/../scripts/build-core.sh"'
+          settingsTarget: sdTerm-macOS
     test:
       targets:
         - sdTermTests

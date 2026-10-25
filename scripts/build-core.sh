@@ -1,14 +1,17 @@
 #!/bin/sh
 # build-core.sh
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-23
+# Created: 2026-10-23 · Last updated: 2026-10-25
 #
 # Purpose: builds SDCore.xcframework — the Go core (core/cmd/sdcore, with the engine) as a C
 # archive for the iPhone and iPad, the iOS Simulator and the Mac (arm64 and x86_64), with the
 # header and module map Swift imports it by (Docs/DESIGN.md §4.1).
 #
-# Usage: scripts/build-core.sh [<out-dir>]   (default: client/sdTermKit/Frameworks)
+# Usage: scripts/build-core.sh [--verify] [<out-dir>]   (default: client/sdTermKit/Frameworks)
 #   <out-dir>/SDCore.xcframework
+#   --verify   for the build, after the schemes' pre-action built it: a framework already built from
+#              these sources passes; one that is not is built, and the build fails, saying to build
+#              again (see the notes)
 #
 # Notes:
 # - Skipped when <out-dir> already holds a framework built from the same sources: the hash of this
@@ -17,9 +20,20 @@
 # - cgo builds with Xcode's clang and each SDK's -isysroot; deployment targets are the app's
 #   (macOS 15, iOS 18).
 # - Go's symbols are kept (no -s -w), so a crash report's Go frames are named (DESIGN.md §4.4).
+# - Xcode builds it before it plans the build, in each scheme's build pre-action (client/project.yml):
+#   the Swift package that links the framework checks it once, early, and run any later in the
+#   build this script left the app linked to the previous core, and its bundle unsigned after its
+#   keepers changed (2026-10-25). Xcode ignores a pre-action's failure, so the SDCore target runs
+#   this again with --verify, which turns a framework not built from the current sources — the
+#   pre-action failed, or the build was started without a scheme — into the build's error.
 
 set -eu
 
+verify=false
+if [ "${1:-}" = "--verify" ]; then
+	verify=true
+	shift
+fi
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:-"$here/client/sdTermKit/Frameworks"}
 cd "$here"
@@ -74,3 +88,8 @@ xcodebuild -create-xcframework \
 	-output "$framework" >/dev/null
 echo "$hash" > "$out/SDCore.hash"
 echo "build-core.sh: built $framework ($hash)"
+if $verify; then
+	echo "error: SDCore.xcframework was not built from the current Go sources when this build began" \
+		"(the scheme's pre-action builds it); it is built now: build again, so the app links it." >&2
+	exit 1
+fi

@@ -97,9 +97,15 @@ cd client && TEST_RUNNER_SDTERM_WALKTHROUGH=1 xcodebuild -project sdTerm.xcodepr
 
 Two things the build relies on, both learned the hard way:
 
-- SDCore is built by the `SDCore` aggregate target, which the app depends on, so Xcode copies the
-  new framework after it is built; a build phase of the app ran after the copy, and the app linked
-  the previous SDCore.
+- SDCore is built in each scheme's build pre-action, before Xcode plans the build. Built by a
+  target, a build phase of the app (2026-10-23) or the `SDCore` aggregate target the app depends on
+  (2026-10-25), it came too late: the Swift package that links it had already found it unchanged,
+  so the app linked the previous core and, when its keepers changed, was left unsigned. Xcode
+  ignores a pre-action's failure, so the `SDCore` target checks the framework (`build-core.sh
+  --verify`) and fails the build when it was not current; build again then. A build without a
+  scheme (`-target`) always gets that error after a Go change.
+- The bundle's keepers are the "Bundle" phases' declared outputs, so the app is signed again when
+  only they change.
 - The keeper in the app bundle is replaced by a rename, never written over: a keeper running the
   old file is killed by the system at its next page-in (DESIGN.md §5.1).
 
