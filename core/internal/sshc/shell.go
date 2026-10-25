@@ -1,6 +1,6 @@
 // shell.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: a plain SSH shell as a terminal's link (the engine's termhost.Link; Docs/DESIGN.md
 // §5.2): a session channel with a pseudo-terminal of the pane's size, the terminal's variables
@@ -151,8 +151,9 @@ func (s *Shell) Resize(cols, rows int) error { return s.session.WindowChange(row
 // SetMeta does nothing: no keeper holds the shell.
 func (s *Shell) SetMeta(keeper.Meta) error { return nil }
 
-// Hangup ends the shell: SIGHUP, as a terminal closing does, then the channel closes.
-func (s *Shell) Hangup() {
+// Hangup ends the shell: SIGHUP, as a terminal closing does, then the channel closes. No keeper
+// holds it, so there is no one to tell who closed it.
+func (s *Shell) Hangup(keeper.Who) {
 	_ = s.session.Signal(ssh.SIGHUP)
 	s.Close()
 }

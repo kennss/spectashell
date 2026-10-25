@@ -1,6 +1,6 @@
 // keepers_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: terminals in keepers on hosts (hosts.go, Docs/DESIGN.md §5.3), driven as the app drives
 // them against the test SSH server, whose commands run on this machine: the keeper is put on the
@@ -9,7 +9,9 @@
 // one takes it over from the first, as another device does; Close hangs the keeper up; and a keeper
 // to adopt that is gone is reported, with the host's restart; an ended shell is removed; the
 // listing key lists a host with no one asked; and listing keys that arrive later go on a host
-// connected to. How each connecting went is told as it goes (ConnectProgress), an attempt each.
+// connected to; and the keeper program gone from the host after the connection put it there is
+// put back by the next pane's commands. How each connecting went is told as it goes
+// (ConnectProgress), an attempt each.
 
 //go:build unix
 
@@ -114,6 +116,10 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	opened := a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
 	if !keeper.ValidID(opened.GetKeeperId()) || opened.GetHostBoot() == "" {
 		t.Fatalf("Opened = %v", opened)
+	}
+	// With the user it logged in as: ~/.ssh/config's for box, where the destination named none.
+	if opened.GetLoginUser() != "u" {
+		t.Fatalf("logged in as %q", opened.GetLoginUser())
 	}
 	// How the connecting went was told as it went (DESIGN.md §5.2): one attempt, the keeper put on the host.
 	attempts := a.progress(1)
@@ -226,6 +232,57 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	last := attempts[len(attempts)-1]
 	if line := last[len(last)-1].GetLine(); line != "Could not connect: "+failed.GetEvent().GetOpenFailed() {
 		t.Fatalf("the attempt's last line: %q", line)
+	}
+}
+
+// The keeper program gone from the host after this connection put it there — another device's app
+// of another build removed its folder, or the user did — is put back by the next pane's command,
+// on the same connection, and the pane opens: adopting a shell (list, attach) and starting one
+// (start). The Mac's MacbookPro pane, 2026-10-25, failed instead with "sdterm-keeper: No such
+// file or directory".
+func TestAKeeperProgramGoneFromTheHostIsPutBack(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	a := newApp(t)
+	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20, RestorationId: "pane-1"},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}}}})
+	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
+	opened := a.find("Opened 1", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
+	program := filepath.Join(box.Home, ".local", "share", "sdterm", "test-build")
+
+	// Gone; another pane adopts the shell.
+	if err := os.RemoveAll(program); err != nil {
+		t.Fatal(err)
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 2, Adopt: opened.GetKeeperId()},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}, HostBoot: opened.GetHostBoot()}}})
+	a.find("Opened 2", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 2 })
+	if _, err := os.Stat(filepath.Join(program, "sdterm-keeper")); err != nil {
+		t.Fatalf("the program was not put back: %v", err)
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 2,
+		Kind: &pb.TerminalInput_Text{Text: "echo adopted-$((40+2))\n"}}}})
+	a.waitScreen(2, "adopted-42")
+
+	// Gone again; another pane starts a shell of its own.
+	if err := os.RemoveAll(program); err != nil {
+		t.Fatal(err)
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 3, Columns: 60, Rows: 20, RestorationId: "pane-3"},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}}}})
+	a.find("Opened 3", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 3 })
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 3,
+		Kind: &pb.TerminalInput_Text{Text: "echo started-$((40+3))\n"}}}})
+	a.waitScreen(3, "started-43")
+	for _, id := range []uint64{2, 3} {
+		a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Close{Close: &pb.TerminalClose{TerminalId: id}}})
+		a.find("Closed", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == id })
 	}
 }
 

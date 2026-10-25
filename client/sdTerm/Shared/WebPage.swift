@@ -20,6 +20,11 @@
 //
 //  `LocalPage` tells a link to a machine's own loopback (`http://localhost:8188/lab`) from the web's.
 //
+//  What the page logs is kept (`console`, the last `PageConsoleLine.kept`), from PageConsole.js put in the page at its
+//  start and posting to the `sdtermConsole` handler, for an agent to read (DESIGN.md §6.1.2, PageAgents.swift); `agent`
+//  names the agent using the page now, said in its bar. The handler holds the page weakly: the web view's configuration
+//  holds the handler for as long as the view lives.
+//
 
 import CryptoKit
 import Foundation
@@ -83,6 +88,10 @@ final class WebPage: NSObject {
     var problem = ""
     /// The last download, said in the bar ("Saved report.csv to Downloads").
     private(set) var downloaded = ""
+    /// What the page logged and threw, oldest first, the last `PageConsoleLine.kept`.
+    private(set) var console: [PageConsoleLine] = []
+    /// The agent using the page now ("Claude Code"), said in its bar; empty: none.
+    var agent = ""
 
     @ObservationIgnored let webView: PageWebView
     /// The page took the keyboard (a click or tap in it).
@@ -101,11 +110,22 @@ final class WebPage: NSObject {
         self.path = path.isEmpty ? "/" : path
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
+        let logs = ConsoleHandler()
+        configuration.userContentController.addUserScript(WKUserScript(source: PageScripts.console,
+                                                                       injectionTime: .atDocumentStart,
+                                                                       forMainFrameOnly: false))
+        configuration.userContentController.add(logs, name: ConsoleHandler.name)
+        // An agent's commands, in a world of their own, ready before the first command (PageAgents.runScript).
+        configuration.userContentController.addUserScript(WKUserScript(source: PageScripts.agent,
+                                                                       injectionTime: .atDocumentEnd,
+                                                                       forMainFrameOnly: true,
+                                                                       in: PageAgents.agentWorld))
         #if os(iOS)
         configuration.allowsInlineMediaPlayback = true
         #endif
         webView = PageWebView(frame: .zero, configuration: configuration)
         super.init()
+        logs.page = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
         // A page of the user's own server is theirs to inspect (Safari's Web Inspector).
@@ -166,6 +186,14 @@ final class WebPage: NSObject {
     func stopLoading() { webView.stopLoading() }
     func goBack() { webView.goBack() }
     func goForward() { webView.goForward() }
+
+    /// A line the page logged.
+    func logged(_ line: PageConsoleLine) {
+        console.append(line)
+        if console.count > PageConsoleLine.kept { console.removeFirst(console.count - PageConsoleLine.kept) }
+    }
+
+    func clearConsole() { console.removeAll() }
 
     /// Whether `url` is this page's port here: what stays in the pane.
     func isHere(_ url: URL) -> Bool {
@@ -340,6 +368,51 @@ extension WebPage: WKDownloadDelegate {
     func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
         let name = downloads.removeValue(forKey: ObjectIdentifier(download))?.lastPathComponent ?? "The download"
         downloaded = "\(name) was not saved: \(error.localizedDescription)"
+    }
+}
+
+/// A line a page logged, or an error it threw (PageConsole.js).
+struct PageConsoleLine: Equatable {
+    /// How many a page keeps.
+    static let kept = 500
+
+    /// log, info, warn, error, debug, or exception.
+    let level: String
+    let text: String
+    /// Where it came from ("app.js:12:4"); empty: not said.
+    let source: String
+    let time: Date
+}
+
+/// Takes the lines PageConsole.js posts, for the page it was made for.
+private final class ConsoleHandler: NSObject, WKScriptMessageHandler {
+    static let name = "sdtermConsole"
+    weak var page: WebPage?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any] else { return }
+        let millis = (body["time"] as? NSNumber)?.doubleValue
+        let line = PageConsoleLine(level: body["level"] as? String ?? "log", text: body["text"] as? String ?? "",
+                                   source: body["source"] as? String ?? "",
+                                   time: millis.map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date())
+        MainActor.assumeIsolated { page?.logged(line) }
+    }
+}
+
+/// The scripts the app puts in pages, from its bundle (DESIGN.md §6.1.2).
+enum PageScripts {
+    /// PageConsole.js: keeps what the page logs, in the page's own world.
+    static let console = load("PageConsole")
+    /// PageAgent.js: an agent's commands, in a world of its own.
+    static let agent = load("PageAgent")
+
+    private static func load(_ name: String) -> String {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "js"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            assertionFailure("\(name).js is not in the app's bundle")
+            return ""
+        }
+        return text
     }
 }
 

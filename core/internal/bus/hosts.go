@@ -1,6 +1,6 @@
 // hosts.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: terminals on hosts (Docs/DESIGN.md §5.2): OpenHost connects over SSH (core/internal/sshc)
 // and runs the host's shell as the terminal's link; what the connection needs from the user — a
@@ -22,7 +22,10 @@
 //   this build's sdterm-keeper on the host when it is not there (install.Ensure) and reads the
 //   host's boot (hostKeeper, once per connection); each terminal is a keeper started there, or
 //   one adopted, attached to over an exec channel (hostkeeper.Attach). A keeper to adopt that is
-//   gone is reported (KeeperGone), with whether the host restarted since it was seen.
+//   gone is reported (KeeperGone), with whether the host restarted since it was seen and how it
+//   ended, as it left word (keeper.End: closed by which device, its program's exit). A command
+//   that finds the program gone from the host after that — another device's app removed it — puts
+//   it back and runs again (hostkeeper.Program, restoreKeeper).
 // - A terminal in a keeper on a host whose link is lost — the network, the host's sshd, a
 //   sleeping Mac — connects again by itself (reconnect): at once, then after 1, 2, 4… up to 30
 //   seconds, and at once again whenever the app asks for a check (CheckConnections, which first
@@ -94,10 +97,14 @@ type remote struct {
 
 // hostKeeper is a connection's keeper: this build's, installed, and the host's boot.
 type hostKeeper struct {
-	once  sync.Once
-	build string
-	boot  string
-	err   error
+	once    sync.Once
+	program hostkeeper.Program
+	boot    string
+	err     error
+
+	// restoring is held while the program is put back, so commands finding it gone at once put it
+	// back once.
+	restoring sync.Mutex
 }
 
 // connecting is a terminal whose connection is being made.
@@ -269,16 +276,21 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 	keeperID := adopt
 	if adopt != "" {
 		a.shell("Finding this shell's keeper %s on the host", shortKeeper(adopt))
-		listed, err := hostkeeper.List(client, hk.build)
+		listed, err := hostkeeper.List(client, hk.program)
 		if err != nil {
 			release()
 			return attachment{}, err
 		}
 		if !listedKeeper(listed, adopt) {
 			release()
-			a.shell("The keeper is no longer on the host")
+			end := hostkeeper.EndOf(listed, adopt)
+			if end != nil {
+				a.shell("The keeper is no longer on the host: %s", endSentence(end))
+			} else {
+				a.shell("The keeper is no longer on the host")
+			}
 			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_KeeperGone{KeeperGone: &cpb.KeeperGone{TerminalId: id,
-				HostRestarted: hostBoot != "" && listed.Boot != hostBoot}}})
+				HostRestarted: hostBoot != "" && listed.Boot != hostBoot, End: keeperEnd(end)}}})
 			return attachment{}, errKeeperGone
 		}
 	} else {
@@ -295,7 +307,7 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 			a.shell("Starting a shell in a new keeper")
 		}
 		var err error
-		if keeperID, err = hostkeeper.Start(client, hk.build, req); err != nil {
+		if keeperID, err = hostkeeper.Start(client, hk.program, req); err != nil {
 			release()
 			return attachment{}, err
 		}
@@ -306,7 +318,7 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		return attachment{}, ctx.Err()
 	}
 	a.shell("Attaching to keeper %s", shortKeeper(keeperID))
-	conn, err := hostkeeper.Attach(client, hk.build, keeperID, release)
+	conn, err := hostkeeper.Attach(client, hk.program, keeperID, release)
 	if err != nil {
 		return attachment{}, err
 	}
@@ -316,7 +328,7 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 	triggers := rm.triggers // onTriggers changes them under c.mu
 	c.mu.Unlock()
 	return attachment{keeperID: keeperID, hostBoot: hk.boot, link: conn, info: termhost.KeeperInfo(conn),
-		host:     c.hostFactsOf(client),
+		host: c.hostFactsOf(client), client: client,
 		triggers: triggers, restorationID: rm.open.GetRestorationId(), remote: rm}, nil
 }
 
@@ -365,15 +377,32 @@ func (c *Core) hostKeeper(client *sshc.Client, start *cpb.Start, a *asker) *host
 		if k.Installed {
 			a.shell("Put sdterm-keeper %s (%s) on the host", start.GetBuild(), k.System)
 		}
-		hk.build = start.GetBuild()
-		listed, err := hostkeeper.List(client, hk.build)
+		hk.program = hostkeeper.Program{Build: start.GetBuild(),
+			Restore: func() error { return c.restoreKeeper(client, hk, start) }}
+		listed, err := hostkeeper.List(client, hk.program)
 		if err != nil {
 			hk.err = err
 			return
 		}
 		hk.boot = listed.Boot
+		go c.relayPages(client, hk.program, start)
 	})
 	return hk
+}
+
+// restoreKeeper puts hk's program back on client's host, where a command found it gone.
+func (c *Core) restoreKeeper(client *sshc.Client, hk *hostKeeper, start *cpb.Start) error {
+	hk.restoring.Lock()
+	defer hk.restoring.Unlock()
+	k, err := install.Ensure(client, start.GetHostKeepers(), hk.program.Build)
+	if err != nil {
+		return fmt.Errorf("putting sdterm-keeper %s back on the host: %w", hk.program.Build, err)
+	}
+	if k.Installed {
+		c.log(cpb.Log_LEVEL_INFO, fmt.Sprintf("sdterm-keeper %s was gone from %s: put it back",
+			hk.program.Build, client.Hop.Label()))
+	}
+	return nil
 }
 
 // reconnecting says whether rm's terminal is to connect again (it was not closed), and marks it lost.
@@ -490,7 +519,7 @@ func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
 			answer.Error = err.Error()
 			return
 		}
-		conn.Hangup()
+		conn.Hangup(who(start))
 		return
 	}
 	d := r.GetDestination()
@@ -519,7 +548,7 @@ func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
 		answer.Error = hk.err.Error()
 		return
 	}
-	listed, err := hostkeeper.List(client, hk.build)
+	listed, err := hostkeeper.List(client, hk.program)
 	if err != nil {
 		release()
 		answer.Error = err.Error()
@@ -534,12 +563,12 @@ func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
 		answer.Error = err.Error()
 		return
 	}
-	conn, err := hostkeeper.Attach(client, hk.build, id, release)
+	conn, err := hostkeeper.Attach(client, hk.program, id, release)
 	if err != nil {
 		answer.Error = err.Error()
 		return
 	}
-	conn.Hangup()
+	conn.Hangup(who(start))
 }
 
 // hangUpLater hangs up the keeper of a terminal closed while its link was lost, once its host can
@@ -571,9 +600,9 @@ func (c *Core) hangUpLater(rm *remote) {
 		release()
 		return
 	}
-	conn, err := hostkeeper.Attach(client, hk.build, rm.keeperID, release)
+	conn, err := hostkeeper.Attach(client, hk.program, rm.keeperID, release)
 	if err == nil {
-		conn.Hangup()
+		conn.Hangup(who(start))
 	}
 }
 
@@ -644,7 +673,7 @@ func (c *Core) onListKept(l *cpb.ListKept) {
 		answer.Error = hk.err.Error()
 		return
 	}
-	listed, err := hostkeeper.List(client, hk.build)
+	listed, err := hostkeeper.List(client, hk.program)
 	if err != nil {
 		answer.Error = err.Error()
 		return
@@ -667,7 +696,7 @@ func (c *Core) listHere(answer *cpb.KeptOnHost) {
 		answer.Error = localErr
 		return
 	}
-	listed := hostkeeper.ListFolder(dir)
+	listed := ownListed(dir)
 	answer.HostBoot = listed.Boot
 	if home, err := os.UserHomeDir(); err == nil {
 		answer.HostHome = home
@@ -1154,7 +1183,8 @@ type hostFacts struct {
 	// platform is the kind of machine beyond its system (platformProbe), "" when none is recognised;
 	// os is its operating system ("ubuntu", "synology", "macos"…), "" when the probe did not run;
 	// machine is a digest of its machine id (machineDigest), "" when it has none the probe could read.
-	name, system, home, platform, os, machine string
+	// user is the user the connection logged in as.
+	name, system, home, platform, os, machine, user string
 }
 
 // machineDigest names a machine by its id (/etc/machine-id, a Mac's IOPlatformUUID) without giving
@@ -1234,6 +1264,7 @@ func (c *Core) hostFactsOf(client *sshc.Client) hostFacts {
 	}
 	c.mu.Unlock()
 	hn.once.Do(func() {
+		hn.facts.user = client.Hop.User
 		s, err := client.NewSession()
 		if err != nil {
 			return

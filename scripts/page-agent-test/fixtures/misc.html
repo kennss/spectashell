@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Misc</title></head>
+<body style="margin:0">
+<button id="tip" style="margin:20px" title="">Hover me</button>
+<div id="tooltip" role="tooltip" hidden>Tooltip shown</div>
+<button id="dbl">Double</button>
+<p id="dblout">0</p>
+<table><caption>Prices</caption><tr><th>Item</th><th>Price</th></tr><tr><td>Tea</td><td>3</td></tr></table>
+<a id="data" href="#" data-kind="special">Data link</a>
+<div role="listbox" aria-label="Fruit"><div role="option">Apple</div><div role="option">Pear</div></div>
+<p id="fruit"></p>
+<div style="height:3000px"></div>
+<p id="bottom">Bottom of the page</p>
+<script>
+  const tip = document.getElementById('tip');
+  tip.addEventListener('mouseenter', () => { document.getElementById('tooltip').hidden = false; });
+  let n = 0;
+  document.getElementById('dbl').addEventListener('dblclick', () => { document.getElementById('dblout').textContent = String(++n); });
+  for (const o of document.querySelectorAll('[role=option]')) o.addEventListener('click', () => {
+    for (const p of document.querySelectorAll('[role=option]')) p.setAttribute('aria-selected', String(p === o));
+    document.getElementById('fruit').textContent = 'fruit=' + o.textContent;
+  });
+</script>
+</body></html>

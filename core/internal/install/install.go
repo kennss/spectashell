@@ -1,6 +1,6 @@
 // install.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: putting sdterm-keeper on a host (Docs/DESIGN.md §5.3), as SiliconDesk's SessionInstaller
 // puts its session there: `uname` for the system and machine, the matching binary from the app's
@@ -12,10 +12,14 @@
 // - Every command runs in `sh -c`, so the user's login shell (fish, tcsh) does not matter.
 // - The binary goes gzipped when the host has gzip, which nearly every one does (a NAS included),
 //   else as it is.
-// - Older builds' folders are removed once no keeper runs from them: the new keeper's `list`
-//   names the builds whose keepers still run, and every other folder goes. A build name is checked
-//   to be plain characters before it reaches a command; a name that is not leaves the folders as
-//   they are.
+// - Older builds' folders are removed once nothing runs from them: the new program's `builds`
+//   names the builds of the keepers there and of every program of the user's running from these
+//   folders (hostkeeper.BuildsInUse), and every other folder goes. Until 2026-10-26 it was the
+//   keepers' builds alone (`list`), and a device whose app is of another build lost the program
+//   its connection ran — its attach and relay ran from it, its keepers from an earlier build's —
+//   at the next install by another device (the Mac's, 2026-10-25). A build name is checked to be
+//   plain characters before it reaches a command; a name that is not leaves the folders as they
+//   are.
 // - The link `current` beside the builds names the build last put to use there, by whichever
 //   device: the listing key's forced command runs the keeper program through it
 //   (sshc.ListingCommand), since that line outlives any one build. It is a build's folder name,
@@ -148,27 +152,25 @@ func upload(r Runner, gz, build string, hostHasGzip bool, want string) error {
 	return nil
 }
 
-// removeOld removes the folders of builds no keeper runs from; any trouble leaves them.
+// removeOld removes the folders of builds nothing runs from; any trouble leaves them.
 func removeOld(r Runner, k Keeper, build string) {
-	out, err := run(r, `sh -c '"$HOME/.local/share/sdterm/`+build+`/sdterm-keeper" list'`, nil)
+	out, err := run(r, `sh -c '"$HOME/.local/share/sdterm/`+build+`/sdterm-keeper" builds'`, nil)
 	if err != nil {
 		return
 	}
-	var listed struct {
-		Keepers []struct {
-			Build string `json:"build"`
-		} `json:"keepers"`
-		Error string `json:"error"`
+	var inUse struct {
+		Builds []string `json:"builds"`
+		Error  string   `json:"error"`
 	}
-	if json.Unmarshal([]byte(out), &listed) != nil || listed.Error != "" {
-		return // the keepers' folder could not be read: what runs is not known
+	if json.Unmarshal([]byte(out), &inUse) != nil || inUse.Error != "" {
+		return // what runs is not known
 	}
 	keep := []string{build, "current"}
-	for _, d := range listed.Keepers {
-		if !plain.MatchString(d.Build) {
+	for _, b := range inUse.Builds {
+		if !plain.MatchString(b) {
 			return
 		}
-		keep = append(keep, d.Build)
+		keep = append(keep, b)
 	}
 	_, _ = run(r, `sh -c 'cd "$HOME/.local/share/sdterm" || exit 0; for b in */; do b=${b%/}; [ -d "$b" ] || continue; `+
 		`case " `+strings.Join(keep, " ")+` " in *" $b "*) ;; *) rm -rf "./$b";; esac; done'`, nil)

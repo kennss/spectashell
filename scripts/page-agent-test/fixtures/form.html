@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Sign in</title></head>
+<body>
+<header><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Logo" width="20" height="20"></header>
+<nav aria-label="Main"><a href="/">Home</a> <a href="about.html">About</a></nav>
+<main>
+<h1>Welcome</h1>
+<p>Sign in to   see   your
+  account.</p>
+<form id="login" action="result.html" method="get">
+  <label for="email">Email</label>
+  <input id="email" name="email" type="email" required>
+  <label>Password <input id="password" name="password" type="password"></label>
+  <label><input id="remember" name="remember" type="checkbox"> Remember me</label>
+  <label for="size">Size</label>
+  <select id="size" name="size">
+    <option value="s">Small</option>
+    <option value="m" selected>Medium</option>
+    <option value="l">Large</option>
+    <option value="xl" disabled>Extra large</option>
+  </select>
+  <fieldset><legend>Plan</legend>
+    <label><input type="radio" name="plan" value="free" checked> Free</label>
+    <label><input type="radio" name="plan" value="pro"> Pro</label>
+  </fieldset>
+  <textarea id="notes" name="notes" placeholder="Notes"></textarea>
+  <button type="button" disabled>Disabled one</button>
+  <button id="submit" type="submit">Sign in</button>
+</form>
+</main>
+<footer>Footer text</footer>
+</body></html>

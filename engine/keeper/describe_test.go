@@ -39,7 +39,7 @@ func TestATakenOverClientIsToldSo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer second.Hangup()
+	defer second.Hangup(Who{})
 	select {
 	case err := <-firstEnd:
 		if !errors.Is(err, ErrTakenOver) {
@@ -105,7 +105,7 @@ func TestListReadsDescriptionsWithoutTakingOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again.Hangup()
+	again.Hangup(Who{})
 	waitFor(t, "the description to go", func() bool { return len(List(dir)) == 0 })
 }
 
@@ -157,7 +157,7 @@ func TestAKeeperWhoseFolderWasRemovedIsReachedAgain(t *testing.T) {
 	_ = syscall.Kill(pid, syscall.SIGUSR1)
 	_ = again.Input([]byte("echo still-here\n"))
 	r.wait(t, "the shell after a second look", func(out string, _ int, _ *Exit) bool { return strings.Contains(out, "still-here") })
-	again.Hangup()
+	again.Hangup(Who{})
 	waitFor(t, "the keeper to end", func() bool { return len(List(dir)) == 0 })
 	if _, err := os.Stat(SocketPath(dir, "r1")); !os.IsNotExist(err) {
 		t.Fatalf("the socket was left behind (%v)", err)
@@ -180,7 +180,7 @@ func TestADescriptionCarriesTheScreensLastLines(t *testing.T) {
 	if got := found[0].Preview; !slices.Equal(got, []string{"three", "four", "five", "SIX"}) {
 		t.Fatalf("preview = %q", got)
 	}
-	c.Hangup()
+	c.Hangup(Who{})
 	waitFor(t, "the keeper to end", func() bool { return len(List(dir)) == 0 })
 }
 
@@ -197,7 +197,7 @@ func TestADescriptionSaysAFullScreenProgramAndItsTitle(t *testing.T) {
 		found = List(dir)
 		return len(found) == 1 && found[0].FullScreen && found[0].ScreenTitle == "Review the panes"
 	})
-	c.Hangup()
+	c.Hangup(Who{})
 	waitFor(t, "the keeper to end", func() bool { return len(List(dir)) == 0 })
 }
 
@@ -210,7 +210,7 @@ func TestAHungUpKeeperLeavesNoDescription(t *testing.T) {
 		r := record(c)
 		r.wait(t, "the replay", func(_ string, replayEnd int, _ *Exit) bool { return replayEnd >= 0 })
 		pid := List(dir)[0].KeeperPID
-		c.Hangup()
+		c.Hangup(Who{})
 		waitFor(t, "the keeper to end", func() bool { return syscall.Kill(pid, 0) != nil })
 		if _, err := os.Stat(DescriptionPath(SocketPath(dir, "h1"))); err == nil {
 			t.Fatalf("run %d: the description outlived its keeper", i)
@@ -253,7 +253,7 @@ func TestAConnectionIsAnyStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Hangup()
+	defer c.Hangup(Who{})
 	if c.Hello.KeeperID != "s1" {
 		t.Fatalf("Hello = %+v", c.Hello)
 	}
@@ -320,7 +320,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 func TestTheClientHearsWhatRunsInTheShell(t *testing.T) {
 	dir := shortDir(t)
 	c := startKeeper(t, dir, "i1", []string{"/bin/sh"})
-	defer c.Hangup()
+	defer c.Hangup(Who{})
 	infos := make(chan Info, 64)
 	go func() {
 		_ = c.ReadEvents(Events{Output: func([]byte) {}, ReplayEnd: func() {}, Exit: func(Exit) {},

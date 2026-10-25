@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hidden</title>
+<style>
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .fancy input { display:none; }
+  .fancy span { display:inline-block; width:16px; height:16px; border:1px solid #333; }
+</style></head>
+<body>
+<button id="none" style="display:none">Gone button</button>
+<button id="vis" style="visibility:hidden">Invisible button</button>
+<button id="zero" style="width:0;height:0;padding:0;border:0;overflow:hidden">Zero button</button>
+<div aria-hidden="true"><button>Aria hidden button</button></div>
+<details><summary>More</summary><button id="inside">Inside details</button></details>
+<label class="fancy"><input type="checkbox" id="fancy"><span></span> Fancy option</label>
+<button id="shown">Shown button</button>
+<button class="dup">Same</button><button class="dup">Same</button>
+</body></html>

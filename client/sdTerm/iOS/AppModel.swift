@@ -53,6 +53,8 @@ final class AppModel: WindowServices {
     @ObservationIgnored private(set) lazy var forwards = ForwardsModel(session: session, connect: connect)
     /// The pages beside shells (DESIGN.md §6.1.1), each holding its forward.
     @ObservationIgnored private(set) lazy var pages = WebPages(forwards: forwards, connect: connect)
+    /// Agents' commands to those pages (DESIGN.md §6.1.2).
+    @ObservationIgnored private(set) lazy var pageAgents = PageAgents(session: session, connect: connect)
     let questions = QuestionCenter()
     /// Open windows, by id.
     private(set) var windows: [String: WindowModel] = [:]
@@ -83,6 +85,12 @@ final class AppModel: WindowServices {
             windows.values.first { $0.holds(handle) }?.show(handle)
         }
         attention.handles = { [unowned self] in windows.values.flatMap(\.allHandles) }
+        pageAgents.place = { [unowned self] id in
+            for window in windows.values {
+                if let tab = window.tab(holding: id) { return (window, tab) }
+            }
+            return nil
+        }
         attention.commandNotice = { [unowned self] in settings.commandNotice }
         attention.placeOf = { [unowned self] handle in
             guard handle.isRemote else { return "This device" }
@@ -98,6 +106,7 @@ final class AppModel: WindowServices {
         questions.answer = { [unowned self] id, fill in session.answer(id, fill) }
         session.onOpened = { [unowned self] handle in
             guard let destination = handle.destination else { return }
+            connect.noteLogin(of: handle)
             connect.noteSystem(of: handle)
             keyRecords.opened(ConnectModel.key(destination))
             forwards.hostOpened(destination)

@@ -1,6 +1,6 @@
 // client.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-23
+// Created: 2026-10-14 · Last updated: 2026-10-26
 //
 // Purpose: a client's side of the keeper protocol (Docs/KEEPER.md): starting a keeper for a new
 // terminal, connecting to one (new or left from before), reading its output and exit, sending
@@ -17,6 +17,9 @@
 //   it ends first.
 // - Writes come from the session's loop and its goroutines alike; they are serialised.
 // - Closing a Conn without Hangup detaches: the keeper keeps the program for the next session.
+// - Hangup names the client that hangs up (Who), for the keeper's End (2026-10-26). Ends lists the
+//   Ends in a folder and removes those older than endKept; List leaves an End (EndLost) for a
+//   keeper it finds gone without one.
 
 //go:build unix
 
@@ -221,9 +224,14 @@ func (c *Conn) SetMeta(m Meta) error {
 	return c.send(frameMeta, b)
 }
 
-// Hangup ends the terminal: the program gets SIGHUP and the keeper exits.
-func (c *Conn) Hangup() {
-	_ = c.send(frameHangup, nil)
+// Hangup ends the terminal: the program gets SIGHUP and the keeper exits, its End naming by as the
+// client that closed it (a zero Who names no one).
+func (c *Conn) Hangup(by Who) {
+	var payload []byte
+	if by != (Who{}) {
+		payload, _ = json.Marshal(by)
+	}
+	_ = c.send(frameHangup, payload)
 	c.conn.Close()
 }
 
@@ -236,6 +244,37 @@ func (c *Conn) Close() { c.conn.Close() }
 
 // DescriptionPath is the description file beside a keeper's socket (Description).
 func DescriptionPath(socket string) string { return strings.TrimSuffix(socket, ".sock") + ".json" }
+
+// EndPath is the file a keeper leaves beside its socket when it ends (End).
+func EndPath(socket string) string { return strings.TrimSuffix(socket, ".sock") + ".end" }
+
+// Ends returns the End of every keeper that ended in dir within endKept, and removes older ones.
+func Ends(dir string) []End {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	oldest := time.Now().Add(-endKept).Unix()
+	var out []End
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasSuffix(name, ".end") || !ValidID(strings.TrimSuffix(name, ".end")) {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		b, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var end End
+		if json.Unmarshal(b, &end) != nil || end.KeeperID+".end" != name || end.Ended < oldest {
+			_ = os.Remove(path)
+			continue
+		}
+		out = append(out, end)
+	}
+	return out
+}
 
 // List returns the description of every keeper in dir without connecting to any (connecting
 // takes a keeper over). A description whose keeper is gone is stale and removed with its socket;
@@ -258,6 +297,11 @@ func List(dir string) []Description {
 		}
 		var d Description
 		if json.Unmarshal(b, &d) != nil || d.KeeperPID <= 0 || !alive(d.KeeperPID) {
+			// Gone without a word — killed, or its machine went down — unless it said how as it ended.
+			if ValidID(d.KeeperID) && d.KeeperID+".json" == name {
+				writeEnd(filepath.Join(dir, d.KeeperID+".end"), End{Version: Version, KeeperID: d.KeeperID,
+					Ended: time.Now().Unix(), How: EndLost, Exit: d.Exit}, false)
+			}
 			_ = os.Remove(path)
 			_ = os.Remove(strings.TrimSuffix(path, ".json") + ".sock")
 			continue

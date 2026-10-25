@@ -1,0 +1,8 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Inner</title></head>
+<body style="margin:0">
+<button id="inner" style="margin:10px;width:100px;height:30px">Inner button</button>
+<input id="innerInput" aria-label="Inner field">
+<p id="innerOut">idle</p>
+<script>document.getElementById('inner').addEventListener('click', () => { document.getElementById('innerOut').textContent = 'inner clicked'; });</script>
+</body></html>

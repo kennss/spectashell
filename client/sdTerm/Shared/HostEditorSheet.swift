@@ -226,7 +226,7 @@ struct HostEditorSheet: View {
     /// where it is reached.
     static func store(_ host: SavedHost, original: SavedHost, isNew: Bool, keep: KeepSetting,
                       model: ConnectModel) -> SCDestination {
-        if !isNew { model.moveKeepChoice(from: model.destination(original), to: model.destination(host)) }
+        if !isNew { model.moveHostChoices(from: model.destination(original), to: model.destination(host)) }
         model.save(host)
         let destination = model.destination(host)
         switch keep {

@@ -1,6 +1,6 @@
 // protocol.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-25
+// Created: 2026-10-14 · Last updated: 2026-10-26
 //
 // Purpose: the keeper protocol (Docs/KEEPER.md) — how a client talks to the keeper process that
 // holds a terminal program. It is version 1 forever: any later build must be able to talk to a
@@ -23,7 +23,12 @@
 // - Session -> keeper: Input (bytes), Resize (2 + 2 bytes, columns and rows), Meta (JSON, what the
 //   keeper remembers for the next session: owner, persist, title, directory, restoration id, and
 //   for a web app's server its port and token), Hangup, and Stop (added 2026-10-19 for web apps'
-//   servers: SIGTERM, SIGKILL after stopGrace, then the keeper ends).
+//   servers: SIGTERM, SIGKILL after stopGrace, then the keeper ends). Hangup carries the client
+//   that hangs up (Who, JSON, sdTerm, 2026-10-26); a keeper from before reads none, and one hung
+//   up by an earlier client gets an empty payload and names no one.
+// - The end beside the socket (End, <id>.end, sdTerm, 2026-10-26): how a keeper ended — closed by
+//   which client, stopped, left after its program ended, or found gone — written as it ends, since
+//   its description goes with it, so a device that held the shell can say what became of it.
 // - A keeper may hold a terminal program or a web app's server (Docs/apps/webapps.md §2.4): one
 //   with Meta.Server set is a server, which no terminal adopts.
 // - Unknown frame types are skipped and unknown JSON keys ignored, so either side may add types
@@ -106,12 +111,47 @@ type Server struct {
 	Token string `json:"token"`
 }
 
+// Who is a client as it names itself to a keeper (Meta.Client, Meta.ClientID): sent with Hangup,
+// so the keeper's End says who closed it. A zero Who names no one.
+type Who struct {
+	Client   string `json:"client,omitempty"`
+	ClientID string `json:"client_id,omitempty"`
+}
+
+// How a keeper ended (End.How).
+const (
+	// EndClosed: a client hung it up (End.By names it).
+	EndClosed = "closed"
+	// EndStopped: a client stopped it (a web app's server).
+	EndStopped = "stopped"
+	// EndExpired: its program had ended, and no client came within exitedIdle.
+	EndExpired = "expired"
+	// EndLost: a listing found it gone without a word — killed, or its machine went down.
+	EndLost = "lost"
+)
+
+// End is what a keeper leaves beside its socket when it ends (<id>.end, mode 0600), its
+// description removed: how it ended, for a client to tell its user what became of the shell it
+// held. Ends are kept endKept, then removed by a listing (Ends).
+type End struct {
+	Version  int    `json:"version"`
+	KeeperID string `json:"keeper_id"`
+	// Ended is when the keeper ended, Unix seconds; for EndLost, when it was found gone.
+	Ended int64  `json:"ended"`
+	How   string `json:"how"`
+	// By is the client that closed it, for EndClosed; nil when the client named none.
+	By *Who `json:"by,omitempty"`
+	// Exit is how its program ended, when it did before the keeper: then the program ended by
+	// itself, and the keeper was closed or left after it.
+	Exit *Exit `json:"exit,omitempty"`
+}
+
 // ErrTakenOver is what a connection's ReadEvents returns when another client took the keeper over.
 var ErrTakenOver = errors.New("keeper: taken over by another client")
 
 // Description is what a keeper writes beside its socket (<id>.json, mode 0600) when it starts,
 // when its Meta changes, when its program ends and, at most every previewEvery, when its screen's
-// last lines change, and removes when it ends: what a client lists
+// last lines change, and removes when it ends, leaving its End: what a client lists
 // without connecting, since connecting takes a keeper over (Docs/KEEPER.md).
 type Description struct {
 	Version  int    `json:"version"`

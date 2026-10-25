@@ -1,6 +1,6 @@
 // keeper.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-25
+// Created: 2026-10-14 · Last updated: 2026-10-26
 //
 // Purpose: the keeper process (`sdterm-keeper keep`, Docs/KEEPER.md): it holds one terminal
 // program on its pseudo-terminal, keeps the program's recent output, and serves one client at a
@@ -41,6 +41,10 @@
 //   shuts down its work on SIGTERM, and its children must not outlive it), or after exitedIdle
 //   with the program ended and no session connected. A session that merely disconnects — it ended, or it only looked (Discover) — never
 //   ends it: the next session may still adopt the terminal and show its exit.
+// - Ending, it leaves its End beside the socket (writeEnd) before it removes the socket and its
+//   description: how it ended, and for a Hangup the client the frame named. Without it a device
+//   whose shell another closed could only say the shell was gone (Kennt, 2026-10-26: the Mac
+//   closed two shells, and the iPads' tabs said their programs had ended).
 // - The kept output is the last keptBytes bytes, starting at a clean place (CleanStart): cut
 //   anywhere, it could begin inside an escape sequence, whose tail the next session's emulator
 //   would print as text. That emulator rebuilds the screen (and some history) from it.
@@ -88,6 +92,8 @@ import (
 const (
 	keptBytes  = 1 << 20
 	exitedIdle = 24 * time.Hour
+	// endKept is how long a keeper's End stays beside the sockets; a listing removes older ones.
+	endKept = 30 * 24 * time.Hour
 	// refreshEvery is how often the keeper touches its socket, description and folders, well
 	// inside systemd-tmpfiles' shortest common age for /tmp (10 days on Ubuntu, 1 day on some).
 	refreshEvery = time.Hour
@@ -520,7 +526,7 @@ func (k *keeper) waitProgram(readDone <-chan struct{}) {
 			k.dropConn(k.conn)
 		}
 	} else {
-		k.idle = time.AfterFunc(exitedIdle, k.finish)
+		k.idle = time.AfterFunc(exitedIdle, func() { k.finish(EndExpired, nil) })
 	}
 }
 
@@ -620,7 +626,14 @@ func (k *keeper) session(conn net.Conn) {
 				k.out.Unlock()
 			}
 		case frameHangup:
-			k.finish()
+			var by *Who
+			if len(payload) > 0 {
+				var who Who
+				if json.Unmarshal(payload, &who) == nil && who != (Who{}) {
+					by = &who
+				}
+			}
+			k.finish(EndClosed, by)
 			return
 		case frameStop:
 			go k.stop()
@@ -637,7 +650,7 @@ func (k *keeper) dropConn(conn net.Conn) {
 	k.conn = nil
 	k.describe() // no longer attached
 	if k.exit != nil && k.idle == nil {
-		k.idle = time.AfterFunc(exitedIdle, k.finish)
+		k.idle = time.AfterFunc(exitedIdle, func() { k.finish(EndExpired, nil) })
 	}
 }
 
@@ -660,7 +673,7 @@ func (k *keeper) stop() {
 			break
 		}
 	}
-	k.finish()
+	k.finish(EndStopped, nil)
 }
 
 // signalGroupUntilGone sends sig to process group pgid and reports whether the group was empty
@@ -679,14 +692,17 @@ func signalGroupUntilGone(pgid int, sig syscall.Signal, wait time.Duration) bool
 	return gone()
 }
 
-// finish hangs up the program and ends the keeper.
-func (k *keeper) finish() {
+// finish hangs up the program and ends the keeper, leaving its End: how, and by whom when a client
+// named itself.
+func (k *keeper) finish(how string, by *Who) {
 	// Under out, so a description being written ends first and none is written after the file goes: the program's
 	// end, which the hangup brings, wrote it back, and every keeper hung up left its description behind (2026-10-25).
 	k.out.Lock()
 	running := k.exit == nil
 	k.ending = true
+	end := End{Version: Version, KeeperID: k.cfg.KeeperID, Ended: time.Now().Unix(), How: how, By: by, Exit: k.exit}
 	k.out.Unlock()
+	writeEnd(EndPath(k.cfg.Socket), end, true)
 	if p := k.cmd.Process; p != nil && running {
 		_ = syscall.Kill(-p.Pid, syscall.SIGHUP)
 	}
@@ -715,6 +731,28 @@ func (k *keeper) describe() {
 		return
 	}
 	path := DescriptionPath(k.cfg.Socket)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+	}
+}
+
+// writeEnd writes end to path, under a temporary name renamed into place so a reader never sees
+// half of one; unless replace, an End already there stays (a listing finding a keeper gone must
+// not write over what the keeper said as it ended).
+func writeEnd(path string, end End, replace bool) {
+	b, err := json.Marshal(end)
+	if err != nil {
+		return
+	}
+	if !replace {
+		if _, err := os.Lstat(path); err == nil {
+			return
+		}
+	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return

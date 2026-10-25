@@ -1,7 +1,7 @@
 //
 //  @file        MacSettings.swift
 //  @description The Mac's Settings window (design ROUND3.md §9): the system's toolbar of tabs — Text, Colours,
-//               Keyboard, Shell, Triggers, iCloud — each showing its own part of Settings (SettingsView).
+//               Keyboard, Shell, Triggers, Agents, This Device — each showing its own part of Settings (SettingsView).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

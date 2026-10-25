@@ -22,6 +22,16 @@
 //  own there (`shareListingKeys`), and the session hands the core all of them, which it puts on a host whenever a key
 //  logs in there — so a shell started on the Mac is listed on the iPad with no Face ID (Kennt, 2026-10-25).
 //
+//  A host saved without a user is reached as each device's own user — the Mac's login name, an iPad's "mobile", which is
+//  no one's on a host — so its first connection writes in the user it logged in as (`noteLogin`), and every device
+//  then logs in as that user; until then a destination with no user is read as this device's own (`savedHost`), which
+//  is what the core logs in as. MacbookPro, saved on the Mac with no user, named none of its shells on the iPad, opened
+//  as kennt@ (2026-10-25).
+//
+//  Whether a host's agents may use the pages beside their shells here (DESIGN.md §6.1.2) is this device's choice, kept in
+//  its UserDefaults by the host's key, not synced: a page and its website data are the device's. It is on unless turned
+//  off.
+//
 //  Hosts also come from elsewhere (DESIGN.md §6.8): copied from an ssh config file (`importable`, `importHosts`), and
 //  listed from a cloud (`clouds`, CloudInventories.swift), whose inventory and machines are kept here like the rest.
 //
@@ -51,15 +61,32 @@ final class ConnectModel {
     @ObservationIgnored private let store: HostBookStore
     @ObservationIgnored private let cloudStore: any CloudCredentialStore
     @ObservationIgnored private let transport: any HTTPTransport
+    @ObservationIgnored private let defaults: UserDefaults
+    /// The hosts, by key, whose agents may not use this device's pages.
+    private(set) var agentPagesOff: Set<String>
+    static let agentPagesOffKey = "pages.agentsOff"
     /// The clouds' listings, made the first time they are asked for.
     @ObservationIgnored lazy var clouds = CloudInventories(connect: self, store: cloudStore, transport: transport)
 
     init(store: HostBookStore, cloudStore: any CloudCredentialStore = CloudKeychain(),
-         transport: any HTTPTransport = URLSessionTransport()) {
+         transport: any HTTPTransport = URLSessionTransport(), defaults: UserDefaults = .standard) {
         self.store = store
         self.cloudStore = cloudStore
         self.transport = transport
+        self.defaults = defaults
         self.book = store.load()
+        agentPagesOff = Set(defaults.stringArray(forKey: Self.agentPagesOffKey) ?? [])
+    }
+
+    /// Whether agents in shells on `destination`'s host may use the pages beside them here (DESIGN.md §6.1.2).
+    func agentsUsePages(_ destination: SCDestination) -> Bool {
+        !agentPagesOff.contains(Self.key(destination))
+    }
+
+    func setAgentsUsePages(_ on: Bool, _ destination: SCDestination) {
+        let key = Self.key(destination)
+        if on { agentPagesOff.remove(key) } else { agentPagesOff.insert(key) }
+        defaults.set(agentPagesOff.sorted(), forKey: Self.agentPagesOffKey)
     }
 
     func save(_ host: SavedHost) {
@@ -259,10 +286,16 @@ final class ConnectModel {
         onChange?()
     }
 
-    /// A host's address, user or port changed: its choice follows it.
-    func moveKeepChoice(from old: SCDestination, to new: SCDestination) {
+    /// A host's address, user or port changed: its choices follow it — keeping its shells, and its agents' use of
+    /// pages here.
+    func moveHostChoices(from old: SCDestination, to new: SCDestination) {
         let from = Self.key(old), to = Self.key(new)
-        guard from != to, let keep = book.keepsShells(on: from) else { return }
+        guard from != to else { return }
+        if agentPagesOff.contains(from) {
+            setAgentsUsePages(true, old)
+            setAgentsUsePages(false, new)
+        }
+        guard let keep = book.keepsShells(on: from) else { return }
         book.forgetKeepsShells(on: from)
         book.setKeepsShells(keep, on: to)
         persist()
@@ -273,6 +306,29 @@ final class ConnectModel {
     func trustedKeys(of host: SavedHost) -> [TrustedKey] {
         let name = Self.knownHostsName(address: host.address, port: host.port)
         return trustedKeys.filter { $0.host.lowercased() == name }
+    }
+
+    /// A shell's connection logged in: the saved host it went to, saved with no user, gets the user it logged in as
+    /// (see the header), its choices following it to its new key.
+    func noteLogin(of handle: TerminalHandle) {
+        guard let destination = handle.destination, !handle.loginUser.isEmpty, var host = savedHost(destination),
+              host.user.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let old = self.destination(host)
+        host.user = handle.loginUser
+        moveHostChoices(from: old, to: self.destination(host))
+        save(host)
+    }
+
+    /// The user a destination with none logs in as from this device: the core's ($USER, else the system's name for
+    /// the app's user).
+    nonisolated static var localUser: String {
+        ProcessInfo.processInfo.environment["USER"].flatMap { $0.isEmpty ? nil : $0 } ?? NSUserName()
+    }
+
+    /// Who `user` logs in as from this device: itself, or for none, this device's own user.
+    nonisolated static func loginUser(_ user: String) -> String {
+        let user = user.trimmingCharacters(in: .whitespaces)
+        return user.isEmpty ? localUser : user
     }
 
     func setKeepsShells(_ keep: Bool, _ destination: SCDestination) {
@@ -359,9 +415,11 @@ final class ConnectModel {
     /// and the iPad had never trusted one for the public address. Two saved hosts seen to be the machine (one machine
     /// saved twice) leave it to neither.
     func savedHost(_ destination: SCDestination) -> SavedHost? {
+        // The same login: no user, on either side, is this device's own, as the core logs in (see the header).
+        let user = Self.loginUser(destination.user)
         if let host = book.hosts.first(where: { host in
             host.address.trimmingCharacters(in: .whitespaces) == destination.host
-                && host.user.trimmingCharacters(in: .whitespaces) == destination.user && UInt32(host.port) == destination.port
+                && Self.loginUser(host.user) == user && UInt32(host.port) == destination.port
         }) {
             return host
         }
@@ -379,9 +437,8 @@ final class ConnectModel {
     /// The saved host, with `destination`'s user, that is the machine `destination` was seen to be on this device.
     private func savedHost(sameMachineAs destination: SCDestination) -> SavedHost? {
         guard let machine = book.seen[Self.key(destination)]?.machine, !machine.isEmpty else { return nil }
-        let holders = book.hosts.filter {
-            $0.machine == machine && $0.user.trimmingCharacters(in: .whitespaces) == destination.user
-        }
+        let user = Self.loginUser(destination.user)
+        let holders = book.hosts.filter { $0.machine == machine && Self.loginUser($0.user) == user }
         return holders.count == 1 ? holders[0] : nil
     }
 

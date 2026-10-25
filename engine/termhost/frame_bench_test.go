@@ -40,7 +40,7 @@ func (l *memLink) ReadEvents(ev keeper.Events) error {
 func (l *memLink) Input([]byte) error        { return nil }
 func (l *memLink) Resize(int, int) error     { return nil }
 func (l *memLink) SetMeta(keeper.Meta) error { return nil }
-func (l *memLink) Hangup()                   { close(l.output) }
+func (l *memLink) Hangup(keeper.Who)         { close(l.output) }
 func (l *memLink) Close()                    { close(l.output) }
 
 // colouredScreen is a screen's worth of text, its colour changing every 8 characters.

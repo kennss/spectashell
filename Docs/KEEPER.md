@@ -1,6 +1,6 @@
 # The keeper protocol
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-25
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-26
 >
 > Status: **version 1, forever.** It only grows: any later build must talk to a keeper an earlier
 > build started. Code: `engine/keeper/protocol.go` (the format), `keeper.go` (the keeper),
@@ -48,7 +48,7 @@ key it does not know is ignored, and nothing that exists changes meaning.
 | 10 Input | client → keeper | Bytes for the program's input |
 | 11 Resize | client → keeper | Columns and rows, 2 bytes each, big-endian |
 | 12 Meta | client → keeper | JSON: what to remember (§3) |
-| 13 Hangup | client → keeper | None: the program's process group gets `SIGHUP`, and the keeper ends |
+| 13 Hangup | client → keeper | None, or *(sdTerm, 2026-10-26)* JSON `{client, client_id}`: the client hanging up, as it names itself in Meta, for the keeper's end (§7). The program's process group gets `SIGHUP`, and the keeper ends |
 | 14 Stop | client → keeper | None: `SIGTERM` to the program's whole process group, `SIGKILL` 10 seconds later, until it is empty; then the keeper ends |
 
 Each connection gets, in order: Hello; the kept output — first the sequences that put back the modes
@@ -144,6 +144,21 @@ changed.
 After Hangup; after Stop; or 24 hours after its program ended with no client connected. A client
 that only disconnects never ends it, so the next client can still show the program's exit.
 
+*(sdTerm, 2026-10-26.)* Ending, a keeper writes `<keeper id>.end` beside its socket, mode 0600, by
+a temporary name renamed, before it removes its socket and description: a device whose shell
+another closed can then say so, where before it could only say the shell was gone (Kennt's Mac
+closed two shells, and the iPads' tabs said their programs had ended).
+
+| Key | Meaning |
+|---|---|
+| `version`, `keeper_id` | As in Hello |
+| `ended` | When it ended, Unix seconds; for `lost`, when a reader found it gone |
+| `how` | `closed` (Hangup), `stopped` (Stop), `expired` (its program had ended and no client came within 24 hours), or `lost`: a reader found its description with no keeper — it was killed, or its machine went down — and wrote this, unless an end was already there |
+| `by` | For `closed`, the client the Hangup named (`client`, `client_id`); absent when it named none, as a client from before does |
+| `exit` | How its program ended, when it did before the keeper (as in the description): the program ended by itself, and the keeper was closed or left after |
+
+A reader removes ends older than 30 days, and files named `.end` that are not one.
+
 ## 8. History
 
 | Date | Change |
@@ -152,3 +167,5 @@ that only disconnects never ends it, so the next client can still show the progr
 | 2026-10-15 | `restoration_id` in Meta |
 | 2026-10-19 | Stop, and `server` in Meta (SiliconDesk's web apps) |
 | 2026-10-23 | sdTerm: TakenOver, descriptions, `build`, the folders' times refreshed, Info, Size; `client` in Meta, `attached` and `exit` in descriptions |
+| 2026-10-25 | sdTerm: `client_id` in Meta; `preview`, `full_screen` and `screen_title` in descriptions; a socket or description removed is made again |
+| 2026-10-26 | sdTerm: Hangup names its client; a keeper's end (`<id>.end`) |

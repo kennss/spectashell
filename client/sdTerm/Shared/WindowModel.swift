@@ -295,20 +295,26 @@ final class WindowModel {
     }
 
     /// A page of `port` beside terminal `handle` of `tab` — on its host, or this Mac — at `path` (DESIGN.md §6.1.1); the
-    /// tab's page of that port, when there is one, goes to `path` instead.
-    func openPage(port: Int, path: String, beside handle: TerminalHandle, in tab: WindowTab) {
+    /// tab's page of that port, when there is one, goes to `path` instead. `focus`: the page takes the keyboard — not
+    /// when an agent opens it (§6.1.2), as the user may be typing in its shell meanwhile.
+    @discardableResult
+    func openPage(port: Int, path: String, beside handle: TerminalHandle, in tab: WindowTab, focus: Bool = true) -> WebPage {
         if let page = tab.tab.page(port: port, hostKey: handle.destination.map(ConnectModel.key) ?? "") {
             page.go(to: path)
-            tab.tab.requestFocus(.page(page.id))
+            if focus { tab.tab.requestFocus(.page(page.id)) }
             app.changed()
-            return
+            return page
         }
         let page = app.pages.open(on: handle.destination, port: port, path: path)
         tab.tab.pages[page.id] = page
         tab.tab.tree = tab.tab.tree.splitting(.terminal(handle.id), with: .page(page.id), along: .horizontal)
-        tab.tab.requestFocus(.page(page.id))
+        if focus { tab.tab.requestFocus(.page(page.id)) }
         app.changed()
+        return page
     }
+
+    /// The tab holding terminal `id`.
+    func tab(holding id: UInt64) -> WindowTab? { tabs.first { $0.handles[id] != nil } }
 
     /// Closes the pane in use.
     func closePaneInUse() {

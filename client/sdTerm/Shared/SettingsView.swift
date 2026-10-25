@@ -2,8 +2,8 @@
 //  @file        SettingsView.swift
 //  @description Settings (Docs/DESIGN.md §6.3, design ROUND3.md §9): the terminal's text with a preview in its font,
 //               the colour schemes as swatches, the keyboard (the key row on the iPad and iPhone), the bell and scroll
-//               bar, the shell's integration and when a long command's end is told, the triggers, and syncing through
-//               this device's name and iCloud — in the platform's own forms: the Mac's Settings window in tabs (MacSettings), a form sheet on
+//               bar, the shell's integration and when a long command's end is told, the triggers, how coding agents
+//               use the pages beside their shells, and syncing through this device's name and iCloud — in the platform's own forms: the Mac's Settings window in tabs (MacSettings), a form sheet on
 //               the iPad, the Settings tab on the iPhone (after its Connections, PhoneWindow.swift).
 //  @author      Kennt Kim
 //  @company     Calida Lab
@@ -24,7 +24,7 @@ import Triggers
 
 /// The Settings' parts: the Mac's tabs, in order; on the iPad, the form's sections.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case text, colours, keyboard, shell, triggers, iCloud
+    case text, colours, keyboard, shell, triggers, agents, iCloud
 
     var id: String { rawValue }
 
@@ -35,6 +35,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .keyboard: "Keyboard"
         case .shell: "Shell"
         case .triggers: "Triggers"
+        case .agents: "Agents"
         case .iCloud: "This Device"
         }
     }
@@ -46,6 +47,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .keyboard: "keyboard"
         case .shell: "terminal"
         case .triggers: "bolt"
+        case .agents: "sparkles"
         case .iCloud: "ipad.and.iphone"
         }
     }
@@ -93,6 +95,8 @@ struct SettingsView<Leading: View>: View {
                         }
                     }
                     #endif
+                case .agents:
+                    AgentPagesSection()
                 case .iCloud:
                     DeviceNameSection()
                     if let sync { SyncSection(sync: sync) }
@@ -477,6 +481,64 @@ struct TriggerEditorSheet: View {
 // MARK: - This device
 
 /// This device's name (DeviceName.swift): what other devices and hosts call it.
+/// How a coding agent uses the pages beside its shell (DESIGN.md §6.1.2): the keeper program's MCP server, added to
+/// Claude Code or Codex in a shell where the agent runs — on a host whose shells are kept, or on this Mac — and its
+/// page command for any other agent.
+struct AgentPagesSection: View {
+    /// The keeper program on every host whose shells are kept: the link to the build last put there (DESIGN.md §5.3).
+    static let hostProgram = "~/.local/share/sdterm/current/sdterm-keeper"
+
+    #if os(macOS)
+    /// The Mac's own, in the app.
+    static var macProgram: String {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/sdterm-keeper").path
+            .replacingOccurrences(of: " ", with: "\\ ")
+    }
+    #endif
+
+    /// The commands that add the pages to agents, for the keeper program at `program`.
+    static func commands(_ program: String) -> [(agent: String, command: String)] {
+        [("Claude Code", "claude mcp add --scope user spectashell -- \(program) mcp"),
+         ("Codex", "codex mcp add spectashell -- \(program) mcp"),
+         ("Any other", "\(program) page --help")]
+    }
+
+    var body: some View {
+        Section {
+            Text("An agent in a kept shell can open the page of a server it started beside its shell, read it, click "
+                 + "and type in it, and see its console and a picture of it — on the page you see. Run one of these "
+                 + "once in a shell where the agent runs.")
+                .font(.callout).foregroundStyle(SD.sub)
+            commands(title: "On a host whose shells are kept", Self.hostProgram)
+            #if os(macOS)
+            commands(title: "On this Mac", Self.macProgram)
+            #endif
+        } header: {
+            Text("Pages for Agents")
+        } footer: {
+            Text("A host's agents can be kept off this device's pages in the host's menu. Nothing listens on a port: "
+                 + "the commands come over the shell's own connection.")
+        }
+    }
+
+    private func commands(title: String, _ program: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.subheadline.weight(.semibold))
+            ForEach(Self.commands(program), id: \.agent) { item in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(item.agent).font(.caption).foregroundStyle(SD.sub).frame(width: 78, alignment: .leading)
+                    Text(verbatim: item.command).font(.system(size: 11.5, design: .monospaced))
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Copy") { Clipboard.copy(item.command) }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("agents.copy.\(item.agent)")
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
 private struct DeviceNameSection: View {
     @Bindable private var name = DeviceName.shared
 

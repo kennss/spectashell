@@ -299,6 +299,9 @@ struct PhoneHostsView: View {
             Button("New Shell", systemImage: "terminal") { actions.connect(destination) }
             if keeps { Button("Running Shells…", systemImage: "list.bullet") { listing = PhoneListing(destination: destination) } }
             KeepShellsButton(keeps: keeps) { connect.setKeepsShells($0, destination) }
+            if keeps {
+                AgentPagesButton(on: connect.agentsUsePages(destination)) { connect.setAgentsUsePages($0, destination) }
+            }
             Divider()
             Button("Edit…", systemImage: "pencil") { editing = HostEditorItem(host: host, isNew: false) }
             Button("Copy SSH Command", systemImage: "doc.on.doc") { Clipboard.copy(HostsView.sshCommand(destination)) }

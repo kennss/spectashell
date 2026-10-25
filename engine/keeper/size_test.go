@@ -50,7 +50,7 @@ func TestAReplayCarriesTheSizesItWasWrittenAt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer again.Hangup()
+	defer again.Hangup(Who{})
 	if again.Hello.Columns != 70 || again.Hello.Rows != 21 {
 		t.Fatalf("Hello size = %d × %d", again.Hello.Columns, again.Hello.Rows)
 	}

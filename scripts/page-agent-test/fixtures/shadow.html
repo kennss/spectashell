@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Shadow</title></head>
+<body>
+<x-card><span>Slotted text</span><button id="light">Light button</button></x-card>
+<p id="out">none</p>
+<script>
+  customElements.define('x-card', class extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = '<h2>Card title</h2><label for="q">Query</label><input id="q"><button id="sb">Shadow button</button><slot></slot>';
+      root.getElementById('sb').addEventListener('click', () => { document.getElementById('out').textContent = 'shadow clicked ' + root.getElementById('q').value; });
+    }
+  });
+  document.getElementById('light').addEventListener('click', () => { document.getElementById('out').textContent = 'light clicked'; });
+</script>
+</body></html>

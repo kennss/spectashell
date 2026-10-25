@@ -186,7 +186,7 @@ func TestATerminalTakenOverIsLostNotEnded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.Hangup()
+	defer other.Hangup(keeper.Who{})
 	waitFor(t, "the loss", func() bool { v.mu.Lock(); defer v.mu.Unlock(); return v.lost != nil })
 	v.mu.Lock()
 	takenOver, exit := *v.lost, v.exit

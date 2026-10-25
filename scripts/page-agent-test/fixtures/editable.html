@@ -1,0 +1,10 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Editable</title></head>
+<body>
+<div id="editor" contenteditable="true" aria-label="Editor" style="min-height:40px;border:1px solid #999">Old text</div>
+<p id="mirror"></p>
+<script>
+  const ed = document.getElementById('editor');
+  ed.addEventListener('input', () => { document.getElementById('mirror').textContent = 'mirror:' + ed.innerText; });
+</script>
+</body></html>

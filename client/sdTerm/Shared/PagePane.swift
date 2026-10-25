@@ -9,6 +9,9 @@
 //  @created     2026-10-25
 //  @lastUpdated 2026-10-25
 //
+//  While a coding agent uses the page (DESIGN.md §6.1.2, PageAgents), the bar names it, so the user knows the clicks and
+//  typing on the page are not their own.
+//
 //  The web view is the page's (WebPage.webView), so a pane laid out again (a split made around it) shows the same page
 //  rather than loading it anew. `focusRequest` raised gives it the keyboard on the Mac, as a terminal pane's does.
 //
@@ -59,6 +62,14 @@ struct PagePane: View {
             }
             .padding(.leading, 4)
             Spacer(minLength: 8)
+            if !page.agent.isEmpty {
+                Label(page.agent + " is using this page", systemImage: "sparkles")
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(SD.tint).lineLimit(1)
+                    .padding(.horizontal, 8).frame(height: 22)
+                    .background(Capsule().fill(SD.tint.opacity(0.14)))
+                    .transition(.opacity)
+                    .accessibilityIdentifier("page.agent")
+            }
             if !page.downloaded.isEmpty {
                 Text(page.downloaded).font(.system(size: 11)).foregroundStyle(SD.sub).lineLimit(1)
                     .truncationMode(.middle)
@@ -72,6 +83,7 @@ struct PagePane: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 36)
+        .animation(.easeOut(duration: 0.2), value: page.agent)
         .background(SD.chrome)
         .overlay(alignment: .bottom) { Rectangle().fill(SD.sep).frame(height: 1) }
     }

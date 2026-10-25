@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Frames</title></head>
+<body style="margin:0">
+<h1 style="margin:0;height:50px">Frames</h1>
+<iframe id="same" src="frame-inner.html" title="Inner" style="position:absolute;left:30px;top:60px;width:400px;height:200px;border:5px solid gray;padding:0"></iframe>
+<div style="height:280px"></div>
+<script>
+  const cross = new URLSearchParams(location.search).get('cross');
+  if (cross) {
+    const f = document.createElement('iframe');
+    f.src = cross;
+    f.style.cssText = 'width:300px;height:100px';
+    document.body.appendChild(f);
+  }
+</script>
+</body></html>

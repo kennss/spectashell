@@ -1,6 +1,6 @@
 // termhost.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-25
+// Created: 2026-10-14 · Last updated: 2026-10-26
 //
 // Purpose: one live terminal — a program reached through a Link (link.go), the emulator that models
 // its screen (package term), and the plumbing between them (Docs/DESIGN.md §3, §5).
@@ -107,6 +107,8 @@ type Terminal struct {
 	info      LinkInfo
 	replaying bool
 	meta      keeper.Meta
+	// who is this client (Config.Client, ClientID), named to the keeper when it hangs up.
+	who keeper.Who
 	// onChange is Config.OnChange, for the changes the owner makes (Resize).
 	onChange func()
 
@@ -126,7 +128,8 @@ func Attach(link Link, info LinkInfo, cfg Config) *Terminal {
 	if cols <= 0 || rows <= 0 {
 		cols, rows = term.DefaultColumns, term.DefaultRows
 	}
-	t := &Terminal{link: link, info: info, replaying: true, meta: info.Meta, onChange: cfg.OnChange}
+	t := &Terminal{link: link, info: info, replaying: true, meta: info.Meta, onChange: cfg.OnChange,
+		who: keeper.Who{Client: cfg.Client, ClientID: cfg.ClientID}}
 	if cfg.Client != "" && (t.meta.Client != cfg.Client || t.meta.ClientID != cfg.ClientID) {
 		// The keeper says who holds it from now on (a link without a keeper ignores it).
 		t.meta.Client, t.meta.ClientID = cfg.Client, cfg.ClientID
@@ -464,7 +467,7 @@ func (t *Terminal) SyncHeld() bool {
 func (t *Terminal) Close() {
 	t.closeOnce.Do(func() {
 		t.stopInput()
-		t.link.Hangup()
+		t.link.Hangup(t.who)
 	})
 }
 

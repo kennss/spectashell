@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Todos</title></head>
+<body>
+<h1>Todos</h1>
+<form id="add"><input id="new" placeholder="What needs doing?" aria-label="New todo"><button>Add</button></form>
+<ul id="list"></ul>
+<p id="left">0 left</p>
+<script>
+  const todos = [];
+  const list = document.getElementById('list');
+  function render() {
+    list.replaceChildren(...todos.map((t, i) => {
+      const li = document.createElement('li');
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = t.done;
+      box.addEventListener('change', () => { t.done = box.checked; render(); });
+      label.append(box, ' ' + t.text);
+      const del = document.createElement('button');
+      del.textContent = 'Delete';
+      del.setAttribute('aria-label', 'Delete ' + t.text);
+      del.addEventListener('click', () => { todos.splice(i, 1); render(); });
+      li.append(label, del);
+      return li;
+    }));
+    document.getElementById('left').textContent = todos.filter((t) => !t.done).length + ' left';
+  }
+  document.getElementById('add').addEventListener('submit', (e) => {
+    e.preventDefault();
+    document.body.dataset.submits = String(Number(document.body.dataset.submits || 0) + 1);
+    const input = document.getElementById('new');
+    if (!input.value.trim()) return;
+    todos.push({ text: input.value.trim(), done: false });
+    input.value = '';
+    render();
+  });
+</script>
+</body></html>

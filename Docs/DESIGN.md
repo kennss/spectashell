@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-25
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-26
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -422,6 +422,10 @@ own small `main`:
 | `sdterm-keeper list` | Prints each keeper's description without connecting to it, with the program in front of its shell read at that moment (`program`, 2026-10-23: two shells in one folder looked the same in Running Shells…) |
 | `sdterm-keeper version` | Prints the build, for the installer |
 | `sdterm-keeper keep` | The keeper itself, started by `start` |
+| `sdterm-keeper page <command>` | *(2026-10-25)* An agent's command to the page beside its shell (§6.1.2) |
+| `sdterm-keeper mcp` | *(2026-10-25)* The same commands as an MCP server on standard input and output (§6.1.2) |
+| `sdterm-keeper pages-relay <device>` | *(2026-10-25)* Run by the core over an exec channel: passes the device's page commands between its socket on the host and the channel (§6.1.2) |
+| `sdterm-keeper builds` | *(2026-10-26)* Prints the builds in use there — of its keepers, and of every program of the user's running from the installer's folder — whose folders the next install keeps |
 
 - **Install**, as SiliconDesk's `SessionInstaller` installs its session: `uname` to learn the
   system and machine (Linux x86_64 and aarch64, macOS arm64 and x86_64), the binary gzipped over an
@@ -441,6 +445,15 @@ own small `main`:
     sockets are spared, but the descriptions beside them are regular files, and `$TMPDIR` is a
     per-user folder for an app yet unset in an SSH login, so "the temporary folder" is not even
     one place on a Mac.
+- **On a Mac, the app's local shells are only the keepers it started** (2026-10-25). A keeper a
+  connection to the Mac started — another device's shell there, or the Mac's own reached over SSH —
+  lives in the same folder as the app's local shells, and was given back at launch as one: restored
+  into a local tab, it attached and took the shell from the device that held it (MacbookPro's
+  Claude Code and zsh). Such a keeper runs the program the installer puts in
+  `~/.local/share/sdterm/<build>/`, the app's run the app's own, so the core leaves out of its own
+  (`Ready.kept`, this Mac's listing) every keeper whose program is under that folder
+  (`bus/keepers.go`); keepers started before carry no other mark, and this holds for them too.
+  They are listed as the host's, by any device that lists it.
 - **The folder must be the user's own**, or no keeper starts: SiliconDesk's `EnsurePrivateDir`
   comes with the keeper — created 0700, then checked with `lstat` to be a real directory (not a
   symbolic link), owned by the user, with no group or other permission. On a shared server another
@@ -453,9 +466,31 @@ own small `main`:
 - **One device at a time.** Attaching takes a keeper over from whoever held it, as in SiliconDesk:
   opening the Mac's tab on the iPad moves the shell to the iPad, and the Mac's pane says that
   another device took it, with a button to take it back.
+- **A shell found gone says how it ended** (2026-10-26). A keeper leaves word beside its socket as
+  it ends (`<id>.end`, KEEPER.md §7): closed, and by which device — every hangup names this one —
+  or stopped, left a day after its program ended, or found gone without a word (killed, or the
+  machine went down); with its program's exit when it ended first. A listing carries the ends of
+  the last 30 days, and a pane whose shell is gone, on a host or on this Mac, says "Closed on
+  MacBook Pro at 00:22", "Its program exited with code 3" or that its keeper stopped without a word;
+  the connection's log says it too. *Evidence (2026-10-26):* Kennt closed two shells on the Mac,
+  and the iPads' tabs said their programs had ended — the only thing a pane could say, since a
+  keeper's description went with it and nothing told a closed shell from one whose program ended.
 - **Builds.** The keeper protocol is version 1 forever and only grows (SiliconDesk `protocol.go`):
-  a newer app's `attach` and SDCore talk to keepers an older build started. A build's directory is
-  removed by the next install once no keeper runs from it.
+  a newer app's `attach` and SDCore talk to keepers an older build started.
+- **A build's folder is removed by the next install once nothing runs from it** (2026-10-26) — no
+  keeper and no other program: `builds` reads the program of each of the user's processes. Until
+  then it was the keepers' builds alone, and devices on one host whose apps are of different builds
+  took each other's programs away. *Evidence (2026-10-25):* the Mac's connection to itself ran its
+  `attach` and pages relay from its build's folder, its shells' keepers being of an earlier build;
+  an iPad of a newer build connected a minute later and installed its own, the Mac's folder went,
+  and the Mac's next pane failed with "sdterm-keeper: No such file or directory" while its relay
+  ran on from the removed file.
+- **A command that finds its build's program gone puts it back and runs again** (2026-10-26). A
+  connection installs once, at its first terminal, and the program can still go after that: an app
+  of a build from before the rule above, or the user, removes it. Every command line checks the
+  program is there and, when not, says so in words of its own and fails; the core then installs
+  again (`install.Ensure`, once at a time per connection) and runs the command once more
+  (`hostkeeper.Program`). The user sees nothing but the shell opening.
 - **What runs in the shell.** The keeper protocol grows by one frame, `Info`, sent when it
   changes: the program in front and its process id, the directory, the git branch and the ports —
   SiliconDesk's `paneinfo` and `ports`, which read Linux's `/proc` and now run in the keeper beside
@@ -1175,6 +1210,16 @@ Settled while building it:
   `~/.ssh/known_hosts` for its public address and its ECDSA key in sdTerm's for the Tailscale one,
   and the iPad had trusted none for the public address. *Cost:* an address is known as its host
   only once each has been connected to after this build, on some device for the saved host.
+- **A host saved with no user gets the user its first login was as** (Kennt, 2026-10-25: the iPad
+  named MacbookPro's two shells, opened on the Mac as `kennt@100.64.0.30`, by their address).
+  No user is each device's own — the core logs in as `$USER`, the Mac's login name, an iPad's
+  "mobile", which is no one's on a host — so a host saved on the Mac with none was another login on
+  the iPad, and one that would fail there. The core says who a connection logged in as
+  (`Opened.login_user`); the first login to such a host writes that user in (`noteLogin`), which
+  syncs, and its keep-shells and agent-pages choices follow it to its new key. Until then no user,
+  on either side, is read as this device's own: `100.64.0.30` and `kennt@100.64.0.30` are one
+  login on the Mac. *Turned down:* reading no user as this device's own and writing nothing, which
+  names the shells on the Mac but leaves the iPad logging in as "mobile".
 
 ### 6.1 Windows, tabs and panes
 
@@ -1304,8 +1349,65 @@ localhost, where nothing listens.
   Forwarding page keeps Safari.
 - **The iPhone shows a page as it shows a pane**: one at a time, with a chip in the pane strip;
   the sideways swipe stays the terminal's, as a page scrolls sideways itself.
-- *Not done:* tabs, bookmarks, history or passwords of a browser; a page driven by an agent, which
-  cmux offers for agents on the same machine, while sdTerm's run on hosts.
+- *Not done:* tabs, bookmarks, history or passwords of a browser.
+
+#### 6.1.2 Pages an agent uses
+
+**A coding agent in a kept shell uses the pages beside it** (Kennt, 2026-10-25): Claude Code or
+Codex on a GPU box opens the dev server it started in a page beside its shell, reads it, clicks,
+types and looks, and fixes what it sees, while the user watches the same page. *Evidence:* cmux
+offers this (`cmux browser`: snapshot, click, fill, eval, screenshot, and an MCP server) to agents
+on the same Mac, with a relay for its `cmux ssh` workspaces whose docs name notifications but not
+the browser; Wave's `wsh web open` opens a page from a host but cannot drive it; Termius has no page
+at all. No terminal found lets an agent on a host, or on an iPad's host, drive the page the user
+sees.
+
+- **The agent's command is the keeper program**, which is on every host whose shells are kept
+  (§5.3) and in the Mac app: `sdterm-keeper page <command>` for any agent that runs commands, and
+  `sdterm-keeper mcp`, an MCP server on standard input and output, for agents that take tools
+  (`claude mcp add spectashell -- ~/.local/share/sdterm/current/sdterm-keeper mcp`). Its verbs are
+  Playwright's and cmux's — open, snapshot, click, fill, type, press, select, check, wait, get,
+  eval, screenshot, console — which agents already know. A host whose shells are not kept has no
+  keeper program and no pages for agents: putting a program there was not what the user answered.
+- **It finds its own shell.** The command looks for the keeper it runs under: `SDTERM_KEEPER_ID`,
+  which keepers started from 2026-10-25 set, then its parent processes, one of which is a keeper's
+  shell or the keeper itself (keepers started before set nothing). The keeper's description says
+  which device holds the shell now (`meta.client_id`, `attached`); a shell no device holds has no
+  page to use, and the command says so.
+- **It reaches that device through a private socket on the host and the device's own SSH
+  connection.** No port is opened, here or there. On a host, the core runs
+  `sdterm-keeper pages-relay <device>` over an exec channel of each connection, for as long as the
+  connection lasts; the relay listens at `pages/<device>.sock` in the keepers' folder, as private
+  as it (0700, checked as it is, §5.3), and passes each request and its reply through the
+  channel. On the Mac the core listens at that path itself, for the Mac's own shells. *Turned
+  down:* OpenSSH's forwarding of a Unix socket (`ssh -R` with a path): it leaves the socket behind
+  when a connection drops and will not bind over it (`StreamLocalBindUnlink` is off by default), so
+  the next connection's would fail, and some servers turn it off; a loopback TCP port, as cmux's
+  relay uses, which any user of the host can reach and so needs a secret of its own.
+- **A host drives only its own shells' pages.** The core takes a request only for a keeper of a
+  terminal attached over a connection to that machine (the same connection, or one to the same
+  machine id, §6), and the app runs it only in the tab of that terminal. A page the agent opens is
+  a page beside its shell like any other (§6.1.1): a port of its host's loopback, over a forward,
+  with the host's own website data; any other address is refused. What the agent can do there is
+  what the user of that host can already do — reach those ports — plus read what the page shows.
+- **The page is the one the user sees.** Commands go to the tab's page of the port named, else the
+  page the agent last used there, else the tab's only page. Every element the agent acts on is
+  outlined for a moment, and the page's bar says the agent is using it. A host's agents can be kept
+  off its pages from the host's menu (Let Agents Use Pages, on by default; per host, as Keep Shells
+  is). That choice is the device's, kept in its settings and not synced: the page and its website
+  data are the device's too.
+- **Settings ▸ Agents** gives the commands to copy that add the pages to Claude Code and Codex, on
+  a host and on the Mac, and the page command for any other agent.
+- **Snapshots name elements by ref.** `snapshot` gives the page as an indented tree of roles and
+  names, as Playwright's accessibility snapshot does, with a ref (`e12`) on every element that can
+  be acted on; a ref stays the element's until the page navigates. Actions take a ref, a CSS
+  selector or a visible name. It is JavaScript in a content world of its own
+  (`PageAgent.js`), so the page's scripts can neither see nor change it; `eval` runs in the page's.
+  Events made by script are not the user's (`isTrusted` is false), which frameworks accept; typing
+  goes through `insertText`, so a controlled input of React sees it.
+- **The page's console is kept** — its last 500 lines and errors — from a script put in the page
+  at its start (`PageConsole.js`), so an agent reads what the page logged and what threw.
+- **On the iPad and iPhone**, as a page's forward, it works while the app is on screen (§5.7).
 
 ### 6.2 Menus and keys
 
@@ -1325,7 +1427,8 @@ Options (`StyleManager.swift`'s Terminal section): font (SF Mono, D2Coding — t
 with Korean among its languages — installed fonts on the Mac, fonts added from Files on the iPad
 and iPhone), text size, colour scheme (Automatic follows the system's light and dark; CDE stays as
 a scheme), Option as Meta, the bell, the scroll bar, the key row, shell integration, notify when a
-command ends, triggers, snippets. Snippets and triggers keep sdterm's fields (name, text, enter,
+command ends, triggers, snippets, and Agents: the commands that add the pages beside a shell to
+Claude Code or Codex, to copy (§6.1.2). Snippets and triggers keep sdterm's fields (name, text, enter,
 hosts; pattern, highlight, notify) and are edited in the app, since an iPhone has no text file to
 open.
 

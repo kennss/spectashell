@@ -181,6 +181,14 @@ final class MacWindows: WindowServices {
         return tab.tab.focus == .terminal(handle.id) && tab.handles[handle.id] === handle
     }
 
+    /// The window and tab holding terminal `id`.
+    func place(of id: UInt64) -> (WindowModel, WindowTab)? {
+        for controller in controllers {
+            if let tab = controller.model.tab(holding: id) { return (controller.model, tab) }
+        }
+        return nil
+    }
+
     /// Brings the pane's tab to the front and gives the pane the keyboard.
     func show(_ handle: TerminalHandle) {
         guard let controller = controller(of: handle) else { return }

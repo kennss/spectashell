@@ -464,6 +464,9 @@ struct HostsView: View {
             Button("New Shell") { actions.connect(destination) }
             if keeps { Button("Running Shells…") { listing = destination } }
             KeepShellsButton(keeps: keeps) { model.setKeepsShells($0, destination) }
+            if keeps {
+                AgentPagesButton(on: model.agentsUsePages(destination)) { model.setAgentsUsePages($0, destination) }
+            }
             Divider()
             Button("Edit…") { editing = HostEditorItem(host: host, isNew: false) }
             if !model.book.groups.isEmpty {
@@ -524,6 +527,9 @@ struct HostsView: View {
             Button("New Shell") { actions.connect(destination) }
             if keeps { Button("Running Shells…") { listing = destination } }
             KeepShellsButton(keeps: keeps) { model.setKeepsShells($0, destination) }
+            if keeps {
+                AgentPagesButton(on: model.agentsUsePages(destination)) { model.setAgentsUsePages($0, destination) }
+            }
             Divider()
             Button("Copy SSH Command") { Clipboard.copy("ssh " + host.alias) }
         }
@@ -559,6 +565,21 @@ struct HostsView: View {
 
 /// The host menu's choice of keeping its shells, said as what it does — not a check mark, whose absence was all that
 /// told a host's shells were not kept (Kennt, 2026-10-25).
+/// A host's agents and this device's pages beside their shells (DESIGN.md §6.1.2), in the host's menu while its shells
+/// are kept: what the button does, as Keep Shells says it.
+struct AgentPagesButton: View {
+    let on: Bool
+    let set: (Bool) -> Void
+
+    var body: some View {
+        if on {
+            Button("Keep Agents Off Pages", systemImage: "hand.raised") { set(false) }
+        } else {
+            Button("Let Agents Use Pages", systemImage: "sparkles") { set(true) }
+        }
+    }
+}
+
 struct KeepShellsButton: View {
     let keeps: Bool
     let set: (Bool) -> Void

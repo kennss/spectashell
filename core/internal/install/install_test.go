@@ -1,11 +1,11 @@
 // install_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: putting the keeper on a host (install.go), over SSH to the test server, which runs its
 // commands on this machine: the binary for this system lands in ~/.local/share/sdterm/<build>/,
 // runs as that build, and is marked complete; a second Ensure uses it as it is; a build folder
-// no keeper runs from goes; a host without gzip is sent the binary as it is; and a system with no
+// nothing runs from goes, and one a program runs from stays; a host without gzip is sent the binary as it is; and a system with no
 // keeper is named in the error.
 
 //go:build unix
@@ -111,6 +111,51 @@ func TestEnsureInstallsOnceAndRemovesOldBuilds(t *testing.T) {
 	os.RemoveAll(dir)
 	if k2, err := Ensure(c, dir, "b1"); err != nil || k2.Path != k.Path || k2.System != k.System || k2.Installed {
 		t.Fatalf("second Ensure: %+v %v", k2, err)
+	}
+}
+
+// A build whose program runs there — another device's attach or pages relay, its keepers being of
+// an earlier build — keeps its folder when this device puts its own build there; a build nothing
+// runs from goes. Until 2026-10-26 only keepers' builds stayed, and the Mac's connection lost its
+// program to an iPad's install (2026-10-25).
+func TestEnsureKeepsTheBuildsProgramsRunFrom(t *testing.T) {
+	s := (&sshtest.Server{Password: "pw"}).Start(t)
+	root := filepath.Join(s.Home, ".local", "share", "sdterm")
+	running, idle := filepath.Join(root, "running-build"), filepath.Join(root, "idle-build")
+	for _, d := range []string{running, idle} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.WriteFile(filepath.Join(idle, "sdterm-keeper"), []byte("idle"), 0o700)
+	// A program running from the running build's folder: the keeper program's MCP server, which
+	// runs while its input is open. (A copy of a system program would not run: macOS kills it.)
+	program := filepath.Join(running, "sdterm-keeper")
+	if out, err := exec.Command("go", "build", "-o", program, "../../cmd/sdterm-keeper").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	cmd := exec.Command(program, "mcp")
+	cmd.Env = append(os.Environ(), "HOME="+s.Home)
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		input.Close()
+		cmd.Wait()
+	})
+
+	if _, err := Ensure(connect(t, s), keepers(t, "b3"), "b3"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(program); err != nil {
+		t.Fatalf("the running build's program was removed: %v", err)
+	}
+	if _, err := os.Stat(idle); !os.IsNotExist(err) {
+		t.Fatalf("the idle build is still there (%v)", err)
 	}
 }
 

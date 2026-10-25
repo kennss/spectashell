@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Console</title></head>
+<body>
+<iframe src="console-frame.html"></iframe>
+<script>
+  console.log('hello', 42, { a: 1, b: [1, 2] });
+  const cyclic = { name: 'loop' };
+  cyclic.self = cyclic;
+  console.info('cycle', cyclic);
+  console.warn('%s has %d items%c!', 'cart', 3, 'color: red');
+  console.debug('debug', undefined, null, true, 10n);
+  console.error(new TypeError('boom'));
+  console.log(document.body);
+  console.log('x'.repeat(5000));
+  console.assert(1 === 2, 'math is broken');
+  setTimeout(() => { undefinedFunctionCall(); }, 10);
+  setTimeout(() => { Promise.reject(new Error('nobody caught me')); }, 20);
+</script>
+</body></html>

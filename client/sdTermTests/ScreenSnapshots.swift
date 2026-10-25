@@ -159,7 +159,7 @@ struct ScreenSnapshots {
             let triggers = TriggersModel(store: TriggerBookStore(url: temp.appendingPathComponent("triggers.json")),
                                          session: session)
             let store = TerminalSettingsStore(defaults: UserDefaults(suiteName: "snapshots-\(UUID().uuidString)")!)
-            for pane in [SettingsPane.text, .colours, .shell, .triggers] {
+            for pane in [SettingsPane.text, .colours, .shell, .triggers, .agents] {
                 try snapshot("settings-\(pane.rawValue)", size: NSSize(width: 700, height: 640), dark: dark) {
                     SettingsView(store: store, sync: nil, triggers: triggers, panes: [pane])
                 }
@@ -177,6 +177,23 @@ struct ScreenSnapshots {
                 let book = FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json")
                 HistoryView(history: history, connect: ConnectModel(store: HostBookStore(url: book)), search: .constant(""),
                             paneInUse: { nil }) { _, _ in }
+            }
+        }
+    }
+
+    /// A page's bar while an agent uses it (PagePane, DESIGN.md §6.1.2).
+    @Test(.enabled(if: folder != nil)) func pageBar() throws {
+        for dark in [true, false] {
+            let session = TerminalSession()
+            let book = FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json")
+            let connect = ConnectModel(store: HostBookStore(url: book))
+            let pages = WebPages(forwards: ForwardsModel(session: session, connect: connect), connect: connect) { _ in
+                .nonPersistent()
+            }
+            let page = pages.open(on: SCDestination.with { $0.host = "gpu-box" }, port: 5173, path: "/todos")
+            page.agent = "Claude Code"
+            try snapshot("page-agent", size: NSSize(width: 760, height: 120), dark: dark) {
+                PagePane(page: page, retry: {}, openInBrowser: { _ in }, close: {})
             }
         }
     }

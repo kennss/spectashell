@@ -58,7 +58,7 @@ func testKeepers(t *testing.T) (base, keepers string) {
 func hangUpAll(t *testing.T, dir string) {
 	for _, d := range keeper.List(dir) {
 		if c, err := keeper.Dial(keeper.SocketPath(dir, d.KeeperID)); err == nil {
-			c.Hangup()
+			c.Hangup(keeper.Who{})
 		}
 	}
 	deadline := time.Now().Add(5 * time.Second)

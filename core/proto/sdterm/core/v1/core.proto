@@ -1,6 +1,6 @@
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md
@@ -120,6 +120,8 @@ message AppToCore {
     // The listing keys of the user's other devices, as synced (DESIGN.md §5.3): put on a host with
     // this device's own whenever a key logs in there.
     SetListingKeys set_listing_keys = 39;
+    // The answer to a PageCommand.
+    PageReply page_reply = 40;
   }
 }
 
@@ -583,6 +585,8 @@ message CoreToApp {
     FileOpProgress file_op_progress = 32;
     // How far a terminal's connection to its host has come, with a line for its log.
     ConnectProgress connect_progress = 33;
+    // A coding agent's command to a page beside its shell, answered with PageReply.
+    PageCommand page_command = 34;
   }
 }
 
@@ -900,6 +904,35 @@ message KeeperGone {
   // The host restarted since (its boot differs from OpenHost.host_boot): the shell ended with it,
   // and the app may offer to open it again. Otherwise it was ended (exit, Close elsewhere).
   bool host_restarted = 2;
+  // How it ended, as its keeper left word (Docs/KEEPER.md §7, added 2026-10-26); absent when it
+  // left none: a keeper of a build from before, or its word older than 30 days.
+  KeeperEnd end = 3;
+}
+
+// How a keeper ended (keeper.End).
+message KeeperEnd {
+  enum How {
+    HOW_UNSPECIFIED = 0;
+    // A device closed it: by names the device.
+    HOW_CLOSED = 1;
+    // A device stopped it (a server).
+    HOW_STOPPED = 2;
+    // Its program had ended, and no device opened it within a day.
+    HOW_EXPIRED = 3;
+    // It was found gone without a word: killed, or its machine went down.
+    HOW_LOST = 4;
+  }
+  How how = 1;
+  // When it ended, Unix seconds; for HOW_LOST, when it was found gone.
+  int64 ended = 2;
+  // The device that closed it, as it named itself (Start.device_name, Start.device_id); empty when
+  // it named none — an app from before 2026-10-26.
+  string by = 3;
+  string by_id = 4;
+  // Its program had ended by itself before the keeper did, with this exit.
+  bool exited = 5;
+  int32 exit_code = 6;
+  string signal = 7;
 }
 
 // Something the core needs to go on connecting a terminal's link.
@@ -1022,6 +1055,45 @@ message ConnectProgress {
   bool first = 5;
 }
 
+// A coding agent's command to a page beside its shell (DESIGN.md §6.1.2), from the keeper program
+// in the shell (`sdterm-keeper page`, `mcp`), through the device's socket on the shell's machine:
+// the core's own on the Mac, a relay's on a host. The core sends it only for a terminal attached
+// over a connection to that machine; the app answers every one with PageReply of the same id.
+message PageCommand {
+  uint64 id = 1;
+  // The agent's shell.
+  uint64 terminal_id = 2;
+  // The verb: pages, open, goto, back, forward, reload, close, snapshot, click, fill, … (PageAgent.js),
+  // eval, screenshot, console, wait.
+  string command = 3;
+  // The page by its port on the shell's machine; 0: the page the agent last used in the tab.
+  uint32 port = 4;
+  // The command's arguments as JSON, as the keeper program wrote them; empty: none.
+  string args = 5;
+}
+
+message PageReply {
+  uint64 id = 1;
+  // Why the command was not done, for the agent to read; empty: it was.
+  string error = 2;
+  // What it found or did.
+  string text = 3;
+  // A screenshot, PNG.
+  bytes image = 4;
+  // The page it went to, as it is after it; absent when none.
+  PageState page = 5;
+}
+
+// A page beside a shell, as a PageReply says it.
+message PageState {
+  // Its port on the shell's machine.
+  uint32 port = 1;
+  string path = 2;
+  string title = 3;
+  // The shell's host as the user names it.
+  string host = 4;
+}
+
 // A terminal is open on its link — first, and again each time a terminal in a keeper on a host
 // connects again after its link was lost.
 message Opened {
@@ -1049,6 +1121,10 @@ message Opened {
   // address, its Tailscale one) — a digest of its /etc/machine-id, or a Mac's hardware UUID, never the
   // id itself; empty when it could not be read.
   string host_machine = 8;
+  // For a terminal on a host: the user it logged in as — the destination's, ~/.ssh/config's, or, for
+  // none, this device's own name for its user — for the app to write into a host saved without one
+  // (DESIGN.md §6): an empty user is each device's own, and an iPad's is not the Mac's.
+  string login_user = 9;
 }
 
 // The answer to Start.

@@ -149,7 +149,7 @@ func TestDetachTakeOverAndReplay(t *testing.T) {
 		t.Fatal("the second session was not dropped")
 	}
 	pid := c3.Hello.PID
-	c3.Hangup()
+	c3.Hangup(Who{})
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		_, statErr := os.Stat(SocketPath(dir, "a1"))
@@ -184,7 +184,7 @@ func TestAProgramThatEndsWhileDetached(t *testing.T) {
 	r.wait(t, "the replay and the exit", func(out string, end int, exit *Exit) bool {
 		return end >= 0 && strings.Contains(out[:end], "bye") && exit != nil && exit.Code == 3
 	})
-	c2.Hangup()
+	c2.Hangup(Who{})
 
 	// A socket nobody answers on is cleaned up by Discover.
 	stale := filepath.Join(dir, "dead.sock")
@@ -238,7 +238,7 @@ func TestAReplayThatWasCutStartsClean(t *testing.T) {
 	if replay[0] != 0x1b {
 		t.Fatalf("the replay starts with %q", replay[:min(20, len(replay))])
 	}
-	c2.Hangup()
+	c2.Hangup(Who{})
 }
 
 // TestModesSetBeforeTheCutAreReplayed: a program that set modes and then wrote more than the keeper
@@ -267,7 +267,7 @@ func TestModesSetBeforeTheCutAreReplayed(t *testing.T) {
 			t.Fatalf("round %d: the replay starts with %q", round, replay[:min(60, len(replay))])
 		}
 		if round == 1 {
-			c2.Hangup()
+			c2.Hangup(Who{})
 		} else {
 			c2.Close()
 		}

@@ -105,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         session.onQuestionWithdrawn = { [unowned self] id in questions.withdraw(id) }
         session.onOpened = { [unowned self] handle in
             guard let destination = handle.destination else { return }
+            connectModel.noteLogin(of: handle)
             connectModel.noteSystem(of: handle)
             keyRecords.opened(ConnectModel.key(destination))
             forwards.hostOpened(destination)
@@ -273,6 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         context.openSettings = { [unowned self] in showSettings(nil) }
         context.paneInUse = { [unowned self] in windows.paneInUse }
         context.showPane = { [unowned self] handle in windows.show(handle) }
+        context.pageAgents.place = { [unowned self] id in windows.place(of: id) }
         return context
     }
 

@@ -1,6 +1,6 @@
 // link.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: the Link — what carries one program's input and output to a terminal (Docs/DESIGN.md
 // §3.2, §5). The terminal knows no transport: a keeper on this machine, a keeper reached over
@@ -30,8 +30,9 @@ type Link interface {
 	Resize(cols, rows int) error
 	// SetMeta tells the link's keeper what to remember; a link without one ignores it.
 	SetMeta(keeper.Meta) error
-	// Hangup ends the program (SIGHUP to its process group) and the link.
-	Hangup()
+	// Hangup ends the program (SIGHUP to its process group) and the link; by is this client, for
+	// the keeper's word of how it ended (keeper.End), which a link without a keeper ignores.
+	Hangup(by keeper.Who)
 	// Close ends the link and leaves the program to its keeper, if it has one.
 	Close()
 }

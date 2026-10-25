@@ -1,6 +1,6 @@
 // bus.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: SDCore's message layer (Docs/DESIGN.md §4.2): it reads the app's messages (AppToCore),
 // runs the terminals they ask for on the engine, and sends back their frames and events
@@ -22,7 +22,7 @@
 // - Bells are one event per piece of output, however many it held (SiliconDesk's PROTOCOL.md
 //   §7.2): a bell sets a flag that the next change turns into one event.
 // - Terminals on hosts, and the questions their connections ask, are hosts.go's; files on hosts
-//   are files.go's.
+//   are files.go's; agents' commands to the pages beside their shells are pages.go's.
 // - A crash in Go code is written to Start.crash_file by the runtime (debug.SetCrashOutput), and
 //   the next start hands it to the app (DESIGN.md §4.4).
 
@@ -44,6 +44,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	"github.com/kennss/sdTerm/core/internal/pages"
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
 	"github.com/kennss/sdTerm/engine/keeper"
@@ -112,6 +113,11 @@ type Core struct {
 	listingRefused map[string]bool
 	// The listing keys of the user's other devices (SetListingKeys), put beside this device's own.
 	listingKeys []string
+	// Agents' page commands (pages.go): the Mac's own socket, and the commands the app has yet to
+	// answer, by id.
+	pagesHere       *pages.Listener
+	pageWaits       map[uint64]chan *cpb.PageReply
+	nextPageCommand uint64
 	// The ports of hosts opened here (forwards.go), by the app's id.
 	forwards map[uint64]*forward
 	// The file manager's changes, counts and searches running (folders.go, lookups.go), by the
@@ -131,6 +137,11 @@ type terminal struct {
 
 	infoMu     sync.Mutex
 	title, dir string
+
+	// The keeper holding its program (empty: none) and, for one on a host, the connection it is
+	// attached over: an agent's page command names its shell by its keeper (pages.go).
+	keeperID string
+	client   *sshc.Client
 }
 
 // New starts a core whose messages go to out.
@@ -144,7 +155,7 @@ func New(out func([]byte)) *Core {
 		hostNames: map[*sshc.Client]*hostFactsRead{}, listingPut: map[string]string{}, listingRefused: map[string]bool{},
 		transfers: map[uint64]context.CancelFunc{}, forwards: map[uint64]*forward{},
 		fileOps: map[uint64]context.CancelFunc{}, nameTaken: map[uint64]chan *cpb.AnswerNameTaken{},
-		thumbnailSlots: make(chan struct{}, thumbnailsAtOnce)}
+		thumbnailSlots: make(chan struct{}, thumbnailsAtOnce), pageWaits: map[uint64]chan *cpb.PageReply{}}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	go c.dispatch()
 	return c
@@ -180,6 +191,13 @@ func (c *Core) Stop() {
 			t.host.Detach()
 		}
 		c.stopForwards()
+		c.mu.Lock()
+		here := c.pagesHere
+		c.pagesHere = nil
+		c.mu.Unlock()
+		if here != nil {
+			here.Close()
+		}
 		c.pool.Close()
 	})
 }
@@ -286,6 +304,8 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		go c.onListKept(k.ListKept)
 	case *cpb.AppToCore_RemoveKept:
 		go c.onRemoveKept(k.RemoveKept)
+	case *cpb.AppToCore_PageReply:
+		c.onPageReply(k.PageReply)
 	case *cpb.AppToCore_SetListingKeys:
 		c.mu.Lock()
 		c.listingKeys = append([]string(nil), k.SetListingKeys.GetKeys()...)
@@ -436,7 +456,8 @@ func (c *Core) onStart(s *cpb.Start) {
 			c.mu.Lock()
 			c.keepersDir = dir
 			c.mu.Unlock()
-			for _, d := range keeper.List(dir) {
+			c.listenPages(dir, s.GetDeviceId())
+			for _, d := range ownKeepers(dir) {
 				ready.Kept = append(ready.Kept, keptTerminal(d, ""))
 			}
 		}
@@ -509,6 +530,16 @@ func (c *Core) onOpenLocal(o *pb.TerminalOpen) {
 	go func() {
 		conn, err := c.localConn(start, dir, o)
 		if err != nil {
+			if adopt := o.GetAdopt(); adopt != "" && !keeperIn(keeper.List(dir), adopt) {
+				// Gone: closed by another device, ended, or killed — as its keeper left word.
+				gone := &cpb.KeeperGone{TerminalId: id}
+				for _, end := range keeper.Ends(dir) {
+					if end.KeeperID == adopt {
+						gone.End = keeperEnd(&end)
+					}
+				}
+				c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_KeeperGone{KeeperGone: gone}})
+			}
 			fail(err)
 			return
 		}
@@ -518,10 +549,24 @@ func (c *Core) onOpenLocal(o *pb.TerminalOpen) {
 	}()
 }
 
+// keeperIn says whether keeper id is among listed and its program still runs.
+func keeperIn(listed []keeper.Description, id string) bool {
+	for _, d := range listed {
+		if d.KeeperID == id && !d.Exited {
+			return true
+		}
+	}
+	return false
+}
+
 // localConn starts a keeper for o's program, or connects to the one o adopts.
 func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*keeper.Conn, error) {
 	if adopt := o.GetAdopt(); adopt != "" {
 		return keeper.Dial(keeper.SocketPath(dir, adopt))
+	}
+	id, err := keeper.NewID()
+	if err != nil {
+		return nil, err
 	}
 	extra := map[string]string{}
 	for k, v := range o.GetEnvironment() {
@@ -530,16 +575,14 @@ func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*kee
 	if v := start.GetAppVersion(); v != "" {
 		extra["TERM_PROGRAM_VERSION"] = v
 	}
+	// The shell's keeper, for a page command run in it (pages/shell.go).
+	extra[pages.KeeperVariable] = id
 	launch := termhost.Launch{Argv: o.GetArgv(), Dir: o.GetWorkingDirectory(),
 		Env: shellEnv(c.environment, start.GetPreferredLanguages()), TermProgram: start.GetAppName(), Extra: extra}
 	if o.GetShellIntegration() {
 		launch.IntegrationDir = start.GetIntegrationDir()
 	}
 	prog, err := termhost.Prepare(launch)
-	if err != nil {
-		return nil, err
-	}
-	id, err := keeper.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -564,13 +607,15 @@ type attachment struct {
 	remote *remote
 	// For a terminal on a host, what the host says of itself (hostFactsOf); empty: this machine's.
 	host hostFacts
+	// For a terminal on a host, the connection it is attached over; nil: this machine's.
+	client *sshc.Client
 }
 
 // attach runs terminal id on a.link and starts sending its frames. A terminal attached before
 // under the same id — a keeper's on a host, whose link was lost — is replaced.
 func (c *Core) attach(id uint64, a attachment) {
 	keeperID, link, info, triggers, restorationID := a.keeperID, a.link, a.info, a.triggers, a.restorationID
-	t := &terminal{id: id}
+	t := &terminal{id: id, keeperID: keeperID, client: a.client}
 	c.mu.Lock()
 	start, colors, hasColors := c.start, c.colors, c.hasColors
 	c.mu.Unlock()
@@ -677,7 +722,8 @@ func (c *Core) attach(id uint64, a attachment) {
 	}
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Opened{Opened: &cpb.Opened{TerminalId: id, KeeperId: keeperID,
 		HostBoot: a.hostBoot, HostSystem: a.host.system, HostHome: a.host.home,
-		HostPlatform: a.host.platform, HostOs: a.host.os, HostMachine: a.host.machine}}})
+		HostPlatform: a.host.platform, HostOs: a.host.os, HostMachine: a.host.machine,
+		LoginUser: a.host.user}}})
 	p := termhost.NewPacer(t.host, id, func(f *pb.TerminalFrame) {
 		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Frame{Frame: f}})
 	})

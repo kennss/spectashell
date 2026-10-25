@@ -7,10 +7,14 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  The states and their actions are DESIGN.md's (§5.2, §5.3); their words follow round 3 §8 where the app knows what
 //  they say. The transfer line is hidden while a state line shows.
+//
+//  A shell found gone says how it ended, as its keeper left word (KeeperEnd, Docs/KEEPER.md §7): closed, by which
+//  device and when; its program's exit; or its keeper stopped without a word. Before 2026-10-26 every one said its
+//  program had ended, and the iPads' tabs said so of the two shells the Mac had closed.
 //
 
 import SwiftUI
@@ -51,9 +55,10 @@ struct PaneState {
                 let resume = handle.savedResume.isEmpty ? "" : " and resumes what ran there where it was"
                 return PaneState(tone: .warning, icon: "↺", title: "\(host) restarted, and this shell ended with it",
                                  detail: "Reopen starts a shell in \(folder)\(resume).", actions: [.reopen], dim: 0.6)
-            case .ended:
-                return PaneState(tone: .neutral, icon: "■", title: "This shell on \(host) has ended",
-                                 detail: "Its program ended and its keeper closed.", actions: [], dim: 0.45)
+            case .ended(let end):
+                let ended = Self.ended(end, host: host, remote: handle.isRemote)
+                return PaneState(tone: .neutral, icon: "■", title: ended.title, detail: ended.detail, actions: [],
+                                 dim: 0.45)
             }
         }
         switch handle.state {
@@ -95,6 +100,54 @@ struct PaneState {
                              title: handle.isRemote ? "Could not connect to \(host)" : "Could not start the shell",
                              detail: Self.sentence(reason), actions: handle.isRemote ? [.reconnect] : [], dim: 1)
         }
+    }
+
+    /// What a pane says of its shell found gone, from how its keeper ended (nil: it left no word).
+    @MainActor
+    static func ended(_ end: SCKeeperEnd?, host: String, remote: Bool) -> (title: String, detail: String) {
+        let place = remote ? "on \(host)" : "here"
+        guard let end else {
+            return ("This shell \(place) has ended", "Its keeper is gone and left no word of how.")
+        }
+        let when = Self.when(end.ended)
+        let device: String
+        if !end.byID.isEmpty ? end.byID == TerminalSession.deviceID : (!end.by.isEmpty && end.by == TerminalSession.deviceName) {
+            device = "this device"
+        } else {
+            // Two devices may share a name (every iPad is "iPad"): the other is "another iPad".
+            device = end.by == TerminalSession.deviceName ? "another \(end.by)" : end.by
+        }
+        let closed = device.isEmpty ? "Closed by another device\(when)." : "Closed on \(device)\(when)."
+        if end.exited {
+            let exit = end.signal.isEmpty ? "Its program exited with code \(end.exitCode)."
+                : "Its program was ended by \(end.signal)."
+            switch end.how {
+            case .closed: return ("This shell \(place) has ended", "\(exit) \(closed)")
+            case .expired: return ("This shell \(place) has ended", "\(exit) No device opened it within a day.")
+            default: return ("This shell \(place) has ended", exit)
+            }
+        }
+        switch end.how {
+        case .closed:
+            return ("This shell \(place) was closed", closed)
+        case .stopped:
+            return ("This shell \(place) was stopped", "Stopped\(when).")
+        case .lost:
+            let down = remote ? "\(host) shut down" : "this Mac shut down"
+            return ("This shell \(place) has ended", "Its keeper stopped without a word: it was killed, or \(down).")
+        default:
+            return ("This shell \(place) has ended", when.isEmpty ? "" : "It ended\(when).")
+        }
+    }
+
+    /// " at 00:22", " yesterday at 00:22" or " on Oct 24 at 00:22"; "" for no time.
+    private static func when(_ seconds: Int64) -> String {
+        guard seconds > 0 else { return "" }
+        let date = Date(timeIntervalSince1970: TimeInterval(seconds))
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if Calendar.current.isDateInToday(date) { return " at \(time)" }
+        if Calendar.current.isDateInYesterday(date) { return " yesterday at \(time)" }
+        return " on \(date.formatted(.dateTime.month(.abbreviated).day())) at \(time)"
     }
 
     /// A reason as a sentence: capitalised, with a full stop.

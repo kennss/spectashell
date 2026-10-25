@@ -4,7 +4,8 @@
 //               an alias of ~/.ssh/config that goes to the same machine — `ssh calidalab` is the book's CalidaLab at
 //               203.0.113.10 — with the connection's own user and port before the alias'; and by a place as History
 //               wrote it ("calidalab", "root@203.0.113.10:2222"); by another address of the same machine, seen to be
-//               the machine the saved host is; and Known Hosts and Keys showing each thing once.
+//               the machine the saved host is; a host saved with no user, which is this device's own user, getting the
+//               user its first login was as; and Known Hosts and Keys showing each thing once.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
@@ -78,6 +79,44 @@ struct SavedHostTests {
         connect.importHosts([other], into: nil)
         opened(SCDestination.with { $0.host = "calidalab.ai"; $0.user = "root" }, machine: "m-droplet", in: connect)
         #expect(connect.savedHost(tailscale) == nil)
+    }
+
+    /// MacbookPro, saved on the Mac with no user, named none of its shells on the iPad, opened as kennt@ (2026-10-25).
+    @Test func noUserIsThisDevicesOwnAndTheFirstLoginWritesItIn() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json")
+        let suite = "saved-host-\(UUID().uuidString)"
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let connect = ConnectModel(store: HostBookStore(url: url), defaults: UserDefaults(suiteName: suite)!)
+        let mac = SavedHost(label: "MacbookPro", address: "100.64.0.30", user: "")
+        connect.importHosts([mac], into: nil)
+        let me = ConnectModel.localUser
+        let bare = SCDestination.with { $0.host = "100.64.0.30" }
+        let asMe = SCDestination.with { $0.host = "100.64.0.30"; $0.user = me }
+        // No user is this device's own, on either side: what the core logs in as.
+        #expect(connect.savedHost(asMe)?.id == mac.id && connect.savedHost(bare)?.id == mac.id)
+        #expect(connect.savedHost(SCDestination.with { $0.host = "100.64.0.30"; $0.user = "nobody-\(me)" }) == nil)
+        connect.setKeepsShells(true, bare)
+        connect.setAgentsUsePages(false, bare)
+
+        // Its first login writes the user in, for every device; its choices follow it to its new key.
+        let handle = TerminalHandle(id: 1, destination: bare)
+        handle.loginUser = me
+        connect.noteLogin(of: handle)
+        #expect(connect.book[mac.id]?.user == me)
+        #expect(connect.keepsShells(asMe) == true && connect.book.keepShells[ConnectModel.key(bare)] == nil)
+        #expect(!connect.agentsUsePages(asMe) && connect.agentsUsePages(bare))
+        #expect(connect.savedHost(asMe)?.id == mac.id && connect.savedHost(bare)?.id == mac.id)
+
+        // A host saved with a user keeps it, whoever logged in.
+        let root = SavedHost(label: "CalidaLab", address: "203.0.113.10", user: "root")
+        connect.importHosts([root], into: nil)
+        let other = TerminalHandle(id: 2, destination: SCDestination.with { $0.host = "203.0.113.10"; $0.user = "root" })
+        other.loginUser = "root"
+        connect.noteLogin(of: other)
+        #expect(connect.book[root.id]?.user == "root")
     }
 
     @Test func aPlaceAsHistoryWroteItIsTheSavedHostItGoesTo() {

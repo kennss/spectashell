@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Threading: SDCore calls back on its own threads, in order; every message is handed to the main queue with
 //  DispatchQueue.main.async, which keeps that order (a Task would not), and handled there. Frames are acknowledged once
@@ -91,10 +91,13 @@ final class TerminalHandle: Identifiable {
     var seen: SeenSystem { SeenSystem(system: hostSystem, platform: hostPlatform, os: hostOS, machine: hostMachine) }
     /// The machine the host is, the same by any address (Opened.host_machine); empty: not read.
     var hostMachine = ""
+    /// The user the shell's connection logged in as (Opened.login_user); empty: not told.
+    var loginUser = ""
     /// The login's home folder on the host (Opened.host_home), for writing its folders from ~; empty until known.
     var hostHome = ""
-    /// Why the keeper this pane was to attach to on a host is gone.
-    enum Gone { case hostRestarted, ended }
+    /// Why the keeper this pane was to attach to is gone: its host restarted, or it ended — as its keeper left word of
+    /// how (closed, and by which device; its program's exit), nil when it left none (KeeperGone.end).
+    enum Gone { case hostRestarted, ended(SCKeeperEnd?) }
     var gone: Gone?
     /// The folder and resume command saved for the pane, for opening it again on its host after a restart there.
     var savedDirectory = ""
@@ -216,6 +219,9 @@ final class TerminalSession {
     var onHostKeyForgotten: ((String) -> Void)?
     /// A forward's state (ForwardsModel).
     var onForward: ((SCForward) -> Void)?
+    /// An agent's command to a page beside its shell (DESIGN.md §6.1.2), answered with `replyToPage`; none set: every
+    /// command is answered as not taken, so no agent waits.
+    var onPageCommand: ((SCPageCommand) -> Void)?
     /// The device key was put on a host (KeyRecords); the pane whose connection asked, when one did.
     var onDeviceKeyInstalled: ((SCDeviceKeyInstalled, TerminalHandle?) -> Void)?
     /// A command shell integration reported ended, in a pane: for the History (CommandHistory).
@@ -972,6 +978,11 @@ final class TerminalSession {
         })
     }
 
+    /// The answer to a page command (onPageCommand).
+    func replyToPage(_ reply: SCPageReply) {
+        core.send(SCAppToCore.with { $0.pageReply = reply })
+    }
+
     func send(_ input: TKTerminalInput) {
         core.send(SCAppToCore.with { $0.input = input })
     }
@@ -1008,6 +1019,7 @@ final class TerminalSession {
             handle.keeperID = opened.keeperID
             if !opened.hostBoot.isEmpty { handle.hostBoot = opened.hostBoot }
             if !opened.hostHome.isEmpty { handle.hostHome = opened.hostHome }
+            if !opened.loginUser.isEmpty { handle.loginUser = opened.loginUser }
             if !opened.hostSystem.isEmpty {
                 handle.hostSystem = opened.hostSystem
                 if !opened.hostMachine.isEmpty { handle.hostMachine = opened.hostMachine }
@@ -1052,7 +1064,7 @@ final class TerminalSession {
         case .keptRemoved(let removed):
             removeRequests.removeValue(forKey: removed.requestID)?(removed.error)
         case .keeperGone(let gone):
-            terminals[gone.terminalID]?.gone = gone.hostRestarted ? .hostRestarted : .ended
+            terminals[gone.terminalID]?.gone = gone.hostRestarted ? .hostRestarted : .ended(gone.hasEnd ? gone.end : nil)
         case .connectProgress(let progress):
             terminals[progress.terminalID]?.noteProgress(progress)
         case .clipboard(let clipboard):
@@ -1085,6 +1097,15 @@ final class TerminalSession {
             folderRequests.removeValue(forKey: folder.requestID)?(folder)
         case .forward(let forward):
             onForward?(forward)
+        case .pageCommand(let command):
+            if let onPageCommand {
+                onPageCommand(command)
+            } else {
+                replyToPage(SCPageReply.with {
+                    $0.id = command.id
+                    $0.error = "SpectaShell does not take page commands now."
+                })
+            }
         case .patternChecked(let checked):
             patternRequests.removeValue(forKey: checked.requestID)?(checked.error)
         case .trustedHostKeys(let trusted):

@@ -49,7 +49,7 @@ func runtimeDir(t *testing.T) string {
 	t.Cleanup(func() {
 		for _, d := range keeper.List(dir) {
 			if c, err := keeper.Dial(keeper.SocketPath(dir, d.KeeperID)); err == nil {
-				c.Hangup()
+				c.Hangup(keeper.Who{})
 			}
 		}
 		deadline := time.Now().Add(5 * time.Second)
@@ -148,7 +148,7 @@ func TestStartListAttach(t *testing.T) {
 	_ = second.Input([]byte("echo second-$((1+1))\n"))
 	waitOutput(t, got2, "second-2")
 
-	second.Hangup()
+	second.Hangup(keeper.Who{})
 	deadline := time.Now().Add(5 * time.Second)
 	for len(keeper.List(dir)) != 0 {
 		if time.Now().After(deadline) {
