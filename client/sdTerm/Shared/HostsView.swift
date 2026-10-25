@@ -135,10 +135,24 @@ struct HostsView: View {
             + "\(cloud.provider.name)."
     }
 
+    /// The narrowest and widest a card of the grids is, points: a window wider than the design's (README §4: three
+    /// columns) gets more columns, not wider cards (Kennt, 2026-10-25: on a wide Mac the cards grew without end).
+    static let cardWidths: ClosedRange<CGFloat> = 255...360
+    static let cardGap: CGFloat = 10
+
+    /// The columns of the grids in a page `width` points wide (the groups' has one more): as few as keep each card at
+    /// most `cardWidths`' widest, never so many that one is narrower than its narrowest.
+    static func columns(for width: CGFloat) -> Int {
+        let most = max(1, Int((width + cardGap) / (cardWidths.lowerBound + cardGap)))
+        let fewest = Int(((width + cardGap) / (cardWidths.upperBound + cardGap)).rounded(.up))
+        return min(max(fewest, 1), most)
+    }
+
     /// The hosts: search, Running, groups, the book's hosts and ~/.ssh/config's.
     private var hostsPage: some View {
         GeometryReader { geometry in
-            let columns = geometry.size.width >= 820 ? 3 : (geometry.size.width >= 520 ? 2 : 1)
+            // The page's width less its margins (22 points each side, below).
+            let columns = Self.columns(for: geometry.size.width - 44)
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if showsSearchRow { searchRow }

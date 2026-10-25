@@ -1,6 +1,6 @@
 // trash.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: the host's Trash for the file manager (Docs/DESIGN.md §5.6, after SiliconDesk's sdfile
 // and its trash.go): Move to Trash, the Trash's folder and the records of where its items came
@@ -13,6 +13,8 @@
 //   Finder shows it, keeps no record the host can read, so its items are put back only where the
 //   app remembers they were (an undo).
 // - Where the Trash is, and the host's offset from UTC, are asked once per connection.
+// - Where no command runs (the iPad's own files), the same Trash is kept in Go, in a folder the app
+//   names (device.go).
 // - Put Back makes the item's folder again when it is gone, as sdfile does, and its record goes
 //   with it. Delete Immediately and Empty Trash delete only what is in the Trash's own folder.
 
@@ -55,7 +57,8 @@ done`
 // included.
 func (h *Host) Trash(ctx context.Context, paths []string) ([]Change, error) {
 	var in strings.Builder
-	for _, p := range paths {
+	expanded := make([]string, len(paths))
+	for i, p := range paths {
 		p = h.Expand(p)
 		if strings.ContainsAny(p, "\n\x00") {
 			return nil, fmt.Errorf("%q holds a line break, which the Trash cannot record", path.Base(p))
@@ -64,6 +67,10 @@ func (h *Host) Trash(ctx context.Context, paths []string) ([]Change, error) {
 			return nil, fmt.Errorf("%s cannot go to the Trash", p)
 		}
 		in.WriteString(p + "\n" + trashPath(p) + "\n")
+		expanded[i] = p
+	}
+	if h.sh == nil {
+		return h.trashItemsHere(expanded)
 	}
 	var out strings.Builder
 	err := h.runIO(ctx, strings.NewReader(in.String()), &out, "sh -c "+quote(trashScript))
@@ -97,6 +104,13 @@ func (h *Host) trashPlace() (trashDirs, error) {
 	defer h.mu.Unlock()
 	if h.trash != nil {
 		return *h.trash, nil
+	}
+	if h.sh == nil {
+		t, err := h.trashHere()
+		if err == nil {
+			h.trash = &t
+		}
+		return t, err
 	}
 	out, err := h.run(nil, "sh -c "+quote(`if [ "$(uname -s)" = Darwin ]; then printf '%s\n\n' "$HOME/.Trash"
 else t="${XDG_DATA_HOME:-$HOME/.local/share}/Trash"; printf '%s\n%s\n' "$t/files" "$t/info"; fi
@@ -163,6 +177,9 @@ func (h *Host) trashRecords(t trashDirs) map[string]trashRecord {
 	records := map[string]trashRecord{}
 	if t.info == "" {
 		return records
+	}
+	if h.sh == nil {
+		return h.trashRecordsHere(t)
 	}
 	out, err := h.run(nil, "sh -c "+quote(recordsScript)+" sh "+quote(t.info))
 	if err != nil {
@@ -299,7 +316,7 @@ func (h *Host) Delete(ctx context.Context, paths []string) ([]Change, error) {
 		if p, err = h.inTrash(t, p); err != nil {
 			return changes, err
 		}
-		if err := h.runUntilStopped(ctx, "rm", "-rf", "--", p); err != nil {
+		if err := h.removeTree(ctx, p); err != nil {
 			if ctx.Err() != nil {
 				return changes, ctx.Err()
 			}
@@ -323,6 +340,9 @@ func (h *Host) EmptyTrash(ctx context.Context) error {
 	}
 	if !h.exists(t.files) {
 		return nil
+	}
+	if h.sh == nil {
+		return h.emptyHere(ctx, t)
 	}
 	return h.runUntilStopped(ctx, "sh", "-c", emptyScript, "sh", t.files, t.info)
 }

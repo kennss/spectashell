@@ -89,6 +89,8 @@ type app struct {
 	// the known_hosts file it made.
 	device, listing *ecdsa.PrivateKey
 	knownHosts      string
+	// deviceHome, when the test gives it, is this device's files' home (Start.device_home).
+	deviceHome string
 }
 
 func newApp(t *testing.T) *app {

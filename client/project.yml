@@ -206,6 +206,10 @@ targets:
         # Another device's change to the synced hosts arrives as a silent push: without this background mode iOS
         # never wakes the app for one, even with aps-environment (SpectaBooks' sync, 2026-09).
         UIBackgroundModes: [remote-notification]
+        # The app's Documents are this device's files in the file manager, and Files shows them as On My iPad ›
+        # SpectaShell, opened in place (DESIGN.md §5.6.1).
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         # The file manager's Share sheet saves a host's picture with Save Image (DESIGN.md §5.6).
         NSPhotoLibraryAddUsageDescription: SpectaShell saves the pictures and videos you choose from your hosts to your library.
         # An item of the file manager carries its path on its host beside its file, for the app's own drops (FilesView).

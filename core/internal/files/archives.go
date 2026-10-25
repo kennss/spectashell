@@ -1,6 +1,6 @@
 // archives.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: Compress and Extract for the file manager (Docs/DESIGN.md §5.6, after SiliconDesk's
 // sdfile): items put in one zip beside them, and a zip or tar archive taken apart beside itself —
@@ -11,7 +11,8 @@
 //   it uses what the host has, in this order. Making a zip: zip, then bsdtar (a Mac's tar, and
 //   FreeBSD's), then python3's zipfile (which stores what a link points to, not the link). Opening
 //   a zip: unzip, bsdtar, python3. A tar of any compression: tar, which tells it by itself. A host
-//   with none of them is told which it lacks.
+//   with none of them is told which it lacks. Where no command runs (the iPad's own files), Go
+//   makes and opens them (ziptar.go).
 // - Nothing half made is ever left looking whole: a zip is written under a hidden name and renamed
 //   into place; an archive is taken apart in a hidden `.<archive>.extracting` folder beside it,
 //   which is moved into place when complete and removed when stopped or failed.
@@ -43,6 +44,9 @@ true`
 
 // has says whether the host has tool, asking once per connection.
 func (h *Host) has(tool string) bool {
+	if h.sh == nil {
+		return false // nothing runs here: Go does the work
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.tools == nil {
@@ -77,6 +81,28 @@ func (h *Host) Compress(ctx context.Context, paths []string, name string) (Chang
 		name += ".zip"
 	}
 	part := path.Join(dir, "."+name+".sdterm-part")
+	if err := h.compressInto(ctx, dir, names, part); err != nil {
+		h.remove(part)
+		return Change{}, err
+	}
+	for {
+		to := h.freeName(dir, name)
+		err := h.rename(part, to)
+		if err == nil {
+			return Change{To: to}, nil
+		}
+		if !h.exists(to) { // not a name taken meanwhile
+			h.remove(part)
+			return Change{}, err
+		}
+	}
+}
+
+// compressInto writes names, items of dir, into the zip part: with the host's tools, or Go's.
+func (h *Host) compressInto(ctx context.Context, dir string, names []string, part string) error {
+	if h.sh == nil {
+		return h.zipHere(ctx, dir, names, part)
+	}
 	var args []string
 	switch {
 	case h.has("zip"):
@@ -93,23 +119,9 @@ func (h *Host) Compress(ctx context.Context, paths []string, name string) (Chang
 			args = append(args, "./"+n)
 		}
 	default:
-		return Change{}, errors.New("this host has no zip, bsdtar or python3 to make an archive with")
+		return errors.New("this host has no zip, bsdtar or python3 to make an archive with")
 	}
-	if err := h.runUntilStopped(ctx, args...); err != nil {
-		h.remove(part)
-		return Change{}, err
-	}
-	for {
-		to := h.freeName(dir, name)
-		err := h.rename(part, to)
-		if err == nil {
-			return Change{To: to}, nil
-		}
-		if !h.exists(to) { // not a name taken meanwhile
-			h.remove(part)
-			return Change{}, err
-		}
-	}
+	return h.runUntilStopped(ctx, args...)
 }
 
 // archiveKinds are the names Extract knows, longest first, and whether each is a zip.
@@ -135,7 +147,7 @@ func ArchiveKind(name string) (string, bool) {
 // Extract takes archive apart beside it, and says how many links it left out for pointing
 // outside the archive.
 func (h *Host) Extract(ctx context.Context, archive string) (Change, int, error) {
-	if h.sftp == nil {
+	if h.fs == nil {
 		return Change{}, 0, ErrNoSFTP // the staging folder is checked over SFTP
 	}
 	archive = h.Expand(archive)
@@ -147,6 +159,8 @@ func (h *Host) Extract(ctx context.Context, archive string) (Change, int, error)
 	dir := path.Dir(archive)
 	stage := h.freeName(dir, "."+path.Base(archive)+".extracting")
 	switch {
+	case h.sh == nil:
+		// Go takes it apart (ziptar.go).
 	case !isZip:
 		args = []string{"tar", "-xf", archive, "-C", stage, "--no-same-owner"}
 	case h.has("unzip"):
@@ -159,21 +173,27 @@ func (h *Host) Extract(ctx context.Context, archive string) (Change, int, error)
 	default:
 		return Change{}, 0, errors.New("this host has no unzip, bsdtar or python3 to open a zip with")
 	}
-	if err := h.sftp.Mkdir(stage); err != nil {
+	if err := h.fs.Mkdir(stage); err != nil {
 		return Change{}, 0, describe(err, stage)
 	}
 	fail := func(err error) (Change, int, error) {
-		_, _ = h.run(nil, "rm -rf -- "+quote(stage))
+		_ = h.removeTree(context.Background(), stage)
 		return Change{}, 0, err
 	}
-	if err := h.runUntilStopped(ctx, args...); err != nil {
+	var err error
+	if h.sh == nil {
+		err = h.unpackHere(ctx, archive, ext, isZip, stage)
+	} else {
+		err = h.runUntilStopped(ctx, args...)
+	}
+	if err != nil {
 		return fail(err)
 	}
 	outside, err := h.makeSafe(stage)
 	if err != nil {
 		return fail(err)
 	}
-	top, err := h.sftp.ReadDir(stage)
+	top, err := h.fs.ReadDir(stage)
 	if err != nil {
 		return fail(describe(err, stage))
 	}
@@ -186,7 +206,7 @@ func (h *Host) Extract(ctx context.Context, archive string) (Change, int, error)
 		if err := h.rename(path.Join(stage, top[0].Name()), to); err != nil {
 			return fail(err)
 		}
-		_ = h.sftp.RemoveDirectory(stage)
+		_ = h.fs.Remove(stage)
 	default:
 		stem := strings.TrimSuffix(path.Base(archive), ext)
 		to = h.freeName(dir, cleanName(stem))
@@ -205,7 +225,7 @@ func (h *Host) makeSafe(stage string) (int, error) {
 	for len(folders) > 0 {
 		dir := folders[len(folders)-1]
 		folders = folders[:len(folders)-1]
-		infos, err := h.sftp.ReadDir(dir)
+		infos, err := h.fs.ReadDir(dir)
 		if err != nil {
 			return outside, describe(err, dir)
 		}
@@ -214,15 +234,15 @@ func (h *Host) makeSafe(stage string) (int, error) {
 			mode := info.Mode()
 			switch {
 			case mode&os.ModeSymlink != 0:
-				target, err := h.sftp.ReadLink(p)
+				target, err := h.fs.ReadLink(p)
 				if err != nil || !within(stage, dir, target) {
-					if err := h.sftp.Remove(p); err != nil {
+					if err := h.fs.Remove(p); err != nil {
 						return outside, describe(err, p)
 					}
 					outside++
 				}
 			case mode&(os.ModeNamedPipe|os.ModeSocket|os.ModeDevice|os.ModeCharDevice) != 0:
-				if err := h.sftp.Remove(p); err != nil {
+				if err := h.fs.Remove(p); err != nil {
 					return outside, describe(err, p)
 				}
 			case info.IsDir():
@@ -230,7 +250,7 @@ func (h *Host) makeSafe(stage string) (int, error) {
 				fallthrough
 			default:
 				if mode&(os.ModeSetuid|os.ModeSetgid) != 0 {
-					if err := h.sftp.Chmod(p, mode&^(os.ModeSetuid|os.ModeSetgid)&(os.ModePerm|os.ModeSticky)); err != nil {
+					if err := h.fs.Chmod(p, mode&^(os.ModeSetuid|os.ModeSetgid)&(os.ModePerm|os.ModeSticky)); err != nil {
 						return outside, describe(err, p)
 					}
 				}

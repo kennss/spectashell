@@ -213,6 +213,10 @@ message FileOp {
   Conflict conflict = 7;
   // KIND_SET_MODE's permission bits.
   uint32 mode = 8;
+  // Another place the folder target is in (KIND_COPY, KIND_PLACE): the items are copied there from
+  // destination, read and written as they come, never moved (DESIGN.md §5.6.1); FileOpProgress
+  // says how far. Unset: target is on destination.
+  Destination to = 9;
 }
 
 message CancelFileOp {
@@ -376,6 +380,13 @@ message Start {
   // restricted there to listing the keepers, and signed with without asking (SignQuestion.listing;
   // DESIGN.md §5.3). Empty: none.
   string listing_key = 18;
+  // This device's own files for the file manager (Destination.this_device; DESIGN.md §5.6.1): the
+  // user's home and Downloads here (on the iPad and iPhone, the app's Documents), and, where no
+  // command can run (the iPad and iPhone), the folder its Trash is kept in. Empty: the device's
+  // files are not offered.
+  string device_home = 19;
+  string device_downloads = 20;
+  string device_trash = 21;
 }
 
 // Where to connect, as ssh takes it: the host, then what overrides ~/.ssh/config for it.
@@ -394,6 +405,9 @@ message Destination {
   // Hold the host's shells in keepers there (DESIGN.md §5.3), putting sdterm-keeper on it when it
   // is not: a shell then outlives its connection, and its terminal connects again by itself.
   bool keeper = 6;
+  // This device's own files, reached without SSH (DESIGN.md §5.6.1; Start.device_home): the other
+  // fields are not read. Only the file manager's messages take it.
+  bool this_device = 7;
 }
 
 message OpenHost {
@@ -565,6 +579,8 @@ message CoreToApp {
     FileWritten file_written = 30;
     // The answer to RemoveKept.
     KeptRemoved kept_removed = 31;
+    // How far a FileOp copying between two places is.
+    FileOpProgress file_op_progress = 32;
   }
 }
 
@@ -596,6 +612,16 @@ message FileOpDone {
   bool cancelled = 4;
   // KIND_EXTRACT: the links the archive held that pointed outside it, left out.
   uint32 links_left_out = 5;
+}
+
+// How far a copy between two places is (FileOp.to), at most every 0.25 s while it runs.
+message FileOpProgress {
+  uint64 request_id = 1;
+  // The bytes copied of those counted first (the regular files' below the items).
+  int64 done_bytes = 2;
+  int64 total_bytes = 3;
+  // The item on its way, by name.
+  string name = 4;
 }
 
 message FileChange {

@@ -1,6 +1,6 @@
 // places.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: the places of a host for the file manager's sidebar (Docs/DESIGN.md §5.6), as
 // SiliconDesk's folders.py finds them: the home, the user's Desktop, Documents and Downloads, the
@@ -15,6 +15,8 @@
 //   named after its mount point's last folder. Reading the list never looks inside a mount, so a
 //   share that does not answer cannot hold the sidebar up. A Mac's are /Volumes' entries but the
 //   link to the startup disk and the system's own.
+// - The iPad's own files offer the home only (its app's Documents): iOS lets the app reach nothing
+//   else of its own, and the folders the user picked in Files are the app's to offer.
 
 package files
 
@@ -71,10 +73,13 @@ var (
 
 // Places is the host's places, then its disks.
 func (h *Host) Places() ([]Place, []Place, error) {
-	if h.sftp == nil {
+	if h.fs == nil {
 		return nil, nil, ErrNoSFTP
 	}
 	places := []Place{{PlaceHome, "Home", h.Home}}
+	if h.confined {
+		return places, nil, nil // the iPad's home only: the app reaches nothing else of its own
+	}
 	dirs := h.readUserDirs()
 	for _, d := range userDirs {
 		p, ok := dirs[d.key]
@@ -85,7 +90,7 @@ func (h *Host) Places() ([]Place, []Place, error) {
 			places = append(places, Place{d.kind, path.Base(p), p})
 		}
 	}
-	if infos, err := h.sftp.ReadDir(h.Home); err == nil {
+	if infos, err := h.fs.ReadDir(h.Home); err == nil {
 		var comfy []Place
 		for _, info := range infos {
 			p := path.Join(h.Home, info.Name())
@@ -121,13 +126,13 @@ func (h *Host) readUserDirs() map[string]string {
 }
 
 func (h *Host) isFolder(p string) bool {
-	st, err := h.sftp.Stat(p)
+	st, err := h.fs.Stat(p)
 	return err == nil && st.IsDir()
 }
 
 // readSmall reads a file of at most limit bytes over SFTP.
 func (h *Host) readSmall(p string, limit int64) (string, error) {
-	f, err := h.sftp.Open(p)
+	f, err := h.fs.Open(p)
 	if err != nil {
 		return "", err
 	}
@@ -141,7 +146,7 @@ func (h *Host) disks() []Place {
 	if text, err := h.readSmall("/proc/self/mountinfo", 4<<20); err == nil {
 		return parseMountinfo(text)
 	}
-	infos, err := h.sftp.ReadDir("/Volumes")
+	infos, err := h.fs.ReadDir("/Volumes")
 	if err != nil {
 		return nil
 	}

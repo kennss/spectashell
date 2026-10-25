@@ -11,7 +11,8 @@
 //  Forwarding, Snippets, Keys, Known Hosts and History. The trial card waits for the purchase (§8.3) and is never on
 //  the Mac. While SFTP shows a host, the host's places follow, after Library so that the rows above never move
 //  (FilesPlaces.swift, DESIGN.md §5.6). Rows take the size chosen on the Mac (SidebarMetrics); the colour is the
-//  design's `side` on every device.
+//  design's `side` on every device. Running is a section of Hosts, so its row is set in under Hosts' title, as a part of
+//  it (Kennt, 2026-10-25: level with the others it read as a page of its own).
 //
 
 import SwiftUI
@@ -100,7 +101,8 @@ struct AppSidebar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     heading("Connections")
                     row(.hosts, symbol: "server.rack", title: "Hosts", count: hostCount)
-                    row(.running, symbol: "circle.fill", title: "Running", count: running.shells.count, alwaysTint: true)
+                    row(.running, symbol: "circle.fill", title: "Running", count: running.shells.count, alwaysTint: true,
+                        indented: true)
                     row(.files, symbol: "arrow.up.arrow.down", title: "SFTP", count: 0)
                     row(.forwarding, symbol: "arrow.left.arrow.right", title: "Port Forwarding", count: forwardCount)
                     heading("Library")
@@ -131,8 +133,10 @@ struct AppSidebar: View {
             .padding(.top, 12).padding(.bottom, 5).padding(.horizontal, 8)
     }
 
+    /// A row; `indented`, a part of the row above, set in by that row's symbol and its gap, so its own symbol stands
+    /// under the title above.
     private func row(_ destination: SidebarDestination, symbol: String, title: String, count: Int,
-                     alwaysTint: Bool = false) -> some View {
+                     alwaysTint: Bool = false, indented: Bool = false) -> some View {
         let selected = selection == destination
         return Button { open(destination) } label: {
             HStack(spacing: 10) {
@@ -150,6 +154,7 @@ struct AppSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.leading, indented ? 18 + 10 : 0)
         .accessibilityIdentifier("sidebar.\(destination)")
     }
 

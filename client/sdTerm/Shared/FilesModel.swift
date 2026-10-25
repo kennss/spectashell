@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  The work is the core's (core/internal/files): the folder is read over SFTP, the changes are done on the host. A
 //  folder shown is asked again every `pollEvery` while its view is on screen, and listed again only when it changed
@@ -27,8 +27,13 @@
 //
 //  Copy and paste follow sdfile (sdfile.md §2 "Copy and paste"): Copy puts the items on the device's clipboard as
 //  files fetched when pasted where files go, as this app's items, and as their paths; Paste takes this app's items of
-//  this host (moved when they were cut, once), else files from elsewhere (uploaded), else host paths in the text (a
-//  path copied in a terminal).
+//  this host (moved when they were cut, once), else this app's items of another place (copied here), else files from
+//  elsewhere (uploaded), else host paths in the text (a path copied in a terminal).
+//
+//  A place is a host or this device (DeviceFiles, Docs/DESIGN.md §5.6.1). Items of another place — dragged from the
+//  other pane, or pasted — are copied here by the core, read there and written here as they come, never moved; the
+//  status line says how far, and an undo takes the copies to this place's Trash. Every place a pane opened is
+//  remembered by its key (`destination(of:)`), so an item names its place by its key alone, as it always has.
 //
 
 import Foundation
@@ -36,6 +41,16 @@ import Hosts
 import Observation
 import SDCoreBridge
 import UniformTypeIdentifiers
+
+/// How far a copy from another place is: the bytes copied of those counted, and the item on its way.
+struct FileProgress: Equatable {
+    let done: Int64
+    let total: Int64
+    let name: String
+
+    /// The share done, 0 to 1.
+    var fraction: Double { total > 0 ? min(Double(done) / Double(total), 1) : 0 }
+}
 
 /// One item of a folder of a host.
 struct FileItem: Identifiable, Hashable {
@@ -173,6 +188,8 @@ final class FilesModel {
     private(set) var reportIsError = false
     /// The change running, which Stop ends, and its question about a name taken.
     private(set) var running: (id: UInt64, what: String)?
+    /// How far a copy from another place running is.
+    private(set) var progress: FileProgress?
     private(set) var nameTaken: NameTakenQuestion?
     /// Files on their way here or there, shown until they end; one that failed stays until dismissed.
     private(set) var transfers: [FileTransfer] = []
@@ -200,6 +217,18 @@ final class FilesModel {
 
     /// What this app last copied or cut, shared by its windows (sdfile's CLIP): a cut is pasted once.
     private static var clip: (host: String, paths: Set<String>, cut: Bool)?
+    /// Every place a pane opened, by its key, with its name: where an item dragged or copied from another pane is.
+    private static var opened: [String: (destination: SCDestination, name: String)] = [:]
+
+    /// The place an item of this app names by `key`, when a pane opened it (this device's always).
+    static func destination(of key: String) -> SCDestination? {
+        key == ConnectModel.thisDeviceKey ? DeviceFiles.destination : opened[key]?.destination
+    }
+
+    /// What the place of `key` is called where a pane showed it ("GPU Box", "This Mac").
+    static func name(of key: String) -> String {
+        key == ConnectModel.thisDeviceKey ? DeviceFiles.name : opened[key]?.name ?? key
+    }
 
     @ObservationIgnored private let session: TerminalSession
     @ObservationIgnored private var modified: Int64 = 0
@@ -216,6 +245,9 @@ final class FilesModel {
     /// This app's name for the host shown, as its items carry it on the clipboard and in drags.
     var hostKey: String { destination.map(ConnectModel.key) ?? "" }
 
+    /// Whether the place shown is this device's own files.
+    var isDevice: Bool { destination?.thisDevice == true }
+
     // MARK: Where
 
     /// Shows `destination`'s folder `path` ("~": its home), named `hostName`, `hostID` in the book.
@@ -225,6 +257,7 @@ final class FilesModel {
         self.destination = destination
         self.hostName = hostName
         self.hostID = hostID
+        Self.opened[ConnectModel.key(destination)] = (destination, hostName)
         thumbnails.destination = destination
         if !sameHost {
             backStack = []
@@ -486,6 +519,16 @@ final class FilesModel {
         } select: { _ in [] }
     }
 
+    /// Copies `paths` of another place, `from`, into folder `target` here; a name taken here is asked about. The
+    /// originals stay where they are (DESIGN.md §5.6.1).
+    func copyIn(_ paths: [String], from other: SCDestination, into target: String) {
+        guard !paths.isEmpty else { return }
+        let source = Self.name(of: ConnectModel.key(other))
+        change(.place, title: "Copy", paths: paths, target: target, conflict: .ask, doing: "copying", from: other) { done in
+            "Copied \(Self.count(done.changes.count)) from \(source); the originals stay there."
+        } select: { made in made.filter { ($0 as NSString).deletingLastPathComponent == self.path } }
+    }
+
     /// Copies, moves or drops `paths` (on the host shown) into folder `target`; a name taken there is asked about.
     func place(_ paths: [String], into target: String, _ how: FilePlacing) {
         guard !paths.isEmpty else { return }
@@ -581,22 +624,30 @@ final class FilesModel {
 
     /// Runs a FileOp on the host shown: `said` is the report of what it did, `select` what to select after (by the
     /// paths made), `ended` whether it worked. What it did goes in the history, even when it stopped part way.
+    ///
+    /// With `from`, the items are another place's, copied here (FileOp.to): the op runs on `from`, its progress is
+    /// shown, and the step in the history is this place's, whose Trash an undo takes the copies to.
     private func change(_ kind: SCFileOp.Kind, title: String, paths: [String], target: String = "",
                         conflict: SCFileOp.Conflict = .keepBoth, mode: UInt32 = 0, modes: (old: UInt32, new: UInt32)? = nil,
-                        doing: String = "", said: @escaping (SCFileOpDone) -> String,
+                        doing: String = "", from other: SCDestination? = nil, said: @escaping (SCFileOpDone) -> String,
                         select: @escaping ([String]) -> [String] = { $0 }, ended: ((Bool) -> Void)? = nil) {
         guard let destination, running == nil, !history.busy else { return }
+        let places = Self.places(shown: destination, from: other)
         var id: UInt64 = 0
-        id = session.fileOp(kind, paths: paths, target: target, conflict: conflict, mode: mode, on: destination,
+        id = session.fileOp(kind, paths: paths, target: target, conflict: conflict, mode: mode, on: places.on,
+                            to: places.to,
                             nameTaken: { [weak self] taken in
             self?.nameTaken = NameTakenQuestion(id: id, incoming: FileItem(taken.incoming, in: taken.incoming.dir),
                                                 existing: FileItem(taken.existing, in: taken.existing.dir),
                                                 folder: taken.folder, remaining: Int(taken.remaining), doing: doing)
+        }, progress: { [weak self] progress in
+            self?.progress = FileProgress(done: progress.doneBytes, total: progress.totalBytes, name: progress.name)
         }) { [weak self] done in
             guard let self else { return }
             self.running = nil
+            self.progress = nil
             self.nameTaken = nil
-            if let step = FileStep(title: title, kind: kind, destination: destination, changes: done.changes, modes: modes) {
+            if let step = FileStep(title: title, kind: kind, destination: places.history, changes: done.changes, modes: modes) {
                 self.history.record(step)
             }
             if done.cancelled {
@@ -615,6 +666,15 @@ final class FilesModel {
         }
         running = (id, title)
         report = ""
+    }
+
+    /// Where a change runs: on the place shown, or, for items of another place copied here, on that place with the
+    /// place shown as FileOp.to. Its step in the history is always the place shown: the copies are made here, and an
+    /// undo takes them to this place's Trash, never the originals'.
+    nonisolated static func places(shown: SCDestination, from other: SCDestination?)
+        -> (on: SCDestination, to: SCDestination?, history: SCDestination) {
+        guard let other else { return (shown, nil, shown) }
+        return (other, shown, shown)
     }
 
     // MARK: Undo
@@ -705,6 +765,11 @@ final class FilesModel {
             }
             return
         }
+        if let first = ours.first, ours.allSatisfy({ $0.host == first.host }), let other = Self.destination(of: first.host) {
+            // Another place's items: copied here, the originals kept, even when they were cut.
+            copyIn(ours.map(\.path), from: other, into: target)
+            return
+        }
         if FilesClipboard.hasFiles {
             Task { @MainActor in self.upload(await FilesClipboard.files(), into: target) }
             return
@@ -713,8 +778,14 @@ final class FilesModel {
         if !paths.isEmpty { place(paths, into: target, .copy) }
     }
 
-    /// This app's items of the host shown dropped into `folder`: as the Finder drops them, or copied (Option held).
+    /// This app's items dropped into `folder`: of the host shown, as the Finder drops them, or copied (Option held); of
+    /// another place a pane opened, copied here, the originals kept.
     func drop(_ dropped: [HostItem], into folder: String, copy: Bool) {
+        if let first = dropped.first, first.host != hostKey {
+            guard dropped.allSatisfy({ $0.host == first.host }), let other = Self.destination(of: first.host) else { return }
+            copyIn(dropped.map(\.path), from: other, into: folder)
+            return
+        }
         var paths = dropped.filter { $0.host == hostKey }.map(\.path).filter { $0 != folder }
         if !copy { paths.removeAll { ($0 as NSString).deletingLastPathComponent == folder } }
         place(paths, into: folder, copy ? .copy : .drop)
@@ -775,6 +846,10 @@ final class FilesModel {
     /// Downloads `item` into the app's caches, a folder per download, and hands over the file once it is whole.
     func download(_ item: FileItem, done: @escaping (URL?) -> Void) {
         guard let destination else { return done(nil) }
+        if destination.thisDevice {
+            // This device's own file: itself, nothing to fetch.
+            return done(URL(fileURLWithPath: item.path))
+        }
         let folder = HostFiles.cacheFolder("Downloads").appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

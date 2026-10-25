@@ -1,6 +1,6 @@
 // thumbs.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: small pictures of a host's files for the file manager's icon view (Docs/DESIGN.md
 // §5.6): made on the host when it has a tool for them, so a folder of ComfyUI's outputs shows its
@@ -108,17 +108,17 @@ func (h *Host) Thumbnail(ctx context.Context, p string, pixels int) ([]byte, boo
 			return out.Bytes(), false, nil
 		}
 	}
-	if kind == film || h.sftp == nil {
+	if kind == film || h.fs == nil {
 		return nil, false, ErrNoThumbnail
 	}
-	st, err := h.sftp.Stat(p)
+	st, err := h.fs.Stat(p)
 	if err != nil {
 		return nil, false, describe(err, p)
 	}
 	if st.Size() > wholeLimit {
 		return nil, false, ErrNoThumbnail
 	}
-	f, err := h.sftp.Open(p)
+	f, err := h.fs.Open(p)
 	if err != nil {
 		return nil, false, describe(err, p)
 	}

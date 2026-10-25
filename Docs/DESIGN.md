@@ -42,7 +42,7 @@ only.
 | Local shells on the Mac, kept in keepers | Local shells on the iPad and iPhone: iOS runs no shell |
 | SSH to any host, with or without a keeper | mosh's UDP transport (§10) |
 | The iPhone, with its own layout | A credential vault synced across devices, as in sdterm (SDTERM-2.md §7.4) |
-| SFTP in the terminal, and a file manager for hosts from sdfile (§5.5, §5.6) | A file manager for the Mac's own files: Finder's job |
+| SFTP in the terminal, and a file manager for hosts and this device from sdfile, two side by side (§5.5, §5.6) | A file manager of the Mac's on its own, without a host beside it: Finder's job |
 
 ## 2. Principles
 
@@ -603,8 +603,10 @@ undo, name conflicts, Get Info, Quick Look, and dragging files between the host 
   sdfile moved to after SwiftUI's lists got in a file manager's way on macOS 27; Quick Look of a
   host file (`HostQuickLook.swift`); dragging to and from Finder and Files (`DragAndDrop.swift`).
   Their widget-tree model and Motif styling are cut, as for the terminal views (§7.2).
-- **Hosts only.** The Mac's own files are Finder's; sdTerm's file manager opens a host from the
-  host book or from a pane ("Open Folder in File Manager" on the pane's directory).
+- **Hosts, and this device beside them** (Kennt, 2026-10-25; until then hosts only, the Mac's own
+  files being Finder's): a host opens from the host book or from a pane ("Open Folder in File
+  Manager" on the pane's directory), and this device opens in a second pane beside it, to take
+  files between them (§5.6.1).
 - **It is the app layer's**, not the engine's (§3.2): files are not the terminal's business.
 - **Built in two stages; the first, 2026-10-24**, is what M7's test asks — sort ComfyUI's outputs on
   the box from the iPad and take one to Photos: the SFTP page (a sidebar row on the Mac and the
@@ -747,6 +749,74 @@ undo, name conflicts, Get Info, Quick Look, and dragging files between the host 
   process of its own with its own SSH connections and its own way to reach the device key, so it
   would be a milestone of its own after M7.
 
+#### 5.6.1 Two panes, and this device
+
+**The SFTP page shows two places side by side, each a host or this device, and items dragged from
+one to the other are copied there** (Kennt, 2026-10-25, after Termius's SFTP page: a host on the
+left, "Select Host" or Local on the right). Before it, files went between a host and the device
+only through the Finder or Files beside the app — on the iPad a second app on the screen — and
+between two hosts only through the device by hand (download, then upload).
+
+- **This device is a place like a host, reached without SSH.** Its Destination says `this_device`,
+  and every message of the file manager (ListFolder, FileOp, GetInfo, SearchFiles, ListPlaces,
+  MakeThumbnail, ReadFile, WriteFile) works on it as on a host, so the whole of §5.6 comes with it:
+  undo, the name-taken question, the Trash, Compress and Extract, Get Info, the text viewer. The
+  core's `files.Host` reads and writes through a file system that is SFTP's for a host and the
+  device's own (Go's `os`) here, and runs its commands where they can run: a host's exec channels,
+  the Mac's own `/bin/sh` (the Mac app is not sandboxed, §1.1). *Turned down:* pkg/sftp's server
+  over a pipe in the process, which would have kept one code path for listing and reading, but
+  renames over an item already there (`os.Rename`), where the code relies on a rename that fails
+  (OpenSSH's); and the device done in Swift, which would have been the file manager written twice.
+- **The Mac shows all of itself; the iPad what iOS lets an app reach.** On the Mac the home is the
+  user's, and the places, the Trash (`~/.Trash`, the Finder's) and the tools are a Mac host's. iOS
+  shows no app the whole device: the iPad's home is the app's own Documents, which Files shows as
+  On My iPad › SpectaShell (`UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace`), and
+  folders the user picks in Files — iCloud Drive, a drive on USB, another app's folder — are kept
+  as security-scoped bookmarks of this device (they are not synced: a bookmark names a place on
+  one device) and shown under the home in the places. The Photos library is no folder; pictures
+  come and go as before (Upload from Photos, Save Image).
+- **Where no command can run, the work is Go's.** iOS starts no processes, so on the iPad the core
+  does in Go what commands do on a host: a copy (`cp -a`: folders, files with their mode and time,
+  links as links; an APFS clone first, which is instant and keeps everything, `clonefile`), a
+  removal (`rm -rf`), the disk an item is on (`stat`'s device), the Trash (freedesktop.org's layout,
+  as a Linux host's, so Put Back knows where each item came from, in a hidden `.Trash` of the
+  app's Documents, which Files does not show), Compress (Go's `archive/zip`) and Extract (zip and
+  tar, gzip and bzip2: Go's; another compression is refused and said), with the rules of §5.6
+  kept: nothing half made left looking whole, nothing written outside the archive's folder, no
+  set-id bits, pipes or devices made. A Mac's metadata in an archive is left out: the Mac's `tar`
+  puts `._<name>` (AppleDouble) beside each item, which its bsdtar turns back into extended
+  attributes and Go would make files of (seen 2026-10-25), and the Finder's zips hold `__MACOSX/`.
+  The same code runs in `go test` on the Mac, which tries every behaviour of the file
+  manager on a host with SFTP, a host without it, the Mac itself and the device without commands.
+- **The iPad's Trash records its own items relative to Documents**, as the specification writes a
+  disk's own Trash's: Apple says an app's folder may move at an update, and an absolute path would
+  then name a place gone. An item of a folder picked in Files is recorded whole.
+- **A rename never replaces.** On a host it is SFTP's rename, which OpenSSH's server refuses over
+  an item there; on the device `renamex_np` with `RENAME_EXCL` (Darwin) or `renameat2` with
+  `RENAME_NOREPLACE` (Linux, for tests elsewhere), the same promise.
+- **Between two places, items are copied, never moved: the originals stay** — the Finder's rule
+  across disks, and Termius's between its panes. A drag and a paste, of a cut too, copy; the
+  report says the originals stayed. So an undo takes the copies to the Trash of the place they went
+  to and nothing else; a move whose second half could fail on another host would have been an
+  undo of two places in one step.
+- **The core takes items from one place to the other without keeping them** (FileOp's `to`): each
+  file is read from the first place and written to the second as it comes, a folder made as it is
+  walked, so a model of several gigabytes goes from the GPU box to calidalab without the iPad's
+  disk. What arrives is written under a hidden name and renamed into place when whole, as an
+  upload is (§5.5); a stop or a failure removes the part written. Modes and times are kept, links
+  stay links. A name taken there asks as any copy does (§5.6), its Replace putting the item there
+  in that place's Trash. Both places need SFTP (the device has its own).
+- **A copy between places says how far it is** (FileOpProgress: bytes done of the bytes counted
+  first, and the item on its way, every 0.25 s), in the status line with Stop. Two panes on one
+  host copy there, as a drop within one pane does, never through the device.
+- **The second pane is the Mac's and the iPad's**, opened from the path bar (Split) and closed
+  there; it starts as Termius's "Select Host": this device first, then the book's groups and hosts.
+  Each pane is a FilesModel of its own with its history in the app's one. The iPhone keeps one
+  pane, its screen holding one list: this device is in its host list. The panes are
+  the window's while it is open, as the one pane is: what a file manager shows is not saved.
+- **The places in the sidebar are the focused pane's** (§5.6): a click in a pane makes it the one
+  the sidebar, the path bar's menus and the Edit menu act on.
+
 ### 5.7 Port forwarding
 
 **A port of a host opens on the device, over the host's SSH connection** (design ROUND3.md §5,
@@ -802,6 +872,16 @@ day, against the handoff's round 2:
   (`WindowModel.restore`; they opened on the last tab in front, 2026-10-25). *Turned down:* a tab
   strip of sdTerm's own on the Mac for a pinned Hosts tab, which §6.1 turned down for the system
   tabs' sake.
+- **Running is set in under Hosts in the sidebar** (Kennt, 2026-10-25): it is a section of the Hosts
+  page, and level with the other rows it read as a page of its own, so it was tapped as one.
+- **A wider window gets more cards in a row, not wider cards** (Kennt, 2026-10-25: on a wide Mac the
+  three columns of the handoff's README §4 grew without end). A card of the Hosts page's grids is
+  255 to 360 points wide, the columns as few as keep it at most that; the handoff's window still
+  gets its three (`HostsView.columns(for:)`).
+- **A narrow table keeps its names readable** (2026-10-25, two panes on the iPad, §5.6.1): the
+  iPad's file table drops the columns that leave the name under 180 points, permissions first, then
+  the size, then the date (`FilesColumns.columns(fitting:gap:)`); the Mac's table keeps the name at
+  least its own width and scrolls.
 - **The Mac's sidebar size is SpectaShell's own setting** (Settings › Colours › Sidebar): Automatic
   takes the system's (System Settings › Appearance › Sidebar icon size), read from AppKit — a source
   list's row measured — and again when it changes; Small, Medium and Large are the system's sizes of

@@ -1,6 +1,6 @@
 // read.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: part of a host's file for the file manager's text viewer (Docs/DESIGN.md §5.6): a
 // script or a config file read whole, a log's end, and what a followed log grew by — over SFTP.
@@ -32,14 +32,14 @@ type Part struct {
 
 // Read reads at most limit bytes of p from offset; a negative offset counts back from its end.
 func (h *Host) Read(p string, offset, limit int64) (Part, error) {
-	if h.sftp == nil {
+	if h.fs == nil {
 		return Part{}, ErrNoSFTP
 	}
 	p = h.Expand(p)
 	if limit <= 0 || limit > ReadLimit {
 		limit = ReadLimit
 	}
-	f, err := h.sftp.Open(p)
+	f, err := h.fs.Open(p)
 	if err != nil {
 		return Part{}, describe(err, p)
 	}

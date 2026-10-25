@@ -1,6 +1,6 @@
 // write.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: a text file of a host saved from the file manager's viewer (Docs/DESIGN.md §5.6): its
 // new contents written only when the file is as the viewer read it, and never left half written.
@@ -33,8 +33,6 @@ import (
 	"path"
 	"strconv"
 	"strings"
-
-	"github.com/pkg/sftp"
 )
 
 // Saved is a file as Write left it: its size, time and digest, or, when it had changed since it
@@ -48,7 +46,7 @@ type Saved struct {
 // Write saves data as p's contents when p is as it was read — its size, time and SHA-256 those
 // given — or whatever it holds when force.
 func (h *Host) Write(p string, data []byte, size, modified int64, digest []byte, force bool) (Saved, error) {
-	if h.sftp == nil {
+	if h.fs == nil {
 		return Saved{}, ErrNoSFTP
 	}
 	if int64(len(data)) > ReadLimit {
@@ -58,7 +56,7 @@ func (h *Host) Write(p string, data []byte, size, modified int64, digest []byte,
 	if err != nil {
 		return Saved{}, err
 	}
-	st, err := h.sftp.Stat(p)
+	st, err := h.fs.Stat(p)
 	if err != nil {
 		return Saved{}, describe(err, p)
 	}
@@ -82,7 +80,7 @@ func (h *Host) Write(p string, data []byte, size, modified int64, digest []byte,
 	if err != nil {
 		return Saved{}, err
 	}
-	after, err := h.sftp.Stat(p)
+	after, err := h.fs.Stat(p)
 	if err != nil {
 		return Saved{}, describe(err, p)
 	}
@@ -95,11 +93,11 @@ func (h *Host) Write(p string, data []byte, size, modified int64, digest []byte,
 // read one by one, at most 40 deep (Linux's limit).
 func (h *Host) throughLinks(p string) (string, error) {
 	for range 40 {
-		st, err := h.sftp.Lstat(p)
+		st, err := h.fs.Lstat(p)
 		if err != nil || st.Mode()&os.ModeSymlink == 0 {
 			return p, nil // not a link: the file itself, or not there (Stat says so)
 		}
-		target, err := h.sftp.ReadLink(p)
+		target, err := h.fs.ReadLink(p)
 		if err != nil {
 			return "", describe(err, p)
 		}
@@ -122,7 +120,7 @@ func (h *Host) asRead(p string, st os.FileInfo, size, modified int64, digest []b
 	if st.Size() > ReadLimit {
 		return false, nil
 	}
-	f, err := h.sftp.Open(p)
+	f, err := h.fs.Open(p)
 	if err != nil {
 		return false, describe(err, p)
 	}
@@ -142,7 +140,7 @@ func (h *Host) replace(p string, data []byte, st os.FileInfo, force bool, size, 
 		return err
 	}
 	temp := path.Join(path.Dir(p), "."+path.Base(p)+".sdterm-save-"+hex.EncodeToString(random[:]))
-	f, err := h.sftp.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
+	f, err := h.fs.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 	if err != nil {
 		return describe(err, path.Dir(p))
 	}
@@ -151,21 +149,21 @@ func (h *Host) replace(p string, data []byte, st os.FileInfo, force bool, size, 
 		err = closeErr
 	}
 	if err == nil {
-		err = h.sftp.Chmod(temp, fileMode(permissions(st.Mode())))
+		err = h.fs.Chmod(temp, fileMode(permissions(st.Mode())))
 	}
 	if err == nil && !force {
-		if now, statErr := h.sftp.Stat(p); statErr != nil || now.Size() != size || now.ModTime().Unix() != modified {
+		if now, statErr := h.fs.Stat(p); statErr != nil || now.Size() != size || now.ModTime().Unix() != modified {
 			err = errors.New("the file changed as it was being saved; nothing was changed")
 		}
 	}
 	if err == nil {
-		if err = h.sftp.PosixRename(temp, p); err != nil {
+		if err = h.fs.PosixRename(temp, p); err != nil {
 			// A server without posix-rename@openssh.com: the host's own mv, a rename(2) as well.
 			_, err = h.run(nil, "mv -f -- "+quote(temp)+" "+quote(p))
 		}
 	}
 	if err != nil {
-		_ = h.sftp.Remove(temp)
+		_ = h.fs.Remove(temp)
 		return describe(err, p)
 	}
 	return nil
@@ -173,7 +171,7 @@ func (h *Host) replace(p string, data []byte, st os.FileInfo, force bool, size, 
 
 // writeInPlace writes data over p's own bytes.
 func (h *Host) writeInPlace(p string, data []byte) error {
-	f, err := h.sftp.OpenFile(p, os.O_WRONLY|os.O_TRUNC)
+	f, err := h.fs.OpenFile(p, os.O_WRONLY|os.O_TRUNC)
 	if err != nil {
 		return describe(err, p)
 	}
@@ -187,12 +185,15 @@ func (h *Host) writeInPlace(p string, data []byte) error {
 // ownedByAnother says whether st belongs to an account other than the login's; false when either
 // is not known.
 func (h *Host) ownedByAnother(st os.FileInfo) bool {
-	fs, ok := st.Sys().(*sftp.FileStat)
+	owner, ok := uidOf(st)
+	if o, isDevice := h.fs.(ownerTeller); isDevice {
+		_, _, owner, _, ok = o.owner(st)
+	}
 	if !ok {
 		return false
 	}
 	uid := h.loginUID()
-	return uid >= 0 && int64(fs.UID) != uid
+	return uid >= 0 && owner != uid
 }
 
 // loginUID is the login's user id (`id -u`), asked once per connection; -1 when not known.

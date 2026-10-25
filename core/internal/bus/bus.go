@@ -102,8 +102,10 @@ type Core struct {
 	// and keepers alike), each connection's files, and the transfers running, by id.
 	hostOf    map[uint64]*cpb.Destination
 	fileHosts map[*sshc.Client]*fileHost
-	hostNames map[*sshc.Client]*hostFactsRead
-	transfers map[uint64]context.CancelFunc
+	// This device's own files (Destination.this_device), opened once.
+	deviceFiles fileHost
+	hostNames   map[*sshc.Client]*hostFactsRead
+	transfers   map[uint64]context.CancelFunc
 	// The listing key (hosts.go), by host as Hop.Label names it: hosts it was put on in this run,
 	// and hosts that turned it down, not tried again until it is put there.
 	listingPut     map[string]string // by host: the keys put there in this run, their blobs joined

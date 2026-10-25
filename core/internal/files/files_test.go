@@ -1,9 +1,9 @@
 // files_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: a host's files (files.go) against the test SSH server, with SFTP and without it (the
-// commands' way): the user's folders; an upload landing in a folder made for it, a second of the
+// commands' way), and this device's own (device.go): the user's folders; an upload landing in a folder made for it, a second of the
 // same name numbered, a name that tries to leave its folder kept in it, a cancelled upload leaving
 // nothing; a download whole, with its size, and refused for nothing and for a folder; printed paths
 // resolved as SiliconDesk resolves them.
@@ -27,8 +27,10 @@ import (
 	"github.com/kennss/sdTerm/core/internal/sshtest"
 )
 
-// both runs test with a host that serves SFTP and with one that does not.
+// both runs test with a host that serves SFTP, with one that does not, and on this device's own
+// files with its shell and without commands (onDevice).
 func both(t *testing.T, test func(t *testing.T, h *Host, home string)) {
+	defer onDevice(t, func(t *testing.T, h *Host, home string, _ bool) { test(t, h, home) })
 	for _, withSFTP := range []bool{true, false} {
 		name := "sftp"
 		if !withSFTP {

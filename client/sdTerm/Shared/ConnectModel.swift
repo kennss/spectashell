@@ -284,10 +284,14 @@ final class ConnectModel {
 
     /// A host as the choice is kept under: [user@]host[:port].
     nonisolated static func key(_ d: SCDestination) -> String {
+        if d.thisDevice { return thisDeviceKey }
         var s = d.user.isEmpty ? d.host : "\(d.user)@\(d.host)"
         if d.port != 0 && d.port != 22 { s += ":\(d.port)" }
         return s
     }
+
+    /// The key of this device's own files (DeviceFiles), which no host's key can be: a host's has a name.
+    nonisolated static let thisDeviceKey = "@this-device"
 
     private func persist() {
         do {

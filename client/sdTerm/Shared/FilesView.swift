@@ -10,14 +10,18 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  The work is FilesModel's; this draws it and asks what must be asked (a name taken, deleting for good). The
 //  collections are the platform's own tables (FilesTable: AppKit's on the Mac, UIKit's on the iPad) and the icon view
 //  (FilesGrid), which carry the items' drags, drops, menus and editing keys (FilesCollection.swift); the iPhone keeps
 //  the design's inset list.
 //
-//  Quick Look and sharing take the file downloaded into the app's caches first, as a pane's links do (HostFiles.swift).
+//  Quick Look and sharing take the file downloaded into the app's caches first, as a pane's links do (HostFiles.swift);
+//  this device's own files are themselves.
+//
+//  A page may show two of these side by side (FilesPage, DESIGN.md §5.6.1): each a place, a host or this device, with
+//  `other` the pane beside it, which "Copy to …" in an item's menu copies into, as a drag across does.
 //
 
 import Hosts
@@ -36,6 +40,10 @@ struct FilesView: View {
     /// The search: the Mac's toolbar field, or the view's own.
     @Binding var search: String
     var showsHeaderSearch = true
+    /// The pane beside this one, when the page shows two (FilesPage).
+    var other: FilesModel?
+    /// Whether the page shows two panes, and its switch (nil: the page cannot, as on the iPhone).
+    var split: Binding<Bool>?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var editMode = EditMode.inactive
@@ -49,6 +57,8 @@ struct FilesView: View {
     @State private var sharing: SharedFile?
     @State private var pickingFiles = false
     @State private var pickingPhotos = false
+    /// Picking a folder in Files for this device's places (the iPad and iPhone).
+    @State private var pickingFolder = false
     @State private var photos: [PhotosPickerItem] = []
 
     var body: some View {
@@ -56,6 +66,8 @@ struct FilesView: View {
             if model.destination == nil {
                 FilesHostPicker(connect: connect) { host in
                     model.open(connect.destination(host), hostName: host.title, hostID: host.id)
+                } openDevice: {
+                    model.open(DeviceFiles.destination, hostName: DeviceFiles.name, hostID: nil)
                 }
             } else {
                 #if os(iOS)
@@ -99,6 +111,12 @@ struct FilesView: View {
         #endif
         .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { model.upload(HostFiles.stage(picked: urls)) }
+        }
+        .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result {
+                PickedFolders.shared.add(url)
+                model.go(to: url.path(percentEncoded: false))
+            }
         }
         .photosPicker(isPresented: $pickingPhotos, selection: $photos, maxSelectionCount: 50,
                       matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
@@ -170,7 +188,8 @@ struct FilesView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     Menu {
-                        FilesPlacesMenu(model: model, connect: connect) { model.go(to: $0) }
+                        FilesPlacesMenu(model: model, connect: connect, open: { model.go(to: $0) },
+                                        addFolder: model.isDevice && FilesModel.picksFolders ? { pickingFolder = true } : nil)
                     } label: {
                         Text(model.hostName).foregroundStyle(SD.sub)
                     }
@@ -198,11 +217,28 @@ struct FilesView: View {
                 .accessibilityIdentifier("files.searchScope")
             }
             if showsHeaderSearch {
-                SDSearchField(prompt: "Search in \(model.steps.last?.name ?? "folder")", text: $search, height: 32)
-                    .frame(width: 220)
+                // Two panes leave each half the width: a shorter field, which says less.
+                let halved = split?.wrappedValue == true
+                SDSearchField(prompt: halved ? "Search" : "Search in \(model.steps.last?.name ?? "folder")", text: $search,
+                              height: 32)
+                    .frame(width: halved ? 140 : 220)
             }
             folderMenu
-            Button { pickingFiles = true } label: { Label("Upload", systemImage: "arrow.up") }
+            if let split {
+                barButton(split.wrappedValue ? "rectangle" : "rectangle.split.2x1",
+                          split.wrappedValue ? "Show One Pane" : "Show Two Panes", enabled: true) {
+                    split.wrappedValue.toggle()
+                }
+                .accessibilityIdentifier("files.split")
+            }
+            Button { pickingFiles = true } label: {
+                // Two panes leave each half the width: the button's word goes, its symbol stays.
+                if split?.wrappedValue == true {
+                    Image(systemName: "arrow.up").accessibilityLabel("Upload")
+                } else {
+                    Label("Upload", systemImage: "arrow.up")
+                }
+            }
                 .buttonStyle(SDButtonStyle(kind: .primary, height: 32))
                 .contextMenu {
                     Button("From Files…", systemImage: "folder") { pickingFiles = true }
@@ -262,7 +298,7 @@ struct FilesView: View {
                 .disabled(model.items.isEmpty)
             }
             Button("Reload", systemImage: "arrow.clockwise") { model.reload() }
-            Button("Choose Another Host", systemImage: "server.rack") { model.close() }
+            Button("Choose Another Place", systemImage: "server.rack") { model.close() }
         } label: {
             Image(systemName: "ellipsis.circle").font(.system(size: 17)).foregroundStyle(SD.sub)
         }
@@ -321,6 +357,16 @@ struct FilesView: View {
     }
 
     private var selected: [FileItem] { model.items(model.selection) }
+
+    /// Copies `items` into the folder the pane beside shows: there, on one host; by the core, between two places.
+    private func copyToOther(_ items: [FileItem], _ other: FilesModel) {
+        guard let from = model.destination else { return }
+        if other.hostKey == model.hostKey {
+            other.place(items.map(\.path), into: other.path, .copy)
+        } else {
+            other.copyIn(items.map(\.path), from: from, into: other.path)
+        }
+    }
 
     private func edit(_ edit: FileEdit) {
         switch edit {
@@ -395,8 +441,18 @@ struct FilesView: View {
             #if os(iOS)
             if let one { entries.append(.action(title: "Share…", symbol: "square.and.arrow.up", run: { share(one) })) }
             #else
-            entries.append(.action(title: "Download to Downloads", symbol: "arrow.down.circle", run: { downloadToMac(items) }))
+            if !model.isDevice {
+                entries.append(.action(title: "Download to Downloads", symbol: "arrow.down.circle",
+                                       run: { downloadToMac(items) }))
+            }
             #endif
+        }
+        if let other, other.destination != nil, !other.path.isEmpty, !other.isTrash {
+            // The place by its name, and the folder there unless it is its home: "Copy to GPU Box › outputs".
+            let folder = other.path == other.home ? "" : " \u{203A} " + (other.steps.last?.name ?? "")
+            entries.append(.action(title: "Copy to \(other.hostName)\(folder)",
+                                   symbol: "rectangle.righthalf.inset.filled.arrow.right",
+                                   enabled: other.running == nil, run: { copyToOther(items, other) }))
         }
         entries.append(.divider)
         if let one { entries.append(.action(title: "Rename…", symbol: "pencil", run: { ask(.rename(one)) })) }
@@ -559,7 +615,8 @@ struct FilesView: View {
                     .disabled(model.enclosing == nil)
                     .accessibilityLabel("Enclosing Folder")
                 Menu {
-                    FilesPlacesMenu(model: model, connect: connect) { model.go(to: $0) }
+                    FilesPlacesMenu(model: model, connect: connect, open: { model.go(to: $0) },
+                                    addFolder: model.isDevice && FilesModel.picksFolders ? { pickingFolder = true } : nil)
                 } label: {
                     Image(systemName: "sidebar.left")
                 }
@@ -741,13 +798,35 @@ struct FilesView: View {
 private struct FilesHostPicker: View {
     let connect: ConnectModel
     let open: (SavedHost) -> Void
+    /// Opens this device's own files (DESIGN.md §5.6.1).
+    let openDevice: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Choose a host").font(.system(size: 22, weight: .bold))
-                Text("Its files open here over SFTP: browse them, sort them into folders, and bring them to this device.")
+                Text("Choose a place").font(.system(size: 22, weight: .bold))
+                Text("A host's files open here over SFTP, and this device's beside them: browse them, sort them into "
+                     + "folders, and drag them from one to the other.")
                     .font(.system(size: 13.5)).foregroundStyle(SD.sub)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
+                    Button(action: openDevice) {
+                        HStack(spacing: 12) {
+                            Image(systemName: DeviceFiles.symbol).font(.system(size: 20)).foregroundStyle(SD.tint)
+                                .frame(width: 40, height: 40)
+                                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(SD.sel))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(DeviceFiles.name).font(.system(size: 14, weight: .medium)).foregroundStyle(SD.text)
+                                Text(deviceLine).font(.system(size: 11.5)).foregroundStyle(SD.sub).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12).frame(height: 60)
+                        .sdCard()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("files.device")
+                }
+                Text("Hosts").font(.system(size: 13, weight: .semibold)).foregroundStyle(SD.sub).padding(.top, 6)
                 if connect.book.hosts.isEmpty {
                     Text("Add a host in Hosts first.").font(.system(size: 13.5)).foregroundStyle(SD.faint)
                 }
@@ -774,6 +853,14 @@ private struct FilesHostPicker: View {
             .padding(24)
             .frame(maxWidth: 900, alignment: .leading)
         }
+    }
+
+    private var deviceLine: String {
+        #if os(macOS)
+        "Your Mac's own files"
+        #else
+        "SpectaShell's folder, and folders you add"
+        #endif
     }
 }
 
@@ -826,12 +913,22 @@ private struct FilesStatusLine: View {
     let searching: Bool
     var compact = false
 
+    /// A number of bytes as the Finder writes it ("1.2 GB").
+    static func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 if let running = model.running {
-                    ProgressView().controlSize(.small)
-                    Text("\(running.what)…").foregroundStyle(SD.sub)
+                    if let progress = model.progress {
+                        ProgressView(value: progress.fraction).frame(width: 90)
+                        Text("Copying \u{201C}\(progress.name)\u{201D} — \(FilesStatusLine.bytes(progress.done)) of \(FilesStatusLine.bytes(progress.total))")
+                            .foregroundStyle(SD.sub).lineLimit(1).truncationMode(.middle)
+                            .accessibilityIdentifier("files.progress")
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text("\(running.what)…").foregroundStyle(SD.sub)
+                    }
                     Button("Stop") { model.stop() }.buttonStyle(.plain).foregroundStyle(SD.tint)
                 } else if !model.report.isEmpty {
                     Text(model.report).foregroundStyle(model.reportIsError ? SD.red : SD.sub).lineLimit(2)

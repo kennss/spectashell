@@ -598,36 +598,69 @@ public nonisolated struct SCFileEntry: Sendable {
   public init() {}
 }
 
-public nonisolated struct SCFileOp: Sendable {
+public nonisolated struct SCFileOp: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var requestID: UInt64 = 0
+  public var requestID: UInt64 {
+    get {_storage._requestID}
+    set {_uniqueStorage()._requestID = newValue}
+  }
 
   public var destination: SCDestination {
-    get {_destination ?? SCDestination()}
-    set {_destination = newValue}
+    get {_storage._destination ?? SCDestination()}
+    set {_uniqueStorage()._destination = newValue}
   }
   /// Returns true if `destination` has been explicitly set.
-  public var hasDestination: Bool {self._destination != nil}
+  public var hasDestination: Bool {_storage._destination != nil}
   /// Clears the value of `destination`. Subsequent reads from it will return its default value.
-  public mutating func clearDestination() {self._destination = nil}
+  public mutating func clearDestination() {_uniqueStorage()._destination = nil}
 
-  public var kind: SCFileOp.Kind = .unspecified
+  public var kind: SCFileOp.Kind {
+    get {_storage._kind}
+    set {_uniqueStorage()._kind = newValue}
+  }
 
-  public var paths: [String] = []
+  public var paths: [String] {
+    get {_storage._paths}
+    set {_uniqueStorage()._paths = newValue}
+  }
 
-  public var target: String = String()
+  public var target: String {
+    get {_storage._target}
+    set {_uniqueStorage()._target = newValue}
+  }
 
   /// Each item's exact new path, in place of target (COPY, MOVE, PUT_BACK): an undo puts items back
   /// where they were. A path taken is refused, never replaced; its folder is made when gone.
-  public var exact: [String] = []
+  public var exact: [String] {
+    get {_storage._exact}
+    set {_uniqueStorage()._exact = newValue}
+  }
 
-  public var conflict: SCFileOp.Conflict = .unspecified
+  public var conflict: SCFileOp.Conflict {
+    get {_storage._conflict}
+    set {_uniqueStorage()._conflict = newValue}
+  }
 
   /// KIND_SET_MODE's permission bits.
-  public var mode: UInt32 = 0
+  public var mode: UInt32 {
+    get {_storage._mode}
+    set {_uniqueStorage()._mode = newValue}
+  }
+
+  /// Another place the folder target is in (KIND_COPY, KIND_PLACE): the items are copied there from
+  /// destination, read and written as they come, never moved (DESIGN.md §5.6.1); FileOpProgress
+  /// says how far. Unset: target is on destination.
+  public var to: SCDestination {
+    get {_storage._to ?? SCDestination()}
+    set {_uniqueStorage()._to = newValue}
+  }
+  /// Returns true if `to` has been explicitly set.
+  public var hasTo: Bool {_storage._to != nil}
+  /// Clears the value of `to`. Subsequent reads from it will return its default value.
+  public mutating func clearTo() {_uniqueStorage()._to = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -793,7 +826,7 @@ public nonisolated struct SCFileOp: Sendable {
 
   public init() {}
 
-  fileprivate var _destination: SCDestination? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct SCCancelFileOp: Sendable {
@@ -1268,6 +1301,25 @@ public nonisolated struct SCStart: @unchecked Sendable {
     set {_uniqueStorage()._listingKey = newValue}
   }
 
+  /// This device's own files for the file manager (Destination.this_device; DESIGN.md §5.6.1): the
+  /// user's home and Downloads here (on the iPad and iPhone, the app's Documents), and, where no
+  /// command can run (the iPad and iPhone), the folder its Trash is kept in. Empty: the device's
+  /// files are not offered.
+  public var deviceHome: String {
+    get {_storage._deviceHome}
+    set {_uniqueStorage()._deviceHome = newValue}
+  }
+
+  public var deviceDownloads: String {
+    get {_storage._deviceDownloads}
+    set {_uniqueStorage()._deviceDownloads = newValue}
+  }
+
+  public var deviceTrash: String {
+    get {_storage._deviceTrash}
+    set {_uniqueStorage()._deviceTrash = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1300,6 +1352,10 @@ public nonisolated struct SCDestination: Sendable {
   /// Hold the host's shells in keepers there (DESIGN.md §5.3), putting sdterm-keeper on it when it
   /// is not: a shell then outlives its connection, and its terminal connects again by itself.
   public var keeper: Bool = false
+
+  /// This device's own files, reached without SSH (DESIGN.md §5.6.1; Start.device_home): the other
+  /// fields are not read. Only the file manager's messages take it.
+  public var thisDevice: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1900,6 +1956,15 @@ public nonisolated struct SCCoreToApp: Sendable {
     set {kind = .keptRemoved(newValue)}
   }
 
+  /// How far a FileOp copying between two places is.
+  public var fileOpProgress: SCFileOpProgress {
+    get {
+      if case .fileOpProgress(let v)? = kind {return v}
+      return SCFileOpProgress()
+    }
+    set {kind = .fileOpProgress(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -1962,6 +2027,8 @@ public nonisolated struct SCCoreToApp: Sendable {
     case fileWritten(SCFileWritten)
     /// The answer to RemoveKept.
     case keptRemoved(SCKeptRemoved)
+    /// How far a FileOp copying between two places is.
+    case fileOpProgress(SCFileOpProgress)
 
   }
 
@@ -2019,6 +2086,27 @@ public nonisolated struct SCFileOpDone: Sendable {
 
   /// KIND_EXTRACT: the links the archive held that pointed outside it, left out.
   public var linksLeftOut: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// How far a copy between two places is (FileOp.to), at most every 0.25 s while it runs.
+public nonisolated struct SCFileOpProgress: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  /// The bytes copied of those counted first (the regular files' below the items).
+  public var doneBytes: Int64 = 0
+
+  public var totalBytes: Int64 = 0
+
+  /// The item on its way, by name.
+  public var name: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -4019,68 +4107,125 @@ nonisolated extension SCFileEntry: SwiftProtobuf.Message, SwiftProtobuf._Message
 
 nonisolated extension SCFileOp: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".FileOp"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}kind\0\u{1}paths\0\u{1}target\0\u{1}exact\0\u{1}conflict\0\u{1}mode\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}kind\0\u{1}paths\0\u{1}target\0\u{1}exact\0\u{1}conflict\0\u{1}mode\0\u{1}to\0")
+
+  fileprivate class _StorageClass {
+    var _requestID: UInt64 = 0
+    var _destination: SCDestination? = nil
+    var _kind: SCFileOp.Kind = .unspecified
+    var _paths: [String] = []
+    var _target: String = String()
+    var _exact: [String] = []
+    var _conflict: SCFileOp.Conflict = .unspecified
+    var _mode: UInt32 = 0
+    var _to: SCDestination? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _requestID = source._requestID
+      _destination = source._destination
+      _kind = source._kind
+      _paths = source._paths
+      _target = source._target
+      _exact = source._exact
+      _conflict = source._conflict
+      _mode = source._mode
+      _to = source._to
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
-      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
-      case 3: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
-      case 4: try { try decoder.decodeRepeatedStringField(value: &self.paths) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.target) }()
-      case 6: try { try decoder.decodeRepeatedStringField(value: &self.exact) }()
-      case 7: try { try decoder.decodeSingularEnumField(value: &self.conflict) }()
-      case 8: try { try decoder.decodeSingularUInt32Field(value: &self.mode) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularUInt64Field(value: &_storage._requestID) }()
+        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._destination) }()
+        case 3: try { try decoder.decodeSingularEnumField(value: &_storage._kind) }()
+        case 4: try { try decoder.decodeRepeatedStringField(value: &_storage._paths) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._target) }()
+        case 6: try { try decoder.decodeRepeatedStringField(value: &_storage._exact) }()
+        case 7: try { try decoder.decodeSingularEnumField(value: &_storage._conflict) }()
+        case 8: try { try decoder.decodeSingularUInt32Field(value: &_storage._mode) }()
+        case 9: try { try decoder.decodeSingularMessageField(value: &_storage._to) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if self.requestID != 0 {
-      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
-    }
-    try { if let v = self._destination {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
-    } }()
-    if self.kind != .unspecified {
-      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 3)
-    }
-    if !self.paths.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.paths, fieldNumber: 4)
-    }
-    if !self.target.isEmpty {
-      try visitor.visitSingularStringField(value: self.target, fieldNumber: 5)
-    }
-    if !self.exact.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.exact, fieldNumber: 6)
-    }
-    if self.conflict != .unspecified {
-      try visitor.visitSingularEnumField(value: self.conflict, fieldNumber: 7)
-    }
-    if self.mode != 0 {
-      try visitor.visitSingularUInt32Field(value: self.mode, fieldNumber: 8)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._requestID != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._requestID, fieldNumber: 1)
+      }
+      try { if let v = _storage._destination {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+      } }()
+      if _storage._kind != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._kind, fieldNumber: 3)
+      }
+      if !_storage._paths.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._paths, fieldNumber: 4)
+      }
+      if !_storage._target.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._target, fieldNumber: 5)
+      }
+      if !_storage._exact.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._exact, fieldNumber: 6)
+      }
+      if _storage._conflict != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._conflict, fieldNumber: 7)
+      }
+      if _storage._mode != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._mode, fieldNumber: 8)
+      }
+      try { if let v = _storage._to {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: SCFileOp, rhs: SCFileOp) -> Bool {
-    if lhs.requestID != rhs.requestID {return false}
-    if lhs._destination != rhs._destination {return false}
-    if lhs.kind != rhs.kind {return false}
-    if lhs.paths != rhs.paths {return false}
-    if lhs.target != rhs.target {return false}
-    if lhs.exact != rhs.exact {return false}
-    if lhs.conflict != rhs.conflict {return false}
-    if lhs.mode != rhs.mode {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._requestID != rhs_storage._requestID {return false}
+        if _storage._destination != rhs_storage._destination {return false}
+        if _storage._kind != rhs_storage._kind {return false}
+        if _storage._paths != rhs_storage._paths {return false}
+        if _storage._target != rhs_storage._target {return false}
+        if _storage._exact != rhs_storage._exact {return false}
+        if _storage._conflict != rhs_storage._conflict {return false}
+        if _storage._mode != rhs_storage._mode {return false}
+        if _storage._to != rhs_storage._to {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4658,7 +4803,7 @@ nonisolated extension SCFindRemotePaths: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Start"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}app_name\0\u{3}app_version\0\u{3}keeper_path\0\u{3}keepers_folder\0\u{3}keepers_override\0\u{3}integration_dir\0\u{3}preferred_languages\0\u{1}build\0\u{3}crash_file\0\u{3}memory_limit\0\u{3}ssh_dir\0\u{3}known_hosts\0\u{3}device_key\0\u{3}retired_device_keys\0\u{3}host_keepers\0\u{3}device_name\0\u{3}device_id\0\u{3}listing_key\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}app_name\0\u{3}app_version\0\u{3}keeper_path\0\u{3}keepers_folder\0\u{3}keepers_override\0\u{3}integration_dir\0\u{3}preferred_languages\0\u{1}build\0\u{3}crash_file\0\u{3}memory_limit\0\u{3}ssh_dir\0\u{3}known_hosts\0\u{3}device_key\0\u{3}retired_device_keys\0\u{3}host_keepers\0\u{3}device_name\0\u{3}device_id\0\u{3}listing_key\0\u{3}device_home\0\u{3}device_downloads\0\u{3}device_trash\0")
 
   fileprivate class _StorageClass {
     var _appName: String = String()
@@ -4679,6 +4824,9 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     var _deviceName: String = String()
     var _deviceID: String = String()
     var _listingKey: String = String()
+    var _deviceHome: String = String()
+    var _deviceDownloads: String = String()
+    var _deviceTrash: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -4707,6 +4855,9 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       _deviceName = source._deviceName
       _deviceID = source._deviceID
       _listingKey = source._listingKey
+      _deviceHome = source._deviceHome
+      _deviceDownloads = source._deviceDownloads
+      _deviceTrash = source._deviceTrash
     }
   }
 
@@ -4743,6 +4894,9 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         case 16: try { try decoder.decodeSingularStringField(value: &_storage._deviceName) }()
         case 17: try { try decoder.decodeSingularStringField(value: &_storage._deviceID) }()
         case 18: try { try decoder.decodeSingularStringField(value: &_storage._listingKey) }()
+        case 19: try { try decoder.decodeSingularStringField(value: &_storage._deviceHome) }()
+        case 20: try { try decoder.decodeSingularStringField(value: &_storage._deviceDownloads) }()
+        case 21: try { try decoder.decodeSingularStringField(value: &_storage._deviceTrash) }()
         default: break
         }
       }
@@ -4805,6 +4959,15 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       if !_storage._listingKey.isEmpty {
         try visitor.visitSingularStringField(value: _storage._listingKey, fieldNumber: 18)
       }
+      if !_storage._deviceHome.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._deviceHome, fieldNumber: 19)
+      }
+      if !_storage._deviceDownloads.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._deviceDownloads, fieldNumber: 20)
+      }
+      if !_storage._deviceTrash.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._deviceTrash, fieldNumber: 21)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -4832,6 +4995,9 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         if _storage._deviceName != rhs_storage._deviceName {return false}
         if _storage._deviceID != rhs_storage._deviceID {return false}
         if _storage._listingKey != rhs_storage._listingKey {return false}
+        if _storage._deviceHome != rhs_storage._deviceHome {return false}
+        if _storage._deviceDownloads != rhs_storage._deviceDownloads {return false}
+        if _storage._deviceTrash != rhs_storage._deviceTrash {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -4843,7 +5009,7 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
 
 nonisolated extension SCDestination: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Destination"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}host\0\u{1}user\0\u{1}port\0\u{1}jump\0\u{3}forward_agent\0\u{1}keeper\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}host\0\u{1}user\0\u{1}port\0\u{1}jump\0\u{3}forward_agent\0\u{1}keeper\0\u{3}this_device\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4857,6 +5023,7 @@ nonisolated extension SCDestination: SwiftProtobuf.Message, SwiftProtobuf._Messa
       case 4: try { try decoder.decodeSingularStringField(value: &self.jump) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.forwardAgent) }()
       case 6: try { try decoder.decodeSingularBoolField(value: &self.keeper) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.thisDevice) }()
       default: break
       }
     }
@@ -4881,6 +5048,9 @@ nonisolated extension SCDestination: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if self.keeper != false {
       try visitor.visitSingularBoolField(value: self.keeper, fieldNumber: 6)
     }
+    if self.thisDevice != false {
+      try visitor.visitSingularBoolField(value: self.thisDevice, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4891,6 +5061,7 @@ nonisolated extension SCDestination: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if lhs.jump != rhs.jump {return false}
     if lhs.forwardAgent != rhs.forwardAgent {return false}
     if lhs.keeper != rhs.keeper {return false}
+    if lhs.thisDevice != rhs.thisDevice {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5485,7 +5656,7 @@ nonisolated extension SCStartOver: SwiftProtobuf.Message, SwiftProtobuf._Message
 
 nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CoreToApp"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ready\0\u{1}frame\0\u{1}event\0\u{1}closed\0\u{1}clipboard\0\u{1}lost\0\u{1}log\0\u{1}opened\0\u{1}question\0\u{3}question_withdrawn\0\u{1}hosts\0\u{3}host_key_changed\0\u{3}keeper_gone\0\u{3}kept_on_host\0\u{3}trusted_host_keys\0\u{1}transfer\0\u{3}remote_paths\0\u{3}device_key_installed\0\u{3}ssh_folder\0\u{3}pattern_checked\0\u{1}forward\0\u{1}folder\0\u{3}file_op_done\0\u{3}name_taken\0\u{1}info\0\u{1}found\0\u{1}places\0\u{1}thumbnail\0\u{3}file_text\0\u{3}file_written\0\u{3}kept_removed\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ready\0\u{1}frame\0\u{1}event\0\u{1}closed\0\u{1}clipboard\0\u{1}lost\0\u{1}log\0\u{1}opened\0\u{1}question\0\u{3}question_withdrawn\0\u{1}hosts\0\u{3}host_key_changed\0\u{3}keeper_gone\0\u{3}kept_on_host\0\u{3}trusted_host_keys\0\u{1}transfer\0\u{3}remote_paths\0\u{3}device_key_installed\0\u{3}ssh_folder\0\u{3}pattern_checked\0\u{1}forward\0\u{1}folder\0\u{3}file_op_done\0\u{3}name_taken\0\u{1}info\0\u{1}found\0\u{1}places\0\u{1}thumbnail\0\u{3}file_text\0\u{3}file_written\0\u{3}kept_removed\0\u{3}file_op_progress\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5896,6 +6067,19 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
           self.kind = .keptRemoved(v)
         }
       }()
+      case 32: try {
+        var v: SCFileOpProgress?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .fileOpProgress(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .fileOpProgress(v)
+        }
+      }()
       default: break
       }
     }
@@ -6031,6 +6215,10 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
       guard case .keptRemoved(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 31)
     }()
+    case .fileOpProgress?: try {
+      guard case .fileOpProgress(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 32)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -6153,6 +6341,51 @@ nonisolated extension SCFileOpDone: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if lhs.error != rhs.error {return false}
     if lhs.cancelled != rhs.cancelled {return false}
     if lhs.linksLeftOut != rhs.linksLeftOut {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCFileOpProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileOpProgress"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{3}done_bytes\0\u{3}total_bytes\0\u{1}name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.doneBytes) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.totalBytes) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if self.doneBytes != 0 {
+      try visitor.visitSingularInt64Field(value: self.doneBytes, fieldNumber: 2)
+    }
+    if self.totalBytes != 0 {
+      try visitor.visitSingularInt64Field(value: self.totalBytes, fieldNumber: 3)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCFileOpProgress, rhs: SCFileOpProgress) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.doneBytes != rhs.doneBytes {return false}
+    if lhs.totalBytes != rhs.totalBytes {return false}
+    if lhs.name != rhs.name {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

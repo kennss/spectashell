@@ -1,14 +1,15 @@
 // folders_test.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: the file manager's messages (folders.go, lookups.go) against the test server:
 // ListFolder connects by itself, asking of no terminal, and lists a folder, then says unchanged
 // until it changes; FileOp makes a folder, moves files into it, and puts one in the Trash, asking
 // nothing again, each change saying what each item became; Upload goes into a folder named; a name
 // taken is asked about with NameTaken and answered, or the change stopped while it waits; Get Info
-// counts a folder; a search streams what it found; the places and a thumbnail are answered. (The
-// work itself: core/internal/files' tests.)
+// counts a folder; a search streams what it found; the places and a thumbnail are answered; this
+// device's own files are listed, and items copied from a host to them say how far they are, a
+// move between the two refused. (The work itself: core/internal/files' tests.)
 
 //go:build unix
 
@@ -249,5 +250,56 @@ func TestAFileIsSavedFromTheViewerUnlessItChanged(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(home, "conf", "app.yaml")); string(b) != "port: 8080\n" {
 		t.Fatalf("the file holds %q", b)
+	}
+}
+
+func TestItemsAreCopiedFromAHostToThisDeviceSayingHowFar(t *testing.T) {
+	home := t.TempDir()
+	box := (&sshtest.Server{Password: "pw", SFTP: true, Home: home}).Start(t)
+	wall := (&sshtest.Server{Password: "pw"}).Start(t)
+	a := newApp(t)
+	a.deviceHome = t.TempDir()
+	a.startWithSSH(box, wall)
+	os.MkdirAll(filepath.Join(home, "models"), 0o755)
+	os.WriteFile(filepath.Join(home, "models", "sd.safetensors"), []byte(strings.Repeat("w", 100_000)), 0o644)
+	here := &cpb.Destination{ThisDevice: true}
+
+	// This device's files are listed with no login.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListFolder{ListFolder: &cpb.ListFolder{RequestId: 1, Destination: here}}})
+	if listed := a.folder(1); listed.GetError() != "" || listed.GetHome() != a.deviceHome || listed.GetPath() != a.deviceHome {
+		t.Fatalf("the device's home: %v", listed)
+	}
+
+	// Copied from the host: it logs in by itself, as a listing would, and says how far.
+	box1 := &cpb.Destination{Host: "box"}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_FileOp{FileOp: &cpb.FileOp{RequestId: 2, Destination: box1,
+		Kind: cpb.FileOp_KIND_PLACE, Paths: []string{"~/models"}, Target: "~", To: here}}})
+	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
+	done := a.fileOpDone(2)
+	if done.GetError() != "" || len(done.GetChanges()) != 1 || done.GetChanges()[0].GetMoved() ||
+		done.GetChanges()[0].GetTo() != filepath.Join(a.deviceHome, "models") {
+		t.Fatalf("FileOpDone = %v", done)
+	}
+	last := a.find("FileOpProgress", func(m *cpb.CoreToApp) bool {
+		p := m.GetFileOpProgress()
+		return p.GetRequestId() == 2 && p.GetDoneBytes() == p.GetTotalBytes()
+	}).GetFileOpProgress()
+	if last.GetTotalBytes() != 100_000 || last.GetName() != "models" {
+		t.Fatalf("the last progress: %v", last)
+	}
+	if b, _ := os.ReadFile(filepath.Join(a.deviceHome, "models", "sd.safetensors")); len(b) != 100_000 {
+		t.Fatalf("the copy holds %d bytes", len(b))
+	}
+	if _, err := os.Stat(filepath.Join(home, "models")); err != nil {
+		t.Fatal("the original went")
+	}
+
+	// Between two places nothing is moved.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_FileOp{FileOp: &cpb.FileOp{RequestId: 3, Destination: here,
+		Kind: cpb.FileOp_KIND_MOVE, Paths: []string{"~/models"}, Target: "~", To: box1}}})
+	if done := a.fileOpDone(3); !strings.Contains(done.GetError(), "never moved") {
+		t.Fatalf("a move between places: %v", done)
 	}
 }

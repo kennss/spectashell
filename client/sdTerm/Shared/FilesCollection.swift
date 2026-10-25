@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Widgets/DragAndDrop.swift (DeskDrag, DeskPasteboard,
 //  HostFileProvider) and CollectionWidgets.swift (TypeSelectRun) on 2026-10-24. Changed: a host item names a path on
@@ -215,6 +215,25 @@ enum FilesColumns: Equatable {
         }
     }
 
+    /// The least the name keeps of a row's width, points: below it the other columns give way.
+    static let nameMinimum: CGFloat = 180
+
+    /// The columns that fit `width` points (the row's, less its margins), `gap` apart: the name keeps at least
+    /// `nameMinimum`, and the others give way, the least read first — permissions, then the size, then the date (a
+    /// search's folder and the Trash's original place last, as they say where an item is). Two panes on an iPad leave
+    /// each half the width (2026-10-25: three fixed columns left the names one letter wide).
+    func columns(fitting width: CGFloat, gap: CGFloat) -> [Column] {
+        var kept = columns
+        let order: [Column.Kind] = [.permissions, .size, .modified, .deleted, .location, .original]
+        func nameWidth() -> CGFloat {
+            width - kept.compactMap(\.width).reduce(0, +) - gap * CGFloat(kept.count - 1)
+        }
+        for kind in order where nameWidth() < Self.nameMinimum {
+            kept.removeAll { $0.kind == kind }
+        }
+        return kept
+    }
+
     /// A path written from the home ("~/ComfyUI/output") when it is under it.
     static func shown(_ path: String, home: String) -> String {
         guard !home.isEmpty else { return path }
@@ -371,6 +390,17 @@ struct TypeSelectRun {
 // MARK: - Dragging out
 
 enum FilesDrag {
+    /// Whether an item of this app dropped where `host` is shown is taken as itself: one of that host, or of another
+    /// place a pane opened, which the core copies there (DESIGN.md §5.6.1). Any other comes as its file.
+    @MainActor static func takes(_ item: HostItem, on host: String) -> Bool {
+        item.host == host || FilesModel.destination(of: item.host) != nil
+    }
+
+    /// Whether a drop of `items` where `host` is shown moves them: all of that host (another place's are copied).
+    static func moves(_ items: [HostItem], on host: String) -> Bool {
+        !items.isEmpty && items.allSatisfy { $0.host == host }
+    }
+
     /// The host items a set of pasteboard items holds (one per item).
     static func hostItems(_ datas: [Data]) -> [HostItem] { datas.compactMap(HostItem.init(data:)) }
 
@@ -410,14 +440,13 @@ enum FilesDrag {
         }
     }
 
-    /// What dropped providers bring: this app's items on `host`, and the rest staged as files to upload. This app's
-    /// items on another host are taken as files, through their file representation (a folder of another host, which
-    /// has none, is left out).
+    /// What dropped providers bring: this app's items on `host` or another place a pane opened (`takes`), and the rest
+    /// staged as files to upload.
     @MainActor static func split(_ providers: [NSItemProvider], host: String) async -> (items: [HostItem], files: [StagedFile]) {
         var items: [HostItem] = []
         var outside: [NSItemProvider] = []
         for provider in providers {
-            if let item = await hostItem(of: provider), item.host == host {
+            if let item = await hostItem(of: provider), takes(item, on: host) {
                 items.append(item)
             } else {
                 outside.append(provider)
@@ -672,7 +701,7 @@ private struct HostItemDropDelegate: DropDelegate {
         return MainActor.assumeIsolated {
             let type = NSPasteboard.PasteboardType(UTType.hostItem.identifier)
             return FilesDrag.hostItems((NSPasteboard(name: .drag).pasteboardItems ?? []).compactMap { $0.data(forType: type) })
-                .filter { $0.host == host }
+                .filter { FilesDrag.takes($0, on: host) }
         }
     }
     #endif
@@ -690,7 +719,8 @@ private struct HostItemDropDelegate: DropDelegate {
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         #if os(macOS)
-        return DropProposal(operation: NSEvent.modifierFlags.contains(.option) ? .copy : .move)
+        let moves = FilesDrag.moves(dragged, on: host)
+        return DropProposal(operation: moves && !NSEvent.modifierFlags.contains(.option) ? .move : .copy)
         #else
         return DropProposal(operation: .move)
         #endif
@@ -711,7 +741,7 @@ private struct HostItemDropDelegate: DropDelegate {
         Task { @MainActor in
             var items: [HostItem] = []
             for provider in providers {
-                if let item = await FilesDrag.hostItem(of: provider), item.host == host { items.append(item) }
+                if let item = await FilesDrag.hostItem(of: provider), FilesDrag.takes(item, on: host) { items.append(item) }
             }
             if !items.isEmpty { perform(items, false) }
         }

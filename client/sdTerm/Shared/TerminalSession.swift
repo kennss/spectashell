@@ -209,7 +209,8 @@ final class TerminalSession {
     private var listings: [UInt64: (SCFolder) -> Void] = [:]
     /// Config files read to import hosts from (readConfig), by request.
     private var configReads: [UInt64: (SCHosts) -> Void] = [:]
-    private var fileOps: [UInt64: (done: (SCFileOpDone) -> Void, nameTaken: (SCNameTaken) -> Void)] = [:]
+    private var fileOps: [UInt64: (done: (SCFileOpDone) -> Void, nameTaken: (SCNameTaken) -> Void,
+                                   progress: (SCFileOpProgress) -> Void)] = [:]
     private var infoRequests: [UInt64: (SCInfo) -> Void] = [:]
     private var searches: [UInt64: (SCFound) -> Void] = [:]
     private var placeRequests: [UInt64: (SCPlaces) -> Void] = [:]
@@ -255,6 +256,9 @@ final class TerminalSession {
             $0.sshDir = (NSHomeDirectory() as NSString).appendingPathComponent(".ssh")
             #endif
             $0.knownHosts = support.appendingPathComponent("known_hosts").path
+            $0.deviceHome = DeviceFiles.home.path(percentEncoded: false)
+            $0.deviceDownloads = DeviceFiles.downloads.path(percentEncoded: false)
+            $0.deviceTrash = DeviceFiles.trash?.path(percentEncoded: false) ?? ""
             if let keepers = Bundle.main.resourceURL?.appendingPathComponent("keepers"),
                FileManager.default.fileExists(atPath: keepers.path) {
                 $0.hostKeepers = keepers.path
@@ -587,16 +591,19 @@ final class TerminalSession {
     }
 
     /// Changes files of `destination` (FileOp): `exact`, each item's own new path (an undo); `conflict`, what a name
-    /// taken does — asked through `nameTaken` and answered with answerNameTaken; `mode`, SET_MODE's bits. `done` is told
-    /// what each item became, or what failed. Returns its id, to stop it with cancelFileOp.
+    /// taken does — asked through `nameTaken` and answered with answerNameTaken; `mode`, SET_MODE's bits; `to`, another
+    /// place the folder `target` is in, the items copied there, `progress` told how far (DESIGN.md §5.6.1). `done` is
+    /// told what each item became, or what failed. Returns its id, to stop it with cancelFileOp.
     @discardableResult
     func fileOp(_ kind: SCFileOp.Kind, paths: [String], target: String = "", exact: [String] = [],
                 conflict: SCFileOp.Conflict = .keepBoth, mode: UInt32 = 0, on destination: SCDestination,
+                to other: SCDestination? = nil,
                 nameTaken: @escaping (SCNameTaken) -> Void = { _ in },
+                progress: @escaping (SCFileOpProgress) -> Void = { _ in },
                 done: @escaping (SCFileOpDone) -> Void) -> UInt64 {
         let id = nextRequest
         nextRequest += 1
-        fileOps[id] = (done, nameTaken)
+        fileOps[id] = (done, nameTaken, progress)
         core.send(SCAppToCore.with {
             $0.fileOp = SCFileOp.with {
                 $0.requestID = id
@@ -607,6 +614,7 @@ final class TerminalSession {
                 $0.exact = exact
                 $0.conflict = conflict
                 $0.mode = mode
+                if let other { $0.to = other }
             }
         })
         return id
@@ -1038,6 +1046,8 @@ final class TerminalSession {
             fileOps.removeValue(forKey: done.requestID)?.done(done)
         case .nameTaken(let taken):
             fileOps[taken.requestID]?.nameTaken(taken)
+        case .fileOpProgress(let progress):
+            fileOps[progress.requestID]?.progress(progress)
         case .info(let info):
             let answer = info.done ? infoRequests.removeValue(forKey: info.requestID) : infoRequests[info.requestID]
             answer?(info)

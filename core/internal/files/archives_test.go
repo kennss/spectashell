@@ -1,12 +1,13 @@
 // archives_test.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: Compress and Extract (archives.go) against the test SSH server, with each tool this
 // machine has made the only one: a zip made beside its items (a name taken numbered, a name read
 // as an option kept a name) and taken apart again, one item as itself and several in a folder
 // named after the archive; a tar.gz; an archive whose links point outside it, those links left
-// out; a stopped extraction leaving nothing; a host with no tool told so.
+// out; a stopped extraction leaving nothing; a host with no tool told so. Without commands (the
+// iPad's own files) Go does both, and a tar compressed as Go cannot read is refused.
 
 //go:build unix
 
@@ -140,6 +141,15 @@ func TestAStoppedExtractionLeavesNothingAndAHostWithoutToolsIsTold(t *testing.T)
 		}
 		if entries, _ := os.ReadDir(home); len(entries) != 2 {
 			t.Fatalf("the home holds %v", entries)
+		}
+		if h.sh == nil {
+			// Without commands, Go makes and opens zips and tars itself, and says what it cannot open.
+			write(t, filepath.Join(home, "set.tar.xz"), "xz")
+			if _, _, err := h.Extract(context.Background(), "~/set.tar.xz"); err == nil ||
+				!strings.Contains(err.Error(), "cannot open") {
+				t.Fatalf("an xz tar without commands: %v", err)
+			}
+			return
 		}
 		onlyTool(h, "")
 		if _, err := h.Compress(context.Background(), []string{"~/set"}, "again"); err == nil ||

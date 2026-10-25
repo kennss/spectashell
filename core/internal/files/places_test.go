@@ -1,6 +1,6 @@
 // places_test.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: the sidebar's places (places.go): the user's folders from user-dirs.dirs (a localised
 // Desktop) or their English names, only those that exist, the ComfyUI folders in the home and the
@@ -30,6 +30,13 @@ func TestThePlacesAreTheUsersFoldersThatExist(t *testing.T) {
 		places, _, err := h.Places()
 		if err != nil {
 			t.Fatal(err)
+		}
+		if h.confined {
+			// The iPad's own files: the app's home only.
+			if len(places) != 1 || places[0] != (Place{PlaceHome, "Home", home}) {
+				t.Fatalf("confined places %+v", places)
+			}
+			return
 		}
 		want := []Place{{PlaceHome, "Home", home}, {PlaceDesktop, "바탕화면", filepath.Join(home, "바탕화면")},
 			{PlaceDocuments, "Documents", filepath.Join(home, "Documents")},

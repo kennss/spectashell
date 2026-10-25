@@ -64,8 +64,10 @@ final class WindowModel {
     var panelSegment = SidePanelSegment.snippets
     /// The iPhone's tab bar: its tab in front, the pages pushed in its Settings tab, and the tab switcher.
     var phoneTab = PhoneTab.hosts
-    /// The window's file manager (the SFTP page, DESIGN.md §5.6).
-    let files: FilesModel
+    /// The window's file manager (the SFTP page, DESIGN.md §5.6): one pane or two (§5.6.1).
+    let filesPanes: FilesPanes
+    /// The pane in focus, which the sidebar's places and Open Folder in SFTP act on.
+    var files: FilesModel { filesPanes.focused }
     var settingsPath: [SidebarDestination] = []
     var showsSwitcher = false
 
@@ -76,7 +78,7 @@ final class WindowModel {
     init(id: String, app: AppModel) {
         self.id = id
         self.app = app
-        files = FilesModel(session: app.session)
+        filesPanes = FilesPanes(session: app.session)
     }
 
     /// Opens the SFTP page on a pane's host, in the pane's folder (the ⋯ menu's Open Folder in SFTP).

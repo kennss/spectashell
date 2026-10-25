@@ -7,12 +7,15 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  The design handoff draws no sidebar of the file manager's own (README §5): the window's sidebar takes its places
 //  while SFTP is shown with a host open, as the Finder's sidebar lists its places, so the page keeps its path bar and
 //  table as drawn. Favourites belong to a host of the book and sync with it (HostBook's SavedFavourite); a host of
 //  ~/.ssh/config has none. Items dropped on a place's row go into it (`drop`).
+//
+//  This device on the iPad and iPhone shows its home (the app's Documents) and, under Folders, the folders the user
+//  picked in Files (PickedFolders, DESIGN.md §5.6.1), with Add Folder… to pick another and Remove to let one go.
 //
 
 import Hosts
@@ -21,7 +24,7 @@ import SwiftUI
 
 /// A row of the places.
 struct FilesPlace: Identifiable, Hashable {
-    enum Kind: Hashable { case place, favourite(UUID), trash, disk }
+    enum Kind: Hashable { case place, favourite(UUID), trash, disk, picked(UUID) }
     let kind: Kind
     let name: String
     let path: String
@@ -39,8 +42,25 @@ extension FilesModel {
             places.append(FilesPlace(kind: .trash, name: "Trash", path: trashFolder, symbol: "trash"))
         }
         let favourites = favourites.map { FilesPlace(kind: .favourite($0.id), name: $0.name, path: $0.path, symbol: "folder") }
-        let disks = self.disks.map { FilesPlace(kind: .disk, name: $0.name, path: $0.path, symbol: Self.symbol($0.kind)) }
+        var disks = self.disks.map { FilesPlace(kind: .disk, name: $0.name, path: $0.path, symbol: Self.symbol($0.kind)) }
+        if isDevice {
+            disks += PickedFolders.shared.folders.map {
+                FilesPlace(kind: .picked($0.id), name: $0.name, path: $0.path, symbol: "folder")
+            }
+        }
         return (places, favourites, disks)
+    }
+
+    /// The heading of the last rows: this device's folders picked in Files, a host's disks.
+    var disksHeading: String { isDevice && Self.picksFolders ? "Folders" : "Disks" }
+
+    /// Whether this device keeps folders picked in Files (iOS: an app reaches nothing else of its own).
+    static var picksFolders: Bool {
+        #if os(iOS)
+        true
+        #else
+        false
+        #endif
     }
 
     private static func symbol(_ kind: SCPlace.Kind) -> String {
@@ -70,6 +90,7 @@ struct FilesPlacesSection: View {
     let open: (String) -> Void
     let rowText: CGFloat
     let rowHeight: CGFloat
+    @State private var picking = false
 
     var body: some View {
         let favourites = model.hostID.map { connect.book.favourites(of: $0) } ?? []
@@ -81,9 +102,28 @@ struct FilesPlacesSection: View {
                 heading("Favourites")
                 ForEach(rows.favourites) { row($0) }
             }
-            if !rows.disks.isEmpty {
-                heading("Disks")
+            if !rows.disks.isEmpty || model.isDevice && FilesModel.picksFolders {
+                heading(model.disksHeading)
                 ForEach(rows.disks) { row($0) }
+            }
+            if model.isDevice && FilesModel.picksFolders {
+                Button { picking = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "folder.badge.plus").font(.system(size: rowText - 1)).foregroundStyle(SD.tint)
+                            .frame(width: 18)
+                        Text("Add Folder…").font(.system(size: rowText)).foregroundStyle(SD.tint)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8).frame(height: rowHeight).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("files.addFolder")
+            }
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result {
+                PickedFolders.shared.add(url)
+                open(url.path(percentEncoded: false))
             }
         }
     }
@@ -119,6 +159,9 @@ struct FilesPlacesSection: View {
             if place.kind == .trash {
                 Button("Open", systemImage: "trash") { open(place.path) }
             }
+            if case .picked(let id) = place.kind {
+                Button("Remove from Folders", systemImage: "folder.badge.minus") { PickedFolders.shared.remove(id) }
+            }
         }
         .accessibilityIdentifier("files.place.\(place.name)")
     }
@@ -129,6 +172,8 @@ struct FilesPlacesMenu: View {
     let model: FilesModel
     let connect: ConnectModel
     let open: (String) -> Void
+    /// Picks a folder in Files for this device's places (the menu cannot present the picker itself).
+    var addFolder: (() -> Void)?
 
     var body: some View {
         let favourites = model.hostID.map { connect.book.favourites(of: $0) } ?? []
@@ -141,9 +186,12 @@ struct FilesPlacesMenu: View {
                 ForEach(rows.favourites) { place in Button(place.name, systemImage: place.symbol) { open(place.path) } }
             }
         }
-        if !rows.disks.isEmpty {
-            Section("Disks") {
+        if !rows.disks.isEmpty || addFolder != nil {
+            Section(model.disksHeading) {
                 ForEach(rows.disks) { place in Button(place.name, systemImage: place.symbol) { open(place.path) } }
+                if let addFolder {
+                    Button("Add Folder…", systemImage: "folder.badge.plus", action: addFolder)
+                }
             }
         }
         Section {
@@ -156,7 +204,7 @@ struct FilesPlacesMenu: View {
                     }
                 }
             }
-            Button("Choose Another Host", systemImage: "server.rack") { model.close() }
+            Button("Choose Another Place", systemImage: "server.rack") { model.close() }
         }
     }
 }

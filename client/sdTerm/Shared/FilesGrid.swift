@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Widgets/CollectionWidgets.swift on 2026-10-24
 //  (the IconGrid, GridTile, TileDrag, TileDragAnchor, TileDragSource) and DragAndDrop.swift (MacDrop). Changed: it
@@ -292,7 +292,7 @@ private struct FilesDropDelegate: DropDelegate {
     func dropUpdated(info: DropInfo) -> DropProposal? {
         #if os(macOS)
         let host = host
-        let moves = MainActor.assumeIsolated { !FilesDrop.read(NSPasteboard(name: .drag), host: host).items.isEmpty }
+        let moves = MainActor.assumeIsolated { FilesDrag.moves(FilesDrop.read(NSPasteboard(name: .drag), host: host).items, on: host) }
         return DropProposal(operation: moves && !NSEvent.modifierFlags.contains(.option) ? .move : .copy)
         #else
         return DropProposal(operation: info.hasItemsConforming(to: [.hostItem]) ? .move : .copy)

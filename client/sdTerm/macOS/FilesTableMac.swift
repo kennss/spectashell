@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Widgets/NativeCollection.swift on 2026-10-24
 //  (CollectionTableView, CollectionRowView, CollectionCellView, PassiveHostingView, HostItemDrag, HostFileSource).
@@ -538,7 +538,7 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
         let drop = FilesDrop.read(info.draggingPasteboard, host: shown.host)
         guard !drop.isEmpty else { return [] }
         tableView.setDropRow(folderRow(row, operation, drop) ?? -1, dropOperation: .on)
-        return drop.items.isEmpty ? .copy : FilesDrop.operation(info)
+        return FilesDrag.moves(drop.items, on: shown.host) ? FilesDrop.operation(info) : .copy
     }
 
     func tableView(_ tableView: NSTableView, acceptDrop info: any NSDraggingInfo, row: Int,
@@ -577,7 +577,7 @@ struct FilesDrop {
         var others: [NSPasteboardItem] = []
         for entry in pasteboard.pasteboardItems ?? [] {
             if let data = entry.data(forType: hostType), let item = HostItem(data: data) {
-                if item.host == host {
+                if FilesDrag.takes(item, on: host) {
                     drop.items.append(item)
                     continue
                 }

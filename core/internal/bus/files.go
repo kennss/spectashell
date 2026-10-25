@@ -1,6 +1,6 @@
 // files.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-24
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: files between this device and a host (Docs/DESIGN.md §5.5, §5.6) — Upload into the
 // user's Downloads there (a terminal's) or a folder the file manager names, Download to a file the
@@ -18,6 +18,8 @@
 //   the connection lasts (fileHosts).
 // - A download is written beside its place and renamed into it, so the app never opens half a
 //   file.
+// - This device's own files (Destination.this_device) are a Host made once from Start's folders
+//   (files.Device), with nothing to connect or release (DESIGN.md §5.6.1).
 
 //go:build unix
 
@@ -61,6 +63,10 @@ func (c *Core) filesOn(ctx context.Context, d *cpb.Destination, id uint64, dial 
 	if d == nil || start == nil {
 		return nil, nil, errors.New("the terminal is not on a host")
 	}
+	if d.GetThisDevice() {
+		h, err := c.device(start)
+		return h, func() {}, err
+	}
 	hops, err := sshc.Route(sshc.Destination{Host: d.GetHost(), User: d.GetUser(), Port: int(d.GetPort()),
 		Jump: d.GetJump(), ForwardAgent: d.GetForwardAgent()}, c.routeEnv(start))
 	if err != nil {
@@ -103,6 +109,19 @@ func (c *Core) filesOn(ctx context.Context, d *cpb.Destination, id uint64, dial 
 		return nil, nil, fh.err
 	}
 	return fh.h, release, nil
+}
+
+// device is this device's own files, opened once from start's folders.
+func (c *Core) device(start *cpb.Start) (*files.Host, error) {
+	c.deviceFiles.once.Do(func() {
+		if start.GetDeviceHome() == "" {
+			c.deviceFiles.err = errors.New("this device's files are not offered")
+			return
+		}
+		c.deviceFiles.h, c.deviceFiles.err = files.Device(start.GetDeviceHome(), start.GetDeviceDownloads(),
+			start.GetDeviceTrash())
+	})
+	return c.deviceFiles.h, c.deviceFiles.err
 }
 
 // transfer starts a transfer's goroutine: run does the work, reporting its bytes with progress,

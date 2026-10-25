@@ -1,6 +1,6 @@
 // walk.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: what the file manager reads below a folder (Docs/DESIGN.md §5.6, after SiliconDesk's
 // sdfile): Get Info — an item's owner, group and last change, and a folder's size counted below
@@ -14,6 +14,7 @@
 //   a folder it points to is not searched.
 // - A name matches when it holds the text, case aside and in either Unicode form: a Mac host's
 //   names are decomposed (NFD), what the user types composed (NFC).
+// - This device's owner, group and change time are read from the item's own stat, not a command.
 // - "Changed" is the inode's change time: Linux keeps no creation date that stat reports (sdfile's
 //   info.py).
 
@@ -38,7 +39,7 @@ const walkers = 8
 // calling visit with each folder and its entries, one call at a time. It ends when every folder
 // is read, when ctx ends or when visit returns false.
 func (h *Host) walk(ctx context.Context, root string, hidden bool, visit func(dir string, entries []os.FileInfo) bool) error {
-	if h.sftp == nil {
+	if h.fs == nil {
 		return ErrNoSFTP
 	}
 	var (
@@ -80,7 +81,7 @@ func (h *Host) walk(ctx context.Context, root string, hidden bool, visit func(di
 				queue = queue[:len(queue)-1]
 				mu.Unlock()
 
-				infos, err := h.sftp.ReadDir(dir)
+				infos, err := h.fs.ReadDir(dir)
 				var below []string
 				keep := true
 				if err == nil {
@@ -123,16 +124,20 @@ const statScript = `stat --printf '%U\n%G\n%Z\n' -- "$1" 2>/dev/null || stat -f 
 // GetInfo reads p's entry, owner, group and change time.
 func (h *Host) GetInfo(p string) (Info, error) {
 	p = h.Expand(p)
-	if h.sftp == nil {
+	if h.fs == nil {
 		return Info{}, ErrNoSFTP
 	}
-	info, err := h.sftp.Lstat(p)
+	info, err := h.fs.Lstat(p)
 	if err != nil {
 		return Info{}, describe(err, p)
 	}
 	out := Info{Entry: h.entryOf(path.Dir(p), info)}
 	out.Entry.Dir = path.Dir(p)
-	if text, err := h.run(nil, "sh -c "+quote(statScript)+" sh "+quote(p)); err == nil {
+	if o, ok := h.fs.(ownerTeller); ok {
+		if owner, group, _, changed, ok := o.owner(info); ok {
+			out.Owner, out.Group, out.Changed = owner, group, changed
+		}
+	} else if text, err := h.run(nil, "sh -c "+quote(statScript)+" sh "+quote(p)); err == nil {
 		if got := lines(text); len(got) == 3 {
 			out.Owner, out.Group = got[0], got[1]
 			out.Changed, _ = strconv.ParseInt(got[2], 10, 64)

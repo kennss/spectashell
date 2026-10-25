@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Widgets/NativeCollectionUIKit.swift on 2026-10-24
 //  (CollectionContainerView, CollectionTableView, CollectionRowCell, CollectionHeader, the coordinator's taps, keys,
@@ -145,6 +145,12 @@ final class FilesTableContainer: UIView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    /// The width changed: the columns that fit it may be others.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        table.coordinator?.widthChanged(bounds.width)
+    }
 
     /// Shows the header.
     func setHeader(_ content: UIHostingConfiguration<FilesTableHeader, EmptyView>) {
@@ -338,18 +344,40 @@ final class FilesTableCoordinator: NSObject, FilesEditing, UITableViewDataSource
     private weak var tap: UITapGestureRecognizer?
     private var typeSelect = TypeSelectRun()
     private var loaded = false
+    /// The table's width, points, and the columns that fit it (FilesColumns.columns(fitting:gap:)).
+    private var width: CGFloat = 0
+    private var fitted: [FilesColumns.Column] = []
+
+    /// The columns shown in the view's set that fit the table's width.
+    private func fit(_ columns: FilesColumns) -> [FilesColumns.Column] {
+        guard width > 0 else { return columns.columns }
+        return columns.columns(fitting: width - 2 * FilesTableMetrics.margin, gap: FilesTableMetrics.columnGap)
+    }
+
+    /// The table's width changed: when the columns that fit change, the header and the rows show them.
+    func widthChanged(_ newWidth: CGFloat) {
+        guard newWidth != width else { return }
+        width = newWidth
+        guard let shown, fit(shown.columns) != fitted else { return }
+        apply(shown, refit: true)
+    }
 
     // MARK: Applying the view's state
 
-    func apply(_ view: FilesTable) {
+    func apply(_ view: FilesTable) { apply(view, refit: false) }
+
+    /// Shows `view`; `refit`: the columns that fit the width changed, and every row is drawn again with them.
+    private func apply(_ view: FilesTable, refit: Bool) {
         guard let table, let container else { return }
         shown = view
+        let columns = fit(view.columns)
+        fitted = columns
         container.setHeader(UIHostingConfiguration {
-            FilesTableHeader(columns: view.columns.columns, sort: view.sort, ascending: view.ascending) { [weak self] sort in
+            FilesTableHeader(columns: columns, sort: view.sort, ascending: view.ascending) { [weak self] sort in
                 self?.sortTapped(sort)
             }
         }.margins(.all, 0).minSize(width: 0, height: 0))
-        if !loaded || shownColumns != view.columns {
+        if !loaded || shownColumns != view.columns || refit {
             loaded = true
             shownColumns = view.columns
             items = view.items
@@ -412,7 +440,8 @@ final class FilesTableCoordinator: NSObject, FilesEditing, UITableViewDataSource
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: FilesRowCell.identifier, for: indexPath)
         guard let cell = cell as? FilesRowCell, let shown, indexPath.row < items.count else { return cell }
-        cell.content = FilesRowContent(item: items[indexPath.row], columns: shown.columns.columns, selected: false,
+        cell.content = FilesRowContent(item: items[indexPath.row], columns: fitted.isEmpty ? shown.columns.columns : fitted,
+                                       selected: false,
                                        home: shown.home)
         cell.setNeedsUpdateConfiguration()
         return cell
@@ -630,18 +659,22 @@ final class FilesTableCoordinator: NSObject, FilesEditing, UITableViewDataSource
         session.hasItemsConforming(toTypeIdentifiers: [UTType.hostItem.identifier, UTType.item.identifier])
     }
 
-    /// This app's items on the host shown that a drop session holds (by their `localObject`).
+    /// This app's items on the host shown, or on another place a pane opened, that a drop session holds (by their
+    /// `localObject`).
     private func localItems(_ session: UIDropSession) -> [HostItem] {
         guard let shown else { return [] }
-        return session.items.compactMap { ($0.localObject as? DraggedHostItem)?.item }.filter { $0.host == shown.host }
+        return session.items.compactMap { ($0.localObject as? DraggedHostItem)?.item }
+            .filter { FilesDrag.takes($0, on: shown.host) }
     }
 
     func tableView(_ tableView: UITableView, dropSessionDidUpdate session: UIDropSession,
                    withDestinationIndexPath destination: IndexPath?) -> UITableViewDropProposal {
         let folder = folderRow(destination, session)
         container?.setDropTarget(folder == nil)
-        // This app's items on the same host move; anything else is copied up.
-        let operation: UIDropOperation = localItems(session).count == session.items.count ? .move : .copy
+        // This app's items on the same host move; anything else is copied (another place's by the core, the rest up).
+        let local = localItems(session)
+        let operation: UIDropOperation = local.count == session.items.count && FilesDrag.moves(local, on: shown?.host ?? "")
+            ? .move : .copy
         return folder == nil ? UITableViewDropProposal(operation: operation, intent: .unspecified)
             : UITableViewDropProposal(operation: operation, intent: .insertIntoDestinationIndexPath)
     }
@@ -653,13 +686,14 @@ final class FilesTableCoordinator: NSObject, FilesEditing, UITableViewDataSource
             ? folderRow(coordinator.destinationIndexPath, coordinator.session) : nil
         let into = folder.map { items[$0].path } ?? shown.folder
         let local = coordinator.items.compactMap { item -> HostItem? in
-            guard let host = (item.dragItem.localObject as? DraggedHostItem)?.item, host.host == shown.host else { return nil }
+            guard let host = (item.dragItem.localObject as? DraggedHostItem)?.item, FilesDrag.takes(host, on: shown.host)
+            else { return nil }
             return host
         }
         if !local.isEmpty { shown.actions.dropItems(local, into, false) }
         let outside = coordinator.items.filter { item in
             guard let host = (item.dragItem.localObject as? DraggedHostItem)?.item else { return true }
-            return host.host != shown.host
+            return !FilesDrag.takes(host, on: shown.host)
         }.map(\.dragItem.itemProvider)
         guard !outside.isEmpty else { return }
         let actions = shown.actions

@@ -1,6 +1,6 @@
 // folders.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: the file manager's messages (Docs/DESIGN.md §5.6): ListFolder answered with Folder, and
 // FileOp — a new folder, a rename, Move to Trash, Put Back, Delete Immediately, Empty Trash, a
@@ -15,6 +15,9 @@
 // - A request's id is the app's, shared by FileOp, GetInfo and SearchFiles (lookups.go), all of
 //   which CancelFileOp stops; one in use is refused, so a stop always names one request.
 // - A change waiting on NameTaken waits until the app answers or stops it: the user may be away.
+// - A copy to another place (FileOp.to, DESIGN.md §5.6.1) reads from destination's files and
+//   writes to the other's as it goes (files.Between), saying how far every progressEvery
+//   (FileOpProgress); between two places items are copied, never moved.
 
 //go:build unix
 
@@ -23,6 +26,7 @@ package bus
 import (
 	"context"
 	"errors"
+	"time"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	"github.com/kennss/sdTerm/core/internal/files"
@@ -102,7 +106,13 @@ func (c *Core) onFileOp(op *cpb.FileOp) {
 			return
 		}
 		defer release()
-		changes, left, err := c.change(ctx, h, op)
+		var changes []files.Change
+		var left int
+		if op.GetTo() != nil {
+			changes, err = c.copyBetween(ctx, h, op)
+		} else {
+			changes, left, err = c.change(ctx, h, op)
+		}
 		done.LinksLeftOut = uint32(left)
 		for _, ch := range changes {
 			done.Changes = append(done.Changes, &cpb.FileChange{From: ch.From, To: ch.To, Moved: ch.Moved,
@@ -208,6 +218,33 @@ func (c *Core) change(ctx context.Context, h *files.Host, op *cpb.FileOp) ([]fil
 		return []files.Change{ch}, left, nil
 	}
 	return nil, 0, errors.New("no such change")
+}
+
+// copyBetween copies op's items from h into the folder target of op.to, another place.
+func (c *Core) copyBetween(ctx context.Context, from *files.Host, op *cpb.FileOp) ([]files.Change, error) {
+	switch op.GetKind() {
+	case cpb.FileOp_KIND_COPY, cpb.FileOp_KIND_PLACE:
+	default:
+		return nil, errors.New("between two places items are copied, never moved")
+	}
+	if len(op.GetExact()) > 0 {
+		return nil, errors.New("a copy to another place goes into a folder, not to exact places")
+	}
+	to, release, err := c.filesOn(ctx, op.GetTo(), 0, true)
+	if err != nil {
+		return nil, errors.New(openFailure(err))
+	}
+	defer release()
+	var last time.Time
+	progress := func(done, total int64, name string) {
+		if now := time.Now(); now.Sub(last) >= progressEvery || done == total {
+			last = now
+			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_FileOpProgress{FileOpProgress: &cpb.FileOpProgress{
+				RequestId: op.GetRequestId(), DoneBytes: done, TotalBytes: total, Name: name}}})
+		}
+	}
+	return files.Between(ctx, from, op.GetPaths(), to, op.GetTarget(), conflictOf(op.GetConflict()),
+		c.askNameTaken(op.GetRequestId()), progress)
 }
 
 func conflictOf(c cpb.FileOp_Conflict) files.Conflict {

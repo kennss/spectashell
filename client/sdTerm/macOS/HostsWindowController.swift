@@ -27,11 +27,13 @@ final class HostsWindowState {
     var newHostRequest = 0
     var newSnippetRequest = 0
     var newForwardRequest = 0
-    /// The window's file manager (the SFTP page).
-    let files: FilesModel
+    /// The window's file manager (the SFTP page): one pane or two (DESIGN.md §5.6.1).
+    let filesPanes: FilesPanes
+    /// The pane in focus, which the sidebar's places and the subtitle are of.
+    var files: FilesModel { filesPanes.focused }
 
     init(session: TerminalSession) {
-        files = FilesModel(session: session)
+        filesPanes = FilesPanes(session: session)
     }
 }
 
@@ -124,7 +126,7 @@ final class HostsWindowController: NSWindowController, NSWindowDelegate {
                 let count = context.history.records.count
                 window?.subtitle = "\(count) command\(count == 1 ? "" : "s") · kept on this Mac for 30 days"
             case .files:
-                window?.subtitle = state.files.destination == nil ? "Choose a host"
+                window?.subtitle = state.files.destination == nil ? "Choose a place"
                     : "\(state.files.hostName) · \(state.files.shownPath)"
             default:
                 let hosts = context.connect.book.hosts.count + context.connect.configHostsApart.count
@@ -162,7 +164,7 @@ private struct HostsContent: View {
             SnippetsView(snippets: context.snippets, connect: context.connect, syncing: context.sync?.isSyncing ?? false,
                          search: $state.search, newSnippetRequest: state.newSnippetRequest)
         case .files:
-            FilesView(model: state.files, connect: context.connect, search: $state.search)
+            FilesPage(panes: state.filesPanes, connect: context.connect, search: $state.search)
         case .forwarding:
             PortForwardingView(forwards: context.forwards, connect: context.connect,
                                newForwardRequest: state.newForwardRequest)

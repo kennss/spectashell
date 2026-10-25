@@ -194,7 +194,7 @@ private struct WindowContent: View {
                     SnippetsView(snippets: app.snippets, connect: app.connect, syncing: app.sync.isSyncing,
                                  search: $search)
                 case .files:
-                    FilesView(model: model.files, connect: app.connect, search: $search)
+                    FilesPage(panes: model.filesPanes, connect: app.connect, search: $search)
                 case .forwarding:
                     PortForwardingView(forwards: app.forwards, connect: app.connect)
                 case .keys:

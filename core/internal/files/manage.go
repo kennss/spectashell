@@ -1,6 +1,6 @@
 // manage.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: the file manager's work on a host's files (Docs/DESIGN.md §5.6, after SiliconDesk's
 // sdfile): a folder listed (the Trash's with where each item came from), a new folder, a rename,
@@ -41,8 +41,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 )
 
@@ -149,11 +151,11 @@ func (h *Host) Expand(p string) string {
 // List reads folder dir; nothing but its time, and Unchanged, when it changed last at
 // unlessModified (non-zero). The Trash's folder lists where each item came from.
 func (h *Host) List(dir string, unlessModified int64) (Listing, error) {
-	if h.sftp == nil {
+	if h.fs == nil {
 		return Listing{}, ErrNoSFTP
 	}
 	out := Listing{Dir: h.Expand(dir)}
-	st, err := h.sftp.Stat(out.Dir)
+	st, err := h.fs.Stat(out.Dir)
 	if err != nil {
 		return out, describe(err, out.Dir)
 	}
@@ -165,7 +167,7 @@ func (h *Host) List(dir string, unlessModified int64) (Listing, error) {
 		out.Unchanged = true
 		return out, nil
 	}
-	infos, err := h.sftp.ReadDir(out.Dir)
+	infos, err := h.fs.ReadDir(out.Dir)
 	if err != nil {
 		return out, describe(err, out.Dir)
 	}
@@ -193,8 +195,8 @@ func (h *Host) entryOf(dir string, info os.FileInfo) Entry {
 	if info.Mode()&os.ModeSymlink != 0 {
 		e.Link = true
 		p := path.Join(dir, info.Name())
-		e.LinkTarget, _ = h.sftp.ReadLink(p)
-		if target, err := h.sftp.Stat(p); err == nil {
+		e.LinkTarget, _ = h.fs.ReadLink(p)
+		if target, err := h.fs.Stat(p); err == nil {
 			e.Folder, e.Size, e.Modified = target.IsDir(), target.Size(), target.ModTime().Unix()
 		} else {
 			e.Broken = true
@@ -206,8 +208,8 @@ func (h *Host) entryOf(dir string, info os.FileInfo) Entry {
 // entry is p's entry with its folder; only its name without SFTP, or when it cannot be read.
 func (h *Host) entry(p string) Entry {
 	e := Entry{Name: path.Base(p)}
-	if h.sftp != nil {
-		if info, err := h.sftp.Lstat(p); err == nil {
+	if h.fs != nil {
+		if info, err := h.fs.Lstat(p); err == nil {
 			e = h.entryOf(path.Dir(p), info)
 		}
 	}
@@ -247,8 +249,8 @@ func (h *Host) NewFolder(dir, name string) (string, error) {
 	if h.exists(p) {
 		return "", fmt.Errorf("%q is taken in this folder", path.Base(p))
 	}
-	if h.sftp != nil {
-		return p, h.sftp.Mkdir(p)
+	if h.fs != nil {
+		return p, h.fs.Mkdir(p)
 	}
 	_, err := h.run(nil, "mkdir -- "+quote(p))
 	return p, err
@@ -274,8 +276,8 @@ func (h *Host) SetMode(p string, mode uint32) (Change, error) {
 		return Change{}, fmt.Errorf("%o is not a permission", mode)
 	}
 	var err error
-	if h.sftp != nil {
-		err = h.sftp.Chmod(p, fileMode(mode))
+	if h.fs != nil {
+		err = h.fs.Chmod(p, fileMode(mode))
 	} else {
 		// "--" goes before the mode: a Mac's chmod reads one after it as a file.
 		_, err = h.run(nil, fmt.Sprintf("chmod -- %o %s", mode, quote(p)))
@@ -334,22 +336,16 @@ func (h *Host) runUntilStopped(ctx context.Context, args ...string) error {
 	for _, a := range args {
 		cmd += " " + quote(a)
 	}
-	s, err := h.conn.NewSession()
-	if err != nil {
-		return err
-	}
-	defer s.Close()
-	stdin, err := s.StdinPipe()
-	if err != nil {
-		return err
+	if h.sh == nil {
+		return errNoCommands
 	}
 	var stderr bytes.Buffer
-	s.Stderr = &stderr
-	if err := s.Start(cmd); err != nil {
+	r, stdin, err := h.sh.start(cmd, nil, io.Discard, &stderr, true)
+	if err != nil {
 		return err
 	}
 	exited := make(chan error, 1)
-	go func() { exited <- s.Wait() }()
+	go func() { exited <- r.wait() }()
 	select {
 	case err = <-exited:
 		stdin.Close()
@@ -478,14 +474,20 @@ func (h *Host) put(ctx context.Context, src, to string, move, sameDisk bool) (co
 	if move && sameDisk {
 		return false, h.rename(src, to)
 	}
-	if err := h.runUntilStopped(ctx, "cp", "-a", "--", src, to); err != nil {
+	var copyErr error
+	if h.sh == nil {
+		copyErr = h.copyHere(ctx, src, to)
+	} else {
+		copyErr = h.runUntilStopped(ctx, "cp", "-a", "--", src, to)
+	}
+	if copyErr != nil {
 		// A copy cut short is not left behind looking whole.
-		_, _ = h.run(nil, "rm -rf -- "+quote(to))
-		return false, err
+		_ = h.removeTree(context.Background(), to)
+		return false, copyErr
 	}
 	if move {
 		// The copy is whole: the original goes, not to be stopped half way.
-		if _, err := h.run(nil, "rm -rf -- "+quote(src)); err != nil {
+		if err := h.removeTree(context.Background(), src); err != nil {
 			return true, fmt.Errorf("copied, but the original could not be removed: %w", err)
 		}
 	}
@@ -556,6 +558,17 @@ func (h *Host) freeName(dir, name string) string {
 // devices is the disk each path is on (stat's %d), in order: what tells a move that can be a
 // rename from one that must copy.
 func (h *Host) devices(paths []string) ([]string, error) {
+	if d, ok := h.fs.(diskTeller); ok && h.sh == nil {
+		out := make([]string, len(paths))
+		for i, p := range paths {
+			n, err := d.disk(h.Expand(p))
+			if err != nil {
+				return nil, describe(err, h.Expand(p))
+			}
+			out[i] = strconv.FormatUint(n, 10)
+		}
+		return out, nil
+	}
 	cmd := "sh -c " + quote(device+`; for p; do dev "$p" || exit 1; done`) + " sh"
 	for _, p := range paths {
 		cmd += " " + quote(h.Expand(p))

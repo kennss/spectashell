@@ -1,6 +1,6 @@
 // files.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-24
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: a host's files over its SSH connection (Docs/DESIGN.md §5.5) — what the terminal needs
 // where files meet it: a file dropped on a pane uploaded into the user's Downloads there, a path
@@ -9,7 +9,8 @@
 // Notes:
 // - SFTP (github.com/pkg/sftp) when the host serves it; else commands on exec channels, one file
 //   at a time over `cat`, as SiliconDesk's installer moves its binary — busybox and dropbear on a
-//   router have no SFTP. Both ways behave alike; tests run each.
+//   router have no SFTP. Both ways behave alike; tests run each. This device's own files are a
+//   Host too (device.go), read through Go's os, with the Mac's shell or none (fsys.go, shell.go).
 // - Paths on the host are POSIX (package path, never filepath). A name given for an upload is cut
 //   to its last element, so it cannot leave the folder.
 // - An upload is written under a hidden temporary name beside its place and renamed into it, so a
@@ -42,13 +43,19 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// Host is one host's files.
+// Host is one host's files, or this device's.
 type Host struct {
-	conn *ssh.Client
-	// sftp is nil when the host serves no SFTP: commands do the work.
-	sftp *sftp.Client
+	// sh runs commands there; nil where none can (the iPad itself): the work is Go's.
+	sh shell
+	// fs is nil when the host serves no SFTP: commands do the work.
+	fs fileSystem
 	// Home and Downloads are the user's folders there.
 	Home, Downloads string
+	// device: this device's own files. confined: only the home and the folders the user picked can
+	// be reached (iOS's sandbox), so the computer's root and disks are not offered.
+	device, confined bool
+	// trashHome is the Trash's folder, freedesktop.org's layout, where the work is Go's (device.go).
+	trashHome string
 
 	// mu guards what is asked of the host once and kept for the connection: where its Trash is
 	// (trash.go), the tools it has (thumbs.go, archives.go) and the login's user id (write.go). A
@@ -65,9 +72,9 @@ var ErrNotFound = errors.New("no such file on the host")
 
 // Open reaches the host's files over conn: SFTP if it serves it, and the user's folders.
 func Open(conn *ssh.Client) (*Host, error) {
-	h := &Host{conn: conn}
+	h := &Host{sh: sshShell{conn}}
 	if client, err := sftp.NewClient(conn); err == nil {
-		h.sftp = client
+		h.fs = sftpFiles{client}
 	}
 	out, err := h.run(nil, `sh -c 'printf "%s\n" "$HOME"; d=$(xdg-user-dir DOWNLOAD 2>/dev/null) || d=; `+
 		`if [ -z "$d" ] || [ "$d" = "$HOME" ]; then d="$HOME/Downloads"; fi; printf "%s\n" "$d"'`)
@@ -85,12 +92,12 @@ func Open(conn *ssh.Client) (*Host, error) {
 }
 
 // SFTP says whether the host serves SFTP.
-func (h *Host) SFTP() bool { return h.sftp != nil }
+func (h *Host) SFTP() bool { return h.fs != nil }
 
 // Close ends the SFTP session; the connection stays.
 func (h *Host) Close() {
-	if h.sftp != nil {
-		h.sftp.Close()
+	if h.fs != nil {
+		h.fs.Close()
 	}
 }
 
@@ -139,8 +146,8 @@ func (h *Host) absolute(p, dir string) string {
 
 // exists says whether p names something, a dangling link included.
 func (h *Host) exists(p string) bool {
-	if h.sftp != nil {
-		_, err := h.sftp.Lstat(p)
+	if h.fs != nil {
+		_, err := h.fs.Lstat(p)
 		return err == nil
 	}
 	_, err := h.run(nil, "sh -c "+quote(`[ -e "$1" ] || [ -L "$1" ]`)+" sh "+quote(p))
@@ -157,8 +164,8 @@ func (h *Host) Upload(ctx context.Context, dir, name string, src io.Reader, prog
 	tmp := path.Join(dir, "."+name+".sdterm-part")
 	counted := &counting{ctx: ctx, r: src, progress: progress}
 	var err error
-	if h.sftp != nil {
-		err = h.sftpWrite(tmp, counted)
+	if h.fs != nil {
+		err = h.writeFile(tmp, counted)
 	} else {
 		err = h.runIO(ctx, counted, io.Discard, "sh -c "+quote(`umask 077; cat > "$1"`)+" sh "+quote(tmp))
 	}
@@ -189,8 +196,8 @@ func (h *Host) Upload(ctx context.Context, dir, name string, src io.Reader, prog
 	return "", fmt.Errorf("%s has too many files named %s", dir, name)
 }
 
-func (h *Host) sftpWrite(p string, src io.Reader) error {
-	f, err := h.sftp.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
+func (h *Host) writeFile(p string, src io.Reader) error {
+	f, err := h.fs.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
 	if err != nil {
 		return err
 	}
@@ -208,8 +215,8 @@ func (h *Host) Download(ctx context.Context, p string, dst io.Writer, progress f
 		return err
 	}
 	w := &countingWriter{ctx: ctx, w: dst, progress: func(n int64) { progress(n, total) }}
-	if h.sftp != nil {
-		f, err := h.sftp.Open(p)
+	if h.fs != nil {
+		f, err := h.fs.Open(p)
 		if err != nil {
 			return err
 		}
@@ -228,8 +235,8 @@ func (h *Host) Download(ctx context.Context, p string, dst io.Writer, progress f
 
 // size is a regular file's size; ErrNotFound when p names nothing, an error for a folder.
 func (h *Host) size(p string) (int64, error) {
-	if h.sftp != nil {
-		fi, err := h.sftp.Stat(p)
+	if h.fs != nil {
+		fi, err := h.fs.Stat(p)
 		if errors.Is(err, os.ErrNotExist) {
 			return 0, ErrNotFound
 		}
@@ -257,24 +264,24 @@ func (h *Host) size(p string) (int64, error) {
 }
 
 func (h *Host) mkdirAll(dir string) error {
-	if h.sftp != nil {
-		return h.sftp.MkdirAll(dir)
+	if h.fs != nil {
+		return h.fs.MkdirAll(dir)
 	}
 	_, err := h.run(nil, "mkdir -p "+quote(dir))
 	return err
 }
 
 func (h *Host) rename(from, to string) error {
-	if h.sftp != nil {
-		return h.sftp.Rename(from, to) // SSH_FXP_RENAME: fails when `to` exists
+	if h.fs != nil {
+		return h.fs.Rename(from, to) // SSH_FXP_RENAME: fails when `to` exists
 	}
 	_, err := h.run(nil, "sh -c "+quote(`[ ! -e "$2" ] && [ ! -L "$2" ] && mv "$1" "$2"`)+" sh "+quote(from)+" "+quote(to))
 	return err
 }
 
 func (h *Host) remove(p string) {
-	if h.sftp != nil {
-		_ = h.sftp.Remove(p)
+	if h.fs != nil {
+		_ = h.fs.Remove(p)
 		return
 	}
 	_, _ = h.run(nil, "rm -f "+quote(p))
@@ -288,26 +295,27 @@ func (h *Host) run(stdin io.Reader, command string) (string, error) {
 	return out.String(), err
 }
 
-// runIO runs command with stdin and stdout; when ctx ends first, the channel is closed, which
-// stops the command's input and output (a `cat` still sending would otherwise wait for a reader).
+// runIO runs command with stdin and stdout; when ctx ends first, the command is stopped, which
+// stops its input and output (a `cat` still sending would otherwise wait for a reader).
 func (h *Host) runIO(ctx context.Context, stdin io.Reader, stdout io.Writer, command string) error {
-	s, err := h.conn.NewSession()
+	if h.sh == nil {
+		return errNoCommands
+	}
+	var stderr bytes.Buffer
+	r, _, err := h.sh.start(command, stdin, stdout, &stderr, false)
 	if err != nil {
 		return err
 	}
-	defer s.Close()
-	var stderr bytes.Buffer
-	s.Stdin, s.Stdout, s.Stderr = stdin, stdout, &stderr
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
 		select {
 		case <-ctx.Done():
-			s.Close()
+			r.stop()
 		case <-done:
 		}
 	}()
-	if err := s.Run(command); err != nil {
+	if err := r.wait(); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

@@ -1,6 +1,6 @@
 // thumbs_test.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: thumbnails (thumbs.go) against the test SSH server: a picture sent whole when the host
 // has no tool, a film or a text file given none, and on a Mac host a JPEG made by sips.
@@ -60,6 +60,13 @@ func TestAThumbnailIsMadeOnAMacHostWithSips(t *testing.T) {
 		os.WriteFile(filepath.Join(home, "a.png"), b.Bytes(), 0o644)
 		onlyTool(h, "sips")
 		data, whole, err := h.Thumbnail(context.Background(), "~/a.png", 64)
+		if h.sh == nil {
+			// No command runs: the picture itself, for the device to scale.
+			if err != nil || !whole || !bytes.Equal(data, b.Bytes()) {
+				t.Fatalf("without commands: whole %v, %v", whole, err)
+			}
+			return
+		}
 		if err != nil || whole {
 			t.Fatalf("Thumbnail: whole %v, %v", whole, err)
 		}

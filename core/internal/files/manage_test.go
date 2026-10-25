@@ -1,6 +1,6 @@
 // manage_test.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-24
+// Created: 2026-10-24 · Last updated: 2026-10-25
 //
 // Purpose: the file manager's work (manage.go) against the test SSH server: a folder listed with
 // its entries, its links and their targets, and not again while unchanged, or refused without
@@ -13,7 +13,8 @@
 // Notes:
 // - A host here is this machine. `hosts` runs a test on it as a Linux host too, with a stand-in
 //   `uname` first on the commands' PATH, so the freedesktop.org Trash is tested on a Mac; and a
-//   stand-in `stat` puts the folder named by SDTERM_TEST_OTHER_DISK on a disk of its own.
+//   stand-in `stat` puts the folder named by SDTERM_TEST_OTHER_DISK on a disk of its own. It runs
+//   on this device's own files too, with the Mac's shell and without commands (onDevice).
 
 //go:build unix
 
@@ -83,6 +84,14 @@ func hosts(t *testing.T, test func(t *testing.T, h *Host, home string, linux boo
 			test(t, h, home, linux)
 		})
 	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "stat"), []byte(fakeStat), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	onDevice(t, func(t *testing.T, h *Host, home string, linux bool) {
+		t.Setenv("SDTERM_TEST_OTHER_DISK", filepath.Join(home, "otherdisk"))
+		test(t, h, home, linux)
+	}, "PATH="+bin+":/usr/bin:/bin")
 }
 
 // trashFiles is where the test host's Trash keeps its items.
@@ -192,10 +201,9 @@ func TestMoveToTrashUsesTheUsersTrash(t *testing.T) {
 		if err != nil || len(went) != 2 {
 			t.Fatalf("Trash = %v %v", went, err)
 		}
-		files := filepath.Join(home, ".local", "share", "Trash", "files")
-		if runtime.GOOS == "darwin" {
-			files = filepath.Join(home, ".Trash")
-		}
+		// The freedesktop.org Trash but on a Mac with commands, whose Trash is the Finder's.
+		linux := runtime.GOOS != "darwin" || h.sh == nil
+		files := trashFiles(home, linux)
 		if went[0].To != filepath.Join(files, "frame.png") || went[1].To != filepath.Join(files, "frame.png 2") ||
 			went[0].From != filepath.Join(home, "out", "frame.png") || !went[0].Moved {
 			t.Fatalf("went %+v", went)
@@ -203,7 +211,7 @@ func TestMoveToTrashUsesTheUsersTrash(t *testing.T) {
 		if b, _ := os.ReadFile(went[1].To); string(b) != "second" {
 			t.Fatalf("the second holds %q", b)
 		}
-		if runtime.GOOS != "darwin" {
+		if linux {
 			info, _ := os.ReadFile(filepath.Join(home, ".local", "share", "Trash", "info", "frame.png.trashinfo"))
 			if !strings.HasPrefix(string(info), "[Trash Info]\nPath="+filepath.Join(home, "out", "frame.png")+
 				"\nDeletionDate=") {

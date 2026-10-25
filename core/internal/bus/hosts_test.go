@@ -63,6 +63,7 @@ func (a *app) startWithSSHAndKeepers(box, wall *sshtest.Server, keepers, build s
 		AppName: "sdTerm", AppVersion: "0.0-test", PreferredLanguages: []string{"en-KR"},
 		SshDir: sshDir, KnownHosts: a.knownHosts, DeviceKey: deviceLine, ListingKey: listingLine,
 		HostKeepers: keepers, Build: build, DeviceName: "Test Mac", DeviceId: "test-mac-id",
+		DeviceHome: a.deviceHome, DeviceDownloads: a.deviceHome,
 	}}})
 	a.find("Ready", func(m *cpb.CoreToApp) bool { return m.GetReady() != nil })
 	return deviceLine
