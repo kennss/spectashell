@@ -37,9 +37,8 @@ import AppKit
 struct FilesView: View {
     @Bindable var model: FilesModel
     let connect: ConnectModel
-    /// The search: the Mac's toolbar field, or the view's own.
+    /// The search: the header's field, the window's text.
     @Binding var search: String
-    var showsHeaderSearch = true
     /// The pane beside this one, when the page shows two (FilesPage).
     var other: FilesModel?
     /// Whether the page shows two panes, and its switch (nil: the page cannot, as on the iPhone).
@@ -222,13 +221,11 @@ struct FilesView: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 .accessibilityIdentifier("files.searchScope")
             }
-            if showsHeaderSearch {
-                // Two panes leave each half the width: a shorter field, which says less.
-                let halved = split?.wrappedValue == true
-                SDSearchField(prompt: halved ? "Search" : "Search in \(model.steps.last?.name ?? "folder")", text: $search,
-                              height: 32)
-                    .frame(minWidth: halved ? 96 : 220, maxWidth: halved ? 140 : 220)
-            }
+            // Two panes leave each half the width: a shorter field, which says less.
+            let halved = split?.wrappedValue == true
+            SDSearchField(prompt: halved ? "Search" : "Search in \(model.steps.last?.name ?? "folder")", text: $search,
+                          height: 32)
+                .frame(minWidth: halved ? 96 : 220, maxWidth: halved ? 140 : 220)
             folderMenu
             if let split {
                 barButton(split.wrappedValue ? "rectangle" : "rectangle.split.2x1",

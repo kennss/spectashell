@@ -20,7 +20,7 @@ import TerminalKit
 /// What a pane's state line says (round 3 §8).
 struct PaneState {
     enum Tone { case neutral, warning, error }
-    enum Action { case takeBack, reconnect, reopen, forgetKey }
+    enum Action { case takeBack, reconnect, reopen, forgetKey, showLog }
 
     let tone: Tone
     let icon: String
@@ -34,6 +34,15 @@ struct PaneState {
     /// The state of `handle`, nil while it simply runs.
     @MainActor
     static func of(_ handle: TerminalHandle, hostName: String) -> PaneState? {
+        guard let state = stateOf(handle, hostName: hostName) else { return nil }
+        // Where connecting went wrong, or is going on again, its log says how (ConnectLog.swift).
+        guard !handle.connectLog.isEmpty, handle.state != .opening, !state.actions.contains(.showLog) else { return state }
+        return PaneState(tone: state.tone, icon: state.icon, title: state.title, detail: state.detail,
+                         actions: state.actions + [.showLog], dim: state.dim)
+    }
+
+    @MainActor
+    private static func stateOf(_ handle: TerminalHandle, hostName: String) -> PaneState? {
         let host = hostName
         if let gone = handle.gone {
             switch gone {
@@ -131,6 +140,7 @@ struct StateLine: View {
         case .reconnect: "Reconnect"
         case .reopen: "Reopen"
         case .forgetKey: "Forget Old Key…"
+        case .showLog: "Show Logs"
         }
     }
 

@@ -271,9 +271,8 @@ final class ConnectModel {
 
     /// The keys trusted for a host, as known_hosts names it: the address, or "[address]:port" off port 22.
     func trustedKeys(of host: SavedHost) -> [TrustedKey] {
-        let address = host.address.trimmingCharacters(in: .whitespaces)
-        let name = host.port == 0 || host.port == 22 ? address : "[\(address)]:\(host.port)"
-        return trustedKeys.filter { $0.host == name }
+        let name = Self.knownHostsName(address: host.address, port: host.port)
+        return trustedKeys.filter { $0.host.lowercased() == name }
     }
 
     func setKeepsShells(_ keep: Bool, _ destination: SCDestination) {
@@ -352,6 +351,13 @@ final class ConnectModel {
     /// ~/.ssh/config by its alias, the saved host that alias goes to (its HostName, User and Port, the destination's own
     /// user and port before them). Without the alias, `ssh calidalab` was another host than the book's CalidaLab at
     /// 203.0.113.10: its commands, tab and system were kept apart (2026-10-25).
+    ///
+    /// Else the same machine by another address — its Tailscale address beside its public one — is the saved host,
+    /// with the same user, that was seen to be that machine (`SavedHost.machine`, a digest of its machine id read on
+    /// connecting): the iPad named the CalidaLab droplet's shell "100.64.0.10", the Mac "CalidaLab" (2026-10-25). Its
+    /// host key could not tell: a host has several (ECDSA, Ed25519, RSA) and shows the one the connecting side trusts,
+    /// and the iPad had never trusted one for the public address. Two saved hosts seen to be the machine (one machine
+    /// saved twice) leave it to neither.
     func savedHost(_ destination: SCDestination) -> SavedHost? {
         if let host = book.hosts.first(where: { host in
             host.address.trimmingCharacters(in: .whitespaces) == destination.host
@@ -359,13 +365,30 @@ final class ConnectModel {
         }) {
             return host
         }
-        guard !destination.host.isEmpty, let config = configHosts.first(where: {
+        if !destination.host.isEmpty, let config = configHosts.first(where: {
             $0.alias == destination.host || $0.aliases.contains(destination.host)
-        }) else { return nil }
-        var host = Self.importable(config)
-        if !destination.user.isEmpty { host.user = destination.user }
-        if destination.port != 0 { host.port = Int(destination.port) }
-        return bookHost(like: host)
+        }) {
+            var host = Self.importable(config)
+            if !destination.user.isEmpty { host.user = destination.user }
+            if destination.port != 0 { host.port = Int(destination.port) }
+            return bookHost(like: host)
+        }
+        return savedHost(sameMachineAs: destination)
+    }
+
+    /// The saved host, with `destination`'s user, that is the machine `destination` was seen to be on this device.
+    private func savedHost(sameMachineAs destination: SCDestination) -> SavedHost? {
+        guard let machine = book.seen[Self.key(destination)]?.machine, !machine.isEmpty else { return nil }
+        let holders = book.hosts.filter {
+            $0.machine == machine && $0.user.trimmingCharacters(in: .whitespaces) == destination.user
+        }
+        return holders.count == 1 ? holders[0] : nil
+    }
+
+    /// How known_hosts names an address and port: the address, or "[address]:port" off port 22; lower case.
+    nonisolated static func knownHostsName(address: String, port: Int) -> String {
+        let address = address.trimmingCharacters(in: .whitespaces).lowercased()
+        return port == 0 || port == 22 ? address : "[\(address)]:\(port)"
     }
 
     /// The book's hosts a host key is trusted for, by the name known_hosts gives it ("203.0.113.10", "[nas]:2222"):

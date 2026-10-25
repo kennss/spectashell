@@ -35,7 +35,6 @@ struct KnownHostsView: View {
     let sync: AppSync?
     let records: KeyRecords
     @Binding var search: String
-    var showsHeaderSearch = true
     @State private var folder: SCSSHFolder?
     @State private var dialog: DialogContent?
     #if os(iOS)
@@ -81,9 +80,7 @@ struct KnownHostsView: View {
         HStack(alignment: .center, spacing: 12) {
             PageHeading(title: "Known Hosts", subtitle: subtitle)
             Spacer(minLength: 12)
-            if showsHeaderSearch {
-                SDSearchField(prompt: "Search hosts", text: $search, height: 34).frame(width: 240)
-            }
+            SDSearchField(prompt: "Search hosts", text: $search, height: 34).frame(width: 240)
         }
     }
 

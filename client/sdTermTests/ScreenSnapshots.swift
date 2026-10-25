@@ -181,6 +181,81 @@ struct ScreenSnapshots {
         }
     }
 
+    /// A shell on a host connecting (ConnectingView), at its login, and its log of two attempts (ConnectLogView).
+    @Test(.enabled(if: folder != nil)) func connecting() throws {
+        let destination = SCDestination.with { $0.host = "100.64.0.20"; $0.user = "kennt"; $0.keeper = true }
+        let handle = TerminalHandle(id: 9, destination: destination)
+        let lines: [(SCConnectProgress.Stage, String, UInt32, Bool)] = [
+            (.reaching, "Connecting to kennt@100.64.0.20 (100.64.0.20:22)", 0, true),
+            (.reaching, "Reached 100.64.0.20:22 in 1503 ms", 1503, false),
+            (.unspecified, "Could not connect: kennt@100.64.0.20: i/o timeout", 15004, false),
+            (.reaching, "Connecting to kennt@100.64.0.20 (100.64.0.20:22)", 0, true),
+            (.reaching, "Reached 100.64.0.20:22 in 12 ms", 12, false),
+            (.hostKey, "kennt@100.64.0.20 presented its key ED25519 SHA256:V4AnGhTJ0gejxBvsToa9r7rmYwl/QWnnrBumZ56vnOc", 30, false),
+            (.hostKey, "It is the key trusted for 100.64.0.20", 31, false),
+            (.login, "Logging in to kennt@100.64.0.20 as kennt, offering 2 of the agent's keys, this device's key", 33, false),
+        ]
+        for (stage, line, ms, first) in lines {
+            handle.noteProgress(SCConnectProgress.with {
+                $0.terminalID = 9; $0.stage = stage; $0.line = line; $0.elapsedMs = ms; $0.first = first
+            })
+        }
+        for dark in [true, false] {
+            try snapshot("connecting", size: NSSize(width: 900, height: 420), dark: dark) {
+                ConnectingView(handle: handle, hostName: "GPU Box", look: .kind(.linux, .hue(25)), delay: .zero) {}
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(SD.termBg)
+            }
+            try snapshot("connect-log", size: NSSize(width: 680, height: 460), dark: dark) {
+                ConnectLogView(handle: handle, hostName: "GPU Box") {}
+            }
+        }
+    }
+
+    /// The bell's notices (NoticesList): a program waiting, a trigger, a failed command, a connection ended, one read.
+    @Test(.enabled(if: folder != nil)) func notices() throws {
+        let attention = Attention(asSystemDelegate: false)
+        let now = Date()
+        let list = attention.notices
+        list.add(.finished, title: "python train.py --epochs 3", body: "Finished — 1 h 2 min", place: "GPU Box",
+                 terminal: 4, keeper: "", at: now.addingTimeInterval(-3600))
+        list.markRead(terminal: 4)
+        list.add(.connection, title: "The connection to CalidaLab ended", body: "The network went away.",
+                 place: "CalidaLab", terminal: 3, keeper: "", at: now.addingTimeInterval(-900))
+        list.add(.failed, title: "pytest tests/", body: "Failed — exit 1 — 3 s", place: "This Mac", terminal: 2,
+                 keeper: "", at: now.addingTimeInterval(-300))
+        list.add(.trigger, title: "Error", body: "Traceback (most recent call last):", place: "GPU Box", terminal: 5,
+                 keeper: "", at: now.addingTimeInterval(-120))
+        list.add(.waiting, title: "Claude Code", body: "Needs your permission", place: "GPU Box", terminal: 1,
+                 keeper: "", at: now.addingTimeInterval(-20))
+        for dark in [true, false] {
+            try snapshot("notices", size: NSSize(width: 360, height: 470), dark: dark) {
+                NoticesList(attention: attention) {}
+            }
+            try snapshot("notices-empty", size: NSSize(width: 360, height: 220), dark: dark) {
+                NoticesList(attention: Attention(asSystemDelegate: false)) {}
+            }
+        }
+    }
+
+    /// Host cards: shells kept, not kept (the user said so), and not asked yet.
+    @Test(.enabled(if: folder != nil)) func hostCards() throws {
+        for dark in [true, false] {
+            try snapshot("host-cards", size: NSSize(width: 380, height: 230), dark: dark) {
+                VStack(spacing: 10) {
+                    HostCard(tile: HostTile(look: .kind(.linux, .hue(25)), keeps: true), title: "GPU Box",
+                             subtitle: "kennt · 100.64.0.20", kept: 2, connect: {}) { EmptyView() }
+                    HostCard(tile: HostTile(look: .kind(.macOS, .gray)), title: "MacbookPro", subtitle: "100.64.0.30",
+                             notKept: true, connect: {}) { EmptyView() }
+                    HostCard(tile: HostTile(look: .kind(.nas, .hue(250))), title: "Synology",
+                             subtitle: "kennt · 100.64.0.40", connect: {}) { EmptyView() }
+                }
+                .padding(10)
+                .background(SD.bg)
+            }
+        }
+    }
+
     @Test(.enabled(if: folder != nil)) func hosts() throws {
         for dark in [true, false] {
             let model = PreviewHosts.model()

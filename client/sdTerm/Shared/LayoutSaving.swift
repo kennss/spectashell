@@ -8,7 +8,7 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-25
 //
-//  Shared by the Mac's windows (TerminalWindows) and the iPad's (WindowModel). Layout knows nothing of SDCore's
+//  Shared by the Mac's windows (MacWindows) and the iPad's (WindowModel). Layout knows nothing of SDCore's
 //  messages (sdTermKit's targets stay apart); the app joins the two here.
 //
 

@@ -39,12 +39,8 @@ struct HostsView: View {
     let running: RunningShells
     let session: TerminalSession
     let actions: HostsActions
-    /// The search text: the Mac's toolbar field, or the view's own on iOS.
+    /// The search text, the window's.
     @Binding var search: String
-    /// Draws the search row with New Host (iPad and iPhone; the Mac's are in its toolbar).
-    var showsSearchRow = true
-    /// Asks for New Host from outside (the Mac's toolbar "+"); each change opens it.
-    var newHostRequest = 0
 
     @State private var editing: HostEditorItem?
     /// A new host as typed in the panel, shown among the hosts.
@@ -90,7 +86,6 @@ struct HostsView: View {
             model.clouds.listStale()
         }
         .onDisappear { running.hidden() }
-        .onChange(of: newHostRequest) { editing = HostEditorItem(host: SavedHost(), isNew: true) }
         .sheet(item: Binding(get: { editsBeside ? nil : editing }, set: { editing = $0 })) { item in
             HostEditorSheet(model: model, host: item.host, isNew: item.isNew, done: { editing = nil })
         }
@@ -155,7 +150,7 @@ struct HostsView: View {
             let columns = Self.columns(for: geometry.size.width - 44)
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    if showsSearchRow { searchRow }
+                    searchRow
                     if let group = openGroup.flatMap(model.book.group) {
                         groupPage(group, columns: columns)
                     } else if model.book.hosts.isEmpty && model.configHosts.isEmpty && running.shells.isEmpty
@@ -464,10 +459,11 @@ struct HostsView: View {
         let keeps = model.keepsShells(destination) == true
         let shells = running.shells.filter { $0.destination.map(ConnectModel.key) == ConnectModel.key(destination) }.count
         return HostCard(tile: HostTile(host: host, keeps: keeps), title: host.title,
-                        subtitle: hostSubtitle(host), kept: shells, connect: { open(destination) }) {
+                        subtitle: hostSubtitle(host), kept: shells, notKept: model.keepsShells(destination) == false,
+                        connect: { open(destination) }) {
             Button("New Shell") { actions.connect(destination) }
             if keeps { Button("Running Shells…") { listing = destination } }
-            Toggle("Keep Shells Running", isOn: Binding(get: { keeps }, set: { model.setKeepsShells($0, destination) }))
+            KeepShellsButton(keeps: keeps) { model.setKeepsShells($0, destination) }
             Divider()
             Button("Edit…") { editing = HostEditorItem(host: host, isNew: false) }
             if !model.book.groups.isEmpty {
@@ -523,11 +519,11 @@ struct HostsView: View {
         let keeps = model.keepsShells(destination) == true
         let detail = [host.hostName, host.user].filter { !$0.isEmpty }.joined(separator: " · ")
         return HostCard(tile: HostTile(look: model.look(of: destination), keeps: keeps),
-                        title: host.alias, subtitle: detail, monoTitle: true, tag: "config", dashed: true,
-                        connect: { open(destination) }) {
+                        title: host.alias, subtitle: detail, notKept: model.keepsShells(destination) == false,
+                        monoTitle: true, tag: "config", dashed: true, connect: { open(destination) }) {
             Button("New Shell") { actions.connect(destination) }
             if keeps { Button("Running Shells…") { listing = destination } }
-            Toggle("Keep Shells Running", isOn: Binding(get: { keeps }, set: { model.setKeepsShells($0, destination) }))
+            KeepShellsButton(keeps: keeps) { model.setKeepsShells($0, destination) }
             Divider()
             Button("Copy SSH Command") { Clipboard.copy("ssh " + host.alias) }
         }
@@ -561,6 +557,21 @@ struct HostsView: View {
     }
 }
 
+/// The host menu's choice of keeping its shells, said as what it does — not a check mark, whose absence was all that
+/// told a host's shells were not kept (Kennt, 2026-10-25).
+struct KeepShellsButton: View {
+    let keeps: Bool
+    let set: (Bool) -> Void
+
+    var body: some View {
+        if keeps {
+            Button("Stop Keeping Shells", systemImage: "stop.circle") { set(false) }
+        } else {
+            Button("Keep Shells Running", systemImage: "checkmark.circle") { set(true) }
+        }
+    }
+}
+
 /// A host card (README §2, 60 pt): tile, name, subtitle, and ••• with the host's menu; tapped, it connects. Its shells
 /// kept there are said in front of its address, which stays (a review of 2026-10-25: "1 shell kept" took its place).
 struct HostCard<Menu: View>: View {
@@ -569,6 +580,8 @@ struct HostCard<Menu: View>: View {
     let subtitle: String
     /// The shells kept on it, said first in `tint`.
     var kept = 0
+    /// Its shells are not kept (the user said so): said first, faint, so the card tells how it opens.
+    var notKept = false
     var monoTitle = false
     var tag = ""
     var dashed = false
@@ -576,11 +589,18 @@ struct HostCard<Menu: View>: View {
     @ViewBuilder var menu: () -> Menu
     @State private var hovering = false
 
-    /// "1 shell kept · kennt · 100.64.0.40": the shells first, so a line too long gives up its address's end.
-    static func subtitleText(_ subtitle: String, kept: Int) -> Text {
-        guard kept > 0 else { return Text(subtitle).foregroundStyle(SD.sub) }
-        let shells = Text(kept == 1 ? "1 shell kept" : "\(kept) shells kept").foregroundStyle(SD.tint)
-        return subtitle.isEmpty ? shells : shells + Text(" · " + subtitle).foregroundStyle(SD.sub)
+    /// "1 shell kept · kennt · 100.64.0.40", or "not kept · 100.64.0.30" for a host whose shells end with their
+    /// connection: that first, so a line too long gives up its address's end.
+    static func subtitleText(_ subtitle: String, kept: Int, notKept: Bool = false) -> Text {
+        let first: Text
+        if kept > 0 {
+            first = Text(kept == 1 ? "1 shell kept" : "\(kept) shells kept").foregroundStyle(SD.tint)
+        } else if notKept {
+            first = Text("not kept").foregroundStyle(SD.faint)
+        } else {
+            return Text(subtitle).foregroundStyle(SD.sub)
+        }
+        return subtitle.isEmpty ? first : first + Text(" · " + subtitle).foregroundStyle(SD.sub)
     }
 
     var body: some View {
@@ -590,7 +610,7 @@ struct HostCard<Menu: View>: View {
                 Text(title)
                     .font(monoTitle ? .system(size: 13, design: .monospaced) : .system(size: 14, weight: .medium))
                     .lineLimit(1)
-                Self.subtitleText(subtitle, kept: kept).font(.system(size: 11.5)).lineLimit(1)
+                Self.subtitleText(subtitle, kept: kept, notKept: notKept).font(.system(size: 11.5)).lineLimit(1)
             }
             Spacer(minLength: 0)
             if !tag.isEmpty {

@@ -87,7 +87,7 @@ func TestEnsureInstallsOnceAndRemovesOldBuilds(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := filepath.Join(s.Home, ".local", "share", "sdterm", "b1", "sdterm-keeper")
-	if k.Path != want || k.System != runtime.GOOS+"-"+runtime.GOARCH {
+	if k.Path != want || k.System != runtime.GOOS+"-"+runtime.GOARCH || !k.Installed {
 		t.Fatalf("Keeper = %+v", k)
 	}
 	if out, err := exec.Command(k.Path, "version").Output(); err != nil || strings.TrimSpace(string(out)) != "sdterm-keeper b1" {
@@ -109,7 +109,7 @@ func TestEnsureInstallsOnceAndRemovesOldBuilds(t *testing.T) {
 	}
 	// Installed: the next Ensure needs no binary.
 	os.RemoveAll(dir)
-	if k2, err := Ensure(c, dir, "b1"); err != nil || k2 != k {
+	if k2, err := Ensure(c, dir, "b1"); err != nil || k2.Path != k.Path || k2.System != k.System || k2.Installed {
 		t.Fatalf("second Ensure: %+v %v", k2, err)
 	}
 }

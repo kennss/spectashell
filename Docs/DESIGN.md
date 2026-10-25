@@ -192,7 +192,8 @@ linked test program was 2.3 MB. The archive holds the Go runtime, so the whole c
 5 MB to the app (to be measured with the SSH code in M0).
 
 Go needs a C compiler for cgo; the build uses Xcode's `clang` with each SDK's `-isysroot`, run by
-`scripts/build-core.sh`, which Xcode runs as a build phase when a Go source changed. The
+`scripts/build-core.sh`, which each scheme runs before Xcode plans the build, when a Go source
+changed (AGENTS.md: a build phase ran too late, and the app linked the previous core). The
 framework is a build product, never committed.
 
 ### 4.2 The boundary: messages both ways
@@ -383,6 +384,22 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
   At launch the restored tabs connect to their hosts together; the old iPad Pro asked for GPU Box
   and the MacBook within 0.2 ms, the second host's check failed while the first was scanning, and
   its login went on to a password. Now one Face ID covers the connections made at that moment.
+- **Connecting shows how far it has come, and keeps a log** (Kennt, 2026-10-25: "a short animation
+  like Termius's while a server connects", and its logs). The core tells the app each step of each
+  attempt as it happens (`ConnectProgress`): reaching the host and how long that took, the key it
+  presented and whether it is the one trusted, the keys offered and the one taken, what the host
+  asked (never what was answered), its banner, then the keeper looked for, put there, started or
+  found, attached — or the plain shell opened — and, when it fails, a last line saying why. The
+  steps come from `sshc`'s trace (a Prompter that is also a `Tracer`) and the bus's keeper code; a
+  pane sharing a connection another pane is making says so instead. While a shell on a host first
+  connects, its pane shows the host's tile, name and address over a track of four stages —
+  reaching, its key, logging in, the shell — filling as they pass, with the last line under it and
+  Show Logs (`ConnectLog.swift`); it shows only after 0.4 s, since a shell back on a connection
+  already open is there in milliseconds and a card flashing up would only flicker. The log keeps
+  every attempt, dated, its lines with the milliseconds since it began, copyable; a pane that
+  failed, lost its connection or is reconnecting offers Show Logs on its state line. *Why the
+  core's steps and not a timer:* a bar that only moves with time says nothing about where a slow
+  connection is stuck, and the log is what a failure needs.
 - **Not saved in the layout.** Nothing on the host keeps a plain shell, so, like a local shell that
   is gone, its pane folds away at the next launch; a lost connection leaves the pane with Reconnect.
   Panes on hosts come back with keepers (§5.3, M3).
@@ -865,24 +882,23 @@ colours only — tint for a shell alive in a keeper, amber for one waiting for t
 handoff and this document disagree on behaviour, this document wins. Settled with Kennt the same
 day, against the handoff's round 2:
 
-- **The Mac keeps the system's window tabs** (§6.1): its tabs carry a title, a small host tile in it
-  and a status dot as the accessory view; Hosts is an ordinary tab, closed like the others and
-  brought back from the sidebar or ⇧⌘K. The app opens on it (Kennt, 2026-10-24): at launch it is the
-  first tab of the window in front, and in front, as the iPad's first tab is; with no shell to
-  restore it is the only one. The iPad and iPhone open on it too, their restored tabs behind it
-  (`WindowModel.restore`; they opened on the last tab in front, 2026-10-25). *Turned down:* a tab
-  strip of sdTerm's own on the Mac for a pinned Hosts tab, which §6.1 turned down for the system
-  tabs' sake.
+- **A window's first tab is the sidebar's page, always there** (§6.1): Hosts, or the page the
+  sidebar shows, then the terminal tabs, each with its host's tile, its title and its marks. The
+  app opens on it (Kennt, 2026-10-24), the restored tabs behind it (`WindowModel.restore`; the iPad
+  and iPhone opened on the last tab in front until 2026-10-25). Until 2026-10-25 the Mac's tabs were
+  the system's window tabs, Hosts an ordinary one of them, closed like the others; §6.1 says why
+  they are the iPad's strip now.
 - **Running is set in under Hosts in the sidebar** (Kennt, 2026-10-25): it is a section of the Hosts
   page, and level with the other rows it read as a page of its own, so it was tapped as one.
 - **A wider window gets more cards in a row, not wider cards** (Kennt, 2026-10-25: on a wide Mac the
   three columns of the handoff's README §4 grew without end). A card of the Hosts page's grids is
   255 to 360 points wide, the columns as few as keep it at most that; the handoff's window still
   gets its three (`HostsView.columns(for:)`).
-- **Each thing once on the Mac** (a review of 2026-10-25): a library page's title and what it holds
-  are its window's title and subtitle, so the page draws no heading of its own there (the iPad,
-  without a title bar, keeps it; `PageHeading`); a terminal window's toolbar has no "+" beside the
-  tab bar's; a host card says its kept shells before its address, which stays; Known Hosts names
+- **Each thing once on the Mac** (a review of 2026-10-25): a library page's title is the strip's
+  page tab and the sidebar's row, so the page draws only what it holds as its first line (the
+  iPad draws its title too; `PageHeading`; while the Mac's tabs were the system's, the window's
+  title and subtitle said both, and the page nothing); a host card says its kept shells before
+  its address, which stays; Known Hosts names
   the book's hosts beside a trusted key and shows the user's known_hosts by host; Keys shows a key
   in `~/.ssh` and the agent once, with both places.
 - **A full-screen program's Running card shows its title, not its last lines** (2026-10-25): an
@@ -995,6 +1011,13 @@ day, against the handoff's round 2:
   table and the laptop alone shows a Mac. Synology's and QNAP's logos are their names written out,
   unreadable in a badge, so those systems show none. Simple Icons writes an arc's flags run
   together, which CoreSVG misreads, so the script spells every path out.
+- **A host whose shells are not kept says so, before it is clicked** (Kennt, 2026-10-25: the
+  MacbookPro card opened a plain shell, and only a missing check mark in its menu told why). Its
+  card reads "not kept" before its address, faint, as a host keeping shells reads "2 shells kept";
+  the host menu's choice says what it does — Keep Shells Running, or Stop Keeping Shells — rather
+  than a check mark (`KeepShellsButton`); and a plain shell's status line says "plain SSH on
+  MacbookPro · ends with the connection" where a kept one's says "keeper on GPU Box". A host not
+  asked yet says nothing: its first connection asks.
 - **A Running card is titled by its host**, its name or, for a host not in the book, the name or
   address it was reached by; under it what runs there, unless it is the shell at its prompt, its
   folder and how long it has run. Which server a shell is on matters more than that it runs bash
@@ -1002,8 +1025,9 @@ day, against the handoff's round 2:
 - **The Mac's pages carry the iPad's headers** (Kennt, 2026-10-25: "one with the iPad, which uses
   the green"): Hosts has the search field that takes user@host and the green New Host button at its
   top, as the iPad's has and as Termius puts its connect field first, and every other page its own
-  search and button; the Hosts tab's toolbar keeps only the sidebar's toggle, drawn in the green.
-  The toolbar's search and "+" had been the Mac's own way, which made the two apps look like two.
+  search and button; the sidebar's toggle, drawn in the green, is in the sidebar's header (the
+  window has no toolbar since 2026-10-25, §6.1). The toolbar's search and "+" had been the Mac's
+  own way, which made the two apps look like two.
 - **The Mac's sidebar has the iPad's colour** (`side`), not the system's sidebar material the
   handoff asked for, which took the desktop picture's colour and made the two apps look different
   (Kennt, 2026-10-25).
@@ -1043,7 +1067,8 @@ it the same day — what it shows that the app did not know, and what it cannot 
 
 *Phase 1 built 2026-10-23* (`client/sdTerm/Shared/Design`, `HostsView.swift`, `HostEditorSheet.swift`,
 `AppSidebar.swift`, `PaneLines.swift`, `Dialogs.swift`; the Mac's `MacChrome.swift`,
-`HostsWindowController.swift`, `MacDialogs.swift`; the iPad's `WindowView.swift`): the colours, the
+`HostsWindowController.swift` (since 2026-10-25 `MacWindowController.swift`), `MacDialogs.swift`;
+the iPad's `WindowView.swift`): the colours, the
 sidebar (Hosts and Running), the Hosts view with both kinds of Running card, groups, host cards
 and `~/.ssh/config`'s hosts, the host and group editors, the dialog and every question in it, the
 state, status and transfer lines, the tab tiles and dots, and Running Shells…. The Hosts view
@@ -1070,11 +1095,11 @@ sdTermKit's `Snippets` (`SnippetBook.swift`), the app's `SnippetsModel.swift`, `
 - **A snippet is sent as one paste, then Return when Run and it says so** (sdterm.md §2.12), from
   the right-hand panel, the Snippets menu (Mac and iPad, the first nine with Control-Option-1 … 9),
   and the key row's { } key.
-- **The right-hand panel is the Mac's inspector**: the split view's own, toggled from the toolbar
-  and View ▸ Show Side Panel (Option-Command-I), 310 pt wide. On the iPad it sits beside the panes
-  when the window is wider than tall, toggled from the tab strip. Its History is the pane's shell's
-  commands as shell integration reports them ended; Info is the keeper's Info frame. A port's
-  Forward waits for Port Forwarding (phase 3).
+- **The right-hand panel is the Mac's inspector**: the split view's own, toggled from the tab
+  strip's last button and View ▸ Show Side Panel (Option-Command-I), 310 pt wide. On the iPad it
+  sits beside the panes when the window is wider than tall, toggled from the tab strip. Its
+  History is the pane's shell's commands as shell integration reports them ended; Info is the
+  keeper's Info frame. A port's Forward waits for Port Forwarding (phase 3).
 - **History is kept by shell, not by pane**: a command is recorded under its keeper's id, the same
   after a reconnect, on another tab or after a relaunch; a plain shell's under its terminal, for the
   run. It is the device's only (`history.json`, 0600, 30 days, at most 10,000).
@@ -1090,8 +1115,8 @@ sdTermKit's `Snippets` (`SnippetBook.swift`), the app's `SnippetsModel.swift`, `
 - **The user's own `~/.ssh` is read by the core and never written** (ReadSSHFolder): its public
   keys, the agent's (SSH_AUTH_SOCK), and known_hosts, a hashed host shown as hashed. On the iPad and
   iPhone there is none.
-- **The Mac's Hosts tab shows the sidebar's pages** — Hosts, Snippets, Keys, Known Hosts — with the
-  toolbar's search and "+" for the page shown; the iPad's first tab does the same.
+- **The Mac's first tab shows the sidebar's pages** — Hosts, Snippets, Keys, Known Hosts — each
+  with its own search and button, as the iPad's first tab does.
 
 **The app is shown as SpectaShell** (Kennt, 2026-10-23), a name of the Specta family; the rest
 of the decision, and what keeps the name sdTerm, is in AGENTS.md. *Turned down:* renaming the bundle
@@ -1137,6 +1162,19 @@ Settled while building it:
   (`ConnectModel.savedHost`): its commands, tab, system and keys go with it. History groups by the
   saved host's id, under its name now, and matches a command recorded by its place before to the
   host that place goes to; Failed, another kind of filter, stands apart after the hosts.
+- **…and by any address of the same machine, known by its machine id** (Kennt, 2026-10-25: the
+  iPad showed the CalidaLab droplet's shell as "100.64.0.10", its Tailscale address, and the Mac
+  as "CalidaLab"). Connecting reads the host's machine id — `/etc/machine-id`, D-Bus's, or a Mac's
+  `IOPlatformUUID` — with its system, and the app is given a digest of it, never the id
+  (`Opened.host_machine`). A saved host keeps the machine it was seen to be (`SavedHost.machine`,
+  synced), another address the machine it was seen to be on this device (`HostBook.seen`); an
+  address seen to be a saved host's machine, with its user, is that host: its tab, Running card,
+  tile and History go with it. Two saved hosts of one machine leave it to neither. *Turned down:*
+  the host key, which the user proposed first — one machine holds several (ECDSA, Ed25519, RSA) and
+  shows the one the connecting side trusts: the Mac trusted the droplet's Ed25519 key in
+  `~/.ssh/known_hosts` for its public address and its ECDSA key in sdTerm's for the Tailscale one,
+  and the iPad had trusted none for the public address. *Cost:* an address is known as its host
+  only once each has been connected to after this build, on some device for the saved host.
 
 ### 6.1 Windows, tabs and panes
 
@@ -1148,17 +1186,47 @@ pane, any other end keeps it with a line saying why; the layout is saved at ever
 quit. The model is the app's, in Swift, since the platform's windows and tabs hold it; the code of
 `layout.go` is the reference, not copied.
 
-- **The Mac's tabs are the system's window tabs** (Kennt, 2026-10-23), as Terminal's are:
-  Command-T, the tab bar, Merge All Windows, a tab dragged out into a window, Mission Control.
-  sdterm's waiting mark goes in the tab's accessory view (`NSWindowTab.accessoryView`) and a remote
-  host's colour in its attributed title. *Turned down:* a strip of sdTerm's own, which would match
-  the iPad's but would have to rebuild all of that, as iTerm2's does. Windows are AppKit's
-  (`NSWindow`), which give sdTerm the first responder, tabbing and restoration directly. *Why
-  AppKit and not SwiftUI's `WindowGroup`:* SiliconDesk hit SwiftUI saving window frames under a
-  per-build key, and a terminal needs exact control of which view holds the keyboard (sdterm.md
-  §2.4).
+- **The Mac's tabs are the iPad's: one strip of the app's own, in the title bar's row** (Kennt,
+  2026-10-25: "the Mac design is cluttered — tidy it into traditional tabs", beside Termius's one
+  row and the iPad's strip). A window holds its tabs as the iPad's does (`WindowModel`, shared): the
+  sidebar's page first, then a pill per terminal tab with its host's tile, title and marks, then
+  "+", and at the right, while a terminal tab is in front, Split Left and Right, Split Top and
+  Bottom and the ⋯ menu of the pane in use (`PaneMenu`: Rename Tab, Send File to Host, Open Folder
+  in SFTP, Find, Close Pane), then the bell of the notices (§6.5) and the side panel's toggle
+  (`WindowTabStrip`, sized by `TabStripMetrics`: 52 points high on both, the Mac's pills 32 points,
+  the iPad's 36). The splits are one click each, as cmux has them, and not in the ⋯ menu, so each
+  is once; the Mac had no ⋯ menu until Kennt asked for the iPad's (2026-10-25). The tab in front
+  shows its close button, the others theirs under the pointer; the strip's empty space moves the
+  window, and its first click in a window behind acts as well as bringing it forward. The sidebar's
+  toggle is in its header, beside the traffic lights, and first in the strip while the sidebar is
+  closed; the sidebar's edge is drawn, a line of the cards' border colour, since a terminal's colour
+  scheme may be near the sidebar's (Kennt, 2026-10-25: "the two cannot be told apart").
+  Command-T opens a tab, Command-W closes the pane in use (on the page with no tab, the window),
+  Option-Command-W the tab, Shift-Command-W the window, which asks first when it holds a shell;
+  Shift-Command-] and [ go round the strip, the page counting as its first, on the iPad too.
+  Each window is one `NSWindow` (`MacChrome.tabbedWindow`, `MacWindowController`) with a
+  transparent title bar whose title is not drawn but still set, for the Window menu and Mission
+  Control, and an empty unified toolbar: it makes the title bar 52 points high with the traffic
+  lights in its middle, the strip's row (Kennt, 2026-10-25: at the traffic lights' own 32 points
+  the tabs sat too close to the top), and with nothing in it the clicks there reach the strip
+  (`WindowTabsTests`, and a real click on the strip's sidebar toggle). Evidence, from prototypes on
+  macOS 27: the system's tab bar cannot be hidden while a window has two tabs, so it could not give
+  way to a strip; a toolbar item sits on glass and does not fill the row, and the title stayed;
+  moving the traffic lights by hand into a taller row was undone by AppKit at every resize, which
+  lays the title bar out at its own height again. The first prototypes found a strip under a
+  toolbar getting no clicks; that was the scroll edge below, not the toolbar: the sidebar's and
+  content's SwiftUI take no safe area from the title bar (`safeAreaRegions = []`,
+  `MacChrome.split`'s `underTitlebar`), since with it a page's scroll view reached up under the
+  strip and its scroll edge backdrop covered the strip and the sidebar's header (found in the
+  window's view tree). *Given up* with the system's tabs: Merge All Windows and dragging a tab out
+  into a window of its own. *Turned down on 2026-10-23, then taken:* a strip of sdTerm's own "would
+  have to rebuild all of that, as iTerm2's does" — what it rebuilt is the tab model the iPad already
+  had. Windows are AppKit's (`NSWindow`), which give sdTerm the first responder and restoration
+  directly. *Why AppKit and not SwiftUI's `WindowGroup`:* SiliconDesk hit SwiftUI saving window
+  frames under a per-build key, and a terminal needs exact control of which view holds the keyboard
+  (sdterm.md §2.4).
 - **The iPad's windows are scenes**, and since iPadOS has no window tabs, a window shows its own
-  tab strip when it has more than one tab.
+  tab strip, the same as the Mac's.
 - **Panes** are laid out by one SwiftUI split view on both platforms, the terminal views inside it
   as representables, as in SiliconDesk; dividers drag. Each split keeps its children's shares of
   its length, saved with the layout, so a divider dragged stays where it was put across launches —
@@ -1303,13 +1371,24 @@ still runs (§5.4).
 
 **A tab shows what its programs are doing, as cmux and sdterm show it** (Kennt, 2026-10-24: "cmux's
 features are all missing"; `TabMarks.swift`, sdterm's `tabMarks`): an amber dot while a pane of it
-waits, else its progress ("40%", OSC 7501's or OSC 9;4's), and a spinner while a program in it
-works — Claude Code thinking, a run busy with no measure — beside the dot. The marks are on the
-iPad's tabs, the Mac's tab accessory, the iPhone's pane chips and switcher; a Mac window whose pane
+waits, else its progress ("40%", OSC 7501's or OSC 9;4's), and a spinner while a program in it works
+— Claude Code thinking, a run busy with no measure — beside the dot. The marks are on the strip's
+tabs, the iPad's and the Mac's, and the iPhone's pane chips and switcher; a Mac window whose pane
 waits says so in its title ("● GPU Box"), for the Window menu and Mission Control. The app's badge
 is the count of panes waiting — the Dock's on the Mac, the icon's on the iPad and iPhone, and the
-iPhone's Hosts tab. Until then the status reached the app and rang the pane, but a working agent
-and a run's progress showed nowhere.
+iPhone's Hosts tab. Until then the status reached the app and rang the pane, but a working agent and
+a run's progress showed nowhere.
+
+**Notices are under a bell at the top right of every window** (Kennt, 2026-10-25: put them where
+they are seen; `Notices.swift`). The bell is in the tab strip, left of the side panel's toggle, on
+every page and tab, with the count of notices unread, amber while one wants the user now. A notice
+is kept of what Attention would announce for a pane out of view — a program waiting (amber), a run
+or long command finished, one failed, a trigger's match (its own kind, no longer told as a
+program's notification) — and of a connection that ended for good or could not be made. A
+connection that drops and comes back by itself is no notice: after the Mac sleeps every pane on a
+host would have one. Notices of one pane and kind within the burst interval, still unread, are
+one, updated; looking at the pane reads its notices; a notice opens its pane, found by its keeper
+when the pane was reopened since. The last 100 are kept, while the app runs.
 
 ### 6.6 Coming back
 

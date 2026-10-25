@@ -581,6 +581,8 @@ message CoreToApp {
     KeptRemoved kept_removed = 31;
     // How far a FileOp copying between two places is.
     FileOpProgress file_op_progress = 32;
+    // How far a terminal's connection to its host has come, with a line for its log.
+    ConnectProgress connect_progress = 33;
   }
 }
 
@@ -993,6 +995,33 @@ message HostKeyChanged {
   string trusted_fingerprint = 5;
 }
 
+// How far a terminal's connection to its host has come (DESIGN.md §5.2), sent as it goes on: the
+// stage it is in, for the pane to show, and a line saying what happened, for its log. An attempt
+// begins with `first` — the first connecting, and each connecting again — and ends with Opened, or
+// with a last line saying why it failed before open_failed or Lost. A terminal that shares a
+// connection another pane is making is told so, not that connection's steps.
+message ConnectProgress {
+  enum Stage {
+    STAGE_UNSPECIFIED = 0;
+    // Reaching the host: over TCP, through a ProxyCommand, or through the hop before it.
+    STAGE_REACHING = 1;
+    // Checking the host's key, and asking about one never seen.
+    STAGE_HOST_KEY = 2;
+    // Logging in.
+    STAGE_LOGIN = 3;
+    // Starting the shell: in a keeper on the host (put there first when needed), or plainly.
+    STAGE_SHELL = 4;
+  }
+  uint64 terminal_id = 1;
+  Stage stage = 2;
+  // What happened, in the user's words ("Reached 100.64.0.20:22 in 12 ms").
+  string line = 3;
+  // Milliseconds since the attempt began.
+  uint32 elapsed_ms = 4;
+  // The attempt's first line: the log starts a new attempt.
+  bool first = 5;
+}
+
 // A terminal is open on its link — first, and again each time a terminal in a keeper on a host
 // connects again after its link was lost.
 message Opened {
@@ -1016,6 +1045,10 @@ message Opened {
   // "macos", "freebsd"…: /etc/os-release's ID, or a NAS or hypervisor system's own name); empty when
   // it could not be read, and then host_platform says nothing either.
   string host_os = 7;
+  // For a terminal on a host: the machine it is, the same by whatever address reaches it (its public
+  // address, its Tailscale one) — a digest of its /etc/machine-id, or a Mac's hardware UUID, never the
+  // id itself; empty when it could not be read.
+  string host_machine = 8;
 }
 
 // The answer to Start.

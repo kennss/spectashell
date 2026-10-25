@@ -30,9 +30,6 @@ import SwiftUI
 struct PortForwardingView: View {
     let forwards: ForwardsModel
     let connect: ConnectModel
-    var showsHeaderButton = true
-    /// Bumped by the Mac toolbar's "+".
-    var newForwardRequest = 0
     @State private var editing: ForwardEditorItem?
     #if os(iOS)
     /// The forwarded page open in Safari inside the app (InAppSafari).
@@ -44,7 +41,6 @@ struct PortForwardingView: View {
 
     var body: some View {
         content
-        .onChange(of: newForwardRequest) { newForward() }
         .sheet(item: $editing) { item in
             ForwardEditorSheet(connect: connect, forwards: forwards, forward: item.forward, isNew: item.isNew) {
                 editing = nil
@@ -107,11 +103,9 @@ struct PortForwardingView: View {
         HStack(alignment: .center, spacing: 12) {
             PageHeading(title: "Port Forwarding", subtitle: "Ports on your hosts, opened on this device")
             Spacer(minLength: 12)
-            if showsHeaderButton {
-                Button(action: newForward) { Label("New Forward", systemImage: "plus") }
-                    .buttonStyle(.sdPrimary)
-                    .disabled(connect.book.hosts.isEmpty)
-            }
+            Button(action: newForward) { Label("New Forward", systemImage: "plus") }
+                .buttonStyle(.sdPrimary)
+                .disabled(connect.book.hosts.isEmpty)
         }
     }
 

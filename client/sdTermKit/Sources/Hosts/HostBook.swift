@@ -116,20 +116,24 @@ public struct SeenSystem: Codable, Hashable, Sendable {
     public var platform: String
     /// Its operating system ("ubuntu", "synology", "macos"…); empty: the probe did not run.
     public var os: String
+    /// The machine it is, the same by any address (a digest of its machine id, SDCore's); empty: not read.
+    public var machine: String
 
-    public init(system: String, platform: String, os: String = "") {
+    public init(system: String, platform: String, os: String = "", machine: String = "") {
         self.system = system
         self.platform = platform
         self.os = os
+        self.machine = machine
     }
 
-    private enum CodingKeys: String, CodingKey { case system, platform, os }
+    private enum CodingKeys: String, CodingKey { case system, platform, os, machine }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         system = try c.decodeIfPresent(String.self, forKey: .system) ?? ""
         platform = try c.decodeIfPresent(String.self, forKey: .platform) ?? ""
         os = try c.decodeIfPresent(String.self, forKey: .os) ?? ""
+        machine = try c.decodeIfPresent(String.self, forKey: .machine) ?? ""
     }
 
     public var kind: HostKind? { HostKind(system: system, platform: platform) }
@@ -204,6 +208,9 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     public var platform: String
     /// Its operating system as last seen ("ubuntu", "synology", "macos"…), for its logo; empty: not known.
     public var os: String
+    /// The machine it was last seen to be (SeenSystem.machine), so the same machine by another address — its
+    /// Tailscale address — is this host; empty: not known.
+    public var machine: String
     /// The tile's colour the user chose; nil: the kind's.
     public var colour: TileColour?
     /// The group it is in; nil: none.
@@ -213,7 +220,7 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
 
     public init(id: UUID = UUID(), label: String = "", address: String = "", user: String = "", port: Int = 0,
                 jump: String = "", forwardAgent: Bool = false, created: Date = .now, modified: Date = .now,
-                kind: HostKind? = nil, system: String = "", platform: String = "", os: String = "",
+                kind: HostKind? = nil, system: String = "", platform: String = "", os: String = "", machine: String = "",
                 colour: TileColour? = nil, groupID: UUID? = nil, cloud: CloudOrigin? = nil) {
         self.id = id
         self.label = label
@@ -228,13 +235,14 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         self.system = system
         self.platform = platform
         self.os = os
+        self.machine = machine
         self.colour = colour
         self.groupID = groupID
         self.cloud = cloud
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, label, address, user, port, jump, forwardAgent, created, modified, kind, system, platform, os, colour
+        case id, label, address, user, port, jump, forwardAgent, created, modified, kind, system, platform, os, machine, colour
         case groupID, cloud
     }
 
@@ -254,6 +262,7 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         system = try f.decodeIfPresent(String.self, forKey: .system) ?? ""
         platform = try f.decodeIfPresent(String.self, forKey: .platform) ?? ""
         os = try f.decodeIfPresent(String.self, forKey: .os) ?? ""
+        machine = try f.decodeIfPresent(String.self, forKey: .machine) ?? ""
         colour = try f.decodeIfPresent(TileColour.self, forKey: .colour)
         groupID = try f.decodeIfPresent(UUID.self, forKey: .groupID)
         cloud = try f.decodeIfPresent(CloudOrigin.self, forKey: .cloud)
@@ -580,7 +589,9 @@ public struct HostBook: Codable, Equatable, Sendable {
             host.platform = seen.platform
             host.os = seen.os
         }
+        if !seen.machine.isEmpty { host.machine = seen.machine }
         guard host.system != hosts[index].system || host.platform != hosts[index].platform || host.os != hosts[index].os
+            || host.machine != hosts[index].machine
         else { return }
         host.modified = .now
         hosts[index] = host
@@ -595,6 +606,7 @@ public struct HostBook: Codable, Equatable, Sendable {
             now.platform = before.platform
             now.os = before.os
         }
+        if system.machine.isEmpty, let before = seen[host] { now.machine = before.machine }
         guard seen[host] != now else { return false }
         seen[host] = now
         return true

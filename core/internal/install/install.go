@@ -51,6 +51,8 @@ type Keeper struct {
 	Path string
 	// System is "linux-amd64", "darwin-arm64"…
 	System string
+	// Installed says Ensure put it there now; false: it was there already.
+	Installed bool
 }
 
 // plain is what a build's name may hold to reach a command line.
@@ -92,6 +94,7 @@ func Ensure(r Runner, keepers, build string) (Keeper, error) {
 		return Keeper{}, err
 	}
 	removeOld(r, k, build)
+	k.Installed = true
 	return k, nil
 }
 

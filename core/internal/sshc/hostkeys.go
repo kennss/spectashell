@@ -1,6 +1,6 @@
 // hostkeys.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-25
 //
 // Purpose: the host keys this device trusts (Docs/DESIGN.md §5.2), as OpenSSH trusts them: a key
 // never seen is shown to the user (its fingerprint) and saved once trusted; a key other than the
@@ -102,6 +102,7 @@ func (k *KnownHosts) files(hop Hop) []string {
 // callback checks the hop's host key, asking p about one never seen.
 func (k *KnownHosts) callback(ctx context.Context, hop Hop, p Prompter) ssh.HostKeyCallback {
 	return func(_ string, remote net.Addr, key ssh.PublicKey) error {
+		trace(p, StageHostKey, "%s presented its key %s", hop.Label(), keyName(key))
 		k.mu.Lock()
 		files := k.files(hop)
 		k.mu.Unlock()
@@ -114,23 +115,29 @@ func (k *KnownHosts) callback(ctx context.Context, hop Hop, p Prompter) ssh.Host
 			// x/crypto's check takes host:port, and finds "host" lines for port 22 itself.
 			err = check(hop.KnownHostsAddress, remote, key)
 			if err == nil {
+				trace(p, StageHostKey, "It is the key trusted for %s", hop.KnownHostsName)
 				return nil
 			}
 			if !errors.As(err, &keyErr) {
 				return err // revoked, or unreadable
 			}
 			if len(keyErr.Want) > 0 {
+				trace(p, StageHostKey, "It is not the key trusted for %s, %s: refused", hop.KnownHostsName,
+					keyName(keyErr.Want[0].Key))
 				return &HostKeyChangedError{Host: hop.KnownHostsName, Key: key, Trusted: keyErr.Want[0].Key,
 					TrustedFile: keyErr.Want[0].Filename}
 			}
 		}
+		trace(p, StageHostKey, "No key is trusted for %s yet: asking whether to trust this one", hop.KnownHostsName)
 		ok, err := p.TrustHostKey(ctx, hop.Label(), key)
 		if err != nil {
 			return err
 		}
 		if !ok {
+			trace(p, StageHostKey, "The key was not trusted")
 			return ErrCancelled
 		}
+		trace(p, StageHostKey, "Trusted it for %s", hop.KnownHostsName)
 		return k.add(hop.KnownHostsName, key)
 	}
 }

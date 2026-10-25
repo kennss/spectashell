@@ -677,7 +677,7 @@ func (c *Core) attach(id uint64, a attachment) {
 	}
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Opened{Opened: &cpb.Opened{TerminalId: id, KeeperId: keeperID,
 		HostBoot: a.hostBoot, HostSystem: a.host.system, HostHome: a.host.home,
-		HostPlatform: a.host.platform, HostOs: a.host.os}}})
+		HostPlatform: a.host.platform, HostOs: a.host.os, HostMachine: a.host.machine}}})
 	p := termhost.NewPacer(t.host, id, func(f *pb.TerminalFrame) {
 		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Frame{Frame: f}})
 	})

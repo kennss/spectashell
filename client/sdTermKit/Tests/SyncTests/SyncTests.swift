@@ -58,6 +58,9 @@ struct SyncTests {
             // (2026-10-25).
             .host(SavedHost(label: "nas", address: "nas.local", created: day, modified: day, kind: .nas, system: "Linux",
                             platform: "nas", os: "synology", colour: .gray, groupID: UUID())),
+            // With the machine it was seen to be, so another device knows it by another address (2026-10-25).
+            .host(SavedHost(label: "CalidaLab", address: "203.0.113.10", user: "root", created: day, modified: day,
+                            system: "Linux", platform: "cloud", os: "ubuntu", machine: "9dcc4a10669d8125b1b4a8fcfdc683ee")),
             .group(HostGroup(name: "Work", colour: .hue(250), jump: "bastion", created: day, modified: day)),
             .hostKey(TrustedKey(host: "gpu", key: "ssh-ed25519 AAAAB"), trust: KeyTrust(trusted: day, device: "Kennt's iPad")),
             .snippet(Snippet(name: "Watch GPU", text: "watch -n1 \\\n  nvidia-smi", pressReturn: false,

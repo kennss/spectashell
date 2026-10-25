@@ -9,9 +9,9 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-25
 //
-//  At launch the windows saved last time come back from the shells still in their keepers (TerminalWindows.restore).
+//  At launch the windows saved last time come back from the shells still in their keepers (MacWindows.restore).
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
-//  shells up (TerminalWindowController.windowWillClose); the layout is saved before the core stops.
+//  shells up (MacWindowController.windowWillClose); the layout is saved before the core stops.
 //
 //  Connections are checked (TerminalSession.checkConnections) when the app becomes active, the Mac wakes and the network
 //  path changes, so a dead one is found in seconds and its shells in keepers come back (DESIGN.md §5.4).
@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private let session = TerminalSession()
     private let settings = TerminalSettingsStore()
-    private lazy var windows = TerminalWindows(session: session, settings: settings, context: context)
+    private lazy var windows = MacWindows(session: session, settings: settings, context: context)
     private lazy var running = RunningShells(session: session, connect: connectModel)
     private lazy var history = CommandHistory(url: AppFolders.support.appendingPathComponent("history.json"))
     private lazy var keyRecords = KeyRecords(url: AppFolders.support.appendingPathComponent("key-records.json"))
@@ -92,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         attention.show = { [unowned self] in windows.show($0) }
         attention.handles = { [unowned self] in windows.allHandles }
         attention.commandNotice = { [unowned self] in settings.commandNotice }
+        attention.placeOf = { [unowned self] in windows.hostName(of: $0) }
         session.attention = attention
         windows.attention = attention
         attention.followBadge()
@@ -240,8 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    /// New Connection: the hosts to connect to, and a field for any other; the shell opens in a new tab.
-    /// New Connection (⇧⌘K): the Hosts tab, beside the window in front.
+    /// New Connection (⇧⌘K): Hosts, in the window in front.
     @objc func newConnection(_ sender: Any?) {
         windows.show(.hosts, besides: NSApp.keyWindow)
     }

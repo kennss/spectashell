@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  The menu bar holds the keys, not the views (TerminalKit's TerminalActions.swift): a key equivalent is answered by
 //  the menu first, so every shortcut lives here. Shell's keys are sdterm's (sdterm.md §2.3): Command-W closes the pane
@@ -72,14 +72,14 @@ enum MainMenu {
         menu.addItem(item("New Window", #selector(AppDelegate.newWindow(_:)), "n"))
         menu.addItem(item("New Tab", #selector(NSResponder.newWindowForTab(_:)), "t"))
         menu.addItem(item("New Connection…", #selector(AppDelegate.newConnection(_:)), "k", [.command, .shift]))
-        menu.addItem(item("Split Left and Right", #selector(TerminalWindowController.splitLeftAndRight(_:)), "d"))
-        menu.addItem(item("Split Top and Bottom", #selector(TerminalWindowController.splitTopAndBottom(_:)), "d",
+        menu.addItem(item("Split Left and Right", #selector(MacWindowController.splitLeftAndRight(_:)), "d"))
+        menu.addItem(item("Split Top and Bottom", #selector(MacWindowController.splitTopAndBottom(_:)), "d",
                           [.command, .shift]))
-        menu.addItem(item("Rename Tab…", #selector(TerminalWindowController.renameTab(_:)), "r", [.command, .shift]))
+        menu.addItem(item("Rename Tab…", #selector(MacWindowController.renameTab(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())
-        menu.addItem(item("Close Pane", #selector(TerminalWindowController.closePaneInUse(_:)), "w"))
-        menu.addItem(item("Close Tab", #selector(NSWindow.performClose(_:)), "w", [.command, .option]))
-        menu.addItem(item("Close Window", #selector(TerminalWindowController.closeWindowGroup(_:)), "w",
+        menu.addItem(item("Close Pane", #selector(MacWindowController.closePaneInUse(_:)), "w"))
+        menu.addItem(item("Close Tab", #selector(MacWindowController.closeTabInFront(_:)), "w", [.command, .option]))
+        menu.addItem(item("Close Window", #selector(MacWindowController.closeWindowGroup(_:)), "w",
                           [.command, .shift]))
         return menu
     }
@@ -124,8 +124,9 @@ enum MainMenu {
         menu.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
         menu.addItem(item("Zoom", #selector(NSWindow.performZoom(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Select Previous Tab", #selector(NSWindow.selectPreviousTab(_:)), "[", [.command, .shift]))
-        menu.addItem(item("Select Next Tab", #selector(NSWindow.selectNextTab(_:)), "]", [.command, .shift]))
+        // The window's own tabs (MacWindowController), not the system's.
+        menu.addItem(item("Select Previous Tab", #selector(MacWindowController.showPreviousTab(_:)), "[", [.command, .shift]))
+        menu.addItem(item("Select Next Tab", #selector(MacWindowController.showNextTab(_:)), "]", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))))
         return menu

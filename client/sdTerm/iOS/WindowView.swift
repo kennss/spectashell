@@ -1,8 +1,8 @@
 //
 //  @file        WindowView.swift
 //  @description An iPad window, and the iPhone's through PhoneWindow (Docs/DESIGN.md §6.1, §6.4; design README §1, §3, ROUND3.md §1.4, §3): the sidebar, the
-//               tab strip — the sidebar's page first (Hosts or Snippets), always there, then the terminal tabs with
-//               their host's tile and status dot — and the tab in front: that page, or the tab's panes with the
+//               tab strip (WindowTabStrip, the Mac's too) — the sidebar's page first (Hosts or Snippets), always there,
+//               then the terminal tabs with their host's tile and status dot — and the tab in front: that page, or the tab's panes with the
 //               right-hand panel beside them in landscape; the terminal's ⋯ menu; the key row's snippets; and sdTerm's
 //               dialogs for what connections ask, keeping shells on a host, Rename Tab and a changed host key.
 //  @author      Kennt Kim
@@ -190,10 +190,11 @@ private struct WindowContent: View {
 
     private var detail: some View {
         VStack(spacing: 0) {
-            TabStrip(model: model, app: app, sidebarHidden: columns == .detailOnly,
-                     toggleSidebar: { setSidebar(open: columns == .detailOnly) },
-                     showsPanelToggle: showsPanel,
-                     rename: rename, newTab: newTab, menu: { terminalMenu })
+            WindowTabStrip(model: model, metrics: .pad, sidebarHidden: columns == .detailOnly,
+                           toggleSidebar: { setSidebar(open: columns == .detailOnly) },
+                           showsPanelToggle: showsPanel, panelOpen: model.panelOpen,
+                           togglePanel: { model.panelOpen.toggle() },
+                           rename: rename, newTab: newTab, attention: app.attention, menu: { terminalMenu })
             if model.hostsInFront {
                 switch model.page {
                 case .snippets:
@@ -274,7 +275,7 @@ private struct WindowContent: View {
     /// A terminal of a tab, wired to the window: the iPad's split view and the iPhone's single pane draw the same.
     private func pane(_ handle: TerminalHandle, of tab: WindowTab) -> PaneContent {
         let id = handle.id
-        return PaneContent(handle: handle, session: app.session, find: tab.find,
+        return PaneContent(handle: handle, session: app.session, find: tab.find, look: model.look(of: handle),
                            focusRequest: tab.tab.focusRequests[.terminal(id)] ?? 0,
                            focusChanged: { took in if took { model.paneTookKeyboard(.terminal(id), in: tab) } },
                            takeBack: { model.takeBack(id) },
@@ -286,29 +287,11 @@ private struct WindowContent: View {
                            snippetMenu: { snippetMenu(for: handle) })
     }
 
-    /// The terminal's ⋯ menu (ROUND3.md §1.4).
-    @ViewBuilder private var terminalMenu: some View {
-        if let tab = model.currentTab {
-            Button("Rename Tab…", systemImage: "pencil") { rename(tab) }
-            Button("Send File to Host…", systemImage: "doc") { send { pickingFiles = true } }.disabled(!canSend)
-            Button("Send Photo to Host…", systemImage: "photo") { send { pickingPhotos = true } }.disabled(!canSend)
-            Divider()
-            if !usesPhoneLayout {
-                Button("Split Left and Right", systemImage: "rectangle.split.2x1") { model.split(along: .horizontal) }
-                    .disabled(model.focused?.destination == nil)
-                Button("Split Top and Bottom", systemImage: "rectangle.split.1x2") { model.split(along: .vertical) }
-                    .disabled(model.focused?.destination == nil)
-            }
-            Button("Open Folder in SFTP", systemImage: "arrow.up.arrow.down") {
-                if let handle = model.focused { model.openFolder(of: handle) }
-            }
-            .disabled(model.focused?.destination == nil)
-            Button("Find…", systemImage: "magnifyingglass") {
-                UIApplication.shared.sendAction(TerminalAction.find.selector, to: nil, from: nil, for: nil)
-            }
-            Divider()
-            Button("Close Pane", systemImage: "xmark", role: .destructive) { model.closePaneInUse() }
-        }
+    /// The ⋯ menu of the pane in use (PaneMenu; ROUND3.md §1.4).
+    private var terminalMenu: some View {
+        PaneMenu(model: model, rename: rename, sendFile: { send { pickingFiles = true } },
+                 sendPhoto: { send { pickingPhotos = true } },
+                 find: { UIApplication.shared.sendAction(TerminalAction.find.selector, to: nil, from: nil, for: nil) })
     }
 
     /// A port a pane's program listens on, opened here and the Port Forwarding page shown (ROUND3.md §5).
@@ -416,112 +399,11 @@ private struct WindowContent: View {
     }
 
     /// Whether the pane in use is a running shell on a host, which files can be sent to.
-    private var canSend: Bool {
-        guard let handle = model.focused, handle.isRemote else { return false }
-        return handle.state == .running
-    }
-
     /// Opens a picker for the pane in use.
     private func send(_ pick: () -> Void) {
         sendTarget = model.focused
         pick()
     }
-}
-
-/// The tab strip (README §1): the sidebar toggle when the sidebar is hidden, the sidebar's page (Hosts or Snippets),
-/// then a pill per terminal tab — its host's tile, its title, its status dot — then "+", and at the right the terminal's
-/// ⋯ menu and, in landscape, the right-hand panel's toggle (tint while open).
-private struct TabStrip<Menu: View>: View {
-    @Bindable var model: WindowModel
-    let app: AppModel
-    let sidebarHidden: Bool
-    let toggleSidebar: () -> Void
-    let showsPanelToggle: Bool
-    let rename: (WindowTab) -> Void
-    let newTab: () -> Void
-    @ViewBuilder var menu: () -> Menu
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if sidebarHidden {
-                Button(action: toggleSidebar) {
-                    Image(systemName: "sidebar.left").font(.system(size: 17)).foregroundStyle(SD.tint)
-                        .frame(width: 38, height: 34)
-                }
-                .buttonStyle(.plain)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    // A page's name is short and fixed ("Port Forwarding"): it takes its own width, on one line.
-                    pill(selected: model.hostsInFront, maxWidth: nil) {
-                        Image(systemName: model.page.symbol).font(.system(size: 12)).foregroundStyle(SD.sub)
-                        Text(model.page.title).lineLimit(1)
-                    }
-                    .onTapGesture { model.showsHosts = true }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityIdentifier("tab.page")
-                    ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
-                        pill(selected: !model.hostsInFront && index == model.selected, maxWidth: 210) {
-                            HostTile(look: model.tile(of: tab), size: 18, radius: 5)
-                            Text(model.title(of: tab)).lineLimit(1)
-                            TabMarkView(marks: model.marks(of: tab))
-                        }
-                        .onTapGesture { model.selectTab(index) }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityIdentifier("tab.\(index)")
-                        .contextMenu {
-                            Button("Rename Tab…", systemImage: "pencil") { rename(tab) }
-                            Button("Close Tab", systemImage: "xmark", role: .destructive) { model.closeTab(at: index) }
-                            if model.tabs.count > 1 {
-                                Button("Close Other Tabs", role: .destructive) {
-                                    for other in model.tabs.indices.reversed() where other != index { model.closeTab(at: other) }
-                                }
-                            }
-                        }
-                    }
-                    Button(action: newTab) {
-                        Image(systemName: "plus").font(.system(size: 15, weight: .medium)).foregroundStyle(SD.sub)
-                            .frame(width: 34, height: 34)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            if !model.hostsInFront {
-                SwiftUI.Menu { menu() } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(SD.sub)
-                        .frame(width: 38, height: 34)
-                }
-                if showsPanelToggle {
-                    Button { model.panelOpen.toggle() } label: {
-                        Image(systemName: "sidebar.right").font(.system(size: 17))
-                            .foregroundStyle(model.panelOpen ? SD.tint : SD.sub)
-                            .frame(width: 38, height: 34)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(model.panelOpen ? "Hide Side Panel" : "Show Side Panel")
-                    .accessibilityIdentifier("tab.panel")
-                }
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 52)
-        .background(SD.win)
-        .overlay(alignment: .bottom) { Rectangle().fill(SD.sep).frame(height: 1) }
-    }
-
-    private func pill(selected: Bool, maxWidth: CGFloat?, @ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 7) { content() }
-            .font(.system(size: 14))
-            .foregroundStyle(selected ? SD.text : SD.sub)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: maxWidth, minHeight: 36)
-            .fixedSize(horizontal: true, vertical: false)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? SD.sel : .clear))
-            .contentShape(Rectangle())
-    }
-
 }
 
 extension Notification.Name {

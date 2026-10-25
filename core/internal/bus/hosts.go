@@ -31,6 +31,10 @@
 //   rebuilds its screen; a keeper found gone ends the trying.
 // - A terminal closed while its link is lost has its keeper hung up once the host can be reached
 //   without asking anything (hangUpLater); otherwise it runs on there, to be found by a list.
+// - Each attempt at connecting a terminal — the first and each one again — is told to the app as it
+//   goes (ConnectProgress, through its asker): the connection's steps (sshc's trace), then the
+//   keeper's — put on the host, started or found, attached — or the shell opened, and a last line
+//   saying why it failed. A terminal sharing a connection another pane made says so instead.
 
 //go:build unix
 
@@ -38,6 +42,8 @@ package bus
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -129,6 +135,7 @@ func (c *Core) onOpenHost(o *cpb.OpenHost) {
 func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *cpb.Start, open *pb.TerminalOpen,
 	d *cpb.Destination, hostBoot string) {
 	defer conn.cancel()
+	asker := newAsker(c, id)
 	finish := func(err error) {
 		c.mu.Lock()
 		delete(c.connecting, id)
@@ -139,6 +146,7 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 		case closed:
 			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Closed{Closed: &pb.TerminalClosed{TerminalId: id}}})
 		default:
+			asker.failed(err)
 			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_OpenFailed{OpenFailed: openFailure(err)}})
 		}
 		c.post(func() { c.opened(id) })
@@ -158,15 +166,20 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 		finish(err)
 		return
 	}
-	asker := &asker{c: c, terminal: id}
 	dialer := c.dialer(start)
+	dialed := false
 	client, release, err := c.pool.Get(ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
+		dialed = true
 		client, err := dialer.Dial(ctx, hops, asker)
 		if err == nil {
 			c.offerDeviceKey(ctx, asker, client, start)
 		}
 		return client, err
 	})
+	if err == nil && !dialed {
+		asker.progress(cpb.ConnectProgress_STAGE_LOGIN, "Using the connection to "+hops[len(hops)-1].Label()+
+			" another pane opened")
+	}
 	if err != nil {
 		var changed *sshc.HostKeyChangedError
 		if errors.As(err, &changed) {
@@ -179,7 +192,7 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 	}
 	if d.GetKeeper() {
 		rm := c.newRemote(id, d, open, start, triggers)
-		a, err := c.openKeeper(ctx, id, client, release, rm, open.GetAdopt(), hostBoot)
+		a, err := c.openKeeper(ctx, id, client, release, rm, open.GetAdopt(), hostBoot, asker)
 		if err != nil {
 			c.forgetRemote(id, rm)
 			finish(err)
@@ -193,6 +206,7 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 	if cols <= 0 || rows <= 0 {
 		cols, rows = 80, 24
 	}
+	asker.shell("Opening a shell")
 	shell, err := sshc.OpenShell(client, release, sshc.ShellOptions{Columns: cols, Rows: rows,
 		Env: remoteEnv(start), ForwardAgent: hops[len(hops)-1].ForwardAgent})
 	if err != nil {
@@ -204,6 +218,7 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 		finish(ctx.Err())
 		return
 	}
+	asker.shell("The shell is open")
 	c.attach(id, attachment{link: shell, info: termhost.LinkInfo{Columns: cols, Rows: rows}, triggers: triggers,
 		host: c.hostFactsOf(client)})
 	finish(nil)
@@ -245,14 +260,15 @@ func (c *Core) forgetRemote(id uint64, rm *remote) {
 // openKeeper attaches to keeper adopt on client's host — or to a new one for rm's terminal when
 // adopt is empty — installing the keeper there first when needed. release lets go of client.
 func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, release func(), rm *remote,
-	adopt, hostBoot string) (attachment, error) {
-	hk := c.hostKeeper(client, rm.start)
+	adopt, hostBoot string, a *asker) (attachment, error) {
+	hk := c.hostKeeper(client, rm.start, a)
 	if hk.err != nil {
 		release()
 		return attachment{}, hk.err
 	}
 	keeperID := adopt
 	if adopt != "" {
+		a.shell("Finding this shell's keeper %s on the host", shortKeeper(adopt))
 		listed, err := hostkeeper.List(client, hk.build)
 		if err != nil {
 			release()
@@ -260,6 +276,7 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		}
 		if !listedKeeper(listed, adopt) {
 			release()
+			a.shell("The keeper is no longer on the host")
 			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_KeeperGone{KeeperGone: &cpb.KeeperGone{TerminalId: id,
 				HostRestarted: hostBoot != "" && listed.Boot != hostBoot}}})
 			return attachment{}, errKeeperGone
@@ -272,20 +289,28 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 			Meta: keeper.Meta{Owner: rm.start.GetAppName(), Persist: true, RestorationID: open.GetRestorationId()}}
 		delete(req.Env, "TERM_PROGRAM") // the keeper sets it from TermProgram
 		delete(req.Env, "COLORTERM")
+		if dir := open.GetWorkingDirectory(); dir != "" {
+			a.shell("Starting a shell in a new keeper, in %s", dir)
+		} else {
+			a.shell("Starting a shell in a new keeper")
+		}
 		var err error
 		if keeperID, err = hostkeeper.Start(client, hk.build, req); err != nil {
 			release()
 			return attachment{}, err
 		}
+		a.shell("Started keeper %s", shortKeeper(keeperID))
 	}
 	if ctx.Err() != nil {
 		release()
 		return attachment{}, ctx.Err()
 	}
+	a.shell("Attaching to keeper %s", shortKeeper(keeperID))
 	conn, err := hostkeeper.Attach(client, hk.build, keeperID, release)
 	if err != nil {
 		return attachment{}, err
 	}
+	a.shell("Attached: the shell is open")
 	rm.keeperID, rm.hostBoot = keeperID, hk.boot
 	c.mu.Lock()
 	triggers := rm.triggers // onTriggers changes them under c.mu
@@ -293,6 +318,14 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 	return attachment{keeperID: keeperID, hostBoot: hk.boot, link: conn, info: termhost.KeeperInfo(conn),
 		host:     c.hostFactsOf(client),
 		triggers: triggers, restorationID: rm.open.GetRestorationId(), remote: rm}, nil
+}
+
+// shortKeeper is a keeper's id as the log shows it: its first eight characters.
+func shortKeeper(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
 }
 
 func listedKeeper(listed hostkeeper.ListAnswer, id string) bool {
@@ -305,7 +338,7 @@ func listedKeeper(listed hostkeeper.ListAnswer, id string) bool {
 }
 
 // hostKeeper is client's keeper: installed the first time it is asked for, with the host's boot.
-func (c *Core) hostKeeper(client *sshc.Client, start *cpb.Start) *hostKeeper {
+func (c *Core) hostKeeper(client *sshc.Client, start *cpb.Start, a *asker) *hostKeeper {
 	c.mu.Lock()
 	hk := c.hostKeepers[client]
 	if hk == nil {
@@ -324,8 +357,13 @@ func (c *Core) hostKeeper(client *sshc.Client, start *cpb.Start) *hostKeeper {
 			hk.err = errors.New("this app carries no keeper for hosts")
 			return
 		}
-		if _, hk.err = install.Ensure(client, start.GetHostKeepers(), start.GetBuild()); hk.err != nil {
+		a.shell("Looking for sdterm-keeper %s on the host", start.GetBuild())
+		var k install.Keeper
+		if k, hk.err = install.Ensure(client, start.GetHostKeepers(), start.GetBuild()); hk.err != nil {
 			return
+		}
+		if k.Installed {
+			a.shell("Put sdterm-keeper %s (%s) on the host", start.GetBuild(), k.System)
 		}
 		hk.build = start.GetBuild()
 		listed, err := hostkeeper.List(client, hk.build)
@@ -385,16 +423,24 @@ func (c *Core) reattach(id uint64, rm *remote) error {
 	if err != nil {
 		return err
 	}
-	asker := &asker{c: c, terminal: id}
+	asker := newAsker(c, id)
 	dialer := c.dialer(start)
+	dialed := false
 	client, release, err := c.pool.Get(rm.ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
+		dialed = true
 		return dialer.Dial(ctx, hops, asker)
 	})
 	if err != nil {
+		asker.failed(err)
 		return err
 	}
-	a, err := c.openKeeper(rm.ctx, id, client, release, rm, rm.keeperID, rm.hostBoot)
+	if !dialed {
+		asker.progress(cpb.ConnectProgress_STAGE_LOGIN, "Using the connection to "+hops[len(hops)-1].Label()+
+			" another pane opened")
+	}
+	a, err := c.openKeeper(rm.ctx, id, client, release, rm, rm.keeperID, rm.hostBoot, asker)
 	if err != nil {
+		asker.failed(err)
 		return err
 	}
 	rm.lost.Store(false)
@@ -467,7 +513,7 @@ func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
 		answer.Error = openFailure(err)
 		return
 	}
-	hk := c.hostKeeper(client, start)
+	hk := c.hostKeeper(client, start, nil)
 	if hk.err != nil {
 		release()
 		answer.Error = hk.err.Error()
@@ -520,7 +566,7 @@ func (c *Core) hangUpLater(rm *remote) {
 	if err != nil {
 		return
 	}
-	hk := c.hostKeeper(client, start)
+	hk := c.hostKeeper(client, start, nil)
 	if hk.err != nil {
 		release()
 		return
@@ -593,7 +639,7 @@ func (c *Core) onListKept(l *cpb.ListKept) {
 		return
 	}
 	defer release()
-	hk := c.hostKeeper(client, start)
+	hk := c.hostKeeper(client, start, nil)
 	if hk.err != nil {
 		answer.Error = hk.err.Error()
 		return
@@ -976,10 +1022,71 @@ func (c *Core) onAnswer(a *cpb.Answer) {
 	}
 }
 
-// asker asks the app what one terminal's connection needs (sshc.Prompter).
+// asker asks the app what one terminal's connection needs (sshc.Prompter), and tells it how the
+// connection goes (sshc.Tracer, ConnectProgress) — for a terminal; an asker of no terminal (a list,
+// removing a keeper) tells nothing.
 type asker struct {
 	c        *Core
 	terminal uint64
+
+	mu    sync.Mutex
+	began time.Time
+	stage cpb.ConnectProgress_Stage
+	sent  bool
+}
+
+// newAsker is the asker of one attempt at connecting terminal id: its log begins now.
+func newAsker(c *Core, id uint64) *asker {
+	return &asker{c: c, terminal: id, began: time.Now()}
+}
+
+// Trace tells the app a line of the connection (sshc.Tracer).
+func (a *asker) Trace(stage sshc.Stage, line string) {
+	switch stage {
+	case sshc.StageReaching:
+		a.progress(cpb.ConnectProgress_STAGE_REACHING, line)
+	case sshc.StageHostKey:
+		a.progress(cpb.ConnectProgress_STAGE_HOST_KEY, line)
+	case sshc.StageLogin:
+		a.progress(cpb.ConnectProgress_STAGE_LOGIN, line)
+	default:
+		a.progress(cpb.ConnectProgress_STAGE_UNSPECIFIED, line)
+	}
+}
+
+// progress tells the app a line of the attempt, in stage; STAGE_UNSPECIFIED keeps the stage it is in.
+func (a *asker) progress(stage cpb.ConnectProgress_Stage, line string) {
+	if a == nil || a.terminal == 0 {
+		return
+	}
+	a.mu.Lock()
+	if stage == cpb.ConnectProgress_STAGE_UNSPECIFIED {
+		stage = a.stage
+	}
+	if stage == cpb.ConnectProgress_STAGE_UNSPECIFIED {
+		stage = cpb.ConnectProgress_STAGE_REACHING
+	}
+	a.stage = stage
+	first := !a.sent
+	a.sent = true
+	elapsed := time.Since(a.began).Milliseconds()
+	a.mu.Unlock()
+	a.c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_ConnectProgress{ConnectProgress: &cpb.ConnectProgress{
+		TerminalId: a.terminal, Stage: stage, Line: line, ElapsedMs: uint32(min(elapsed, 1<<31)), First: first}}})
+}
+
+// shell tells the app a line of starting the shell (STAGE_SHELL).
+func (a *asker) shell(format string, args ...any) {
+	a.progress(cpb.ConnectProgress_STAGE_SHELL, fmt.Sprintf(format, args...))
+}
+
+// failed tells the app the attempt's last line: why it failed. A connecting stopped by the user
+// (the pane closed, Cancel) says nothing more.
+func (a *asker) failed(err error) {
+	if errors.Is(err, context.Canceled) {
+		return
+	}
+	a.progress(cpb.ConnectProgress_STAGE_UNSPECIFIED, "Could not connect: "+openFailure(err))
 }
 
 // ask sends q and waits for its answer; when ctx ends first, the question is withdrawn.
@@ -1045,8 +1152,20 @@ type hostFactsRead struct {
 type hostFacts struct {
 	// name is `uname -n`; system is `uname -s` ("Linux", "Darwin"); home is the login's $HOME;
 	// platform is the kind of machine beyond its system (platformProbe), "" when none is recognised;
-	// os is its operating system ("ubuntu", "synology", "macos"…), "" when the probe did not run.
-	name, system, home, platform, os string
+	// os is its operating system ("ubuntu", "synology", "macos"…), "" when the probe did not run;
+	// machine is a digest of its machine id (machineDigest), "" when it has none the probe could read.
+	name, system, home, platform, os, machine string
+}
+
+// machineDigest names a machine by its id (/etc/machine-id, a Mac's IOPlatformUUID) without giving
+// the id away, as machine-id(5) asks of an app: a hash of it under sdTerm's own prefix.
+func machineDigest(id string) string {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("sdTerm machine " + id))
+	return hex.EncodeToString(sum[:16])
 }
 
 // platformProbe prints two lines: which of the app's host kinds the host is beyond its system, by
@@ -1055,7 +1174,9 @@ type hostFacts struct {
 // empty line; then its operating system, for its logo in the app: a NAS or hypervisor system by its
 // own files, else /etc/os-release's ID ("ubuntu", "debian"…), "linux" without one, "macos", or
 // `uname -s` lowercased ("freebsd"). The second line is never empty, so a missing one says the
-// probe did not run. It runs in sh (sh -c '…', no single quote inside), whatever the login's
+// probe did not run. A third line is the machine's id — /etc/machine-id, D-Bus's, or a Mac's
+// IOPlatformUUID, by its full path, as a login's PATH may leave /usr/sbin out — empty when it has
+// none, so one machine reached by two addresses is seen as one (2026-10-25). It runs in sh (sh -c '…', no single quote inside), whatever the login's
 // shell, and ends with printf, so it succeeds when nothing matches. The first line's words are
 // HostKind's raw values in the app. Found 2026-10-24: a Synology NAS said only "Linux", and its
 // tile said L.
@@ -1081,7 +1202,11 @@ elif [ -f /etc/os-release ]; then o=$(sed -n "s/^ID=//p" /etc/os-release | tr -d
 elif [ "$s" = Linux ]; then o=linux
 else o=$(printf "%s" "$s" | tr "[:upper:]" "[:lower:]")
 fi
-printf "%s\n%s\n" "$p" "${o:-linux}"'`
+m=$(cat /etc/machine-id 2>/dev/null || cat /var/lib/dbus/machine-id 2>/dev/null)
+if [ -z "$m" ] && [ "$s" = Darwin ]; then
+  m=$(/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | sed -n "s/.*\"IOPlatformUUID\" = \"\(.*\)\"/\1/p")
+fi
+printf "%s\n%s\n%s\n" "$p" "${o:-linux}" "$m"'`
 
 // hostFactsOf is what client's host says of itself, read once per connection. Its name (`uname -n`,
 // which is what the shells' integration reports in OSC 7: bash's $HOSTNAME, zsh's $HOST, fish's
@@ -1131,8 +1256,11 @@ func (c *Core) hostFactsOf(client *sshc.Client) hostFacts {
 		if p, err := client.NewSession(); err == nil {
 			defer p.Close()
 			if out, err := p.Output(platformProbe); err == nil {
-				if lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n"); len(lines) == 2 {
+				if lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n"); len(lines) == 2 || len(lines) == 3 {
 					hn.facts.platform, hn.facts.os = strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1])
+					if len(lines) == 3 {
+						hn.facts.machine = machineDigest(lines[2])
+					}
 				}
 			}
 		}

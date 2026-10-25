@@ -155,3 +155,28 @@ struct PhoneWindow<Menu: View>: View {
         }
     }
 }
+
+/// The iPhone's tab bar (design README §6, ROUND3.md §9): Hosts (Running is its section), SFTP (the file manager),
+/// Snippets, and Settings, whose Connections section holds Keys, Known Hosts, Port Forwarding and History.
+enum PhoneTab: Hashable {
+    case hosts, files, snippets, settings
+
+    /// The tab that shows a sidebar page.
+    init(_ destination: SidebarDestination) {
+        switch destination {
+        case .hosts, .running: self = .hosts
+        case .files: self = .files
+        case .snippets: self = .snippets
+        case .forwarding, .keys, .knownHosts, .history: self = .settings
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .hosts: "Hosts"
+        case .files: "SFTP"
+        case .snippets: "Snippets"
+        case .settings: "Settings"
+        }
+    }
+}

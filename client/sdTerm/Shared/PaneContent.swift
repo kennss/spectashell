@@ -3,7 +3,8 @@
 //  @description What a window shows for one terminal: the engine's pane (TerminalKit's TerminalPaneView), wired to the
 //               session, and under it, once the terminal ended, a line saying why — with Take Back for a shell another
 //               device took over, Reconnect for a shell on a host, and Forget Old Key for a host whose key changed
-//               (sdterm.md §1, Docs/DESIGN.md §5.2, §5.3).
+//               (sdterm.md §1, Docs/DESIGN.md §5.2, §5.3); while a shell on a host first connects, how far it has
+//               come (ConnectingView), and its connection's log on Show Logs.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -33,6 +34,8 @@ struct PaneContent: View {
     let handle: TerminalHandle
     let session: TerminalSession
     let find: TerminalFind
+    /// The pane's host tile, for the view shown while it connects.
+    var look: TileLook = .glyph("?", .gray)
     /// Each new value makes the pane take the keyboard once (TerminalPaneView.focusRequest).
     var focusRequest = 1
     /// The pane took the keyboard (true) or gave it up.
@@ -56,6 +59,8 @@ struct PaneContent: View {
     var openSnippets: (@MainActor () -> Void)?
     /// A host's file downloaded to be shown.
     @State private var preview: URL?
+    /// The connection's log is shown (ConnectLog.swift).
+    @State private var showsLog = false
 
     var body: some View {
         let host = hostName.isEmpty ? handle.hostLabel : hostName
@@ -75,15 +80,22 @@ struct PaneContent: View {
                         Rectangle().fill(SD.termBg.opacity(state.dim)).allowsHitTesting(state.dim >= 1)
                     }
                 }
-            if let state {
+                // A shell on a host connecting shows how far it has come, over the hidden screen.
+                .overlay {
+                    if connecting {
+                        ConnectingView(handle: handle, hostName: host, look: look) { showsLog = true }
+                    }
+                }
+            if let state, !connecting {
                 StateLine(state: state) { action in
                     switch action {
                     case .takeBack, .reconnect: takeBack()
                     case .reopen: reopen()
                     case .forgetKey: forgetHostKey()
+                    case .showLog: showsLog = true
                     }
                 }
-            } else {
+            } else if !connecting {
                 if !handle.transfers.isEmpty { TransfersLine(handle: handle, session: session) }
                 if let slip = handle.typedInKorean { koreanLine(slip) }
                 if store.showStatusLine && !handle.summary.isEmpty {
@@ -93,7 +105,14 @@ struct PaneContent: View {
             }
         }
         .quickLookPreview($preview)
+        .sheet(isPresented: $showsLog) {
+            ConnectLogView(handle: handle, hostName: host) { showsLog = false }
+        }
     }
+
+    /// The pane's shell is on a host and connecting for the first time (connecting again keeps the last screen, under
+    /// its state line).
+    private var connecting: Bool { handle.isRemote && handle.state == .opening }
 
     /// "ㅣㄴ was typed with the Korean input on. Run ls?" with Run and ×.
     private func koreanLine(_ slip: (typed: String, meant: String)) -> some View {
@@ -213,9 +232,11 @@ struct PaneContent: View {
     }
 
     /// Where the pane runs, for its status line: "keeper on gpu-box", "gpu-box", "this Mac".
+    /// Where the shell runs, and for a shell on a host whether it outlives its connection: "keeper on GPU Box", or
+    /// "plain SSH on MacbookPro · ends with the connection" (Kennt, 2026-10-25: a gray dot alone did not say it).
     private func place(_ host: String) -> String {
         guard handle.isRemote else { return "this Mac" }
-        return handle.keeperID.isEmpty ? host : "keeper on \(host)"
+        return handle.keeperID.isEmpty ? "plain SSH on \(host) · ends with the connection" : "keeper on \(host)"
     }
 
     private func open(_ url: URL) {

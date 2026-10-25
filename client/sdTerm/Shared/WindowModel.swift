@@ -1,23 +1,29 @@
 //
 //  @file        WindowModel.swift
-//  @description One iPad or iPhone window (a scene): its tabs, each a tree of panes, the tab in front, the page shown
-//               (the sidebar's on the iPad; on the iPhone its tab bar's, and the page pushed in Settings), and what the
-//               window's commands do — a new tab or split on the host of the pane in use, closing a pane or a tab,
-//               taking a shell back, reconnecting, reopening after a host restarted (Docs/DESIGN.md §6.1, §6.4).
+//  @description One window of the app — a Mac window, an iPad or iPhone scene: its tabs, each a tree of panes, the tab
+//               in front, the page shown (the sidebar's; on the iPhone its tab bar's, and the page pushed in Settings),
+//               and what the window's commands do — a new tab or split on the host of the pane in use (on the Mac,
+//               in its folder for a local shell), closing a pane or a tab, taking a shell back, reconnecting,
+//               reopening after a host restarted (Docs/DESIGN.md §6.1, §6.4).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-25
 //
-//  The rules are the Mac's (TerminalWindowController), on a window of the app's own since iPadOS has no window tabs: a
-//  split goes beside the pane in use and opens on its host, over the same connection; the pane that closes gives the
-//  keyboard to the one before it; a tab closes with its last pane; a shell that exits with 0 closes its pane.
+//  The Mac and the iPad share it (Kennt, 2026-10-25: the Mac's tabs as the iPad's, in a strip of the app's own): a
+//  split goes beside the pane in use and opens on its host, over the same connection, or for a local shell on the Mac
+//  in its folder; the pane that closes gives the keyboard to the one before it; a tab closes with its last pane; a
+//  shell that exits with 0 closes its pane. What it needs of the app is `WindowServices`: the iPad's AppModel, the
+//  Mac's MacWindows.
 //
 //  A pane may be a page beside a shell (DESIGN.md §6.1.1): a link to a loopback address in a pane's output opens it
 //  to the right of that pane, over a forward of the host's port (`openPage`); the tab is still its shells'.
 //
+//  The strip's tabs (WindowTabStrip) are the page first, then the terminal tabs; the next and previous tab go round them
+//  in that order, on the Mac and the iPad alike.
+//
 //  The iPad has no local shells: every pane is on a host. A tab with no pane yet does not exist — New Tab with no pane
-//  in use asks where to connect (WindowView).
+//  in use asks where to connect (WindowView); on the Mac it opens a local shell.
 //
 //  The iPhone shows the same window another way (PhoneWindow.swift): a tab bar of Hosts, Snippets and Settings, whose
 //  Settings pushes Keys, Known Hosts, Port Forwarding and History; the terminal over it, one pane at a time. A page is
@@ -31,6 +37,19 @@ import Layout
 import Observation
 import SDCoreBridge
 import TerminalKit
+
+/// What a window needs of the app.
+@MainActor
+protocol WindowServices: AnyObject {
+    var session: TerminalSession { get }
+    var connect: ConnectModel { get }
+    /// The pages beside shells (DESIGN.md §6.1.1).
+    var pages: WebPages { get }
+    /// The user looked at a pane (Attention).
+    func paneSeen(_ handle: TerminalHandle)
+    /// Something the saved layout holds changed.
+    func changed()
+}
 
 /// One tab of a window: its panes, their terminals, and its find bar's state.
 @MainActor @Observable
@@ -68,26 +87,28 @@ final class WindowModel {
     var showsHosts = false
     /// The sidebar's page that tab shows: Hosts (Running is its section), or Snippets.
     var page = SidebarDestination.hosts
-    /// The terminal's right-hand panel is open (landscape), and its segment.
+    /// The terminal's right-hand panel is open (the iPad in landscape, the Mac), and its segment.
     var panelOpen = false
     var panelSegment = SidePanelSegment.snippets
-    /// The iPhone's tab bar: its tab in front, the pages pushed in its Settings tab, and the tab switcher.
-    var phoneTab = PhoneTab.hosts
     /// The window's file manager (the SFTP page, DESIGN.md §5.6): one pane or two (§5.6.1).
     let filesPanes: FilesPanes
     /// The pane in focus, which the sidebar's places and Open Folder in SFTP act on.
     var files: FilesModel { filesPanes.focused }
+    #if os(iOS)
+    /// The iPhone's tab bar: its tab in front, the pages pushed in its Settings tab, and the tab switcher.
+    var phoneTab = PhoneTab.hosts
     var settingsPath: [SidebarDestination] = []
     var showsSwitcher = false
+    #endif
 
     /// Whether the window shows Hosts rather than a terminal tab.
     var hostsInFront: Bool { showsHosts || tabs.isEmpty }
-    @ObservationIgnored private unowned let app: AppModel
+    @ObservationIgnored private unowned let app: WindowServices
 
-    init(id: String, app: AppModel) {
+    init(id: String, services: WindowServices) {
         self.id = id
-        self.app = app
-        filesPanes = FilesPanes(session: app.session)
+        self.app = services
+        filesPanes = FilesPanes(session: services.session)
     }
 
     /// Opens the SFTP page on a pane's host, in the pane's folder (the ⋯ menu's Open Folder in SFTP).
@@ -129,10 +150,15 @@ final class WindowModel {
         return handle.destination.flatMap { app.connect.savedHost($0)?.title } ?? handle.hostLabel
     }
 
-    /// A tab's host tile: its pane in use's saved host, else the kind its system tells.
+    /// A tab's host tile: its pane in use's saved host, else the kind its system tells; this Mac's for a local shell.
     func tile(of tab: WindowTab) -> TileLook {
-        guard let handle = tab.focused, let destination = handle.destination else { return .glyph("?", .gray) }
-        return app.connect.look(of: destination, seen: handle.seen)
+        guard let handle = tab.focused else { return .glyph("?", .gray) }
+        return look(of: handle)
+    }
+
+    /// A pane's host tile: its book entry's, or what its host was seen to be.
+    func look(of handle: TerminalHandle) -> TileLook {
+        app.connect.look(of: handle.destination, seen: handle.seen)
     }
 
     /// A tab's marks: waiting, progress, working (TabMarks).
@@ -158,30 +184,25 @@ final class WindowModel {
     func showPage(_ destination: SidebarDestination) {
         page = destination.page
         showsHosts = true
+        #if os(iOS)
         showsSwitcher = false
         phoneTab = PhoneTab(destination)
         settingsPath = phoneTab == .settings ? [destination.page] : []
+        #endif
     }
 
     // MARK: Opening and closing
 
     /// A new tab with a shell on `destination`, in front.
     func open(_ destination: SCDestination) {
-        let handle = session.openHost(destination)
-        tabs.append(WindowTab(shell: handle))
-        selected = tabs.count - 1
-        showsHosts = false
-        app.changed()
+        add(WindowTab(shell: session.openHost(destination)))
     }
 
     /// A new tab attached to a shell kept on a host, taking it over from whoever holds it.
     func adopt(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String) {
         let handle = session.openHost(destination, adopt: kept.keeperID, hostBoot: hostBoot)
         handle.savedDirectory = kept.workingDirectory
-        tabs.append(WindowTab(shell: handle))
-        selected = tabs.count - 1
-        showsHosts = false
-        app.changed()
+        add(WindowTab(shell: handle))
     }
 
     /// New Tab on the host of the pane in use; false when there is none (then the window asks where to connect).
@@ -191,10 +212,58 @@ final class WindowModel {
         return true
     }
 
-    /// A new shell beside the pane in use, on its host.
+    /// A new tab with a local shell in `directory` (nil: home), in front (the Mac).
+    func openLocal(directory: String? = nil) {
+        add(WindowTab(shell: session.openLocal(directory: directory)))
+    }
+
+    /// A new tab attached to a shell kept on this Mac, taking it over from whoever holds it (the Mac).
+    func adoptLocal(_ kept: TKKeptTerminal) {
+        let handle = session.openLocal(adopt: kept.keeperID)
+        handle.savedDirectory = kept.workingDirectory
+        add(WindowTab(shell: handle))
+    }
+
+    /// New Tab on the Mac: on the host of the pane in use, else a local shell in its folder.
+    func newTab() {
+        if newTabOnSameHost() { return }
+        openLocal(directory: focused.flatMap { $0.directory.isEmpty ? nil : $0.directory })
+    }
+
+    /// A tab, in front: one opened, or one the Mac's windows rebuilt from the saved layout.
+    func add(_ tab: WindowTab, inFront: Bool = true) {
+        tabs.append(tab)
+        if inFront {
+            selected = tabs.count - 1
+            showsHosts = false
+        }
+        app.changed()
+    }
+
+    /// A split can open beside the pane in use: on its host, or on the Mac a local shell beside a local one.
+    var canSplit: Bool {
+        guard !hostsInFront, let focused else { return false }
+        #if os(macOS)
+        return true
+        #else
+        return focused.destination != nil
+        #endif
+    }
+
+    /// Files can be sent to the host of the pane in use: it is on a host and connected.
+    var canSend: Bool {
+        guard !hostsInFront, let focused, focused.isRemote else { return false }
+        return focused.state == .running
+    }
+
+    /// A new shell beside the pane in use: on its host, or (the Mac) a local one in its folder.
     func split(along axis: SplitAxis) {
-        guard let tab = currentTab, let destination = tab.focused?.destination else { return }
-        let new = session.openHost(destination)
+        guard let tab = currentTab, let focused = tab.focused else { return }
+        let new = if let destination = focused.destination {
+            session.openHost(destination)
+        } else {
+            session.openLocal(directory: focused.directory.isEmpty ? nil : focused.directory)
+        }
         tab.handles[new.id] = new
         tab.tab.tree = tab.tab.tree.splitting(tab.tab.focus, with: .terminal(new.id), along: axis)
         tab.tab.requestFocus(.terminal(new.id))
@@ -225,17 +294,16 @@ final class WindowModel {
         app.changed()
     }
 
-    /// A page of `port` beside terminal `handle` of `tab`, on its host, at `path` (DESIGN.md §6.1.1); the tab's page of
-    /// that port, when there is one, goes to `path` instead.
+    /// A page of `port` beside terminal `handle` of `tab` — on its host, or this Mac — at `path` (DESIGN.md §6.1.1); the
+    /// tab's page of that port, when there is one, goes to `path` instead.
     func openPage(port: Int, path: String, beside handle: TerminalHandle, in tab: WindowTab) {
-        guard let destination = handle.destination else { return }
-        if let page = tab.tab.page(port: port, hostKey: ConnectModel.key(destination)) {
+        if let page = tab.tab.page(port: port, hostKey: handle.destination.map(ConnectModel.key) ?? "") {
             page.go(to: path)
             tab.tab.requestFocus(.page(page.id))
             app.changed()
             return
         }
-        let page = app.pages.open(on: destination, port: port, path: path)
+        let page = app.pages.open(on: handle.destination, port: port, path: path)
         tab.tab.pages[page.id] = page
         tab.tab.tree = tab.tab.tree.splitting(.terminal(handle.id), with: .page(page.id), along: .horizontal)
         tab.tab.requestFocus(.page(page.id))
@@ -257,17 +325,39 @@ final class WindowModel {
         app.changed()
     }
 
+    /// Hangs up every tab's shells and lets their pages go: the window closed (not the app quitting, which leaves them
+    /// to their keepers).
+    func closeAll() {
+        for tab in tabs {
+            for handle in tab.handles.values { session.close(handle) }
+            for page in tab.tab.pages.values { app.pages.close(page) }
+        }
+        tabs.removeAll()
+        selected = 0
+    }
+
+    /// Lets every tab's pages go, its shells left to their keepers: the app quits.
+    func leavePages() {
+        for tab in tabs {
+            for page in tab.tab.pages.values { app.pages.close(page) }
+        }
+    }
+
     func selectTab(_ index: Int) {
         guard tabs.indices.contains(index) else { return }
         selected = index
         showsHosts = false
-        if let handle = focused { app.attention.seen(handle) }
+        if let handle = focused { app.paneSeen(handle) }
         app.changed()
     }
 
+    /// The tab `step` along the strip, round from its end: the page is the strip's first, then the terminal tabs
+    /// (Select Next Tab, Shift-Command-]; Select Previous Tab, Shift-Command-[).
     func selectNextTab(_ step: Int) {
-        guard !tabs.isEmpty else { return }
-        selectTab((selected + step + tabs.count) % tabs.count)
+        let count = tabs.count + 1
+        let now = hostsInFront ? 0 : selected + 1
+        let next = ((now + step) % count + count) % count
+        if next == 0 { showsHosts = true } else { selectTab(next - 1) }
     }
 
     /// Brings the pane's tab to the front and gives it the keyboard.
@@ -280,7 +370,7 @@ final class WindowModel {
 
     /// The pane `pane` took the keyboard.
     func paneTookKeyboard(_ pane: PaneID, in tab: WindowTab) {
-        if let id = pane.terminal, let handle = tab.handles[id] { app.attention.seen(handle) }
+        if let id = pane.terminal, let handle = tab.handles[id] { app.paneSeen(handle) }
         guard tab.tab.focus != pane else { return }
         tab.tab.focus = pane
         app.changed()
@@ -368,30 +458,5 @@ final class WindowModel {
         let saved = tabs.compactMap { tab in SavedTab(tab.tab) { tab.handles[$0] } }
         guard !saved.isEmpty else { return nil }
         return SavedWindow(id: id, tabs: saved, selected: min(selected, saved.count - 1))
-    }
-}
-
-/// The iPhone's tab bar (design README §6, ROUND3.md §9): Hosts (Running is its section), SFTP (the file manager),
-/// Snippets, and Settings, whose Connections section holds Keys, Known Hosts, Port Forwarding and History.
-enum PhoneTab: Hashable {
-    case hosts, files, snippets, settings
-
-    /// The tab that shows a sidebar page.
-    init(_ destination: SidebarDestination) {
-        switch destination {
-        case .hosts, .running: self = .hosts
-        case .files: self = .files
-        case .snippets: self = .snippets
-        case .forwarding, .keys, .knownHosts, .history: self = .settings
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .hosts: "Hosts"
-        case .files: "SFTP"
-        case .snippets: "Snippets"
-        case .settings: "Settings"
-        }
     }
 }

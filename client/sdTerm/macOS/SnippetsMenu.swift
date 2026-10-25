@@ -24,7 +24,7 @@ final class SnippetsMenu: NSObject {
     private let connect: ConnectModel
     private let session: TerminalSession
     private let showLibrary: () -> Void
-    private weak var front: TerminalWindowController?
+    private weak var front: MacWindowController?
     /// Each rebuild's; a change seen by an earlier one's tracking is ignored, so only one tracking runs at a time.
     private var generation = 0
 
@@ -39,14 +39,20 @@ final class SnippetsMenu: NSObject {
             // Read on the main queue, where the observer runs (queue: .main).
             let window = note.object as? NSWindow
             MainActor.assumeIsolated {
-                let controller = window?.windowController as? TerminalWindowController
-                // Another window in front (the Hosts tab, Settings): no pane, so nothing to send to.
+                let controller = window?.windowController as? MacWindowController
+                // Another window in front (Settings): no pane, so nothing to send to.
                 guard let self else { return }
                 self.front = controller
                 self.rebuild()
             }
         }
         rebuild()
+    }
+
+    /// The pane in use of the window in front, while a terminal tab is in front there.
+    private var paneInUse: TerminalHandle? {
+        guard let front, !front.model.hostsInFront else { return nil }
+        return front.focused
     }
 
     /// Makes the items again, and again whenever what they show changes.
@@ -67,7 +73,7 @@ final class SnippetsMenu: NSObject {
 
     private func fill() {
         menu.removeAllItems()
-        let handle = front?.focused
+        let handle = paneInUse
         let shown = snippets.shown(for: handle, connect: connect)
         for (index, snippet) in shown.enumerated() {
             let item = NSMenuItem(title: snippet.title, action: #selector(run(_:)), keyEquivalent: index < 9 ? "\(index + 1)" : "")
@@ -86,7 +92,7 @@ final class SnippetsMenu: NSObject {
 
     @objc private func run(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID, let snippet = snippets.book[id],
-              let front, let handle = front.focused else { return }
+              let handle = paneInUse else { return }
         session.send(snippet, to: handle, run: true)
     }
 

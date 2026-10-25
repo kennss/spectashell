@@ -279,7 +279,9 @@ struct PhoneHostsView: View {
                 HostTile(host: host, keeps: keeps)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(host.title).font(.system(size: 16)).lineLimit(1)
-                    HostCard<EmptyView>.subtitleText(subtitle(host), kept: shells).font(.system(size: 12.5)).lineLimit(1)
+                    HostCard<EmptyView>.subtitleText(subtitle(host), kept: shells,
+                                                     notKept: connect.keepsShells(destination) == false)
+                        .font(.system(size: 12.5)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(SD.faint)
@@ -296,7 +298,7 @@ struct PhoneHostsView: View {
         .contextMenu {
             Button("New Shell", systemImage: "terminal") { actions.connect(destination) }
             if keeps { Button("Running Shells…", systemImage: "list.bullet") { listing = PhoneListing(destination: destination) } }
-            Toggle("Keep Shells Running", isOn: Binding(get: { keeps }, set: { connect.setKeepsShells($0, destination) }))
+            KeepShellsButton(keeps: keeps) { connect.setKeepsShells($0, destination) }
             Divider()
             Button("Edit…", systemImage: "pencil") { editing = HostEditorItem(host: host, isNew: false) }
             Button("Copy SSH Command", systemImage: "doc.on.doc") { Clipboard.copy(HostsView.sshCommand(destination)) }

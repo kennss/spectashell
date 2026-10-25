@@ -96,6 +96,10 @@ struct HostBookTests {
         // A probe that did not run (no os) leaves what was seen before.
         book.noteSystem(SeenSystem(system: "Linux", platform: ""), of: own.id)
         #expect(book[own.id]!.platform == "nas" && book[own.id]!.os == "synology")
+        // The machine it is is kept, and one not read leaves it.
+        book.noteSystem(SeenSystem(system: "Linux", platform: "nas", os: "synology", machine: "m1"), of: own.id)
+        book.noteSystem(SeenSystem(system: "Linux", platform: "nas", os: "synology"), of: own.id)
+        #expect(book[own.id]!.machine == "m1")
         #expect(HostKind(system: "Linux", platform: "") == .linux && HostKind(system: "Linux", platform: "gpu") == .gpu)
         #expect(HostKind(system: "Linux", platform: "other") == .linux, "only the probe's words name a platform")
         #expect(HostKind(system: "FreeBSD", platform: "") == nil)
@@ -111,6 +115,9 @@ struct HostBookTests {
         let again = book.noteSeen(SeenSystem(system: "Linux", platform: "gpu"), of: "kennt@gpu")
         let empty = book.noteSeen(SeenSystem(system: "", platform: ""), of: "nas")
         #expect(first && !again && !empty, "noted once; unchanged and nothing read are not")
+        book.noteSeen(SeenSystem(system: "Linux", platform: "gpu", os: "ubuntu", machine: "m2"), of: "kennt@gpu")
+        book.noteSeen(SeenSystem(system: "Linux", platform: ""), of: "kennt@gpu")
+        #expect(book.seen["kennt@gpu"]?.machine == "m2", "a machine not read leaves the one seen")
         let data = try JSONEncoder().encode(book)
         #expect(try JSONDecoder().decode(HostBook.self, from: data).seen["kennt@gpu"]?.kind == .gpu)
 

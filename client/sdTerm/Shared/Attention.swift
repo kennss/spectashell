@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-25
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/attention.go, whose rules it keeps:
 //  - A bell is only a mark: the pane is unread while the user is not looking at it; nothing is posted (the pane already
@@ -28,6 +28,8 @@
 //  while sdTerm is in front, when the pane is in another window or tab.
 //  - The app's badge is the count of panes waiting (SiliconDesk's SetBadge, cmux's unread count): the Dock's on the
 //    Mac, the icon's on the iPad and iPhone (`followBadge`).
+//  - What is announced is also kept as a notice under the bell in every window's tab strip (Notices.swift), with a
+//    trigger's match and a connection ended for good or not made; looking at a pane reads its notices.
 //
 
 import Foundation
@@ -105,6 +107,10 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
     var commandNotice: () -> CommandNotice = { .default }
     /// Shows a notification for a pane: the system's notification centre (tests watch it instead).
     var deliver: @MainActor (_ title: String, _ body: String, _ handle: TerminalHandle) -> Void = Attention.postToCentre
+    /// Where a pane runs, as its notice names it: its host as the user names it.
+    var placeOf: (TerminalHandle) -> String = { $0.isRemote ? $0.hostLabel : "This device" }
+    /// The notices under the strip's bell (Notices.swift).
+    let notices = Notices()
 
     private var heldTimer: DispatchWorkItem?
 
@@ -121,7 +127,27 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
             handle.attention.unread = true
             handle.attention.waitingSince = Date()
         }
-        notify(handle, title: note.title, body: note.body, urgent: false)
+        notify(handle, title: note.title, body: note.body, urgent: false, kind: .message)
+    }
+
+    /// A trigger that notifies matched `line` (sdterm.md §2.14): told as a program's notification is, as its own kind.
+    func triggered(_ name: String, line: String, in handle: TerminalHandle) {
+        if !isInView(handle) {
+            handle.attention.unread = true
+            handle.attention.waitingSince = Date()
+        }
+        notify(handle, title: name, body: line, urgent: false, kind: .trigger)
+    }
+
+    /// The pane's connection to its host ended for good — not one that comes back by itself — or could not be made
+    /// (`opening`): the pane wants the user, to reconnect.
+    func connectionEnded(_ handle: TerminalHandle, reason: String, opening: Bool) {
+        if !isInView(handle) {
+            handle.attention.unread = true
+            handle.attention.waitingSince = Date()
+        }
+        let title = opening ? "Could not connect to \(placeOf(handle))" : "The connection to \(placeOf(handle)) ended"
+        notify(handle, title: title, body: Self.sentence(reason), urgent: false, kind: .connection)
     }
 
     func bell(in handle: TerminalHandle) {
@@ -142,7 +168,8 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
             }
             if !status.restored {
                 let (title, body) = Self.statusNote(status)
-                notify(handle, title: title, body: body, urgent: status.state == "blocked")
+                notify(handle, title: title, body: body, urgent: status.state == "blocked",
+                       kind: status.state == "blocked" ? .waiting : .finished)
             }
         }
         if isInView(handle) && status.state == "blocked" {
@@ -158,16 +185,30 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
             handle.attention.waitingSince = Date()
         }
         let (title, body) = Self.commandNote(command)
-        notify(handle, title: title, body: body, urgent: false)
+        notify(handle, title: title, body: body, urgent: false,
+               kind: command.hasExitCode && command.exitCode != 0 ? .failed : .finished)
     }
 
     /// The pane came into view: what it held is seen.
     func seen(_ handle: TerminalHandle) {
+        notices.markRead(terminal: handle.id)
         guard handle.attention.unread || (handle.attention.status.state == "blocked" && !handle.attention.acked) else {
             return
         }
         handle.attention.unread = false
         if handle.attention.status.state == "blocked" { handle.attention.acked = true }
+    }
+
+    /// Opens a notice's pane: the pane by its terminal, or, reopened since, by its keeper.
+    func open(_ notice: Notice) {
+        let all = handles()
+        guard let handle = all.first(where: { $0.id == notice.terminal })
+            ?? all.first(where: { !notice.keeper.isEmpty && $0.keeperID == notice.keeper }) else {
+            notices.markRead(terminal: notice.terminal)
+            return
+        }
+        show(handle)
+        seen(handle)
     }
 
     /// Go to Next Waiting: the pane that started waiting last.
@@ -243,6 +284,14 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         return (title, parts.joined(separator: " — "))
     }
 
+    /// A reason as a sentence: capitalised, with a full stop.
+    static func sentence(_ text: String) -> String {
+        guard let first = text.first else { return "" }
+        var s = first.uppercased() + text.dropFirst()
+        if !s.hasSuffix(".") { s += "." }
+        return s
+    }
+
     static func spoken(_ seconds: TimeInterval) -> String {
         let s = Int(seconds.rounded())
         switch s {
@@ -256,9 +305,14 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    private func notify(_ handle: TerminalHandle, title: String, body: String, urgent: Bool) {
+    private func notify(_ handle: TerminalHandle, title: String, body: String, urgent: Bool, kind: Notice.Kind) {
         let title = title.isEmpty ? nameOf(handle) : title
         let now = Date()
+        // Every one is kept for the bell, bursts and all (Notices merges them); the system's are paced below.
+        if !isInView(handle) {
+            notices.add(kind, title: title, body: body, place: placeOf(handle), terminal: handle.id,
+                        keeper: handle.keeperID, at: now)
+        }
         if !urgent && now.timeIntervalSince(handle.attention.lastNote) < Self.noteInterval {
             handle.attention.held = (title, body, handle.attention.lastNote.addingTimeInterval(Self.noteInterval))
             armHeldTimer()
@@ -281,9 +335,10 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         let now = Date()
         for handle in handles() {
             if let held = handle.attention.held, held.due <= now {
+                // Its notice was kept when it came; only the system's notification was held.
                 handle.attention.held = nil
-                handle.attention.lastNote = .distantPast
-                notify(handle, title: held.title, body: held.body, urgent: false)
+                handle.attention.lastNote = now
+                post(title: held.title, body: held.body, for: handle)
             }
         }
         armHeldTimer()

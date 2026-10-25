@@ -18,6 +18,8 @@
 //   connection again from the pool.
 // - The agent of the last hop is kept for forwarding (shell.go); every agent connection made
 //   while logging in is closed with the connection.
+// - Each hop's steps are traced (trace.go): reaching it and how long that took, its key, its
+//   banner, and how it was logged in to.
 
 package sshc
 
@@ -86,6 +88,15 @@ func (d *Dialer) dial(ctx context.Context, hops []Hop, p Prompter, listing ssh.S
 	for i, hop := range hops {
 		var conn net.Conn
 		var err error
+		via := ""
+		switch {
+		case i > 0:
+			via = " through " + hops[i-1].Label()
+		case hop.ProxyCommand != "":
+			via = " with its ProxyCommand"
+		}
+		trace(p, StageReaching, "Connecting to %s (%s)%s", hop.Label(), hop.Address(), via)
+		began := time.Now()
 		switch {
 		case i > 0:
 			conn, err = c.Client.DialContext(ctx, "tcp", hop.Address())
@@ -101,6 +112,7 @@ func (d *Dialer) dial(ctx context.Context, hops []Hop, p Prompter, listing ssh.S
 		if err != nil {
 			return fail(fmt.Errorf("%s: %w", hop.Label(), err))
 		}
+		trace(p, StageReaching, "Reached %s in %s", hop.Address(), millis(time.Since(began)))
 		conn = &watchedConn{Conn: conn, ended: c.Close}
 		login := &Login{}
 		var methods []ssh.AuthMethod
@@ -118,7 +130,11 @@ func (d *Dialer) dial(ctx context.Context, hops []Hop, p Prompter, listing ssh.S
 		}
 		config := &ssh.ClientConfig{User: hop.User, Auth: methods, ClientVersion: d.ClientVersion,
 			HostKeyCallback:   d.KnownHosts.callback(ctx, hop, p),
-			HostKeyAlgorithms: d.KnownHosts.algorithms(hop)}
+			HostKeyAlgorithms: d.KnownHosts.algorithms(hop),
+			BannerCallback: func(message string) error {
+				trace(p, StageLogin, "%s says: %s", hop.Label(), strings.TrimSpace(message))
+				return nil
+			}}
 		stop := context.AfterFunc(ctx, func() { conn.Close() })
 		sc, chans, reqs, err := ssh.NewClientConn(conn, hop.Address(), config)
 		stop()
@@ -132,6 +148,7 @@ func (d *Dialer) dial(ctx context.Context, hops []Hop, p Prompter, listing ssh.S
 			}
 			return fail(loginError(hop, err))
 		}
+		trace(p, StageLogin, "Logged in to %s %s", hop.Label(), login.how())
 		client := ssh.NewClient(sc, chans, reqs)
 		c.mu.Lock()
 		c.chain = append(c.chain, client)

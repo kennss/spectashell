@@ -35,11 +35,8 @@ struct SnippetsView: View {
     let snippets: SnippetsModel
     let connect: ConnectModel
     let syncing: Bool
-    /// The search: the header's field on the iPad, the toolbar's on the Mac (`showsHeaderSearch` false).
+    /// The search: the header's field, the window's text.
     @Binding var search: String
-    var showsHeaderSearch = true
-    /// Bumped by the Mac toolbar's "+".
-    var newSnippetRequest = 0
     @State private var editing: SnippetEditorItem?
     @State private var target: DropTarget?
 
@@ -57,7 +54,6 @@ struct SnippetsView: View {
         content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(SD.bg)
-        .onChange(of: newSnippetRequest) { newSnippet() }
         .sheet(item: $editing) { item in
             SnippetEditorSheet(snippets: snippets, connect: connect, snippet: item.snippet, isNew: item.isNew) {
                 editing = nil
@@ -127,14 +123,12 @@ struct SnippetsView: View {
         HStack(alignment: .center, spacing: 12) {
             PageHeading(title: "Snippets", subtitle: countText)
             Spacer(minLength: 12)
-            if showsHeaderSearch {
-                SDSearchField(prompt: "Search snippets", text: $search, height: 34).frame(width: 240)
-                Button(action: newSnippet) {
-                    Label("New Snippet", systemImage: "plus")
-                }
-                .buttonStyle(.sdPrimary)
-                .accessibilityIdentifier("snippets.new")
+            SDSearchField(prompt: "Search snippets", text: $search, height: 34).frame(width: 240)
+            Button(action: newSnippet) {
+                Label("New Snippet", systemImage: "plus")
             }
+            .buttonStyle(.sdPrimary)
+            .accessibilityIdentifier("snippets.new")
         }
     }
 

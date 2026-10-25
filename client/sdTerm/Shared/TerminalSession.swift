@@ -19,6 +19,9 @@
 //  its pane then comes back by itself after a lost connection (Lost.reconnecting, then Opened again), and with the
 //  next launch; without a keeper it ends with its connection, and its pane offers Reconnect.
 //
+//  How each connecting goes — its stage and a line for its log — is kept on the terminal's handle (connectStage,
+//  connectLog), for the pane to show while it connects and the log after (ConnectLog.swift).
+//
 //  checkConnections() is called when the app comes to the front, the Mac wakes or the network changes, so a dead
 //  connection is found in seconds rather than minutes (§5.4).
 //
@@ -85,7 +88,9 @@ final class TerminalHandle: Identifiable {
     /// The host's operating system ("ubuntu", "synology"…; Opened.host_os), for its logo; empty: not read.
     var hostOS = ""
     /// What the host was seen to be, for its kind and logo.
-    var seen: SeenSystem { SeenSystem(system: hostSystem, platform: hostPlatform, os: hostOS) }
+    var seen: SeenSystem { SeenSystem(system: hostSystem, platform: hostPlatform, os: hostOS, machine: hostMachine) }
+    /// The machine the host is, the same by any address (Opened.host_machine); empty: not read.
+    var hostMachine = ""
     /// The login's home folder on the host (Opened.host_home), for writing its folders from ~; empty until known.
     var hostHome = ""
     /// Why the keeper this pane was to attach to on a host is gone.
@@ -100,6 +105,25 @@ final class TerminalHandle: Identifiable {
     /// A command the shell did not find, typed with the Korean input on, and the keys it was meant as ("ㅣㄴ", "ls"),
     /// which the pane offers to run (HangulKeys); nil after the next command or once answered.
     var typedInKorean: (typed: String, meant: String)?
+    /// How far connecting to the host has come (ConnectProgress, DESIGN.md §5.2): the stage of the attempt now or
+    /// last made, which the pane shows while it connects, and the log of the attempts, oldest first (ConnectLog.swift).
+    private(set) var connectStage = SCConnectProgress.Stage.reaching
+    private(set) var connectLog: [ConnectLine] = []
+
+    /// Takes a line of the connection's progress: a new attempt's first line starts its part of the log.
+    func noteProgress(_ progress: SCConnectProgress, at time: Date = Date()) {
+        let attempt = (connectLog.last?.attempt ?? 0) + (progress.first || connectLog.isEmpty ? 1 : 0)
+        if progress.stage != .unspecified { connectStage = progress.stage }
+        connectLog.append(ConnectLine(id: (connectLog.last?.id ?? 0) + 1, attempt: attempt,
+                                      began: progress.first || connectLog.isEmpty
+                                          ? time.addingTimeInterval(-Double(progress.elapsedMs) / 1000)
+                                          : connectLog.last?.began ?? time,
+                                      elapsedMS: progress.elapsedMs, stage: connectStage, text: progress.line))
+        // A pane reconnecting for days keeps its last attempts, not every line since it opened.
+        if connectLog.count > ConnectLine.kept, let oldest = connectLog.first?.attempt {
+            connectLog.removeAll { $0.attempt == oldest && $0.attempt != attempt }
+        }
+    }
 
     /// Whether the shell is on a host.
     var isRemote: Bool { destination != nil }
@@ -986,6 +1010,7 @@ final class TerminalSession {
             if !opened.hostHome.isEmpty { handle.hostHome = opened.hostHome }
             if !opened.hostSystem.isEmpty {
                 handle.hostSystem = opened.hostSystem
+                if !opened.hostMachine.isEmpty { handle.hostMachine = opened.hostMachine }
                 if !opened.hostOs.isEmpty {
                     handle.hostPlatform = opened.hostPlatform
                     handle.hostOS = opened.hostOs
@@ -1015,14 +1040,21 @@ final class TerminalSession {
         case .closed(let closed):
             if let handle = terminals[closed.terminalID] { forget(handle) }
         case .lost(let lost):
-            terminals[lost.terminalID]?.state = lost.reconnecting ? .reconnecting
-                : .lost(takenOver: lost.takenOver, reason: lost.reason)
+            guard let handle = terminals[lost.terminalID] else { return }
+            handle.state = lost.reconnecting ? .reconnecting : .lost(takenOver: lost.takenOver, reason: lost.reason)
+            // One that comes back by itself, or that another device took, needs no one; one that ended for good does.
+            if handle.isRemote && !lost.reconnecting && !lost.takenOver {
+                attention?.connectionEnded(handle, reason: lost.reason.isEmpty ? "the host closed it" : lost.reason,
+                                           opening: false)
+            }
         case .keptOnHost(let kept):
             keptRequests.removeValue(forKey: kept.requestID)?(kept)
         case .keptRemoved(let removed):
             removeRequests.removeValue(forKey: removed.requestID)?(removed.error)
         case .keeperGone(let gone):
             terminals[gone.terminalID]?.gone = gone.hostRestarted ? .hostRestarted : .ended
+        case .connectProgress(let progress):
+            terminals[progress.terminalID]?.noteProgress(progress)
         case .clipboard(let clipboard):
             #if os(macOS)
             NSPasteboard.general.clearContents()
@@ -1109,6 +1141,7 @@ final class TerminalSession {
             }
         case .openFailed(let reason):
             handle.state = .failed(reason)
+            if handle.isRemote { attention?.connectionEnded(handle, reason: reason, opening: true) }
         case .notification(let note):
             attention?.notification(note, in: handle)
         case .bell:
@@ -1124,8 +1157,7 @@ final class TerminalSession {
             handle.info = info
         case .triggered(let triggered):
             // Only a trigger that notifies is heard of; it is told as a program's notification is (sdterm.md §2.14).
-            let name = triggerNames[triggered.id] ?? "A trigger"
-            attention?.notification(TKTerminalNotification.with { $0.title = name; $0.body = triggered.line }, in: handle)
+            attention?.triggered(triggerNames[triggered.id] ?? "A trigger", line: triggered.line, in: handle)
         case nil:
             break
         }

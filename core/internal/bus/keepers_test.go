@@ -9,7 +9,7 @@
 // one takes it over from the first, as another device does; Close hangs the keeper up; and a keeper
 // to adopt that is gone is reported, with the host's restart; an ended shell is removed; the
 // listing key lists a host with no one asked; and listing keys that arrive later go on a host
-// connected to.
+// connected to. How each connecting went is told as it goes (ConnectProgress), an attempt each.
 
 //go:build unix
 
@@ -60,6 +60,44 @@ func hostKeepers(t *testing.T, build string) string {
 	return dir
 }
 
+// progress is what the core told of terminal id's connecting so far, split into its attempts.
+func (a *app) progress(id uint64) [][]*cpb.ConnectProgress {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var attempts [][]*cpb.ConnectProgress
+	for _, m := range a.messages {
+		p := m.GetConnectProgress()
+		if p == nil || p.GetTerminalId() != id {
+			continue
+		}
+		if p.GetFirst() || len(attempts) == 0 {
+			attempts = append(attempts, nil)
+		}
+		attempts[len(attempts)-1] = append(attempts[len(attempts)-1], p)
+	}
+	return attempts
+}
+
+// toldInOrder fails unless attempt's lines hold each of words, in order, its stages never going
+// back, and it ends in the shell's stage.
+func toldInOrder(t *testing.T, attempt []*cpb.ConnectProgress, words ...string) {
+	t.Helper()
+	var lines []string
+	next := 0
+	for i, p := range attempt {
+		lines = append(lines, p.GetLine())
+		if i > 0 && p.GetStage() < attempt[i-1].GetStage() {
+			t.Fatalf("stage %v after %v: %q", p.GetStage(), attempt[i-1].GetStage(), lines)
+		}
+		if next < len(words) && strings.Contains(p.GetLine(), words[next]) {
+			next++
+		}
+	}
+	if next < len(words) || attempt[len(attempt)-1].GetStage() != cpb.ConnectProgress_STAGE_SHELL {
+		t.Fatalf("the attempt told %q; missing %q", lines, words[next:])
+	}
+}
+
 func TestAShellInAKeeperOnAHost(t *testing.T) {
 	_, runtimeDir := testKeepers(t) // the host's keepers' folder; hung up when the test ends
 	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
@@ -77,6 +115,14 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	if !keeper.ValidID(opened.GetKeeperId()) || opened.GetHostBoot() == "" {
 		t.Fatalf("Opened = %v", opened)
 	}
+	// How the connecting went was told as it went (DESIGN.md §5.2): one attempt, the keeper put on the host.
+	attempts := a.progress(1)
+	if len(attempts) != 1 {
+		t.Fatalf("%d attempts told", len(attempts))
+	}
+	toldInOrder(t, attempts[0], "Connecting to", "presented its key", "No key is trusted", "Logging in",
+		"Asking for", "Logged in", "Looking for sdterm-keeper test-build", "Put sdterm-keeper test-build",
+		"Starting a shell in a new keeper", "Started keeper", "Attaching to keeper", "Attached")
 	if list := keeper.List(runtimeDir); len(list) != 1 || list[0].KeeperID != opened.GetKeeperId() ||
 		list[0].Build != "test-build" || list[0].Meta.RestorationID != "pane-1" {
 		t.Fatalf("the host's keepers: %+v", list)
@@ -104,6 +150,18 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 		return o.GetTerminalId() == 1 && o.GetKeeperId() == opened.GetKeeperId() && o != opened
 	})
 	a.waitScreen(1, "kept-21 sdTerm")
+	// Connecting again was an attempt of its own: the keeper found there, and attached to again.
+	attempts = a.progress(1)
+	if len(attempts) != 2 {
+		t.Fatalf("%d attempts told", len(attempts))
+	}
+	toldInOrder(t, attempts[1], "Connecting to", "It is the key trusted", "Logged in",
+		"Looking for sdterm-keeper test-build", "Finding this shell's keeper", "Attaching to keeper", "Attached")
+	for _, p := range attempts[1] {
+		if strings.Contains(p.GetLine(), "Put sdterm-keeper") || strings.Contains(p.GetLine(), "Starting a shell") {
+			t.Fatalf("connecting again told %q", p.GetLine())
+		}
+	}
 	// The shell is back at this pane's size, not the other device's: the pane does not say it again.
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
 		Kind: &pb.TerminalInput_Text{Text: "echo size-$(stty size | tr ' ' x)\n"}}}})
@@ -160,9 +218,15 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	if !gone.GetKeeperGone().GetHostRestarted() {
 		t.Fatalf("KeeperGone = %v, want the host's restart", gone)
 	}
-	a.find("open_failed", func(m *cpb.CoreToApp) bool {
+	failed := a.find("open_failed", func(m *cpb.CoreToApp) bool {
 		return m.GetEvent().GetTerminalId() == 2 && m.GetEvent().GetOpenFailed() != ""
 	})
+	// Its log ends saying why, in the words the pane shows.
+	attempts = a.progress(2)
+	last := attempts[len(attempts)-1]
+	if line := last[len(last)-1].GetLine(); line != "Could not connect: "+failed.GetEvent().GetOpenFailed() {
+		t.Fatalf("the attempt's last line: %q", line)
+	}
 }
 
 // The listing key: a device logging in with a key puts its listing key on the host, and the other

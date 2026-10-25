@@ -3,7 +3,8 @@
 //  @description Which saved host a connection goes to (ConnectModel.savedHost): by its address, user and port, and by
 //               an alias of ~/.ssh/config that goes to the same machine — `ssh calidalab` is the book's CalidaLab at
 //               203.0.113.10 — with the connection's own user and port before the alias'; and by a place as History
-//               wrote it ("calidalab", "root@203.0.113.10:2222"); and Known Hosts and Keys showing each thing once.
+//               wrote it ("calidalab", "root@203.0.113.10:2222"); by another address of the same machine, seen to be
+//               the machine the saved host is; and Known Hosts and Keys showing each thing once.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
@@ -13,6 +14,7 @@
 import Foundation
 import Hosts
 import SDCoreBridge
+import Sync
 import Testing
 @testable import sdTerm
 
@@ -42,6 +44,40 @@ struct SavedHostTests {
         #expect(connect.savedHost(SCDestination.with { $0.host = "calidalab"; $0.port = 2222 }) == nil,
                 "another port is another server")
         #expect(connect.savedHost(SCDestination.with { $0.host = "nas" }) == nil)
+    }
+
+    /// A shell opened on `destination`, its host seen to be machine `machine` (Opened), noted as the app notes it.
+    private func opened(_ destination: SCDestination, machine: String, in connect: ConnectModel) {
+        let handle = TerminalHandle(id: 1, destination: destination)
+        handle.hostSystem = "Linux"
+        handle.hostPlatform = "cloud"
+        handle.hostOS = "ubuntu"
+        handle.hostMachine = machine
+        connect.noteSystem(of: handle)
+    }
+
+    /// The CalidaLab droplet by its Tailscale address: the machine it was seen to be is the saved host's (2026-10-25).
+    @Test func theSameMachineByAnotherAddressIsTheSavedHostSeenToBeIt() {
+        let (connect, host) = model()
+        let saved = SCDestination.with { $0.host = "203.0.113.10"; $0.user = "root" }
+        let tailscale = SCDestination.with { $0.host = "100.64.0.10"; $0.user = "root" }
+        opened(tailscale, machine: "m-droplet", in: connect)
+        #expect(connect.savedHost(tailscale) == nil, "the saved host not seen to be a machine yet")
+        // The saved host connected to (here, or on another device and synced): it is the machine too.
+        opened(saved, machine: "m-droplet", in: connect)
+        #expect(connect.book[host.id]?.machine == "m-droplet")
+        #expect(connect.savedHost(tailscale)?.id == host.id)
+        let deploy = SCDestination.with { $0.host = "100.64.0.10"; $0.user = "deploy" }
+        opened(deploy, machine: "m-droplet", in: connect)
+        #expect(connect.savedHost(deploy) == nil, "another user is another login")
+        let gpu = SCDestination.with { $0.host = "100.64.0.20"; $0.user = "root" }
+        opened(gpu, machine: "m-gpu", in: connect)
+        #expect(connect.savedHost(gpu) == nil, "another machine")
+        // One machine saved twice: neither is guessed.
+        let other = SavedHost(label: "Droplet", address: "calidalab.ai", user: "root")
+        connect.importHosts([other], into: nil)
+        opened(SCDestination.with { $0.host = "calidalab.ai"; $0.user = "root" }, machine: "m-droplet", in: connect)
+        #expect(connect.savedHost(tailscale) == nil)
     }
 
     @Test func aPlaceAsHistoryWroteItIsTheSavedHostItGoesTo() {

@@ -152,6 +152,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["system"] = host.system
             record["platform"] = host.platform
             record["os"] = host.os
+            record["machine"] = host.machine
             record["colour"] = host.colour.map(Self.colourField)
             record["group"] = host.groupID?.uuidString
             record["cloud"] = host.cloud?.inventory.uuidString
@@ -257,6 +258,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
                                    system: record["system"] as? String ?? "",
                                    platform: record["platform"] as? String ?? "",
                                    os: record["os"] as? String ?? "",
+                                   machine: record["machine"] as? String ?? "",
                                    colour: (record["colour"] as? String).flatMap(Self.colour),
                                    groupID: (record["group"] as? String).flatMap(UUID.init(uuidString:)),
                                    cloud: Self.cloudOrigin(record)))

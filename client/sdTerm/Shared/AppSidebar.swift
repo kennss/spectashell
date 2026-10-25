@@ -11,7 +11,8 @@
 //  Forwarding, Snippets, Keys, Known Hosts and History. The trial card waits for the purchase (§8.3) and is never on
 //  the Mac. While SFTP shows a host, the host's places follow, after Library so that the rows above never move
 //  (FilesPlaces.swift, DESIGN.md §5.6). Rows take the size chosen on the Mac (SidebarMetrics); the colour is the
-//  design's `side` on every device. Running is a section of Hosts, so its row is set in under Hosts' title, as a part of
+//  design's `side` on every device, its edge a line of the cards' border colour, as a terminal's colour scheme may be
+//  near the sidebar's. Running is a section of Hosts, so its row is set in under Hosts' title, as a part of
 //  it (Kennt, 2026-10-25: level with the others it read as a page of its own).
 //
 
@@ -64,7 +65,8 @@ struct AppSidebar: View {
     let sync: AppSync?
     let open: (SidebarDestination) -> Void
     let openSettings: () -> Void
-    /// Collapses the sidebar (the iPad's header toggle, README §1); nil: the platform's own (the Mac's toolbar).
+    /// Collapses the sidebar: the header's toggle (README §1) — on the Mac, at the right of the title bar's row, beside
+    /// the traffic lights; nil: none (the iPhone's layout).
     var collapse: (() -> Void)?
     /// The window's file manager and the host book, whose places show while SFTP shows a host; a place chosen.
     var files: FilesModel?
@@ -96,6 +98,22 @@ struct AppSidebar: View {
                 }
             }
             .padding(.horizontal, 12).frame(height: 52)
+            #else
+            if let collapse {
+                HStack {
+                    Spacer(minLength: 0)
+                    Button(action: collapse) {
+                        Image(systemName: "sidebar.left").font(.system(size: 15)).foregroundStyle(SD.tint)
+                            .frame(width: 30, height: 26).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Hide Sidebar")
+                    .accessibilityIdentifier("sidebar.collapse")
+                    .help("Hide Sidebar")
+                }
+                .padding(.horizontal, 10)
+                .frame(height: TabStripMetrics.mac.height)
+            }
             #endif
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
@@ -126,6 +144,11 @@ struct AppSidebar: View {
         // The design's sidebar colour on the Mac too, under the title bar, not the system's sidebar material, which took
         // the desktop picture's colour and made the Mac's sidebar another colour than the iPad's (Kennt, 2026-10-25).
         .background(SD.side.ignoresSafeArea())
+        // Its edge is drawn: beside a terminal whose colour scheme is near the sidebar's colour, the two read as one
+        // (Kennt, 2026-10-25).
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(SD.cardBd).frame(width: 1).ignoresSafeArea()
+        }
     }
 
     private func heading(_ title: String) -> some View {

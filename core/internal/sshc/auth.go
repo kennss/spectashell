@@ -24,6 +24,8 @@
 //   rawRepresentation), or Ed25519's 64 bytes on a device without a Secure Enclave.
 // - The login is recorded (Login): whether a key signed and whether a password or prompt was
 //   typed, so the caller can offer to put the device key on a host that took a password.
+// - The login is traced (trace.go): the keys offered, the one the host took, what it asked —
+//   never what was answered.
 
 package sshc
 
@@ -36,6 +38,7 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"strings"
 	"sync"
 
 	"golang.org/x/crypto/ssh"
@@ -126,6 +129,21 @@ func (l *Login) UsedDeviceKey() bool {
 	return l.deviceSigned
 }
 
+// how says how the host was logged in to, for the log ("with this device's key").
+func (l *Login) how() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	switch {
+	case l.deviceSigned:
+		return "with this device's key"
+	case l.keySigned:
+		return "with a key"
+	case l.typed:
+		return "with what was typed"
+	}
+	return "without a key or a password"
+}
+
 func (l *Login) mark(signed, typed bool) {
 	l.mu.Lock()
 	l.keySigned = l.keySigned || signed
@@ -153,24 +171,39 @@ func authMethods(ctx context.Context, hop Hop, keys Keys, p Prompter, login *Log
 	signers := func() ([]ssh.Signer, error) {
 		files := fileSigners(ctx, hop, p, login)
 		var out []ssh.Signer
+		var offers []string
 		if ag != nil {
 			if list, err := ag.Signers(); err == nil {
+				n := 0
 				for _, s := range list {
 					if !hop.IdentitiesOnly || offered(files, s.PublicKey()) {
-						out = append(out, &markingSigner{Signer: s, login: login})
+						out = append(out, &markingSigner{Signer: s, login: login, took: func() {
+							trace(p, StageLogin, "%s took the agent's key %s", label, keyName(s.PublicKey()))
+						}})
+						n++
 					}
+				}
+				if n > 0 {
+					offers = append(offers, fmt.Sprintf("%d of the agent's keys", n))
 				}
 			}
 		}
 		for _, f := range files {
 			if ag == nil || !agentHolds(ag, f.PublicKey()) {
 				out = append(out, f)
+				offers = append(offers, tilde(f.path))
 			}
 		}
 		if keys.Device != nil {
 			out = append(out, &deviceSigner{public: keys.Device, login: login, sign: func(data []byte) ([]byte, error) {
 				return p.SignWithDeviceKey(ctx, label, data)
-			}})
+			}, took: func() { trace(p, StageLogin, "%s took this device's key", label) }})
+			offers = append(offers, "this device's key")
+		}
+		if len(offers) == 0 {
+			trace(p, StageLogin, "Logging in to %s as %s, with no key to offer", label, hop.User)
+		} else {
+			trace(p, StageLogin, "Logging in to %s as %s, offering %s", label, hop.User, strings.Join(offers, ", "))
 		}
 		return out, nil
 	}
@@ -180,6 +213,7 @@ func authMethods(ctx context.Context, hop Hop, keys Keys, p Prompter, login *Log
 		}
 		answers := make([]string, len(questions))
 		for i, q := range questions {
+			trace(p, StageLogin, "%s asks: %s", label, strings.TrimSpace(q))
 			a, err := p.Secret(ctx, label, Secret{Kind: SecretPrompt, Prompt: q, Echo: echos[i], Name: name,
 				Instruction: instruction})
 			if err != nil {
@@ -196,6 +230,7 @@ func authMethods(ctx context.Context, hop Hop, keys Keys, p Prompter, login *Log
 		if err := login.stoppedBy(); err != nil {
 			return "", err
 		}
+		trace(p, StageLogin, "Asking for %s's password", label)
 		s, err := p.Secret(ctx, label, Secret{Kind: SecretPassword, Prompt: label + "'s password"})
 		if err == nil {
 			login.mark(false, true)
@@ -225,9 +260,9 @@ func fileSigners(ctx context.Context, hop Hop, p Prompter, login *Login) []*lazy
 		}
 		seen[string(public.Marshal())] = true
 		path := path
-		out = append(out, &lazySigner{public: public, login: login, unlock: func() (ssh.Signer, error) {
+		out = append(out, &lazySigner{public: public, login: login, path: path, unlock: func() (ssh.Signer, error) {
 			return unlock(ctx, hop.Label(), path, pem, signer, p)
-		}})
+		}, took: func() { trace(p, StageLogin, "%s took %s", hop.Label(), tilde(path)) }})
 	}
 	return out
 }
@@ -276,6 +311,9 @@ func unlock(ctx context.Context, host, path string, pem []byte, signer ssh.Signe
 type lazySigner struct {
 	public ssh.PublicKey
 	login  *Login
+	// The key's file, and what is told when the host took it.
+	path   string
+	took   func()
 	unlock func() (ssh.Signer, error)
 
 	mu     sync.Mutex
@@ -292,6 +330,7 @@ func (s *lazySigner) SignWithAlgorithm(rand io.Reader, data []byte, algorithm st
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.signer == nil {
+		s.took()
 		signer, err := s.unlock()
 		if err != nil {
 			s.login.stop(err)
@@ -313,6 +352,8 @@ func (s *lazySigner) Algorithms() []string { return algorithmsFor(s.public) }
 type deviceSigner struct {
 	public ssh.PublicKey
 	login  *Login
+	// Told when the host took the key, before the owner is asked.
+	took func()
 	// sign returns the raw signature: P-256's r and s, or Ed25519's.
 	sign func(data []byte) ([]byte, error)
 }
@@ -324,6 +365,7 @@ func (s *deviceSigner) Sign(rand io.Reader, data []byte) (*ssh.Signature, error)
 }
 
 func (s *deviceSigner) SignWithAlgorithm(_ io.Reader, data []byte, _ string) (*ssh.Signature, error) {
+	s.took()
 	raw, err := s.sign(data)
 	if err != nil {
 		s.login.stop(err)
@@ -345,9 +387,12 @@ func (s *deviceSigner) Algorithms() []string { return algorithmsFor(s.public) }
 type markingSigner struct {
 	ssh.Signer
 	login *Login
+	// Told when the host took the key.
+	took func()
 }
 
 func (s *markingSigner) SignWithAlgorithm(rand io.Reader, data []byte, algorithm string) (*ssh.Signature, error) {
+	s.took()
 	sig, err := signWith(s.Signer, rand, data, algorithm)
 	if err == nil {
 		s.login.mark(true, false)

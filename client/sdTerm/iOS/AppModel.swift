@@ -35,7 +35,7 @@ import SwiftUI
 import TerminalKit
 
 @MainActor @Observable
-final class AppModel {
+final class AppModel: WindowServices {
     @ObservationIgnored let session = TerminalSession()
     let settings = TerminalSettingsStore()
     @ObservationIgnored let attention = Attention()
@@ -84,6 +84,10 @@ final class AppModel {
         }
         attention.handles = { [unowned self] in windows.values.flatMap(\.allHandles) }
         attention.commandNotice = { [unowned self] in settings.commandNotice }
+        attention.placeOf = { [unowned self] handle in
+            guard handle.isRemote else { return "This device" }
+            return windows.values.first { $0.holds(handle) }?.hostName(of: handle) ?? handle.hostLabel
+        }
         session.attention = attention
         attention.followBadge()
         session.onQuestion = { [unowned self] question, handle in questions.ask(question, for: handle) }
@@ -124,7 +128,7 @@ final class AppModel {
     /// The window `id`, rebuilt from the saved layout the first time it is asked for.
     func window(_ id: String) -> WindowModel {
         if let window = windows[id] { return window }
-        let window = WindowModel(id: id, app: self)
+        let window = WindowModel(id: id, services: self)
         windows[id] = window
         if let savedWindow = saved.windows.first(where: { $0.id == id }) {
             window.restore(savedWindow)
@@ -151,6 +155,9 @@ final class AppModel {
     // MARK: Saving
 
     /// Something a window holds changed: the layout is saved once changes stop for `saveDelay`.
+    /// The user looked at a pane (WindowServices).
+    func paneSeen(_ handle: TerminalHandle) { attention.seen(handle) }
+
     func changed() {
         pendingSave?.cancel()
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.save() } }

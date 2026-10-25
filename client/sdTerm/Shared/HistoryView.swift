@@ -30,7 +30,6 @@ struct HistoryView: View {
     /// The book, for each command's saved host.
     let connect: ConnectModel
     @Binding var search: String
-    var showsHeaderSearch = true
     /// The pane a command runs again in: the window's pane in use; nil when there is none.
     let paneInUse: () -> TerminalHandle?
     let runAgain: (String, TerminalHandle) -> Void
@@ -97,9 +96,7 @@ struct HistoryView: View {
         HStack(alignment: .center, spacing: 12) {
             PageHeading(title: "History", subtitle: Self.subtitle)
             Spacer(minLength: 12)
-            if showsHeaderSearch {
-                SDSearchField(prompt: "Search commands", text: $search, height: 34).frame(width: 240)
-            }
+            SDSearchField(prompt: "Search commands", text: $search, height: 34).frame(width: 240)
             Button("Clear History…") { clearing = true }
                 .buttonStyle(.sdSecondary)
                 .disabled(history.records.isEmpty)

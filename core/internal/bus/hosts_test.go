@@ -19,6 +19,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -187,6 +188,13 @@ func TestATerminalOnAHost(t *testing.T) {
 	if opened.GetKeeperId() != "" {
 		t.Fatalf("Opened = %v: a shell on a host has no keeper", opened)
 	}
+	// The machine, the same by any address: the test server is this Mac, named by its hardware UUID's digest.
+	if out, err := exec.Command("sh", "-c", `ioreg -rd1 -c IOPlatformExpertDevice | sed -n 's/.*"IOPlatformUUID" = "\(.*\)"/\1/p'`).Output(); err == nil &&
+		strings.TrimSpace(string(out)) != "" {
+		if want := machineDigest(string(out)); opened.GetHostMachine() != want {
+			t.Fatalf("host machine %q, want %q", opened.GetHostMachine(), want)
+		}
+	}
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
 		Kind: &pb.TerminalInput_Text{Text: "echo on-$((40+2)) $TERM_PROGRAM\n"}}}})
 	a.waitScreen(1, "on-42 sdTerm")
@@ -322,6 +330,18 @@ func TestTrustedHostKeysGoToTheAppAndComeFromIt(t *testing.T) {
 // so its prompts carry it and printed paths are looked up there; the host's name is read from the
 // host, not taken from this machine (2026-10-23: no path on a host was ever underlined); and the
 // host's system and home come with Opened, for its kind and its folders written from ~.
+// A machine's id is named by a digest: the same for the same id, another for another, never the id.
+func TestAMachineIsNamedByADigestOfItsID(t *testing.T) {
+	id := "4666c19741d3b064d663219269aaa7cc"
+	d := machineDigest(id + "\n")
+	if d == "" || d != machineDigest(id) || d == machineDigest("5666c19741d3b064d663219269aaa7cc") || strings.Contains(d, id) {
+		t.Fatalf("digest %q", d)
+	}
+	if machineDigest(" \n") != "" {
+		t.Fatal("no id is named")
+	}
+}
+
 func TestAHostsOwnFolderIsTheTerminals(t *testing.T) {
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "uname"), []byte("#!/bin/sh\nif [ \"$1\" = -s ]; then echo Linux; else echo box-host; fi\n"), 0o755)

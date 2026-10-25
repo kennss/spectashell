@@ -234,9 +234,10 @@ struct StatusDot: View {
     }
 }
 
-/// A library page's title and what it holds, as its body's first line on the iPad, whose page has no title bar. The Mac
-/// shows none: its window's title and subtitle say it already, and the tab names the page too (a review of 2026-10-25:
-/// "Keys" three times), as the Hosts page never had one.
+/// A library page's title and what it holds, as its body's first line. The Mac shows only what it holds: the strip's
+/// page tab and the sidebar name the page already (a review of 2026-10-25: "Keys" three times, when the window's title
+/// was the third). Until the Mac's tabs became the strip (2026-10-25) its window's subtitle said what the page holds, and
+/// the page drew nothing; its window draws no title now.
 struct PageHeading: View {
     let title: String
     let subtitle: String
@@ -247,6 +248,8 @@ struct PageHeading: View {
             Text(title).font(.system(size: 22, weight: .bold))
             Text(subtitle).font(.system(size: 12.5)).foregroundStyle(SD.sub)
         }
+        #else
+        Text(subtitle).font(.system(size: 12.5)).foregroundStyle(SD.sub)
         #endif
     }
 }

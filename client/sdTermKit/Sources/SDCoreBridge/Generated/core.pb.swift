@@ -1965,6 +1965,15 @@ public nonisolated struct SCCoreToApp: Sendable {
     set {kind = .fileOpProgress(newValue)}
   }
 
+  /// How far a terminal's connection to its host has come, with a line for its log.
+  public var connectProgress: SCConnectProgress {
+    get {
+      if case .connectProgress(let v)? = kind {return v}
+      return SCConnectProgress()
+    }
+    set {kind = .connectProgress(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -2029,6 +2038,8 @@ public nonisolated struct SCCoreToApp: Sendable {
     case keptRemoved(SCKeptRemoved)
     /// How far a FileOp copying between two places is.
     case fileOpProgress(SCFileOpProgress)
+    /// How far a terminal's connection to its host has come, with a line for its log.
+    case connectProgress(SCConnectProgress)
 
   }
 
@@ -3121,6 +3132,88 @@ public nonisolated struct SCHostKeyChanged: Sendable {
   public init() {}
 }
 
+/// How far a terminal's connection to its host has come (DESIGN.md §5.2), sent as it goes on: the
+/// stage it is in, for the pane to show, and a line saying what happened, for its log. An attempt
+/// begins with `first` — the first connecting, and each connecting again — and ends with Opened, or
+/// with a last line saying why it failed before open_failed or Lost. A terminal that shares a
+/// connection another pane is making is told so, not that connection's steps.
+public nonisolated struct SCConnectProgress: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var terminalID: UInt64 = 0
+
+  public var stage: SCConnectProgress.Stage = .unspecified
+
+  /// What happened, in the user's words ("Reached 100.64.0.20:22 in 12 ms").
+  public var line: String = String()
+
+  /// Milliseconds since the attempt began.
+  public var elapsedMs: UInt32 = 0
+
+  /// The attempt's first line: the log starts a new attempt.
+  public var first: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum Stage: SwiftProtobuf.Enum, Swift.CaseIterable {
+    public typealias RawValue = Int
+    case unspecified // = 0
+
+    /// Reaching the host: over TCP, through a ProxyCommand, or through the hop before it.
+    case reaching // = 1
+
+    /// Checking the host's key, and asking about one never seen.
+    case hostKey // = 2
+
+    /// Logging in.
+    case login // = 3
+
+    /// Starting the shell: in a keeper on the host (put there first when needed), or plainly.
+    case shell // = 4
+    case UNRECOGNIZED(Int)
+
+    public init() {
+      self = .unspecified
+    }
+
+    public init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unspecified
+      case 1: self = .reaching
+      case 2: self = .hostKey
+      case 3: self = .login
+      case 4: self = .shell
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    public var rawValue: Int {
+      switch self {
+      case .unspecified: return 0
+      case .reaching: return 1
+      case .hostKey: return 2
+      case .login: return 3
+      case .shell: return 4
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    public static let allCases: [SCConnectProgress.Stage] = [
+      .unspecified,
+      .reaching,
+      .hostKey,
+      .login,
+      .shell,
+    ]
+
+  }
+
+  public init() {}
+}
+
 /// A terminal is open on its link — first, and again each time a terminal in a keeper on a host
 /// connects again after its link was lost.
 public nonisolated struct SCOpened: Sendable {
@@ -3154,6 +3247,11 @@ public nonisolated struct SCOpened: Sendable {
   /// "macos", "freebsd"…: /etc/os-release's ID, or a NAS or hypervisor system's own name); empty when
   /// it could not be read, and then host_platform says nothing either.
   public var hostOs: String = String()
+
+  /// For a terminal on a host: the machine it is, the same by whatever address reaches it (its public
+  /// address, its Tailscale one) — a digest of its /etc/machine-id, or a Mac's hardware UUID, never the
+  /// id itself; empty when it could not be read.
+  public var hostMachine: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5656,7 +5754,7 @@ nonisolated extension SCStartOver: SwiftProtobuf.Message, SwiftProtobuf._Message
 
 nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CoreToApp"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ready\0\u{1}frame\0\u{1}event\0\u{1}closed\0\u{1}clipboard\0\u{1}lost\0\u{1}log\0\u{1}opened\0\u{1}question\0\u{3}question_withdrawn\0\u{1}hosts\0\u{3}host_key_changed\0\u{3}keeper_gone\0\u{3}kept_on_host\0\u{3}trusted_host_keys\0\u{1}transfer\0\u{3}remote_paths\0\u{3}device_key_installed\0\u{3}ssh_folder\0\u{3}pattern_checked\0\u{1}forward\0\u{1}folder\0\u{3}file_op_done\0\u{3}name_taken\0\u{1}info\0\u{1}found\0\u{1}places\0\u{1}thumbnail\0\u{3}file_text\0\u{3}file_written\0\u{3}kept_removed\0\u{3}file_op_progress\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ready\0\u{1}frame\0\u{1}event\0\u{1}closed\0\u{1}clipboard\0\u{1}lost\0\u{1}log\0\u{1}opened\0\u{1}question\0\u{3}question_withdrawn\0\u{1}hosts\0\u{3}host_key_changed\0\u{3}keeper_gone\0\u{3}kept_on_host\0\u{3}trusted_host_keys\0\u{1}transfer\0\u{3}remote_paths\0\u{3}device_key_installed\0\u{3}ssh_folder\0\u{3}pattern_checked\0\u{1}forward\0\u{1}folder\0\u{3}file_op_done\0\u{3}name_taken\0\u{1}info\0\u{1}found\0\u{1}places\0\u{1}thumbnail\0\u{3}file_text\0\u{3}file_written\0\u{3}kept_removed\0\u{3}file_op_progress\0\u{3}connect_progress\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6080,6 +6178,19 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
           self.kind = .fileOpProgress(v)
         }
       }()
+      case 33: try {
+        var v: SCConnectProgress?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .connectProgress(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .connectProgress(v)
+        }
+      }()
       default: break
       }
     }
@@ -6218,6 +6329,10 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
     case .fileOpProgress?: try {
       guard case .fileOpProgress(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 32)
+    }()
+    case .connectProgress?: try {
+      guard case .connectProgress(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 33)
     }()
     case nil: break
     }
@@ -8055,9 +8170,63 @@ nonisolated extension SCHostKeyChanged: SwiftProtobuf.Message, SwiftProtobuf._Me
   }
 }
 
+nonisolated extension SCConnectProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ConnectProgress"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{1}stage\0\u{1}line\0\u{3}elapsed_ms\0\u{1}first\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.terminalID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.stage) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.line) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.elapsedMs) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.first) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.terminalID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.terminalID, fieldNumber: 1)
+    }
+    if self.stage != .unspecified {
+      try visitor.visitSingularEnumField(value: self.stage, fieldNumber: 2)
+    }
+    if !self.line.isEmpty {
+      try visitor.visitSingularStringField(value: self.line, fieldNumber: 3)
+    }
+    if self.elapsedMs != 0 {
+      try visitor.visitSingularUInt32Field(value: self.elapsedMs, fieldNumber: 4)
+    }
+    if self.first != false {
+      try visitor.visitSingularBoolField(value: self.first, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCConnectProgress, rhs: SCConnectProgress) -> Bool {
+    if lhs.terminalID != rhs.terminalID {return false}
+    if lhs.stage != rhs.stage {return false}
+    if lhs.line != rhs.line {return false}
+    if lhs.elapsedMs != rhs.elapsedMs {return false}
+    if lhs.first != rhs.first {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCConnectProgress.Stage: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0STAGE_UNSPECIFIED\0\u{1}STAGE_REACHING\0\u{1}STAGE_HOST_KEY\0\u{1}STAGE_LOGIN\0\u{1}STAGE_SHELL\0")
+}
+
 nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Opened"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{3}keeper_id\0\u{3}host_boot\0\u{3}host_system\0\u{3}host_home\0\u{3}host_platform\0\u{3}host_os\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{3}keeper_id\0\u{3}host_boot\0\u{3}host_system\0\u{3}host_home\0\u{3}host_platform\0\u{3}host_os\0\u{3}host_machine\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -8072,6 +8241,7 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
       case 5: try { try decoder.decodeSingularStringField(value: &self.hostHome) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.hostPlatform) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.hostOs) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.hostMachine) }()
       default: break
       }
     }
@@ -8099,6 +8269,9 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if !self.hostOs.isEmpty {
       try visitor.visitSingularStringField(value: self.hostOs, fieldNumber: 7)
     }
+    if !self.hostMachine.isEmpty {
+      try visitor.visitSingularStringField(value: self.hostMachine, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -8110,6 +8283,7 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if lhs.hostHome != rhs.hostHome {return false}
     if lhs.hostPlatform != rhs.hostPlatform {return false}
     if lhs.hostOs != rhs.hostOs {return false}
+    if lhs.hostMachine != rhs.hostMachine {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
