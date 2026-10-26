@@ -704,6 +704,7 @@ type AppToCore struct {
 	//	*AppToCore_SetDeviceName
 	//	*AppToCore_SetListingKeys
 	//	*AppToCore_PageReply
+	//	*AppToCore_Take
 	Kind          isAppToCore_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1106,6 +1107,15 @@ func (x *AppToCore) GetPageReply() *PageReply {
 	return nil
 }
 
+func (x *AppToCore) GetTake() *v1.TerminalTake {
+	if x != nil {
+		if x, ok := x.Kind.(*AppToCore_Take); ok {
+			return x.Take
+		}
+	}
+	return nil
+}
+
 type isAppToCore_Kind interface {
 	isAppToCore_Kind()
 }
@@ -1327,6 +1337,12 @@ type AppToCore_PageReply struct {
 	PageReply *PageReply `protobuf:"bytes,40,opt,name=page_reply,json=pageReply,proto3,oneof"`
 }
 
+type AppToCore_Take struct {
+	// Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join; DESIGN.md
+	// §6.9); the terminal's Present follows.
+	Take *v1.TerminalTake `protobuf:"bytes,41,opt,name=take,proto3,oneof"`
+}
+
 func (*AppToCore_Start) isAppToCore_Kind() {}
 
 func (*AppToCore_OpenLocal) isAppToCore_Kind() {}
@@ -1406,6 +1422,8 @@ func (*AppToCore_SetDeviceName) isAppToCore_Kind() {}
 func (*AppToCore_SetListingKeys) isAppToCore_Kind() {}
 
 func (*AppToCore_PageReply) isAppToCore_Kind() {}
+
+func (*AppToCore_Take) isAppToCore_Kind() {}
 
 // A folder of a host (the file manager, DESIGN.md §5.6).
 type ListFolder struct {
@@ -7781,7 +7799,7 @@ var File_sdterm_core_v1_core_proto protoreflect.FileDescriptor
 
 const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\n" +
-	"\x19sdterm/core/v1/core.proto\x12\x0esdterm.core.v1\x1a\x1aterminal/v1/terminal.proto\"\xc8\x13\n" +
+	"\x19sdterm/core/v1/core.proto\x12\x0esdterm.core.v1\x1a\x1aterminal/v1/terminal.proto\"\xf9\x13\n" +
 	"\tAppToCore\x12-\n" +
 	"\x05start\x18\x01 \x01(\v2\x15.sdterm.core.v1.StartH\x00R\x05start\x12:\n" +
 	"\n" +
@@ -7831,7 +7849,8 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\x0fset_device_name\x18& \x01(\v2\x1d.sdterm.core.v1.SetDeviceNameH\x00R\rsetDeviceName\x12J\n" +
 	"\x10set_listing_keys\x18' \x01(\v2\x1e.sdterm.core.v1.SetListingKeysH\x00R\x0esetListingKeys\x12:\n" +
 	"\n" +
-	"page_reply\x18( \x01(\v2\x19.sdterm.core.v1.PageReplyH\x00R\tpageReplyB\x06\n" +
+	"page_reply\x18( \x01(\v2\x19.sdterm.core.v1.PageReplyH\x00R\tpageReply\x12/\n" +
+	"\x04take\x18) \x01(\v2\x19.terminal.v1.TerminalTakeH\x00R\x04takeB\x06\n" +
 	"\x04kind\"\xa7\x01\n" +
 	"\n" +
 	"ListFolder\x12\x1d\n" +
@@ -8565,10 +8584,11 @@ var file_sdterm_core_v1_core_proto_goTypes = []any{
 	(*v1.TerminalClose)(nil),    // 94: terminal.v1.TerminalClose
 	(*v1.TerminalColors)(nil),   // 95: terminal.v1.TerminalColors
 	(*v1.TerminalTriggers)(nil), // 96: terminal.v1.TerminalTriggers
-	(*v1.TerminalFrame)(nil),    // 97: terminal.v1.TerminalFrame
-	(*v1.TerminalEvent)(nil),    // 98: terminal.v1.TerminalEvent
-	(*v1.TerminalClosed)(nil),   // 99: terminal.v1.TerminalClosed
-	(*v1.KeptTerminal)(nil),     // 100: terminal.v1.KeptTerminal
+	(*v1.TerminalTake)(nil),     // 97: terminal.v1.TerminalTake
+	(*v1.TerminalFrame)(nil),    // 98: terminal.v1.TerminalFrame
+	(*v1.TerminalEvent)(nil),    // 99: terminal.v1.TerminalEvent
+	(*v1.TerminalClosed)(nil),   // 100: terminal.v1.TerminalClosed
+	(*v1.KeptTerminal)(nil),     // 101: terminal.v1.KeptTerminal
 }
 var file_sdterm_core_v1_core_proto_depIdxs = []int32{
 	27,  // 0: sdterm.core.v1.AppToCore.start:type_name -> sdterm.core.v1.Start
@@ -8611,93 +8631,94 @@ var file_sdterm_core_v1_core_proto_depIdxs = []int32{
 	32,  // 37: sdterm.core.v1.AppToCore.set_device_name:type_name -> sdterm.core.v1.SetDeviceName
 	33,  // 38: sdterm.core.v1.AppToCore.set_listing_keys:type_name -> sdterm.core.v1.SetListingKeys
 	82,  // 39: sdterm.core.v1.AppToCore.page_reply:type_name -> sdterm.core.v1.PageReply
-	28,  // 40: sdterm.core.v1.ListFolder.destination:type_name -> sdterm.core.v1.Destination
-	28,  // 41: sdterm.core.v1.FileOp.destination:type_name -> sdterm.core.v1.Destination
-	0,   // 42: sdterm.core.v1.FileOp.kind:type_name -> sdterm.core.v1.FileOp.Kind
-	1,   // 43: sdterm.core.v1.FileOp.conflict:type_name -> sdterm.core.v1.FileOp.Conflict
-	28,  // 44: sdterm.core.v1.FileOp.to:type_name -> sdterm.core.v1.Destination
-	2,   // 45: sdterm.core.v1.AnswerNameTaken.choice:type_name -> sdterm.core.v1.AnswerNameTaken.Choice
-	28,  // 46: sdterm.core.v1.GetInfo.destination:type_name -> sdterm.core.v1.Destination
-	28,  // 47: sdterm.core.v1.SearchFiles.destination:type_name -> sdterm.core.v1.Destination
-	28,  // 48: sdterm.core.v1.ListPlaces.destination:type_name -> sdterm.core.v1.Destination
-	28,  // 49: sdterm.core.v1.MakeThumbnail.destination:type_name -> sdterm.core.v1.Destination
-	28,  // 50: sdterm.core.v1.StartForward.destination:type_name -> sdterm.core.v1.Destination
-	28,  // 51: sdterm.core.v1.Upload.destination:type_name -> sdterm.core.v1.Destination
-	28,  // 52: sdterm.core.v1.Download.destination:type_name -> sdterm.core.v1.Destination
-	89,  // 53: sdterm.core.v1.OpenHost.terminal:type_name -> terminal.v1.TerminalOpen
-	28,  // 54: sdterm.core.v1.OpenHost.destination:type_name -> sdterm.core.v1.Destination
-	28,  // 55: sdterm.core.v1.RemoveKept.destination:type_name -> sdterm.core.v1.Destination
-	28,  // 56: sdterm.core.v1.ListKept.destination:type_name -> sdterm.core.v1.Destination
-	40,  // 57: sdterm.core.v1.TrustHostKeys.keys:type_name -> sdterm.core.v1.TrustedHostKey
-	85,  // 58: sdterm.core.v1.CoreToApp.ready:type_name -> sdterm.core.v1.Ready
-	97,  // 59: sdterm.core.v1.CoreToApp.frame:type_name -> terminal.v1.TerminalFrame
-	98,  // 60: sdterm.core.v1.CoreToApp.event:type_name -> terminal.v1.TerminalEvent
-	99,  // 61: sdterm.core.v1.CoreToApp.closed:type_name -> terminal.v1.TerminalClosed
-	86,  // 62: sdterm.core.v1.CoreToApp.clipboard:type_name -> sdterm.core.v1.Clipboard
-	87,  // 63: sdterm.core.v1.CoreToApp.lost:type_name -> sdterm.core.v1.Lost
-	88,  // 64: sdterm.core.v1.CoreToApp.log:type_name -> sdterm.core.v1.Log
-	84,  // 65: sdterm.core.v1.CoreToApp.opened:type_name -> sdterm.core.v1.Opened
-	71,  // 66: sdterm.core.v1.CoreToApp.question:type_name -> sdterm.core.v1.Question
-	76,  // 67: sdterm.core.v1.CoreToApp.question_withdrawn:type_name -> sdterm.core.v1.QuestionWithdrawn
-	77,  // 68: sdterm.core.v1.CoreToApp.hosts:type_name -> sdterm.core.v1.Hosts
-	79,  // 69: sdterm.core.v1.CoreToApp.host_key_changed:type_name -> sdterm.core.v1.HostKeyChanged
-	69,  // 70: sdterm.core.v1.CoreToApp.keeper_gone:type_name -> sdterm.core.v1.KeeperGone
-	68,  // 71: sdterm.core.v1.CoreToApp.kept_on_host:type_name -> sdterm.core.v1.KeptOnHost
-	67,  // 72: sdterm.core.v1.CoreToApp.trusted_host_keys:type_name -> sdterm.core.v1.TrustedHostKeys
-	65,  // 73: sdterm.core.v1.CoreToApp.transfer:type_name -> sdterm.core.v1.Transfer
-	66,  // 74: sdterm.core.v1.CoreToApp.remote_paths:type_name -> sdterm.core.v1.RemotePaths
-	60,  // 75: sdterm.core.v1.CoreToApp.device_key_installed:type_name -> sdterm.core.v1.DeviceKeyInstalled
-	64,  // 76: sdterm.core.v1.CoreToApp.ssh_folder:type_name -> sdterm.core.v1.SSHFolder
-	59,  // 77: sdterm.core.v1.CoreToApp.pattern_checked:type_name -> sdterm.core.v1.PatternChecked
-	58,  // 78: sdterm.core.v1.CoreToApp.forward:type_name -> sdterm.core.v1.Forward
-	44,  // 79: sdterm.core.v1.CoreToApp.folder:type_name -> sdterm.core.v1.Folder
-	45,  // 80: sdterm.core.v1.CoreToApp.file_op_done:type_name -> sdterm.core.v1.FileOpDone
-	48,  // 81: sdterm.core.v1.CoreToApp.name_taken:type_name -> sdterm.core.v1.NameTaken
-	49,  // 82: sdterm.core.v1.CoreToApp.info:type_name -> sdterm.core.v1.Info
-	50,  // 83: sdterm.core.v1.CoreToApp.found:type_name -> sdterm.core.v1.Found
-	51,  // 84: sdterm.core.v1.CoreToApp.places:type_name -> sdterm.core.v1.Places
-	57,  // 85: sdterm.core.v1.CoreToApp.thumbnail:type_name -> sdterm.core.v1.Thumbnail
-	54,  // 86: sdterm.core.v1.CoreToApp.file_text:type_name -> sdterm.core.v1.FileText
-	56,  // 87: sdterm.core.v1.CoreToApp.file_written:type_name -> sdterm.core.v1.FileWritten
-	34,  // 88: sdterm.core.v1.CoreToApp.kept_removed:type_name -> sdterm.core.v1.KeptRemoved
-	46,  // 89: sdterm.core.v1.CoreToApp.file_op_progress:type_name -> sdterm.core.v1.FileOpProgress
-	80,  // 90: sdterm.core.v1.CoreToApp.connect_progress:type_name -> sdterm.core.v1.ConnectProgress
-	81,  // 91: sdterm.core.v1.CoreToApp.page_command:type_name -> sdterm.core.v1.PageCommand
-	12,  // 92: sdterm.core.v1.Folder.entries:type_name -> sdterm.core.v1.FileEntry
-	47,  // 93: sdterm.core.v1.FileOpDone.changes:type_name -> sdterm.core.v1.FileChange
-	12,  // 94: sdterm.core.v1.NameTaken.incoming:type_name -> sdterm.core.v1.FileEntry
-	12,  // 95: sdterm.core.v1.NameTaken.existing:type_name -> sdterm.core.v1.FileEntry
-	12,  // 96: sdterm.core.v1.Info.entry:type_name -> sdterm.core.v1.FileEntry
-	12,  // 97: sdterm.core.v1.Found.entries:type_name -> sdterm.core.v1.FileEntry
-	52,  // 98: sdterm.core.v1.Places.places:type_name -> sdterm.core.v1.Place
-	52,  // 99: sdterm.core.v1.Places.disks:type_name -> sdterm.core.v1.Place
-	3,   // 100: sdterm.core.v1.Place.kind:type_name -> sdterm.core.v1.Place.Kind
-	28,  // 101: sdterm.core.v1.ReadFile.destination:type_name -> sdterm.core.v1.Destination
-	28,  // 102: sdterm.core.v1.WriteFile.destination:type_name -> sdterm.core.v1.Destination
-	4,   // 103: sdterm.core.v1.Forward.state:type_name -> sdterm.core.v1.Forward.State
-	62,  // 104: sdterm.core.v1.SSHFolder.keys:type_name -> sdterm.core.v1.LocalKey
-	62,  // 105: sdterm.core.v1.SSHFolder.agent_keys:type_name -> sdterm.core.v1.LocalKey
-	63,  // 106: sdterm.core.v1.SSHFolder.known_hosts:type_name -> sdterm.core.v1.KnownHostEntry
-	5,   // 107: sdterm.core.v1.Transfer.state:type_name -> sdterm.core.v1.Transfer.State
-	40,  // 108: sdterm.core.v1.TrustedHostKeys.keys:type_name -> sdterm.core.v1.TrustedHostKey
-	100, // 109: sdterm.core.v1.KeptOnHost.kept:type_name -> terminal.v1.KeptTerminal
-	70,  // 110: sdterm.core.v1.KeeperGone.end:type_name -> sdterm.core.v1.KeeperEnd
-	6,   // 111: sdterm.core.v1.KeeperEnd.how:type_name -> sdterm.core.v1.KeeperEnd.How
-	72,  // 112: sdterm.core.v1.Question.host_key:type_name -> sdterm.core.v1.HostKeyQuestion
-	73,  // 113: sdterm.core.v1.Question.secret:type_name -> sdterm.core.v1.SecretQuestion
-	74,  // 114: sdterm.core.v1.Question.sign:type_name -> sdterm.core.v1.SignQuestion
-	75,  // 115: sdterm.core.v1.Question.install_key:type_name -> sdterm.core.v1.InstallKeyQuestion
-	7,   // 116: sdterm.core.v1.SecretQuestion.kind:type_name -> sdterm.core.v1.SecretQuestion.Kind
-	78,  // 117: sdterm.core.v1.Hosts.hosts:type_name -> sdterm.core.v1.ConfigHost
-	8,   // 118: sdterm.core.v1.ConnectProgress.stage:type_name -> sdterm.core.v1.ConnectProgress.Stage
-	83,  // 119: sdterm.core.v1.PageReply.page:type_name -> sdterm.core.v1.PageState
-	100, // 120: sdterm.core.v1.Ready.kept:type_name -> terminal.v1.KeptTerminal
-	9,   // 121: sdterm.core.v1.Log.level:type_name -> sdterm.core.v1.Log.Level
-	122, // [122:122] is the sub-list for method output_type
-	122, // [122:122] is the sub-list for method input_type
-	122, // [122:122] is the sub-list for extension type_name
-	122, // [122:122] is the sub-list for extension extendee
-	0,   // [0:122] is the sub-list for field type_name
+	97,  // 40: sdterm.core.v1.AppToCore.take:type_name -> terminal.v1.TerminalTake
+	28,  // 41: sdterm.core.v1.ListFolder.destination:type_name -> sdterm.core.v1.Destination
+	28,  // 42: sdterm.core.v1.FileOp.destination:type_name -> sdterm.core.v1.Destination
+	0,   // 43: sdterm.core.v1.FileOp.kind:type_name -> sdterm.core.v1.FileOp.Kind
+	1,   // 44: sdterm.core.v1.FileOp.conflict:type_name -> sdterm.core.v1.FileOp.Conflict
+	28,  // 45: sdterm.core.v1.FileOp.to:type_name -> sdterm.core.v1.Destination
+	2,   // 46: sdterm.core.v1.AnswerNameTaken.choice:type_name -> sdterm.core.v1.AnswerNameTaken.Choice
+	28,  // 47: sdterm.core.v1.GetInfo.destination:type_name -> sdterm.core.v1.Destination
+	28,  // 48: sdterm.core.v1.SearchFiles.destination:type_name -> sdterm.core.v1.Destination
+	28,  // 49: sdterm.core.v1.ListPlaces.destination:type_name -> sdterm.core.v1.Destination
+	28,  // 50: sdterm.core.v1.MakeThumbnail.destination:type_name -> sdterm.core.v1.Destination
+	28,  // 51: sdterm.core.v1.StartForward.destination:type_name -> sdterm.core.v1.Destination
+	28,  // 52: sdterm.core.v1.Upload.destination:type_name -> sdterm.core.v1.Destination
+	28,  // 53: sdterm.core.v1.Download.destination:type_name -> sdterm.core.v1.Destination
+	89,  // 54: sdterm.core.v1.OpenHost.terminal:type_name -> terminal.v1.TerminalOpen
+	28,  // 55: sdterm.core.v1.OpenHost.destination:type_name -> sdterm.core.v1.Destination
+	28,  // 56: sdterm.core.v1.RemoveKept.destination:type_name -> sdterm.core.v1.Destination
+	28,  // 57: sdterm.core.v1.ListKept.destination:type_name -> sdterm.core.v1.Destination
+	40,  // 58: sdterm.core.v1.TrustHostKeys.keys:type_name -> sdterm.core.v1.TrustedHostKey
+	85,  // 59: sdterm.core.v1.CoreToApp.ready:type_name -> sdterm.core.v1.Ready
+	98,  // 60: sdterm.core.v1.CoreToApp.frame:type_name -> terminal.v1.TerminalFrame
+	99,  // 61: sdterm.core.v1.CoreToApp.event:type_name -> terminal.v1.TerminalEvent
+	100, // 62: sdterm.core.v1.CoreToApp.closed:type_name -> terminal.v1.TerminalClosed
+	86,  // 63: sdterm.core.v1.CoreToApp.clipboard:type_name -> sdterm.core.v1.Clipboard
+	87,  // 64: sdterm.core.v1.CoreToApp.lost:type_name -> sdterm.core.v1.Lost
+	88,  // 65: sdterm.core.v1.CoreToApp.log:type_name -> sdterm.core.v1.Log
+	84,  // 66: sdterm.core.v1.CoreToApp.opened:type_name -> sdterm.core.v1.Opened
+	71,  // 67: sdterm.core.v1.CoreToApp.question:type_name -> sdterm.core.v1.Question
+	76,  // 68: sdterm.core.v1.CoreToApp.question_withdrawn:type_name -> sdterm.core.v1.QuestionWithdrawn
+	77,  // 69: sdterm.core.v1.CoreToApp.hosts:type_name -> sdterm.core.v1.Hosts
+	79,  // 70: sdterm.core.v1.CoreToApp.host_key_changed:type_name -> sdterm.core.v1.HostKeyChanged
+	69,  // 71: sdterm.core.v1.CoreToApp.keeper_gone:type_name -> sdterm.core.v1.KeeperGone
+	68,  // 72: sdterm.core.v1.CoreToApp.kept_on_host:type_name -> sdterm.core.v1.KeptOnHost
+	67,  // 73: sdterm.core.v1.CoreToApp.trusted_host_keys:type_name -> sdterm.core.v1.TrustedHostKeys
+	65,  // 74: sdterm.core.v1.CoreToApp.transfer:type_name -> sdterm.core.v1.Transfer
+	66,  // 75: sdterm.core.v1.CoreToApp.remote_paths:type_name -> sdterm.core.v1.RemotePaths
+	60,  // 76: sdterm.core.v1.CoreToApp.device_key_installed:type_name -> sdterm.core.v1.DeviceKeyInstalled
+	64,  // 77: sdterm.core.v1.CoreToApp.ssh_folder:type_name -> sdterm.core.v1.SSHFolder
+	59,  // 78: sdterm.core.v1.CoreToApp.pattern_checked:type_name -> sdterm.core.v1.PatternChecked
+	58,  // 79: sdterm.core.v1.CoreToApp.forward:type_name -> sdterm.core.v1.Forward
+	44,  // 80: sdterm.core.v1.CoreToApp.folder:type_name -> sdterm.core.v1.Folder
+	45,  // 81: sdterm.core.v1.CoreToApp.file_op_done:type_name -> sdterm.core.v1.FileOpDone
+	48,  // 82: sdterm.core.v1.CoreToApp.name_taken:type_name -> sdterm.core.v1.NameTaken
+	49,  // 83: sdterm.core.v1.CoreToApp.info:type_name -> sdterm.core.v1.Info
+	50,  // 84: sdterm.core.v1.CoreToApp.found:type_name -> sdterm.core.v1.Found
+	51,  // 85: sdterm.core.v1.CoreToApp.places:type_name -> sdterm.core.v1.Places
+	57,  // 86: sdterm.core.v1.CoreToApp.thumbnail:type_name -> sdterm.core.v1.Thumbnail
+	54,  // 87: sdterm.core.v1.CoreToApp.file_text:type_name -> sdterm.core.v1.FileText
+	56,  // 88: sdterm.core.v1.CoreToApp.file_written:type_name -> sdterm.core.v1.FileWritten
+	34,  // 89: sdterm.core.v1.CoreToApp.kept_removed:type_name -> sdterm.core.v1.KeptRemoved
+	46,  // 90: sdterm.core.v1.CoreToApp.file_op_progress:type_name -> sdterm.core.v1.FileOpProgress
+	80,  // 91: sdterm.core.v1.CoreToApp.connect_progress:type_name -> sdterm.core.v1.ConnectProgress
+	81,  // 92: sdterm.core.v1.CoreToApp.page_command:type_name -> sdterm.core.v1.PageCommand
+	12,  // 93: sdterm.core.v1.Folder.entries:type_name -> sdterm.core.v1.FileEntry
+	47,  // 94: sdterm.core.v1.FileOpDone.changes:type_name -> sdterm.core.v1.FileChange
+	12,  // 95: sdterm.core.v1.NameTaken.incoming:type_name -> sdterm.core.v1.FileEntry
+	12,  // 96: sdterm.core.v1.NameTaken.existing:type_name -> sdterm.core.v1.FileEntry
+	12,  // 97: sdterm.core.v1.Info.entry:type_name -> sdterm.core.v1.FileEntry
+	12,  // 98: sdterm.core.v1.Found.entries:type_name -> sdterm.core.v1.FileEntry
+	52,  // 99: sdterm.core.v1.Places.places:type_name -> sdterm.core.v1.Place
+	52,  // 100: sdterm.core.v1.Places.disks:type_name -> sdterm.core.v1.Place
+	3,   // 101: sdterm.core.v1.Place.kind:type_name -> sdterm.core.v1.Place.Kind
+	28,  // 102: sdterm.core.v1.ReadFile.destination:type_name -> sdterm.core.v1.Destination
+	28,  // 103: sdterm.core.v1.WriteFile.destination:type_name -> sdterm.core.v1.Destination
+	4,   // 104: sdterm.core.v1.Forward.state:type_name -> sdterm.core.v1.Forward.State
+	62,  // 105: sdterm.core.v1.SSHFolder.keys:type_name -> sdterm.core.v1.LocalKey
+	62,  // 106: sdterm.core.v1.SSHFolder.agent_keys:type_name -> sdterm.core.v1.LocalKey
+	63,  // 107: sdterm.core.v1.SSHFolder.known_hosts:type_name -> sdterm.core.v1.KnownHostEntry
+	5,   // 108: sdterm.core.v1.Transfer.state:type_name -> sdterm.core.v1.Transfer.State
+	40,  // 109: sdterm.core.v1.TrustedHostKeys.keys:type_name -> sdterm.core.v1.TrustedHostKey
+	101, // 110: sdterm.core.v1.KeptOnHost.kept:type_name -> terminal.v1.KeptTerminal
+	70,  // 111: sdterm.core.v1.KeeperGone.end:type_name -> sdterm.core.v1.KeeperEnd
+	6,   // 112: sdterm.core.v1.KeeperEnd.how:type_name -> sdterm.core.v1.KeeperEnd.How
+	72,  // 113: sdterm.core.v1.Question.host_key:type_name -> sdterm.core.v1.HostKeyQuestion
+	73,  // 114: sdterm.core.v1.Question.secret:type_name -> sdterm.core.v1.SecretQuestion
+	74,  // 115: sdterm.core.v1.Question.sign:type_name -> sdterm.core.v1.SignQuestion
+	75,  // 116: sdterm.core.v1.Question.install_key:type_name -> sdterm.core.v1.InstallKeyQuestion
+	7,   // 117: sdterm.core.v1.SecretQuestion.kind:type_name -> sdterm.core.v1.SecretQuestion.Kind
+	78,  // 118: sdterm.core.v1.Hosts.hosts:type_name -> sdterm.core.v1.ConfigHost
+	8,   // 119: sdterm.core.v1.ConnectProgress.stage:type_name -> sdterm.core.v1.ConnectProgress.Stage
+	83,  // 120: sdterm.core.v1.PageReply.page:type_name -> sdterm.core.v1.PageState
+	101, // 121: sdterm.core.v1.Ready.kept:type_name -> terminal.v1.KeptTerminal
+	9,   // 122: sdterm.core.v1.Log.level:type_name -> sdterm.core.v1.Log.Level
+	123, // [123:123] is the sub-list for method output_type
+	123, // [123:123] is the sub-list for method input_type
+	123, // [123:123] is the sub-list for extension type_name
+	123, // [123:123] is the sub-list for extension extendee
+	0,   // [0:123] is the sub-list for field type_name
 }
 
 func init() { file_sdterm_core_v1_core_proto_init() }
@@ -8746,6 +8767,7 @@ func file_sdterm_core_v1_core_proto_init() {
 		(*AppToCore_SetDeviceName)(nil),
 		(*AppToCore_SetListingKeys)(nil),
 		(*AppToCore_PageReply)(nil),
+		(*AppToCore_Take)(nil),
 	}
 	file_sdterm_core_v1_core_proto_msgTypes[26].OneofWrappers = []any{
 		(*Answer_Yes)(nil),

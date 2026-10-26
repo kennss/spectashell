@@ -1,6 +1,6 @@
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-25
+// Created: 2026-10-14 · Last updated: 2026-10-26
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/DESIGN.md §3.1, §3.2). They are the
@@ -641,7 +641,11 @@ type TerminalOpen struct {
 	ShellIntegration bool `protobuf:"varint,10,opt,name=shell_integration,json=shellIntegration,proto3" json:"shell_integration,omitempty"`
 	// Patterns looked for in the program's output from the start, replayed output included
 	// (TerminalTriggers; PROTOCOL.md §7.10).
-	Triggers      []*TerminalTrigger `protobuf:"bytes,11,rep,name=triggers,proto3" json:"triggers,omitempty"`
+	Triggers []*TerminalTrigger `protobuf:"bytes,11,rep,name=triggers,proto3" json:"triggers,omitempty"`
+	// With adopt: join the kept terminal to watch, without taking it over from whoever holds it
+	// (Docs/KEEPER.md §2.1); TerminalTake takes the keyboard later. A keeper from a build before
+	// joining cannot be joined, and the open fails without taking it over.
+	Join          bool `protobuf:"varint,12,opt,name=join,proto3" json:"join,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -751,6 +755,13 @@ func (x *TerminalOpen) GetTriggers() []*TerminalTrigger {
 		return x.Triggers
 	}
 	return nil
+}
+
+func (x *TerminalOpen) GetJoin() bool {
+	if x != nil {
+		return x.Join
+	}
+	return false
 }
 
 // A pattern the session looks for in each line a program finishes on the main screen
@@ -969,8 +980,10 @@ type KeptTerminal struct {
 	// Its program draws its whole screen (the alternate screen), so preview is a piece of that
 	// interface, and the title the program set (KEEPER.md §4, `full_screen`, `screen_title`); false
 	// and empty from a keeper before 2026-10-25.
-	FullScreen    bool   `protobuf:"varint,14,opt,name=full_screen,json=fullScreen,proto3" json:"full_screen,omitempty"`
-	ScreenTitle   string `protobuf:"bytes,15,opt,name=screen_title,json=screenTitle,proto3" json:"screen_title,omitempty"`
+	FullScreen  bool   `protobuf:"varint,14,opt,name=full_screen,json=fullScreen,proto3" json:"full_screen,omitempty"`
+	ScreenTitle string `protobuf:"bytes,15,opt,name=screen_title,json=screenTitle,proto3" json:"screen_title,omitempty"`
+	// The clients watching it (KEEPER.md §2.1); empty from a keeper before 2026-10-26.
+	Watchers      []*TerminalPeer `protobuf:"bytes,16,rep,name=watchers,proto3" json:"watchers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1110,6 +1123,180 @@ func (x *KeptTerminal) GetScreenTitle() string {
 	return ""
 }
 
+func (x *KeptTerminal) GetWatchers() []*TerminalPeer {
+	if x != nil {
+		return x.Watchers
+	}
+	return nil
+}
+
+// A client of a kept terminal, as it named itself to the keeper (KEEPER.md §2.1).
+type TerminalPeer struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The device's name ("Kennt's MacBook Pro") and its own id; empty when it named none.
+	Client        string `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	ClientId      string `protobuf:"bytes,2,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalPeer) Reset() {
+	*x = TerminalPeer{}
+	mi := &file_terminal_v1_terminal_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalPeer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalPeer) ProtoMessage() {}
+
+func (x *TerminalPeer) ProtoReflect() protoreflect.Message {
+	mi := &file_terminal_v1_terminal_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalPeer.ProtoReflect.Descriptor instead.
+func (*TerminalPeer) Descriptor() ([]byte, []int) {
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *TerminalPeer) GetClient() string {
+	if x != nil {
+		return x.Client
+	}
+	return ""
+}
+
+func (x *TerminalPeer) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
+// Take the keyboard of a terminal that watches (app -> session; KEEPER.md §2.1): the program gets
+// this terminal's input and size from now on, and the one that held it watches. TerminalPresent
+// follows. Ignored for a terminal that holds it already, or whose link cannot share it.
+type TerminalTake struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TerminalId    uint64                 `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalTake) Reset() {
+	*x = TerminalTake{}
+	mi := &file_terminal_v1_terminal_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalTake) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalTake) ProtoMessage() {}
+
+func (x *TerminalTake) ProtoReflect() protoreflect.Message {
+	mi := &file_terminal_v1_terminal_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalTake.ProtoReflect.Descriptor instead.
+func (*TerminalTake) Descriptor() ([]byte, []int) {
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *TerminalTake) GetTerminalId() uint64 {
+	if x != nil {
+		return x.TerminalId
+	}
+	return 0
+}
+
+// Who holds a shared terminal's keyboard and who watches it (session -> app; KEEPER.md §2.1), sent
+// when the terminal is attached and whenever that changes, by a keeper that can share its program.
+type TerminalPresent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// This terminal holds the keyboard. While it does not, it watches: its frames have the program's
+	// size, not the views', and its input goes nowhere.
+	Holding bool `protobuf:"varint,1,opt,name=holding,proto3" json:"holding,omitempty"`
+	// The client that holds it; absent when none does.
+	Holder *TerminalPeer `protobuf:"bytes,2,opt,name=holder,proto3" json:"holder,omitempty"`
+	// The clients that watch, this one among them while it does.
+	Watchers      []*TerminalPeer `protobuf:"bytes,3,rep,name=watchers,proto3" json:"watchers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalPresent) Reset() {
+	*x = TerminalPresent{}
+	mi := &file_terminal_v1_terminal_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalPresent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalPresent) ProtoMessage() {}
+
+func (x *TerminalPresent) ProtoReflect() protoreflect.Message {
+	mi := &file_terminal_v1_terminal_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalPresent.ProtoReflect.Descriptor instead.
+func (*TerminalPresent) Descriptor() ([]byte, []int) {
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *TerminalPresent) GetHolding() bool {
+	if x != nil {
+		return x.Holding
+	}
+	return false
+}
+
+func (x *TerminalPresent) GetHolder() *TerminalPeer {
+	if x != nil {
+		return x.Holder
+	}
+	return nil
+}
+
+func (x *TerminalPresent) GetWatchers() []*TerminalPeer {
+	if x != nil {
+		return x.Watchers
+	}
+	return nil
+}
+
 // Write bytes to the program's input as if typed (app -> session), e.g. a "Run" button.
 type TerminalWrite struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
@@ -1125,7 +1312,7 @@ type TerminalWrite struct {
 
 func (x *TerminalWrite) Reset() {
 	*x = TerminalWrite{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[5]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1137,7 +1324,7 @@ func (x *TerminalWrite) String() string {
 func (*TerminalWrite) ProtoMessage() {}
 
 func (x *TerminalWrite) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[5]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1150,7 +1337,7 @@ func (x *TerminalWrite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalWrite.ProtoReflect.Descriptor instead.
 func (*TerminalWrite) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{5}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *TerminalWrite) GetTerminalId() uint64 {
@@ -1185,7 +1372,7 @@ type TerminalClose struct {
 
 func (x *TerminalClose) Reset() {
 	*x = TerminalClose{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[6]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1197,7 +1384,7 @@ func (x *TerminalClose) String() string {
 func (*TerminalClose) ProtoMessage() {}
 
 func (x *TerminalClose) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[6]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1210,7 +1397,7 @@ func (x *TerminalClose) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalClose.ProtoReflect.Descriptor instead.
 func (*TerminalClose) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{6}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TerminalClose) GetTerminalId() uint64 {
@@ -1232,7 +1419,7 @@ type TerminalExited struct {
 
 func (x *TerminalExited) Reset() {
 	*x = TerminalExited{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[7]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1244,7 +1431,7 @@ func (x *TerminalExited) String() string {
 func (*TerminalExited) ProtoMessage() {}
 
 func (x *TerminalExited) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[7]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1257,7 +1444,7 @@ func (x *TerminalExited) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalExited.ProtoReflect.Descriptor instead.
 func (*TerminalExited) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{7}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *TerminalExited) GetExitCode() int32 {
@@ -1290,6 +1477,7 @@ type TerminalEvent struct {
 	//	*TerminalEvent_Info
 	//	*TerminalEvent_Triggered
 	//	*TerminalEvent_Bell
+	//	*TerminalEvent_Present
 	Kind          isTerminalEvent_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1297,7 +1485,7 @@ type TerminalEvent struct {
 
 func (x *TerminalEvent) Reset() {
 	*x = TerminalEvent{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[8]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1309,7 +1497,7 @@ func (x *TerminalEvent) String() string {
 func (*TerminalEvent) ProtoMessage() {}
 
 func (x *TerminalEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[8]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1322,7 +1510,7 @@ func (x *TerminalEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalEvent.ProtoReflect.Descriptor instead.
 func (*TerminalEvent) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{8}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *TerminalEvent) GetTerminalId() uint64 {
@@ -1429,6 +1617,15 @@ func (x *TerminalEvent) GetBell() *TerminalBell {
 	return nil
 }
 
+func (x *TerminalEvent) GetPresent() *TerminalPresent {
+	if x != nil {
+		if x, ok := x.Kind.(*TerminalEvent_Present); ok {
+			return x.Present
+		}
+	}
+	return nil
+}
+
 type isTerminalEvent_Kind interface {
 	isTerminalEvent_Kind()
 }
@@ -1488,6 +1685,11 @@ type TerminalEvent_Bell struct {
 	Bell *TerminalBell `protobuf:"bytes,11,opt,name=bell,proto3,oneof"`
 }
 
+type TerminalEvent_Present struct {
+	// Who holds the keyboard of a shared terminal and who watches it (TerminalPresent).
+	Present *TerminalPresent `protobuf:"bytes,12,opt,name=present,proto3,oneof"`
+}
+
 func (*TerminalEvent_Title) isTerminalEvent_Kind() {}
 
 func (*TerminalEvent_WorkingDirectory) isTerminalEvent_Kind() {}
@@ -1508,6 +1710,8 @@ func (*TerminalEvent_Triggered) isTerminalEvent_Kind() {}
 
 func (*TerminalEvent_Bell) isTerminalEvent_Kind() {}
 
+func (*TerminalEvent_Present) isTerminalEvent_Kind() {}
+
 // A bell the program rang. It carries nothing: the client sounds or flashes it from the frames
 // (TerminalFrame.bells); the app hears of it to mark a pane the user is not looking at.
 type TerminalBell struct {
@@ -1518,7 +1722,7 @@ type TerminalBell struct {
 
 func (x *TerminalBell) Reset() {
 	*x = TerminalBell{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[9]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1530,7 +1734,7 @@ func (x *TerminalBell) String() string {
 func (*TerminalBell) ProtoMessage() {}
 
 func (x *TerminalBell) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[9]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1543,7 +1747,7 @@ func (x *TerminalBell) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalBell.ProtoReflect.Descriptor instead.
 func (*TerminalBell) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{9}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{12}
 }
 
 // What runs in a terminal, read by the session from the host (PROTOCOL.md §7.8).
@@ -1574,7 +1778,7 @@ type TerminalInfo struct {
 
 func (x *TerminalInfo) Reset() {
 	*x = TerminalInfo{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[10]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1586,7 +1790,7 @@ func (x *TerminalInfo) String() string {
 func (*TerminalInfo) ProtoMessage() {}
 
 func (x *TerminalInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[10]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1599,7 +1803,7 @@ func (x *TerminalInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalInfo.ProtoReflect.Descriptor instead.
 func (*TerminalInfo) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{10}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *TerminalInfo) GetProgram() string {
@@ -1664,7 +1868,7 @@ type TerminalPort struct {
 
 func (x *TerminalPort) Reset() {
 	*x = TerminalPort{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[11]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1676,7 +1880,7 @@ func (x *TerminalPort) String() string {
 func (*TerminalPort) ProtoMessage() {}
 
 func (x *TerminalPort) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[11]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1689,7 +1893,7 @@ func (x *TerminalPort) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalPort.ProtoReflect.Descriptor instead.
 func (*TerminalPort) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{11}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *TerminalPort) GetPort() uint32 {
@@ -1729,7 +1933,7 @@ type TerminalCommandFinished struct {
 
 func (x *TerminalCommandFinished) Reset() {
 	*x = TerminalCommandFinished{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[12]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1741,7 +1945,7 @@ func (x *TerminalCommandFinished) String() string {
 func (*TerminalCommandFinished) ProtoMessage() {}
 
 func (x *TerminalCommandFinished) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[12]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1754,7 +1958,7 @@ func (x *TerminalCommandFinished) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalCommandFinished.ProtoReflect.Descriptor instead.
 func (*TerminalCommandFinished) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{12}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *TerminalCommandFinished) GetCommand() string {
@@ -1789,7 +1993,7 @@ type TerminalNotification struct {
 
 func (x *TerminalNotification) Reset() {
 	*x = TerminalNotification{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[13]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1801,7 +2005,7 @@ func (x *TerminalNotification) String() string {
 func (*TerminalNotification) ProtoMessage() {}
 
 func (x *TerminalNotification) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[13]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1814,7 +2018,7 @@ func (x *TerminalNotification) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalNotification.ProtoReflect.Descriptor instead.
 func (*TerminalNotification) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{13}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *TerminalNotification) GetTitle() string {
@@ -1857,7 +2061,7 @@ type TerminalStatus struct {
 
 func (x *TerminalStatus) Reset() {
 	*x = TerminalStatus{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[14]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1869,7 +2073,7 @@ func (x *TerminalStatus) String() string {
 func (*TerminalStatus) ProtoMessage() {}
 
 func (x *TerminalStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[14]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1882,7 +2086,7 @@ func (x *TerminalStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalStatus.ProtoReflect.Descriptor instead.
 func (*TerminalStatus) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{14}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *TerminalStatus) GetState() string {
@@ -1954,7 +2158,7 @@ type TerminalColor struct {
 
 func (x *TerminalColor) Reset() {
 	*x = TerminalColor{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[15]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1966,7 +2170,7 @@ func (x *TerminalColor) String() string {
 func (*TerminalColor) ProtoMessage() {}
 
 func (x *TerminalColor) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[15]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1979,7 +2183,7 @@ func (x *TerminalColor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalColor.ProtoReflect.Descriptor instead.
 func (*TerminalColor) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{15}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *TerminalColor) GetKind() isTerminalColor_Kind {
@@ -2042,7 +2246,7 @@ type TerminalStyle struct {
 
 func (x *TerminalStyle) Reset() {
 	*x = TerminalStyle{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[16]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2054,7 +2258,7 @@ func (x *TerminalStyle) String() string {
 func (*TerminalStyle) ProtoMessage() {}
 
 func (x *TerminalStyle) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[16]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2067,7 +2271,7 @@ func (x *TerminalStyle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalStyle.ProtoReflect.Descriptor instead.
 func (*TerminalStyle) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{16}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *TerminalStyle) GetForeground() *TerminalColor {
@@ -2129,7 +2333,7 @@ type TerminalRun struct {
 
 func (x *TerminalRun) Reset() {
 	*x = TerminalRun{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[17]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2141,7 +2345,7 @@ func (x *TerminalRun) String() string {
 func (*TerminalRun) ProtoMessage() {}
 
 func (x *TerminalRun) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[17]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2154,7 +2358,7 @@ func (x *TerminalRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalRun.ProtoReflect.Descriptor instead.
 func (*TerminalRun) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{17}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TerminalRun) GetStyle() uint32 {
@@ -2200,7 +2404,7 @@ type TerminalLine struct {
 
 func (x *TerminalLine) Reset() {
 	*x = TerminalLine{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[18]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2212,7 +2416,7 @@ func (x *TerminalLine) String() string {
 func (*TerminalLine) ProtoMessage() {}
 
 func (x *TerminalLine) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[18]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2225,7 +2429,7 @@ func (x *TerminalLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalLine.ProtoReflect.Descriptor instead.
 func (*TerminalLine) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{18}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *TerminalLine) GetRuns() []*TerminalRun {
@@ -2273,7 +2477,7 @@ type TerminalMark struct {
 
 func (x *TerminalMark) Reset() {
 	*x = TerminalMark{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[19]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2285,7 +2489,7 @@ func (x *TerminalMark) String() string {
 func (*TerminalMark) ProtoMessage() {}
 
 func (x *TerminalMark) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[19]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2298,7 +2502,7 @@ func (x *TerminalMark) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalMark.ProtoReflect.Descriptor instead.
 func (*TerminalMark) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{19}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *TerminalMark) GetPrompt() bool {
@@ -2356,7 +2560,7 @@ type TerminalCommandEnd struct {
 
 func (x *TerminalCommandEnd) Reset() {
 	*x = TerminalCommandEnd{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[20]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2368,7 +2572,7 @@ func (x *TerminalCommandEnd) String() string {
 func (*TerminalCommandEnd) ProtoMessage() {}
 
 func (x *TerminalCommandEnd) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[20]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2381,7 +2585,7 @@ func (x *TerminalCommandEnd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalCommandEnd.ProtoReflect.Descriptor instead.
 func (*TerminalCommandEnd) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{20}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *TerminalCommandEnd) GetColumn() uint32 {
@@ -2416,7 +2620,7 @@ type TerminalRow struct {
 
 func (x *TerminalRow) Reset() {
 	*x = TerminalRow{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[21]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2428,7 +2632,7 @@ func (x *TerminalRow) String() string {
 func (*TerminalRow) ProtoMessage() {}
 
 func (x *TerminalRow) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[21]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2441,7 +2645,7 @@ func (x *TerminalRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalRow.ProtoReflect.Descriptor instead.
 func (*TerminalRow) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{21}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TerminalRow) GetIndex() uint32 {
@@ -2473,7 +2677,7 @@ type TerminalCursor struct {
 
 func (x *TerminalCursor) Reset() {
 	*x = TerminalCursor{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[22]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2485,7 +2689,7 @@ func (x *TerminalCursor) String() string {
 func (*TerminalCursor) ProtoMessage() {}
 
 func (x *TerminalCursor) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[22]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2498,7 +2702,7 @@ func (x *TerminalCursor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalCursor.ProtoReflect.Descriptor instead.
 func (*TerminalCursor) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{22}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *TerminalCursor) GetColumn() uint32 {
@@ -2551,7 +2755,7 @@ type TerminalModes struct {
 
 func (x *TerminalModes) Reset() {
 	*x = TerminalModes{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[23]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2563,7 +2767,7 @@ func (x *TerminalModes) String() string {
 func (*TerminalModes) ProtoMessage() {}
 
 func (x *TerminalModes) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[23]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2576,7 +2780,7 @@ func (x *TerminalModes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalModes.ProtoReflect.Descriptor instead.
 func (*TerminalModes) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{23}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TerminalModes) GetMouse() TerminalMouseTracking {
@@ -2630,7 +2834,7 @@ type TerminalFrame struct {
 
 func (x *TerminalFrame) Reset() {
 	*x = TerminalFrame{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[24]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2642,7 +2846,7 @@ func (x *TerminalFrame) String() string {
 func (*TerminalFrame) ProtoMessage() {}
 
 func (x *TerminalFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[24]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2655,7 +2859,7 @@ func (x *TerminalFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalFrame.ProtoReflect.Descriptor instead.
 func (*TerminalFrame) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{24}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TerminalFrame) GetTerminalId() uint64 {
@@ -2774,7 +2978,7 @@ type TerminalClosed struct {
 
 func (x *TerminalClosed) Reset() {
 	*x = TerminalClosed{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[25]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2786,7 +2990,7 @@ func (x *TerminalClosed) String() string {
 func (*TerminalClosed) ProtoMessage() {}
 
 func (x *TerminalClosed) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[25]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2799,7 +3003,7 @@ func (x *TerminalClosed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalClosed.ProtoReflect.Descriptor instead.
 func (*TerminalClosed) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{25}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *TerminalClosed) GetTerminalId() uint64 {
@@ -2822,7 +3026,7 @@ type TerminalKey struct {
 
 func (x *TerminalKey) Reset() {
 	*x = TerminalKey{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[26]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2834,7 +3038,7 @@ func (x *TerminalKey) String() string {
 func (*TerminalKey) ProtoMessage() {}
 
 func (x *TerminalKey) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[26]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2847,7 +3051,7 @@ func (x *TerminalKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalKey.ProtoReflect.Descriptor instead.
 func (*TerminalKey) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{26}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *TerminalKey) GetCode() TerminalKeyCode {
@@ -2887,7 +3091,7 @@ type TerminalMouse struct {
 
 func (x *TerminalMouse) Reset() {
 	*x = TerminalMouse{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[27]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2899,7 +3103,7 @@ func (x *TerminalMouse) String() string {
 func (*TerminalMouse) ProtoMessage() {}
 
 func (x *TerminalMouse) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[27]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2912,7 +3116,7 @@ func (x *TerminalMouse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalMouse.ProtoReflect.Descriptor instead.
 func (*TerminalMouse) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{27}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *TerminalMouse) GetAction() TerminalMouseAction {
@@ -2968,7 +3172,7 @@ type TerminalInput struct {
 
 func (x *TerminalInput) Reset() {
 	*x = TerminalInput{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[28]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2980,7 +3184,7 @@ func (x *TerminalInput) String() string {
 func (*TerminalInput) ProtoMessage() {}
 
 func (x *TerminalInput) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[28]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2993,7 +3197,7 @@ func (x *TerminalInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalInput.ProtoReflect.Descriptor instead.
 func (*TerminalInput) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{28}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *TerminalInput) GetTerminalId() uint64 {
@@ -3104,7 +3308,7 @@ type TerminalResize struct {
 
 func (x *TerminalResize) Reset() {
 	*x = TerminalResize{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[29]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3116,7 +3320,7 @@ func (x *TerminalResize) String() string {
 func (*TerminalResize) ProtoMessage() {}
 
 func (x *TerminalResize) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[29]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3129,7 +3333,7 @@ func (x *TerminalResize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalResize.ProtoReflect.Descriptor instead.
 func (*TerminalResize) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{29}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *TerminalResize) GetTerminalId() uint64 {
@@ -3164,7 +3368,7 @@ type TerminalAck struct {
 
 func (x *TerminalAck) Reset() {
 	*x = TerminalAck{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[30]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3176,7 +3380,7 @@ func (x *TerminalAck) String() string {
 func (*TerminalAck) ProtoMessage() {}
 
 func (x *TerminalAck) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[30]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3189,7 +3393,7 @@ func (x *TerminalAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalAck.ProtoReflect.Descriptor instead.
 func (*TerminalAck) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{30}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *TerminalAck) GetTerminalId() uint64 {
@@ -3221,7 +3425,7 @@ type TerminalColors struct {
 
 func (x *TerminalColors) Reset() {
 	*x = TerminalColors{}
-	mi := &file_terminal_v1_terminal_proto_msgTypes[31]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3233,7 +3437,7 @@ func (x *TerminalColors) String() string {
 func (*TerminalColors) ProtoMessage() {}
 
 func (x *TerminalColors) ProtoReflect() protoreflect.Message {
-	mi := &file_terminal_v1_terminal_proto_msgTypes[31]
+	mi := &file_terminal_v1_terminal_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3246,7 +3450,7 @@ func (x *TerminalColors) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalColors.ProtoReflect.Descriptor instead.
 func (*TerminalColors) Descriptor() ([]byte, []int) {
-	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{31}
+	return file_terminal_v1_terminal_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *TerminalColors) GetForeground() uint32 {
@@ -3281,7 +3485,7 @@ var File_terminal_v1_terminal_proto protoreflect.FileDescriptor
 
 const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\n" +
-	"\x1aterminal/v1/terminal.proto\x12\vterminal.v1\"\xea\x03\n" +
+	"\x1aterminal/v1/terminal.proto\x12\vterminal.v1\"\xfe\x03\n" +
 	"\fTerminalOpen\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x12\n" +
@@ -3295,7 +3499,8 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\x0erestoration_id\x18\t \x01(\tR\rrestorationId\x12+\n" +
 	"\x11shell_integration\x18\n" +
 	" \x01(\bR\x10shellIntegration\x128\n" +
-	"\btriggers\x18\v \x03(\v2\x1c.terminal.v1.TerminalTriggerR\btriggers\x1a>\n" +
+	"\btriggers\x18\v \x03(\v2\x1c.terminal.v1.TerminalTriggerR\btriggers\x12\x12\n" +
+	"\x04join\x18\f \x01(\bR\x04join\x1a>\n" +
 	"\x10EnvironmentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"q\n" +
@@ -3310,7 +3515,7 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\btriggers\x18\x02 \x03(\v2\x1c.terminal.v1.TerminalTriggerR\btriggers\"7\n" +
 	"\x11TerminalTriggered\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04line\x18\x02 \x01(\tR\x04line\"\xd0\x03\n" +
+	"\x04line\x18\x02 \x01(\tR\x04line\"\x87\x04\n" +
 	"\fKeptTerminal\x12\x1b\n" +
 	"\tkeeper_id\x18\x01 \x01(\tR\bkeeperId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12+\n" +
@@ -3330,7 +3535,18 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"held_by_id\x18\r \x01(\tR\bheldById\x12\x1f\n" +
 	"\vfull_screen\x18\x0e \x01(\bR\n" +
 	"fullScreen\x12!\n" +
-	"\fscreen_title\x18\x0f \x01(\tR\vscreenTitle\"Z\n" +
+	"\fscreen_title\x18\x0f \x01(\tR\vscreenTitle\x125\n" +
+	"\bwatchers\x18\x10 \x03(\v2\x19.terminal.v1.TerminalPeerR\bwatchers\"C\n" +
+	"\fTerminalPeer\x12\x16\n" +
+	"\x06client\x18\x01 \x01(\tR\x06client\x12\x1b\n" +
+	"\tclient_id\x18\x02 \x01(\tR\bclientId\"/\n" +
+	"\fTerminalTake\x12\x1f\n" +
+	"\vterminal_id\x18\x01 \x01(\x04R\n" +
+	"terminalId\"\x95\x01\n" +
+	"\x0fTerminalPresent\x12\x18\n" +
+	"\aholding\x18\x01 \x01(\bR\aholding\x121\n" +
+	"\x06holder\x18\x02 \x01(\v2\x19.terminal.v1.TerminalPeerR\x06holder\x125\n" +
+	"\bwatchers\x18\x03 \x03(\v2\x19.terminal.v1.TerminalPeerR\bwatchers\"Z\n" +
 	"\rTerminalWrite\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x12\n" +
@@ -3341,7 +3557,7 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"terminalId\"E\n" +
 	"\x0eTerminalExited\x12\x1b\n" +
 	"\texit_code\x18\x01 \x01(\x05R\bexitCode\x12\x16\n" +
-	"\x06signal\x18\x02 \x01(\tR\x06signal\"\xce\x04\n" +
+	"\x06signal\x18\x02 \x01(\tR\x06signal\"\x88\x05\n" +
 	"\rTerminalEvent\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x16\n" +
@@ -3356,7 +3572,8 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\x04info\x18\t \x01(\v2\x19.terminal.v1.TerminalInfoH\x00R\x04info\x12>\n" +
 	"\ttriggered\x18\n" +
 	" \x01(\v2\x1e.terminal.v1.TerminalTriggeredH\x00R\ttriggered\x12/\n" +
-	"\x04bell\x18\v \x01(\v2\x19.terminal.v1.TerminalBellH\x00R\x04bellB\x06\n" +
+	"\x04bell\x18\v \x01(\v2\x19.terminal.v1.TerminalBellH\x00R\x04bell\x128\n" +
+	"\apresent\x18\f \x01(\v2\x1c.terminal.v1.TerminalPresentH\x00R\apresentB\x06\n" +
 	"\x04kind\"\x0e\n" +
 	"\fTerminalBell\"\xe0\x01\n" +
 	"\fTerminalInfo\x12\x18\n" +
@@ -3606,7 +3823,7 @@ func file_terminal_v1_terminal_proto_rawDescGZIP() []byte {
 }
 
 var file_terminal_v1_terminal_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_terminal_v1_terminal_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_terminal_v1_terminal_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_terminal_v1_terminal_proto_goTypes = []any{
 	(TerminalUnderline)(0),          // 0: terminal.v1.TerminalUnderline
 	(TerminalStyleFlag)(0),          // 1: terminal.v1.TerminalStyleFlag
@@ -3621,73 +3838,80 @@ var file_terminal_v1_terminal_proto_goTypes = []any{
 	(*TerminalTriggers)(nil),        // 10: terminal.v1.TerminalTriggers
 	(*TerminalTriggered)(nil),       // 11: terminal.v1.TerminalTriggered
 	(*KeptTerminal)(nil),            // 12: terminal.v1.KeptTerminal
-	(*TerminalWrite)(nil),           // 13: terminal.v1.TerminalWrite
-	(*TerminalClose)(nil),           // 14: terminal.v1.TerminalClose
-	(*TerminalExited)(nil),          // 15: terminal.v1.TerminalExited
-	(*TerminalEvent)(nil),           // 16: terminal.v1.TerminalEvent
-	(*TerminalBell)(nil),            // 17: terminal.v1.TerminalBell
-	(*TerminalInfo)(nil),            // 18: terminal.v1.TerminalInfo
-	(*TerminalPort)(nil),            // 19: terminal.v1.TerminalPort
-	(*TerminalCommandFinished)(nil), // 20: terminal.v1.TerminalCommandFinished
-	(*TerminalNotification)(nil),    // 21: terminal.v1.TerminalNotification
-	(*TerminalStatus)(nil),          // 22: terminal.v1.TerminalStatus
-	(*TerminalColor)(nil),           // 23: terminal.v1.TerminalColor
-	(*TerminalStyle)(nil),           // 24: terminal.v1.TerminalStyle
-	(*TerminalRun)(nil),             // 25: terminal.v1.TerminalRun
-	(*TerminalLine)(nil),            // 26: terminal.v1.TerminalLine
-	(*TerminalMark)(nil),            // 27: terminal.v1.TerminalMark
-	(*TerminalCommandEnd)(nil),      // 28: terminal.v1.TerminalCommandEnd
-	(*TerminalRow)(nil),             // 29: terminal.v1.TerminalRow
-	(*TerminalCursor)(nil),          // 30: terminal.v1.TerminalCursor
-	(*TerminalModes)(nil),           // 31: terminal.v1.TerminalModes
-	(*TerminalFrame)(nil),           // 32: terminal.v1.TerminalFrame
-	(*TerminalClosed)(nil),          // 33: terminal.v1.TerminalClosed
-	(*TerminalKey)(nil),             // 34: terminal.v1.TerminalKey
-	(*TerminalMouse)(nil),           // 35: terminal.v1.TerminalMouse
-	(*TerminalInput)(nil),           // 36: terminal.v1.TerminalInput
-	(*TerminalResize)(nil),          // 37: terminal.v1.TerminalResize
-	(*TerminalAck)(nil),             // 38: terminal.v1.TerminalAck
-	(*TerminalColors)(nil),          // 39: terminal.v1.TerminalColors
-	nil,                             // 40: terminal.v1.TerminalOpen.EnvironmentEntry
+	(*TerminalPeer)(nil),            // 13: terminal.v1.TerminalPeer
+	(*TerminalTake)(nil),            // 14: terminal.v1.TerminalTake
+	(*TerminalPresent)(nil),         // 15: terminal.v1.TerminalPresent
+	(*TerminalWrite)(nil),           // 16: terminal.v1.TerminalWrite
+	(*TerminalClose)(nil),           // 17: terminal.v1.TerminalClose
+	(*TerminalExited)(nil),          // 18: terminal.v1.TerminalExited
+	(*TerminalEvent)(nil),           // 19: terminal.v1.TerminalEvent
+	(*TerminalBell)(nil),            // 20: terminal.v1.TerminalBell
+	(*TerminalInfo)(nil),            // 21: terminal.v1.TerminalInfo
+	(*TerminalPort)(nil),            // 22: terminal.v1.TerminalPort
+	(*TerminalCommandFinished)(nil), // 23: terminal.v1.TerminalCommandFinished
+	(*TerminalNotification)(nil),    // 24: terminal.v1.TerminalNotification
+	(*TerminalStatus)(nil),          // 25: terminal.v1.TerminalStatus
+	(*TerminalColor)(nil),           // 26: terminal.v1.TerminalColor
+	(*TerminalStyle)(nil),           // 27: terminal.v1.TerminalStyle
+	(*TerminalRun)(nil),             // 28: terminal.v1.TerminalRun
+	(*TerminalLine)(nil),            // 29: terminal.v1.TerminalLine
+	(*TerminalMark)(nil),            // 30: terminal.v1.TerminalMark
+	(*TerminalCommandEnd)(nil),      // 31: terminal.v1.TerminalCommandEnd
+	(*TerminalRow)(nil),             // 32: terminal.v1.TerminalRow
+	(*TerminalCursor)(nil),          // 33: terminal.v1.TerminalCursor
+	(*TerminalModes)(nil),           // 34: terminal.v1.TerminalModes
+	(*TerminalFrame)(nil),           // 35: terminal.v1.TerminalFrame
+	(*TerminalClosed)(nil),          // 36: terminal.v1.TerminalClosed
+	(*TerminalKey)(nil),             // 37: terminal.v1.TerminalKey
+	(*TerminalMouse)(nil),           // 38: terminal.v1.TerminalMouse
+	(*TerminalInput)(nil),           // 39: terminal.v1.TerminalInput
+	(*TerminalResize)(nil),          // 40: terminal.v1.TerminalResize
+	(*TerminalAck)(nil),             // 41: terminal.v1.TerminalAck
+	(*TerminalColors)(nil),          // 42: terminal.v1.TerminalColors
+	nil,                             // 43: terminal.v1.TerminalOpen.EnvironmentEntry
 }
 var file_terminal_v1_terminal_proto_depIdxs = []int32{
-	40, // 0: terminal.v1.TerminalOpen.environment:type_name -> terminal.v1.TerminalOpen.EnvironmentEntry
+	43, // 0: terminal.v1.TerminalOpen.environment:type_name -> terminal.v1.TerminalOpen.EnvironmentEntry
 	9,  // 1: terminal.v1.TerminalOpen.triggers:type_name -> terminal.v1.TerminalTrigger
 	9,  // 2: terminal.v1.TerminalTriggers.triggers:type_name -> terminal.v1.TerminalTrigger
-	15, // 3: terminal.v1.TerminalEvent.exited:type_name -> terminal.v1.TerminalExited
-	21, // 4: terminal.v1.TerminalEvent.notification:type_name -> terminal.v1.TerminalNotification
-	22, // 5: terminal.v1.TerminalEvent.status:type_name -> terminal.v1.TerminalStatus
-	20, // 6: terminal.v1.TerminalEvent.command_finished:type_name -> terminal.v1.TerminalCommandFinished
-	18, // 7: terminal.v1.TerminalEvent.info:type_name -> terminal.v1.TerminalInfo
-	11, // 8: terminal.v1.TerminalEvent.triggered:type_name -> terminal.v1.TerminalTriggered
-	17, // 9: terminal.v1.TerminalEvent.bell:type_name -> terminal.v1.TerminalBell
-	19, // 10: terminal.v1.TerminalInfo.ports:type_name -> terminal.v1.TerminalPort
-	23, // 11: terminal.v1.TerminalStyle.foreground:type_name -> terminal.v1.TerminalColor
-	23, // 12: terminal.v1.TerminalStyle.background:type_name -> terminal.v1.TerminalColor
-	23, // 13: terminal.v1.TerminalStyle.underline_color:type_name -> terminal.v1.TerminalColor
-	0,  // 14: terminal.v1.TerminalStyle.underline:type_name -> terminal.v1.TerminalUnderline
-	25, // 15: terminal.v1.TerminalLine.runs:type_name -> terminal.v1.TerminalRun
-	27, // 16: terminal.v1.TerminalLine.mark:type_name -> terminal.v1.TerminalMark
-	28, // 17: terminal.v1.TerminalMark.end:type_name -> terminal.v1.TerminalCommandEnd
-	26, // 18: terminal.v1.TerminalRow.line:type_name -> terminal.v1.TerminalLine
-	2,  // 19: terminal.v1.TerminalCursor.shape:type_name -> terminal.v1.TerminalCursorShape
-	3,  // 20: terminal.v1.TerminalModes.mouse:type_name -> terminal.v1.TerminalMouseTracking
-	26, // 21: terminal.v1.TerminalFrame.history_append:type_name -> terminal.v1.TerminalLine
-	26, // 22: terminal.v1.TerminalFrame.history_prepend:type_name -> terminal.v1.TerminalLine
-	29, // 23: terminal.v1.TerminalFrame.changed_rows:type_name -> terminal.v1.TerminalRow
-	24, // 24: terminal.v1.TerminalFrame.styles:type_name -> terminal.v1.TerminalStyle
-	30, // 25: terminal.v1.TerminalFrame.cursor:type_name -> terminal.v1.TerminalCursor
-	31, // 26: terminal.v1.TerminalFrame.modes:type_name -> terminal.v1.TerminalModes
-	4,  // 27: terminal.v1.TerminalKey.code:type_name -> terminal.v1.TerminalKeyCode
-	6,  // 28: terminal.v1.TerminalMouse.action:type_name -> terminal.v1.TerminalMouseAction
-	7,  // 29: terminal.v1.TerminalMouse.button:type_name -> terminal.v1.TerminalMouseButton
-	34, // 30: terminal.v1.TerminalInput.key:type_name -> terminal.v1.TerminalKey
-	35, // 31: terminal.v1.TerminalInput.mouse:type_name -> terminal.v1.TerminalMouse
-	32, // [32:32] is the sub-list for method output_type
-	32, // [32:32] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	13, // 3: terminal.v1.KeptTerminal.watchers:type_name -> terminal.v1.TerminalPeer
+	13, // 4: terminal.v1.TerminalPresent.holder:type_name -> terminal.v1.TerminalPeer
+	13, // 5: terminal.v1.TerminalPresent.watchers:type_name -> terminal.v1.TerminalPeer
+	18, // 6: terminal.v1.TerminalEvent.exited:type_name -> terminal.v1.TerminalExited
+	24, // 7: terminal.v1.TerminalEvent.notification:type_name -> terminal.v1.TerminalNotification
+	25, // 8: terminal.v1.TerminalEvent.status:type_name -> terminal.v1.TerminalStatus
+	23, // 9: terminal.v1.TerminalEvent.command_finished:type_name -> terminal.v1.TerminalCommandFinished
+	21, // 10: terminal.v1.TerminalEvent.info:type_name -> terminal.v1.TerminalInfo
+	11, // 11: terminal.v1.TerminalEvent.triggered:type_name -> terminal.v1.TerminalTriggered
+	20, // 12: terminal.v1.TerminalEvent.bell:type_name -> terminal.v1.TerminalBell
+	15, // 13: terminal.v1.TerminalEvent.present:type_name -> terminal.v1.TerminalPresent
+	22, // 14: terminal.v1.TerminalInfo.ports:type_name -> terminal.v1.TerminalPort
+	26, // 15: terminal.v1.TerminalStyle.foreground:type_name -> terminal.v1.TerminalColor
+	26, // 16: terminal.v1.TerminalStyle.background:type_name -> terminal.v1.TerminalColor
+	26, // 17: terminal.v1.TerminalStyle.underline_color:type_name -> terminal.v1.TerminalColor
+	0,  // 18: terminal.v1.TerminalStyle.underline:type_name -> terminal.v1.TerminalUnderline
+	28, // 19: terminal.v1.TerminalLine.runs:type_name -> terminal.v1.TerminalRun
+	30, // 20: terminal.v1.TerminalLine.mark:type_name -> terminal.v1.TerminalMark
+	31, // 21: terminal.v1.TerminalMark.end:type_name -> terminal.v1.TerminalCommandEnd
+	29, // 22: terminal.v1.TerminalRow.line:type_name -> terminal.v1.TerminalLine
+	2,  // 23: terminal.v1.TerminalCursor.shape:type_name -> terminal.v1.TerminalCursorShape
+	3,  // 24: terminal.v1.TerminalModes.mouse:type_name -> terminal.v1.TerminalMouseTracking
+	29, // 25: terminal.v1.TerminalFrame.history_append:type_name -> terminal.v1.TerminalLine
+	29, // 26: terminal.v1.TerminalFrame.history_prepend:type_name -> terminal.v1.TerminalLine
+	32, // 27: terminal.v1.TerminalFrame.changed_rows:type_name -> terminal.v1.TerminalRow
+	27, // 28: terminal.v1.TerminalFrame.styles:type_name -> terminal.v1.TerminalStyle
+	33, // 29: terminal.v1.TerminalFrame.cursor:type_name -> terminal.v1.TerminalCursor
+	34, // 30: terminal.v1.TerminalFrame.modes:type_name -> terminal.v1.TerminalModes
+	4,  // 31: terminal.v1.TerminalKey.code:type_name -> terminal.v1.TerminalKeyCode
+	6,  // 32: terminal.v1.TerminalMouse.action:type_name -> terminal.v1.TerminalMouseAction
+	7,  // 33: terminal.v1.TerminalMouse.button:type_name -> terminal.v1.TerminalMouseButton
+	37, // 34: terminal.v1.TerminalInput.key:type_name -> terminal.v1.TerminalKey
+	38, // 35: terminal.v1.TerminalInput.mouse:type_name -> terminal.v1.TerminalMouse
+	36, // [36:36] is the sub-list for method output_type
+	36, // [36:36] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_terminal_v1_terminal_proto_init() }
@@ -3695,7 +3919,7 @@ func file_terminal_v1_terminal_proto_init() {
 	if File_terminal_v1_terminal_proto != nil {
 		return
 	}
-	file_terminal_v1_terminal_proto_msgTypes[8].OneofWrappers = []any{
+	file_terminal_v1_terminal_proto_msgTypes[11].OneofWrappers = []any{
 		(*TerminalEvent_Title)(nil),
 		(*TerminalEvent_WorkingDirectory)(nil),
 		(*TerminalEvent_Exited)(nil),
@@ -3706,15 +3930,16 @@ func file_terminal_v1_terminal_proto_init() {
 		(*TerminalEvent_Info)(nil),
 		(*TerminalEvent_Triggered)(nil),
 		(*TerminalEvent_Bell)(nil),
+		(*TerminalEvent_Present)(nil),
 	}
-	file_terminal_v1_terminal_proto_msgTypes[12].OneofWrappers = []any{}
-	file_terminal_v1_terminal_proto_msgTypes[14].OneofWrappers = []any{}
-	file_terminal_v1_terminal_proto_msgTypes[15].OneofWrappers = []any{
+	file_terminal_v1_terminal_proto_msgTypes[15].OneofWrappers = []any{}
+	file_terminal_v1_terminal_proto_msgTypes[17].OneofWrappers = []any{}
+	file_terminal_v1_terminal_proto_msgTypes[18].OneofWrappers = []any{
 		(*TerminalColor_Index)(nil),
 		(*TerminalColor_Rgb)(nil),
 	}
-	file_terminal_v1_terminal_proto_msgTypes[20].OneofWrappers = []any{}
-	file_terminal_v1_terminal_proto_msgTypes[28].OneofWrappers = []any{
+	file_terminal_v1_terminal_proto_msgTypes[23].OneofWrappers = []any{}
+	file_terminal_v1_terminal_proto_msgTypes[31].OneofWrappers = []any{
 		(*TerminalInput_Text)(nil),
 		(*TerminalInput_Key)(nil),
 		(*TerminalInput_Paste)(nil),
@@ -3727,7 +3952,7 @@ func file_terminal_v1_terminal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_terminal_v1_terminal_proto_rawDesc), len(file_terminal_v1_terminal_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   33,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

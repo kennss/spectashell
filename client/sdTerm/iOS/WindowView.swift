@@ -307,6 +307,7 @@ private struct WindowContent: View {
                            focusRequest: tab.tab.focusRequests[.terminal(id)] ?? 0,
                            focusChanged: { took in if took { model.paneTookKeyboard(.terminal(id), in: tab) } },
                            takeBack: { model.takeBack(id) },
+                           watch: { model.watch(id) },
                            forgetHostKey: { forgetKey(id) },
                            reopen: { model.reopen(id) },
                            hostName: model.hostName(of: handle),
@@ -369,7 +370,7 @@ private struct WindowContent: View {
             if let window = app.windows.values.first(where: { $0.holds(handle) }) { window.show(handle) }
         } else if var destination = shell.destination, let kept = shell.kept {
             destination.keeper = true
-            model.adopt(destination, kept, hostBoot: shell.hostBoot)
+            model.adopt(destination, kept, hostBoot: shell.hostBoot, join: shell.joins)
         }
     }
 

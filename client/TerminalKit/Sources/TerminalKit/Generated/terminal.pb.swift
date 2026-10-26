@@ -10,7 +10,7 @@
 
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-25
+// Created: 2026-10-14 · Last updated: 2026-10-26
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/DESIGN.md §3.1, §3.2). They are the
@@ -640,6 +640,11 @@ public nonisolated struct TKTerminalOpen: Sendable {
   /// (TerminalTriggers; PROTOCOL.md §7.10).
   public var triggers: [TKTerminalTrigger] = []
 
+  /// With adopt: join the kept terminal to watch, without taking it over from whoever holds it
+  /// (Docs/KEEPER.md §2.1); TerminalTake takes the keyboard later. A keeper from a build before
+  /// joining cannot be joined, and the open fails without taking it over.
+  public var join: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -755,9 +760,74 @@ public nonisolated struct TKKeptTerminal: Sendable {
 
   public var screenTitle: String = String()
 
+  /// The clients watching it (KEEPER.md §2.1); empty from a keeper before 2026-10-26.
+  public var watchers: [TKTerminalPeer] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+}
+
+/// A client of a kept terminal, as it named itself to the keeper (KEEPER.md §2.1).
+public nonisolated struct TKTerminalPeer: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The device's name ("Kennt's MacBook Pro") and its own id; empty when it named none.
+  public var client: String = String()
+
+  public var clientID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Take the keyboard of a terminal that watches (app -> session; KEEPER.md §2.1): the program gets
+/// this terminal's input and size from now on, and the one that held it watches. TerminalPresent
+/// follows. Ignored for a terminal that holds it already, or whose link cannot share it.
+public nonisolated struct TKTerminalTake: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var terminalID: UInt64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Who holds a shared terminal's keyboard and who watches it (session -> app; KEEPER.md §2.1), sent
+/// when the terminal is attached and whenever that changes, by a keeper that can share its program.
+public nonisolated struct TKTerminalPresent: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// This terminal holds the keyboard. While it does not, it watches: its frames have the program's
+  /// size, not the views', and its input goes nowhere.
+  public var holding: Bool = false
+
+  /// The client that holds it; absent when none does.
+  public var holder: TKTerminalPeer {
+    get {_holder ?? TKTerminalPeer()}
+    set {_holder = newValue}
+  }
+  /// Returns true if `holder` has been explicitly set.
+  public var hasHolder: Bool {self._holder != nil}
+  /// Clears the value of `holder`. Subsequent reads from it will return its default value.
+  public mutating func clearHolder() {self._holder = nil}
+
+  /// The clients that watch, this one among them while it does.
+  public var watchers: [TKTerminalPeer] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _holder: TKTerminalPeer? = nil
 }
 
 /// Write bytes to the program's input as if typed (app -> session), e.g. a "Run" button.
@@ -915,6 +985,15 @@ public nonisolated struct TKTerminalEvent: Sendable {
     set {kind = .bell(newValue)}
   }
 
+  /// Who holds the keyboard of a shared terminal and who watches it (TerminalPresent).
+  public var present: TKTerminalPresent {
+    get {
+      if case .present(let v)? = kind {return v}
+      return TKTerminalPresent()
+    }
+    set {kind = .present(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -943,6 +1022,8 @@ public nonisolated struct TKTerminalEvent: Sendable {
     /// The program rang the bell (BEL; PROTOCOL.md §7.2): one event for each piece of output that
     /// held one or more. Never sent for output replayed after a session change.
     case bell(TKTerminalBell)
+    /// Who holds the keyboard of a shared terminal and who watches it (TerminalPresent).
+    case present(TKTerminalPresent)
 
   }
 
@@ -1720,7 +1801,7 @@ nonisolated extension TKTerminalMouseButton: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension TKTerminalOpen: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TerminalOpen"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{1}argv\0\u{3}working_directory\0\u{1}environment\0\u{1}columns\0\u{1}rows\0\u{1}persist\0\u{1}adopt\0\u{3}restoration_id\0\u{3}shell_integration\0\u{1}triggers\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{1}argv\0\u{3}working_directory\0\u{1}environment\0\u{1}columns\0\u{1}rows\0\u{1}persist\0\u{1}adopt\0\u{3}restoration_id\0\u{3}shell_integration\0\u{1}triggers\0\u{1}join\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1739,6 +1820,7 @@ nonisolated extension TKTerminalOpen: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 9: try { try decoder.decodeSingularStringField(value: &self.restorationID) }()
       case 10: try { try decoder.decodeSingularBoolField(value: &self.shellIntegration) }()
       case 11: try { try decoder.decodeRepeatedMessageField(value: &self.triggers) }()
+      case 12: try { try decoder.decodeSingularBoolField(value: &self.join) }()
       default: break
       }
     }
@@ -1778,6 +1860,9 @@ nonisolated extension TKTerminalOpen: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.triggers.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.triggers, fieldNumber: 11)
     }
+    if self.join != false {
+      try visitor.visitSingularBoolField(value: self.join, fieldNumber: 12)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1793,6 +1878,7 @@ nonisolated extension TKTerminalOpen: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.restorationID != rhs.restorationID {return false}
     if lhs.shellIntegration != rhs.shellIntegration {return false}
     if lhs.triggers != rhs.triggers {return false}
+    if lhs.join != rhs.join {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1915,7 +2001,7 @@ nonisolated extension TKTerminalTriggered: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".KeptTerminal"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0\u{1}preview\0\u{3}held_by_id\0\u{3}full_screen\0\u{3}screen_title\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0\u{1}preview\0\u{3}held_by_id\0\u{3}full_screen\0\u{3}screen_title\0\u{1}watchers\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1938,6 +2024,7 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 13: try { try decoder.decodeSingularStringField(value: &self.heldByID) }()
       case 14: try { try decoder.decodeSingularBoolField(value: &self.fullScreen) }()
       case 15: try { try decoder.decodeSingularStringField(value: &self.screenTitle) }()
+      case 16: try { try decoder.decodeRepeatedMessageField(value: &self.watchers) }()
       default: break
       }
     }
@@ -1989,6 +2076,9 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.screenTitle.isEmpty {
       try visitor.visitSingularStringField(value: self.screenTitle, fieldNumber: 15)
     }
+    if !self.watchers.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.watchers, fieldNumber: 16)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2008,6 +2098,116 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.heldByID != rhs.heldByID {return false}
     if lhs.fullScreen != rhs.fullScreen {return false}
     if lhs.screenTitle != rhs.screenTitle {return false}
+    if lhs.watchers != rhs.watchers {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension TKTerminalPeer: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TerminalPeer"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}client\0\u{3}client_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.client) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.clientID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.client.isEmpty {
+      try visitor.visitSingularStringField(value: self.client, fieldNumber: 1)
+    }
+    if !self.clientID.isEmpty {
+      try visitor.visitSingularStringField(value: self.clientID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: TKTerminalPeer, rhs: TKTerminalPeer) -> Bool {
+    if lhs.client != rhs.client {return false}
+    if lhs.clientID != rhs.clientID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension TKTerminalTake: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TerminalTake"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.terminalID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.terminalID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.terminalID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: TKTerminalTake, rhs: TKTerminalTake) -> Bool {
+    if lhs.terminalID != rhs.terminalID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension TKTerminalPresent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TerminalPresent"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}holding\0\u{1}holder\0\u{1}watchers\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.holding) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._holder) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.watchers) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.holding != false {
+      try visitor.visitSingularBoolField(value: self.holding, fieldNumber: 1)
+    }
+    try { if let v = self._holder {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if !self.watchers.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.watchers, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: TKTerminalPresent, rhs: TKTerminalPresent) -> Bool {
+    if lhs.holding != rhs.holding {return false}
+    if lhs._holder != rhs._holder {return false}
+    if lhs.watchers != rhs.watchers {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2120,7 +2320,7 @@ nonisolated extension TKTerminalExited: SwiftProtobuf.Message, SwiftProtobuf._Me
 
 nonisolated extension TKTerminalEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TerminalEvent"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}open_failed\0\u{1}notification\0\u{1}status\0\u{3}command_finished\0\u{1}info\0\u{1}triggered\0\u{1}bell\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}open_failed\0\u{1}notification\0\u{1}status\0\u{3}command_finished\0\u{1}info\0\u{1}triggered\0\u{1}bell\0\u{1}present\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2244,6 +2444,19 @@ nonisolated extension TKTerminalEvent: SwiftProtobuf.Message, SwiftProtobuf._Mes
           self.kind = .bell(v)
         }
       }()
+      case 12: try {
+        var v: TKTerminalPresent?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .present(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .present(v)
+        }
+      }()
       default: break
       }
     }
@@ -2297,6 +2510,10 @@ nonisolated extension TKTerminalEvent: SwiftProtobuf.Message, SwiftProtobuf._Mes
     case .bell?: try {
       guard case .bell(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
+    }()
+    case .present?: try {
+      guard case .present(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
     }()
     case nil: break
     }

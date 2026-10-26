@@ -13,6 +13,8 @@
 // - A *keeper.Conn is a Link as it is.
 // - ReadEvents runs on the terminal's reader goroutine until the link ends, and returns why:
 //   keeper.ErrTakenOver when another client took the keeper over.
+// - A link that can share its program with other clients is also Joinable (a keeper's,
+//   2026-10-26, Docs/DESIGN.md §6.9): it names this client and takes the keyboard.
 
 //go:build unix
 
@@ -35,6 +37,14 @@ type Link interface {
 	Hangup(by keeper.Who)
 	// Close ends the link and leaves the program to its keeper, if it has one.
 	Close()
+}
+
+// Joinable is a link whose program other clients may watch, and this one too: a keeper's.
+type Joinable interface {
+	// SayWho names this client to the keeper and says it can watch (keeper.Conn.SayWho).
+	SayWho(keeper.Who) error
+	// Take takes the keyboard for this client, when it watches (keeper.Conn.Take).
+	Take() error
 }
 
 // LinkInfo is what a link knows of its program when it is attached.

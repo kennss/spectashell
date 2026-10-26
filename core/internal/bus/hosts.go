@@ -21,7 +21,8 @@
 // - Keepers on hosts (Destination.keeper, DESIGN.md §5.3): the connection's first terminal puts
 //   this build's sdterm-keeper on the host when it is not there (install.Ensure) and reads the
 //   host's boot (hostKeeper, once per connection); each terminal is a keeper started there, or
-//   one adopted, attached to over an exec channel (hostkeeper.Attach). A keeper to adopt that is
+//   one adopted, attached to over an exec channel (hostkeeper.Attach) — or joined to watch
+//   (hostkeeper.Join, TerminalOpen.join, Docs/DESIGN.md §6.9). A keeper to adopt that is
 //   gone is reported (KeeperGone), with whether the host restarted since it was seen and how it
 //   ended, as it left word (keeper.End: closed by which device, its program's exit) — also when
 //   the host refuses this device's login, which the listing key does not need (goneWithoutLogin).
@@ -35,7 +36,10 @@
 //   login needs. Once back, the same terminal id is attached anew and the keeper's replay
 //   rebuilds its screen; a keeper found gone ends the trying.
 // - A terminal closed while its link is lost has its keeper hung up once the host can be reached
-//   without asking anything (hangUpLater); otherwise it runs on there, to be found by a list.
+//   without asking anything (hangUpLater); otherwise it runs on there, to be found by a list. A
+//   terminal that watched, or was opened to watch, never hangs the shell up: closing it only leaves.
+// - A terminal that joined to watch, or watched when its link was lost, joins again; it takes the
+//   keyboard back only when the user asks, so a teammate who holds it then keeps it.
 // - Each attempt at connecting a terminal — the first and each one again — is told to the app as it
 //   goes (ConnectProgress, through its asker): the connection's steps (sshc's trace), then the
 //   keeper's — put on the host, started or found, attached — or the shell opened, and a last line
@@ -95,7 +99,13 @@ type remote struct {
 	// lost is set while its link is lost; closed (under Core.mu) once the app closed it.
 	lost   atomic.Bool
 	closed bool
+	// watching: another client holds the keyboard (the keeper's Present).
+	watching atomic.Bool
 }
+
+// joins says the terminal connects to its keeper to watch: it was opened so, or watched when its
+// link was lost.
+func (rm *remote) joins() bool { return rm.open.GetJoin() || rm.watching.Load() }
 
 // hostKeeper is a connection's keeper: this build's, installed, and the host's boot.
 type hostKeeper struct {
@@ -254,6 +264,7 @@ func (c *Core) newRemote(id uint64, d *cpb.Destination, open *pb.TerminalOpen, s
 	ctx, cancel := context.WithCancel(c.ctx)
 	rm := &remote{dest: d, open: open, start: start, triggers: triggers, ctx: ctx, cancel: cancel,
 		kick: make(chan struct{}, 1)}
+	rm.watching.Store(open.GetJoin() && open.GetAdopt() != "")
 	c.mu.Lock()
 	c.remotes[id] = rm
 	c.mu.Unlock()
@@ -322,19 +333,31 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		release()
 		return attachment{}, ctx.Err()
 	}
-	a.shell("Attaching to keeper %s", shortKeeper(keeperID))
-	conn, err := hostkeeper.Attach(client, hk.program, keeperID, release)
+	watch := adopt != "" && rm.joins()
+	var conn *keeper.Conn
+	var err error
+	if watch {
+		a.shell("Joining keeper %s to watch", shortKeeper(keeperID))
+		conn, err = hostkeeper.Join(client, hk.program, keeperID, release)
+	} else {
+		a.shell("Attaching to keeper %s", shortKeeper(keeperID))
+		conn, err = hostkeeper.Attach(client, hk.program, keeperID, release)
+	}
 	if err != nil {
 		return attachment{}, err
 	}
-	a.shell("Attached: the shell is open")
+	if watch {
+		a.shell("Joined: watching the shell")
+	} else {
+		a.shell("Attached: the shell is open")
+	}
 	rm.keeperID, rm.hostBoot = keeperID, hk.boot
 	c.mu.Lock()
 	triggers := rm.triggers // onTriggers changes them under c.mu
 	c.mu.Unlock()
 	return attachment{keeperID: keeperID, hostBoot: hk.boot, link: conn, info: termhost.KeeperInfo(conn),
 		host: c.hostFactsOf(client), client: client,
-		triggers: triggers, restorationID: rm.open.GetRestorationId(), remote: rm}, nil
+		triggers: triggers, restorationID: rm.open.GetRestorationId(), remote: rm, watch: watch}, nil
 }
 
 // goneWithoutLogin asks the host, with the listing key, whether the shell a pane adopts is still
@@ -617,8 +640,8 @@ func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
 // hangUpLater hangs up the keeper of a terminal closed while its link was lost, once its host can
 // be reached without asking the user anything.
 func (c *Core) hangUpLater(rm *remote) {
-	if rm.keeperID == "" {
-		return
+	if rm.keeperID == "" || rm.joins() {
+		return // a watcher's close only leaves
 	}
 	c.mu.Lock()
 	start := c.start

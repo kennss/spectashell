@@ -1,11 +1,12 @@
 // main_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: sdterm-keeper as the core drives it on a host (Docs/DESIGN.md §5.3), the real binary
 // over pipes as over SSH exec channels: start prints a keeper's id and leaves it running; list
 // describes it, with this boot's id, without taking it over; attach carries the keeper protocol,
-// a second attach takes the shell over from the first, and Hangup through it ends the keeper.
+// a second attach takes the shell over from the first, and Hangup through it ends the keeper; join
+// watches the shell without taking it over (2026-10-26).
 // Every keeper started is hung up when the test ends, failed or not.
 
 //go:build unix
@@ -75,7 +76,13 @@ func (p *pipeConn) Close() error {
 
 func attachOver(t *testing.T, bin, id string) *keeper.Conn {
 	t.Helper()
-	cmd := exec.Command(bin, "attach", id)
+	return relayOver(t, bin, "attach", id)
+}
+
+// relayOver runs `sdterm-keeper <how> <id>` (attach or join) and speaks the protocol through it.
+func relayOver(t *testing.T, bin, how, id string) *keeper.Conn {
+	t.Helper()
+	cmd := exec.Command(bin, how, id)
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = os.Stderr
@@ -161,8 +168,46 @@ func TestStartListAttach(t *testing.T) {
 func TestAttachRefusesWhatIsNotAKeeperID(t *testing.T) {
 	bin := binary(t)
 	runtimeDir(t)
-	if err := exec.Command(bin, "attach", "../../etc/passwd").Run(); err == nil {
-		t.Fatal("attach took a path")
+	for _, how := range []string{"attach", "join"} {
+		if err := exec.Command(bin, how, "../../etc/passwd").Run(); err == nil {
+			t.Fatalf("%s took a path", how)
+		}
+	}
+}
+
+// A teammate joins over SSH: they see what the holder types and its answer, and the holder keeps
+// the shell.
+func TestJoinWatchesWithoutTakingOver(t *testing.T) {
+	bin := binary(t)
+	runtimeDir(t)
+	cmd := exec.Command(bin, "start")
+	cmd.Stdin = strings.NewReader(`{"argv":["/bin/sh"],"columns":70,"rows":20,"meta":{"owner":"sdTerm","persist":true}}`)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("start: %v %s", err, out)
+	}
+	var started StartAnswer
+	if err := json.Unmarshal(out, &started); err != nil {
+		t.Fatalf("start printed %q", out)
+	}
+	holder := attachOver(t, bin, started.KeeperID)
+	defer holder.Hangup(keeper.Who{})
+	ended := make(chan error, 1)
+	go func() {
+		ended <- holder.ReadEvents(keeper.Events{Output: func([]byte) {}, ReplayEnd: func() {}, Exit: func(keeper.Exit) {}})
+	}()
+
+	joiner := relayOver(t, bin, "join", started.KeeperID)
+	defer joiner.Close()
+	got := make(chan string, 64)
+	go joiner.ReadEvents(keeper.Events{Output: func(b []byte) { got <- string(b) }, ReplayEnd: func() {},
+		Exit: func(keeper.Exit) {}})
+	_ = holder.Input([]byte("echo watched-$((2+3))\n"))
+	waitOutput(t, got, "watched-5")
+	select {
+	case err := <-ended:
+		t.Fatalf("the holder was taken over by a joiner: %v", err)
+	default:
 	}
 }
 

@@ -395,6 +395,7 @@ private struct MacPanes: View {
                                 focusRequest: tab.tab.focusRequests[pane] ?? 0,
                                 focusChanged: { took in if took { model.paneTookKeyboard(pane, in: tab) } },
                                 takeBack: { model.takeBack(id) },
+                                watch: { model.watch(id) },
                                 forgetHostKey: { controller.forgetHostKey(id) },
                                 reopen: { model.reopen(id) },
                                 hostName: model.hostName(of: handle),

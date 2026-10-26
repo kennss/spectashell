@@ -122,6 +122,9 @@ message AppToCore {
     SetListingKeys set_listing_keys = 39;
     // The answer to a PageCommand.
     PageReply page_reply = 40;
+    // Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join; DESIGN.md
+    // §6.9); the terminal's Present follows.
+    terminal.v1.TerminalTake take = 41;
   }
 }
 

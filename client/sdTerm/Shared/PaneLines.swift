@@ -12,6 +12,10 @@
 //  The states and their actions are DESIGN.md's (§5.2, §5.3); their words follow round 3 §8 where the app knows what
 //  they say. The transfer line is hidden while a state line shows.
 //
+//  A pane that watches a shell another client holds (DESIGN.md §6.9) says who holds it, with Take Keyboard, and does
+//  not dim: the screen is what it is there for. A pane whose shell another device took over offers Watch beside Take
+//  Back, to follow it there without taking it.
+//
 //  A shell found gone says how it ended, as its keeper left word (KeeperEnd, Docs/KEEPER.md §7): closed, by which
 //  device and when; its program's exit; or its keeper stopped without a word. Before 2026-10-26 every one said its
 //  program had ended, and the iPads' tabs said so of the two shells the Mac had closed.
@@ -24,7 +28,7 @@ import TerminalKit
 /// What a pane's state line says (round 3 §8).
 struct PaneState {
     enum Tone { case neutral, warning, error }
-    enum Action { case takeBack, reconnect, reopen, forgetKey, showLog }
+    enum Action { case takeBack, watch, takeKeyboard, reconnect, reopen, forgetKey, showLog }
 
     let tone: Tone
     let icon: String
@@ -63,7 +67,11 @@ struct PaneState {
         }
         switch handle.state {
         case .running:
-            return nil
+            guard handle.watching else { return nil }
+            let holder = handle.holderName.map { "\($0) has the keyboard" } ?? "No one has the keyboard"
+            return PaneState(tone: .neutral, icon: "◉", title: "Watching · \(holder)",
+                             detail: "What you type here goes nowhere until you take the keyboard.",
+                             actions: [.takeKeyboard], dim: 0)
         case .opening:
             guard let destination = handle.destination else { return nil }
             let via = destination.jump.isEmpty ? "" : " · via \(destination.jump)"
@@ -79,7 +87,7 @@ struct PaneState {
                 let place = handle.isRemote ? "on \(host)" : "here"
                 return PaneState(tone: .neutral, icon: "⇆", title: title,
                                  detail: "Another device opened this shell. It still runs \(place).",
-                                 actions: [.takeBack], dim: 0.6)
+                                 actions: [.takeBack, .watch], dim: 0.6)
             }
             let nothing = handle.keeperID.isEmpty && handle.isRemote ? " Nothing on \(host) kept this shell." : ""
             return PaneState(tone: .warning, icon: "!", title: handle.isRemote ? "The connection to \(host) ended"
@@ -190,6 +198,8 @@ struct StateLine: View {
     private func title(_ action: PaneState.Action) -> String {
         switch action {
         case .takeBack: "Take Back"
+        case .watch: "Watch"
+        case .takeKeyboard: "Take Keyboard"
         case .reconnect: "Reconnect"
         case .reopen: "Reopen"
         case .forgetKey: "Forget Old Key…"

@@ -268,6 +268,10 @@ func (c *Core) handle(m *cpb.AppToCore) {
 				t.host.Write(k.Write.GetData())
 			}
 		}
+	case *cpb.AppToCore_Take:
+		if t := c.terminal(k.Take.GetTerminalId()); t != nil {
+			t.host.Take()
+		}
 	case *cpb.AppToCore_Close:
 		c.release(k.Close.GetTerminalId(), true)
 	case *cpb.AppToCore_Detach:
@@ -395,6 +399,8 @@ func terminalOf(m *cpb.AppToCore) uint64 {
 		return k.StartOver.GetTerminalId()
 	case *cpb.AppToCore_Triggers:
 		return k.Triggers.GetTerminalId()
+	case *cpb.AppToCore_Take:
+		return k.Take.GetTerminalId()
 	}
 	return 0
 }
@@ -477,11 +483,29 @@ func keptTerminal(d keeper.Description, program string) *pb.KeptTerminal {
 	k := &pb.KeptTerminal{KeeperId: d.KeeperID, Title: d.Meta.Title, WorkingDirectory: d.Meta.Directory,
 		Exited: d.Exited, RestorationId: d.Meta.RestorationID, Program: program, Started: d.Started,
 		HeldBy: d.Meta.Client, HeldById: d.Meta.ClientID, Attached: d.Attached, Preview: d.Preview,
-		FullScreen: d.FullScreen, ScreenTitle: d.ScreenTitle}
+		FullScreen: d.FullScreen, ScreenTitle: d.ScreenTitle, Watchers: peersOf(d.Watchers)}
 	if d.Exit != nil {
 		k.ExitCode, k.ExitSignal = int32(d.Exit.Code), d.Exit.Signal
 	}
 	return k
+}
+
+// peersOf is clients of a keeper as the app hears them.
+func peersOf(who []keeper.Who) []*pb.TerminalPeer {
+	var out []*pb.TerminalPeer
+	for _, w := range who {
+		out = append(out, &pb.TerminalPeer{Client: w.Client, ClientId: w.ClientID})
+	}
+	return out
+}
+
+// presentMessage is a keeper's Present as the app hears it.
+func presentMessage(p keeper.Present) *pb.TerminalPresent {
+	m := &pb.TerminalPresent{Holding: p.Holding, Watchers: peersOf(p.Watchers)}
+	if p.Holder != nil {
+		m.Holder = &pb.TerminalPeer{Client: p.Holder.Client, ClientId: p.Holder.ClientID}
+	}
+	return m
 }
 
 // takePreviousCrash returns the previous run's crash report and clears it.
@@ -544,7 +568,7 @@ func (c *Core) onOpenLocal(o *pb.TerminalOpen) {
 			return
 		}
 		c.attach(id, attachment{keeperID: conn.Hello.KeeperID, link: conn, info: termhost.KeeperInfo(conn),
-			triggers: triggers, restorationID: o.GetRestorationId()})
+			triggers: triggers, restorationID: o.GetRestorationId(), watch: o.GetJoin() && o.GetAdopt() != ""})
 		c.post(func() { c.opened(id) })
 	}()
 }
@@ -559,9 +583,13 @@ func keeperIn(listed []keeper.Description, id string) bool {
 	return false
 }
 
-// localConn starts a keeper for o's program, or connects to the one o adopts.
+// localConn starts a keeper for o's program, or connects to the one o adopts — to watch, when o
+// joins it.
 func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*keeper.Conn, error) {
 	if adopt := o.GetAdopt(); adopt != "" {
+		if o.GetJoin() {
+			return keeper.DialJoin(keeper.SocketPath(dir, adopt))
+		}
 		return keeper.Dial(keeper.SocketPath(dir, adopt))
 	}
 	id, err := keeper.NewID()
@@ -609,6 +637,8 @@ type attachment struct {
 	host hostFacts
 	// For a terminal on a host, the connection it is attached over; nil: this machine's.
 	client *sshc.Client
+	// watch: the link joined its keeper to watch (TerminalOpen.join, Docs/KEEPER.md §2.1).
+	watch bool
 }
 
 // attach runs terminal id on a.link and starts sending its frames. A terminal attached before
@@ -673,6 +703,13 @@ func (c *Core) attach(id uint64, a attachment) {
 		},
 		OnCommandFinished: func(cf term.CommandFinished) {
 			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_CommandFinished{CommandFinished: commandMessage(cf)}})
+		},
+		Watch: a.watch,
+		OnPresent: func(p keeper.Present) {
+			if a.remote != nil {
+				a.remote.watching.Store(!p.Holding)
+			}
+			c.event(id, &pb.TerminalEvent{Kind: &pb.TerminalEvent_Present{Present: presentMessage(p)}})
 		},
 		OnInfo: func(i keeper.Info) {
 			// The shell is back in front: whatever said it was working or waiting has ended

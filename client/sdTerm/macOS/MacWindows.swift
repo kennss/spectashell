@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Was TerminalWindows, which kept a window per tab in the system's tab groups; since 2026-10-25 a window holds its
 //  tabs (MacWindowController, WindowModel), as the iPad's does.
@@ -139,17 +139,18 @@ final class MacWindows: WindowServices {
     }
 
     /// A shell kept on a host, taken over from whoever holds it, in a new tab of the window of `window`.
-    func adoptHost(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String, besides window: NSWindow?) {
+    func adoptHost(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String, join: Bool = false,
+                   besides window: NSWindow?) {
         let controller = target(window)
-        controller.model.adopt(destination, kept, hostBoot: hostBoot)
+        controller.model.adopt(destination, kept, hostBoot: hostBoot, join: join)
         front(controller)
     }
 
     /// A shell kept on this Mac, taken over from whoever holds it (another device, through a host of the book that is
     /// this Mac), in a new tab of the window of `window`.
-    func adoptLocal(_ kept: TKKeptTerminal, besides window: NSWindow?) {
+    func adoptLocal(_ kept: TKKeptTerminal, join: Bool = false, besides window: NSWindow?) {
         let controller = target(window)
-        controller.model.adoptLocal(kept)
+        controller.model.adoptLocal(kept, join: join)
         front(controller)
     }
 
@@ -224,7 +225,7 @@ final class MacWindows: WindowServices {
                 }
                 guard waiting.contains(pane.keeper) else { return nil }
                 waiting.remove(pane.keeper)
-                return session.openLocal(adopt: pane.keeper)
+                return session.openLocal(adopt: pane.keeper, join: pane.watching)
             }
             if let controller { first = first ?? controller }
         }

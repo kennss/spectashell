@@ -21,6 +21,9 @@
 //  launch attaches to it again, and a keeper that is gone is said so in its pane. A host's shells do not end with the
 //  Mac, so a window holding one is never one a restart of the Mac took. A pane on a host without a keeper is not saved.
 //
+//  A pane that watched its shell, held by another client (Docs/DESIGN.md §6.9), is saved as watching (`watching`): the
+//  next launch joins the shell again to watch, rather than taking it from whoever holds it.
+//
 //  A page beside a shell (Docs/DESIGN.md §6.1.1) is saved as its host, its port there and its path (`SavedPage`); it
 //  comes back with its tab, which comes back only with a shell: a page alone keeps no tab.
 //
@@ -95,10 +98,12 @@ public struct SavedPane: Codable, Hashable, Sendable {
     public var fractions: [Double]
     /// The page the pane shows, for a page pane; nil for a shell or a split.
     public var page: SavedPage?
+    /// The pane watched its shell, another client holding it: it joins again to watch (see the file notes).
+    public var watching: Bool
 
     public init(keeper: String = "", host: SavedDestination? = nil, hostBoot: String = "", hostHome: String = "",
                 directory: String = "", resume: String = "", axis: SplitAxis? = nil, children: [SavedPane] = [],
-                fractions: [Double] = [], page: SavedPage? = nil) {
+                fractions: [Double] = [], page: SavedPage? = nil, watching: Bool = false) {
         self.keeper = keeper
         self.host = host
         self.hostBoot = hostBoot
@@ -109,13 +114,14 @@ public struct SavedPane: Codable, Hashable, Sendable {
         self.children = children
         self.fractions = fractions
         self.page = page
+        self.watching = watching
     }
 
     /// The name of the pane in its tab: its shell's keeper, or its page's id.
     public var name: String { page?.id ?? keeper }
 
     private enum CodingKeys: String, CodingKey {
-        case keeper, host, hostBoot, hostHome, directory, resume, axis, children, fractions, page
+        case keeper, host, hostBoot, hostHome, directory, resume, axis, children, fractions, page, watching
     }
 
     public init(from decoder: Decoder) throws {
@@ -130,6 +136,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
         children = try c.decodeIfPresent([SavedPane].self, forKey: .children) ?? []
         fractions = try c.decodeIfPresent([Double].self, forKey: .fractions) ?? []
         page = try c.decodeIfPresent(SavedPage.self, forKey: .page)
+        watching = try c.decodeIfPresent(Bool.self, forKey: .watching) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -144,6 +151,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
         if !children.isEmpty { try c.encode(children, forKey: .children) }
         if !fractions.isEmpty { try c.encode(fractions, forKey: .fractions) }
         try c.encodeIfPresent(page, forKey: .page)
+        if watching { try c.encode(watching, forKey: .watching) }
     }
 
     /// A saved pane from a tree whose leaves describe themselves.

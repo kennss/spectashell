@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  The last lines of a shell open here are its pane's (TerminalModel's screen); of a shell elsewhere, its keeper's,
 //  which draws its output and writes them into its description (KEEPER.md §4, 2026-10-25) — none from an earlier
@@ -68,7 +68,22 @@ struct RunningShell: Identifiable {
     var fullScreen = false
     var screenTitle = ""
 
+    /// Opened from its card to watch, without taking it from whoever holds it (Watch, DESIGN.md §6.9).
+    var joins = false
+
     var isOpenHere: Bool { handle != nil }
+    /// Whether it can be watched from here: kept elsewhere and still running.
+    var canBeWatched: Bool {
+        if case .ended = state { return false }
+        return !isOpenHere && kept != nil
+    }
+
+    /// The shell to open to watch it.
+    func toWatch() -> RunningShell {
+        var shell = self
+        shell.joins = true
+        return shell
+    }
     /// Whether its screen's last lines are known: a pane's here, a keeper's elsewhere (a keeper from before
     /// 2026-10-25 says none).
     var showsScreen: Bool { isOpenHere || !preview.isEmpty }

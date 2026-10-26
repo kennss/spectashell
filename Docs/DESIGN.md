@@ -465,7 +465,8 @@ own small `main`:
   directory, started, exited, the build that started it — beside its socket, and `list` reads those.
 - **One device at a time.** Attaching takes a keeper over from whoever held it, as in SiliconDesk:
   opening the Mac's tab on the iPad moves the shell to the iPad, and the Mac's pane says that
-  another device took it, with a button to take it back.
+  another device took it, with a button to take it back. *(2026-10-26.)* Another device may join
+  instead, to watch without taking it, and take the keyboard when it wants it (§6.9).
 - **A shell found gone says how it ended** (2026-10-26). A keeper leaves word beside its socket as
   it ends (`<id>.end`, KEEPER.md §7): closed, and by which device — every hangup names this one —
   or stopped, left a day after its program ended, or found gone without a word (killed, or the
@@ -1707,7 +1708,9 @@ old, and when asked (Refresh in the group).
 
 ### 6.9 Teams
 
-> Proposed with Kennt, 2026-10-26; not scheduled. Built when a team needs it, not before.
+> Proposed with Kennt, 2026-10-26, and begun the same day (Kennt: "팀구현 시작해"). Built: joining a
+> shell to watch and taking its keyboard, for one person's devices and a team's alike. Not yet: the
+> team's vault, its invitations and roles, members' keys, and joining across Unix accounts.
 
 Termius's Team plan shares a vault of hosts, keys and snippets among its members, each with a role
 (Can view, Can edit), and lets them share a terminal live, seeing who is connected to what. Its
@@ -1763,6 +1766,41 @@ second device may look at a shell without taking it, a long build followed from 
 Like TakenOver and Size (KEEPER.md, history), it adds to protocol version 1 without changing it: a
 client that says nothing of joining behaves as today, and a client from before never meets frames it
 does not know.
+
+**A keeper is joined through a second socket, `<id>.join`, not by a frame on the first.** The first
+socket takes the keeper over the moment a client connects, before the client has said anything, so a
+joiner announcing itself there would already have taken the shell; and a keeper from before would
+skip the announcement. A second socket decides at connect, and a keeper from before has none, so
+joining it fails before it takes anything (KEEPER.md §2.1). *Turned down:* taking the keeper over at
+a connection's first frame instead of at connect, which changes what the first socket means and
+still lets a joiner take an earlier keeper.
+
+**A watcher never slows the shell of whoever types.** With one client the keeper wrote under its
+lock, so a slow client slowed only itself; a teammate watching over a slow link would then hold the
+holder's shell back. Each connection is written from its own queue: the holder still holds the
+program back as its socket did, and a watcher that falls 4 MiB behind is closed and joins again with
+a replay (`engine/keeper/peer.go`; `TestASlowWatcherDoesNotHoldTheShellBack` writes 12 MB past a
+watcher that reads nothing).
+
+**A watcher draws the holder's screen whole.** Its screen keeps the holder's size, which the keeper
+sends whenever it changes; the pane scales it down to fit when it is larger, so an iPhone watching a
+Mac's 200-column shell sees all of it (TerminalViewCore.fitsScreen), and on the iPad and iPhone it
+holds no keyboard while it watches. Its own size is only told to the keeper, for when it takes the
+keyboard.
+
+**Watching is reached from what the user already has.** A Running card of a shell kept elsewhere has
+Watch in its menu, beside opening it, which takes it; a pane whose shell another device took over
+offers Watch beside Take Back. A watching pane says who has the keyboard, with Take Keyboard, and
+does not dim. It is saved as watching and joins again at the next launch, and a lost link joins
+again too — it never takes the keyboard back by itself, so a teammate holding it keeps it — and
+closing it only leaves: its shell is never hung up, also not later by a close made while its link
+was lost.
+
+*Built 2026-10-26*: the keeper (`engine/keeper/peer.go`, `keeper.go`, `protocol.go`, `client.go`;
+`join_test.go`), the relay (`sdterm-keeper join`), the terminal (`termhost` Watch, Take, OnPresent),
+the core (`TerminalOpen.join`, `TerminalTake`, `TerminalPresent`, `hostkeeper.Join`;
+`bus/join_test.go`, on a host and on this Mac), the views (`TerminalPaneView.watching`), and the app
+(`TerminalHandle.watching`, `SavedPane.watching`, Watch, Take Keyboard; `WatchingTests`).
 
 **A teammate can join only a keeper whose socket they may reach.** A keeper's folder is its user's
 alone (0700, §5.3). A team that logs in to one shared account (`deploy@host`) can join with nothing
@@ -2016,9 +2054,10 @@ Mac free and iOS $24 per major version after a 14-day trial (§8.3).
    and mosh would need its server on every host. Noted because Blink and Termius users ask for it.
 3. **Family Sharing of the $24 purchase** (§8.3). *Recommended: on.* Once on it cannot be turned
    off, so Kennt says yes before M6.
-4. **Teams** (§6.9). Proposed, not scheduled: a shared host book through a shared CloudKit zone,
-   and joining a teammate's shell. Open until a team asks: whether members on accounts of their own
-   must join each other's shells, which needs keepers that let other users in.
+4. **Teams** (§6.9). Joining a shell to watch and taking its keyboard are built (2026-10-26); the
+   shared host book through a shared CloudKit zone, with its invitations, roles and members' keys,
+   comes next. Open until a team asks: whether members on accounts of their own must join each
+   other's shells, which needs keepers that let other users in.
 
 ## 11. Sources
 

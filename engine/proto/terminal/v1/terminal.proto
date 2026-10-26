@@ -1,6 +1,6 @@
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-25
+// Created: 2026-10-14 · Last updated: 2026-10-26
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/DESIGN.md §3.1, §3.2). They are the
@@ -60,6 +60,10 @@ message TerminalOpen {
   // Patterns looked for in the program's output from the start, replayed output included
   // (TerminalTriggers; PROTOCOL.md §7.10).
   repeated TerminalTrigger triggers = 11;
+  // With adopt: join the kept terminal to watch, without taking it over from whoever holds it
+  // (Docs/KEEPER.md §2.1); TerminalTake takes the keyboard later. A keeper from a build before
+  // joining cannot be joined, and the open fails without taking it over.
+  bool join = 12;
 }
 
 // A pattern the session looks for in each line a program finishes on the main screen
@@ -124,6 +128,34 @@ message KeptTerminal {
   // and empty from a keeper before 2026-10-25.
   bool full_screen = 14;
   string screen_title = 15;
+  // The clients watching it (KEEPER.md §2.1); empty from a keeper before 2026-10-26.
+  repeated TerminalPeer watchers = 16;
+}
+
+// A client of a kept terminal, as it named itself to the keeper (KEEPER.md §2.1).
+message TerminalPeer {
+  // The device's name ("Kennt's MacBook Pro") and its own id; empty when it named none.
+  string client = 1;
+  string client_id = 2;
+}
+
+// Take the keyboard of a terminal that watches (app -> session; KEEPER.md §2.1): the program gets
+// this terminal's input and size from now on, and the one that held it watches. TerminalPresent
+// follows. Ignored for a terminal that holds it already, or whose link cannot share it.
+message TerminalTake {
+  uint64 terminal_id = 1;
+}
+
+// Who holds a shared terminal's keyboard and who watches it (session -> app; KEEPER.md §2.1), sent
+// when the terminal is attached and whenever that changes, by a keeper that can share its program.
+message TerminalPresent {
+  // This terminal holds the keyboard. While it does not, it watches: its frames have the program's
+  // size, not the views', and its input goes nowhere.
+  bool holding = 1;
+  // The client that holds it; absent when none does.
+  TerminalPeer holder = 2;
+  // The clients that watch, this one among them while it does.
+  repeated TerminalPeer watchers = 3;
 }
 
 // Write bytes to the program's input as if typed (app -> session), e.g. a "Run" button.
@@ -178,6 +210,8 @@ message TerminalEvent {
     // The program rang the bell (BEL; PROTOCOL.md §7.2): one event for each piece of output that
     // held one or more. Never sent for output replayed after a session change.
     TerminalBell bell = 11;
+    // Who holds the keyboard of a shared terminal and who watches it (TerminalPresent).
+    TerminalPresent present = 12;
   }
 }
 

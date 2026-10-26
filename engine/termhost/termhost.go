@@ -35,6 +35,13 @@
 //   no known start unless the shell gave one (shell integration).
 // - Close hangs the program up (SIGHUP, through the link); Detach leaves it to its keeper, when
 //   the link has one, for the next attach.
+// - Watching (2026-10-26, Docs/DESIGN.md §6.9): a terminal on a link that joined a keeper
+//   (Config.Watch) watches until it takes the keyboard (Take), and one that held it watches once
+//   another takes it (the keeper's Present). Watching, its screen has the program's size, which the
+//   keeper sends whenever it changes, not the views'; what the user types and the emulator's
+//   answers go nowhere; and the views' size is only told to the keeper, for when this terminal
+//   holds the keyboard — then the screen takes it. Every Joinable link is told who this client is
+//   (SayWho), so a keeper that can share its program lets this one watch rather than take it away.
 // - Input that the program does not read piles up to maxPendingInput bytes; beyond that new input
 //   is dropped rather than holding memory without bound.
 
@@ -46,6 +53,7 @@ import (
 	"errors"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
@@ -97,6 +105,12 @@ type Config struct {
 	// OnInfo receives what runs in the program's shell, from a link that reads it (a keeper's Info);
 	// nil ignores it.
 	OnInfo func(keeper.Info)
+	// Watch says the link joined its keeper to watch (keeper.DialJoin): the terminal watches until
+	// it takes the keyboard.
+	Watch bool
+	// OnPresent receives who holds the keyboard and who watches, from a keeper that shares its
+	// program; nil ignores it.
+	OnPresent func(keeper.Present)
 }
 
 // Terminal is a running (or exited) program reached through a link.
@@ -111,6 +125,11 @@ type Terminal struct {
 	who keeper.Who
 	// onChange is Config.OnChange, for the changes the owner makes (Resize).
 	onChange func()
+	// watching says another client holds the keyboard: input goes nowhere, and the screen has the
+	// program's size. Read without mu by reply, which runs with it held.
+	watching atomic.Bool
+	// viewCols and viewRows are the size the owner last asked for (Resize); 0 before it asked.
+	viewCols, viewRows int
 
 	inMu      sync.Mutex
 	inCond    *sync.Cond
@@ -130,7 +149,11 @@ func Attach(link Link, info LinkInfo, cfg Config) *Terminal {
 	}
 	t := &Terminal{link: link, info: info, replaying: true, meta: info.Meta, onChange: cfg.OnChange,
 		who: keeper.Who{Client: cfg.Client, ClientID: cfg.ClientID}}
-	if cfg.Client != "" && (t.meta.Client != cfg.Client || t.meta.ClientID != cfg.ClientID) {
+	t.watching.Store(cfg.Watch)
+	if j, ok := link.(Joinable); ok {
+		_ = j.SayWho(t.who)
+	}
+	if !cfg.Watch && cfg.Client != "" && (t.meta.Client != cfg.Client || t.meta.ClientID != cfg.ClientID) {
 		// The keeper says who holds it from now on (a link without a keeper ignores it).
 		t.meta.Client, t.meta.ClientID = cfg.Client, cfg.ClientID
 		_ = link.SetMeta(t.meta)
@@ -211,8 +234,25 @@ func Attach(link Link, info LinkInfo, cfg Config) *Terminal {
 				t.mu.Lock()
 				if t.replaying {
 					replay = append(replay, replayPart{cols: cols, rows: rows})
+					t.mu.Unlock()
+					return
+				}
+				// The program's size changed while this terminal watches.
+				changed := validSize(cols, rows) && (cols != t.emu.Columns() || rows != t.emu.Rows())
+				if changed {
+					t.emu.Resize(cols, rows)
 				}
 				t.mu.Unlock()
+				if changed {
+					cfg.OnChange()
+				}
+			},
+			Present: func(p keeper.Present) {
+				t.present(p)
+				if cfg.OnPresent != nil {
+					cfg.OnPresent(p)
+				}
+				cfg.OnChange()
 			},
 			ReplayEnd: func() {
 				t.mu.Lock()
@@ -309,12 +349,13 @@ func (t *Terminal) writeReplay(parts []replayPart) {
 // validSize says whether cols × rows is a size a screen may have.
 func validSize(cols, rows int) bool { return cols > 0 && rows > 0 && cols <= 1000 && rows <= 1000 }
 
-// replayed ends the replay: replies flow again, and a full-screen program is made to redraw.
+// replayed ends the replay: replies flow again, and a full-screen program is made to redraw — by
+// the terminal that holds the keyboard; a watcher's sizes are only remembered.
 func (t *Terminal) replayed() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.replaying = false
-	if t.emu.AltScreen() {
+	if t.emu.AltScreen() && !t.watching.Load() {
 		cols, rows := t.emu.Columns(), t.emu.Rows()
 		_ = t.link.Resize(cols, max(1, rows-1))
 		_ = t.link.Resize(cols, rows)
@@ -323,10 +364,34 @@ func (t *Terminal) replayed() {
 
 // reply is the emulator's answer to the program (called with mu held, from Write).
 func (t *Terminal) reply(b []byte) {
-	if t.replaying {
-		return // an answer to old output would arrive as stray input
+	if t.replaying || t.watching.Load() {
+		return // an answer to old output would arrive as stray input; a watcher's goes nowhere
 	}
 	t.queueInput(b)
+}
+
+// present follows who holds the keyboard. Taking it, the screen takes the views' size, which the
+// keeper has been told; giving it up, the screen keeps the program's size until it changes.
+func (t *Terminal) present(p keeper.Present) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	was := t.watching.Swap(!p.Holding)
+	if was && p.Holding && validSize(t.viewCols, t.viewRows) &&
+		(t.viewCols != t.emu.Columns() || t.viewRows != t.emu.Rows()) {
+		t.emu.Resize(t.viewCols, t.viewRows)
+		_ = t.link.Resize(t.viewCols, t.viewRows)
+	}
+}
+
+// Watching says another client holds the keyboard.
+func (t *Terminal) Watching() bool { return t.watching.Load() }
+
+// Take asks the keeper for the keyboard, when this terminal watches; its Present follows. A link
+// that cannot share its program ignores it.
+func (t *Terminal) Take() {
+	if j, ok := t.link.(Joinable); ok && t.watching.Load() {
+		_ = j.Take()
+	}
 }
 
 func (t *Terminal) writeLoop() {
@@ -350,9 +415,9 @@ func (t *Terminal) writeLoop() {
 	}
 }
 
-// queueInput hands bytes to the writer without blocking.
+// queueInput hands bytes to the writer without blocking; a watcher's go nowhere.
 func (t *Terminal) queueInput(b []byte) {
-	if len(b) == 0 {
+	if len(b) == 0 || t.watching.Load() {
 		return
 	}
 	t.inMu.Lock()
@@ -400,12 +465,19 @@ func (t *Terminal) Input(in *pb.TerminalInput) {
 }
 
 // Resize changes the pseudo-terminal's size (the program gets SIGWINCH) and the screen's, which
-// goes to the views at once (Config.OnChange), whether or not the program writes anything.
+// goes to the views at once (Config.OnChange), whether or not the program writes anything. A
+// watcher's only tells the keeper, for when it holds the keyboard; its screen keeps the program's.
 func (t *Terminal) Resize(cols, rows int) {
 	if !validSize(cols, rows) {
 		return
 	}
 	t.mu.Lock()
+	t.viewCols, t.viewRows = cols, rows
+	if t.watching.Load() {
+		_ = t.link.Resize(cols, rows)
+		t.mu.Unlock()
+		return
+	}
 	if cols == t.emu.Columns() && rows == t.emu.Rows() {
 		t.mu.Unlock()
 		return
@@ -437,7 +509,7 @@ func (t *Terminal) Info() (title, dir string) {
 func (t *Terminal) Remember(title, dir string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if title == t.meta.Title && dir == t.meta.Directory {
+	if t.watching.Load() || title == t.meta.Title && dir == t.meta.Directory {
 		return
 	}
 	t.meta.Title, t.meta.Directory = title, dir
@@ -449,7 +521,7 @@ func (t *Terminal) Remember(title, dir string) {
 func (t *Terminal) RememberRestorationID(id string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if id == t.meta.RestorationID {
+	if t.watching.Load() || id == t.meta.RestorationID {
 		return
 	}
 	t.meta.RestorationID = id

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Running cards come two ways (RunningShells.swift): a shell open here is a tall card with its last lines; one kept
 //  elsewhere is a short card with what runs in it. Two short cards stack beside one tall card, so a mix fills rows
@@ -30,7 +30,7 @@ import UniformTypeIdentifiers
 struct HostsActions {
     /// Connect to a host: a new tab with a shell there (asking about keeping shells the first time).
     var connect: (SCDestination) -> Void
-    /// Show a shell open here, or take one kept elsewhere into a new tab.
+    /// Show a shell open here, or take one kept elsewhere into a new tab — joined to watch, when the shell `joins`.
     var openRunning: (RunningShell) -> Void
 }
 
@@ -263,7 +263,7 @@ struct HostsView: View {
                 VStack(spacing: gap) {
                     ForEach(cell) { shell in
                         RunningCard(shell: shell, height: shell.showsScreen ? rowHeight * 2 + gap : rowHeight,
-                                    remove: { running.remove(shell) }) {
+                                    remove: { running.remove(shell) }, watch: { actions.openRunning(shell.toWatch()) }) {
                             actions.openRunning(shell)
                         }
                     }
@@ -669,6 +669,8 @@ struct RunningCard: View {
     let height: CGFloat
     /// Removes an ended shell (its keeper ends).
     var remove: () -> Void = {}
+    /// Opens a shell kept elsewhere to watch it, taking it from no one (DESIGN.md §6.9).
+    var watch: () -> Void = {}
     let open: () -> Void
 
     var body: some View {
@@ -738,6 +740,7 @@ struct RunningCard: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
+            if shell.canBeWatched { Button("Watch", systemImage: "eye", action: watch) }
             if shell.canBeRemoved { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
         }
     }

@@ -17,6 +17,11 @@
 //   it ends first.
 // - Writes come from the session's loop and its goroutines alike; they are serialised.
 // - Closing a Conn without Hangup detaches: the keeper keeps the program for the next session.
+// - Joining (2026-10-26, Docs/DESIGN.md §6.9): DialJoin connects to watch, through the keeper's
+//   second socket (JoinPath), and fails with ErrCannotJoin at a keeper from before it; SayWho names
+//   the connection and says it can watch, Take moves the keyboard to it, and Events.Present hears
+//   who holds and who watches. A watcher hears Size after the replay too, whenever the terminal's
+//   size changes.
 // - Hangup names the client that hangs up (Who), for the keeper's End (2026-10-26). Ends lists the
 //   Ends in a folder and removes those older than endKept; List leaves an End (EndLost) for a
 //   keeper it finds gone without one.
@@ -33,6 +38,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -146,6 +152,22 @@ func NewConn(rw io.ReadWriteCloser) (*Conn, error) {
 	return c, nil
 }
 
+// ErrCannotJoin is what DialJoin returns for a keeper that runs but cannot be joined: one started by
+// a build from before joining, which has no second socket.
+var ErrCannotJoin = errors.New("keeper: this shell's keeper is from a build that cannot be joined")
+
+// DialJoin connects to a keeper's socket for joining (JoinPath), to watch without taking it over,
+// and reads its Hello; socket is the keeper's first socket.
+func DialJoin(socket string) (*Conn, error) {
+	c, err := Dial(JoinPath(socket))
+	if err != nil && errors.Is(err, fs.ErrNotExist) {
+		if _, statErr := os.Stat(socket); statErr == nil {
+			return nil, ErrCannotJoin
+		}
+	}
+	return c, err
+}
+
 // Events are what ReadEvents delivers, from its goroutine.
 type Events struct {
 	Output    func([]byte)
@@ -153,9 +175,13 @@ type Events struct {
 	Exit      func(Exit)
 	// Info receives what runs in the shell; nil ignores it.
 	Info func(Info)
-	// Size receives, in the replay, the terminal's size the output after it was written at; nil
-	// ignores it. A keeper of an earlier build sends none.
+	// Size receives, in the replay, the terminal's size the output after it was written at, and,
+	// for a connection that watches, the terminal's size whenever it changes; nil ignores it. A
+	// keeper of an earlier build sends none.
 	Size func(cols, rows int)
+	// Present receives who holds the keyboard and who watches, for a connection that joined or
+	// said Who; nil ignores it.
+	Present func(Present)
 }
 
 // ReadEvents reads the keeper's frames until the connection ends; it returns that error.
@@ -186,6 +212,11 @@ func (c *Conn) ReadEvents(ev Events) error {
 			var info Info
 			if ev.Info != nil && json.Unmarshal(payload, &info) == nil {
 				ev.Info(info)
+			}
+		case framePresent:
+			var present Present
+			if ev.Present != nil && json.Unmarshal(payload, &present) == nil {
+				ev.Present(present)
 			}
 		}
 	}
@@ -235,6 +266,20 @@ func (c *Conn) Hangup(by Who) {
 	c.conn.Close()
 }
 
+// SayWho names this connection to the keeper and says it can watch: it watches, rather than being
+// TakenOver, when another takes the keyboard, and hears Present. A keeper from before skips it.
+func (c *Conn) SayWho(who Who) error {
+	b, err := json.Marshal(who)
+	if err != nil {
+		return err
+	}
+	return c.send(frameWho, b)
+}
+
+// Take takes the keyboard for a connection that watches; the one that held it watches, or is
+// TakenOver if it cannot. A keeper from before skips it.
+func (c *Conn) Take() error { return c.send(frameTake, nil) }
+
 // Stop ends the program gently — SIGTERM, then SIGKILL if it is still there after the keeper's
 // grace period — and then the keeper. The connection stays open: the program's Exit comes on it.
 func (c *Conn) Stop() error { return c.send(frameStop, nil) }
@@ -244,6 +289,9 @@ func (c *Conn) Close() { c.conn.Close() }
 
 // DescriptionPath is the description file beside a keeper's socket (Description).
 func DescriptionPath(socket string) string { return strings.TrimSuffix(socket, ".sock") + ".json" }
+
+// JoinPath is the second socket beside a keeper's first, where a connection joins to watch.
+func JoinPath(socket string) string { return strings.TrimSuffix(socket, ".sock") + ".join" }
 
 // EndPath is the file a keeper leaves beside its socket when it ends (End).
 func EndPath(socket string) string { return strings.TrimSuffix(socket, ".sock") + ".end" }
@@ -277,7 +325,7 @@ func Ends(dir string) []End {
 }
 
 // List returns the description of every keeper in dir without connecting to any (connecting
-// takes a keeper over). A description whose keeper is gone is stale and removed with its socket;
+// takes a keeper over). A description whose keeper is gone is stale and removed with its sockets;
 // so is a socket left with no description by a keeper that died.
 func List(dir string) []Description {
 	entries, err := os.ReadDir(dir)
@@ -304,6 +352,7 @@ func List(dir string) []Description {
 			}
 			_ = os.Remove(path)
 			_ = os.Remove(strings.TrimSuffix(path, ".json") + ".sock")
+			_ = os.Remove(strings.TrimSuffix(path, ".json") + ".join")
 			continue
 		}
 		out = append(out, d)

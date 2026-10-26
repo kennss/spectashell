@@ -266,9 +266,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             } else if let destination = shell.destination, let kept = shell.kept {
                 var destination = destination
                 destination.keeper = true
-                windows.adoptHost(destination, kept, hostBoot: shell.hostBoot, besides: window)
+                windows.adoptHost(destination, kept, hostBoot: shell.hostBoot, join: shell.joins, besides: window)
             } else if let kept = shell.kept {
-                windows.adoptLocal(kept, besides: window)
+                windows.adoptLocal(kept, join: shell.joins, besides: window)
             }
         }
         context.show = { [unowned self] page, window in windows.show(page, besides: window) }

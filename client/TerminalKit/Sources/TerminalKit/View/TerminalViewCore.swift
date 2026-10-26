@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-26
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalViewCore.swift on 2026-10-23.
 //  Changed: what SiliconDesk's widget and session did is the engine's user's, through the hooks the pane view sets
@@ -36,6 +36,12 @@
 //  The grid the view reports (TerminalResize) is what fits its bounds minus `inset`; until the emulator applies it,
 //  the screen may have a different size: a smaller view shows the bottom rows (where the cursor usually is), a larger
 //  one leaves the rest blank.
+//
+//  Fitting the screen (`fitsScreen`, 2026-10-26): while the terminal watches a shell another client holds, the screen
+//  keeps that client's size, which no report of this view's changes (Docs/DESIGN.md §6.9). The view then shows the
+//  whole screen, scaled down to fit when it is larger (`zoom`), so an iPhone watching a Mac's wide shell sees all of
+//  it; its points are mapped through the same scale, so selecting and links work as before. It still reports the grid
+//  that fits it, for when the terminal takes the keyboard.
 //
 //  Input rules (SiliconDesk's PROTOCOL.md §7.5): committed text and special keys go to the emulator; marked text never
 //  does. Mouse
@@ -138,6 +144,8 @@ final class TerminalViewCore {
     private var wheelRemainder: CGFloat = 0
     private var lastReported: (columns: Int, rows: Int)?
     private var lastCursorRow = 0
+    /// The zoom the screen was last drawn at (fitsScreen).
+    private var drawnZoom: CGFloat = 1
     private(set) var bounds: CGSize = .zero
 
     /// Redraw: nil = everything.
@@ -194,7 +202,10 @@ final class TerminalViewCore {
         }
         publishScroll()
         let flashes = change.bells > 0 && ring()
-        if change.all || change.scrolled > 0 || change.historyReshaped || scrollOffset > 0 || flashes {
+        // A screen of another size, fitted, is drawn at another scale: all of it again.
+        let z = zoom, rescaled = z != drawnZoom
+        drawnZoom = z
+        if change.all || change.scrolled > 0 || change.historyReshaped || scrollOffset > 0 || flashes || rescaled {
             invalidate(nil)
             return
         }
@@ -209,9 +220,48 @@ final class TerminalViewCore {
 
     // MARK: Geometry
 
+    /// The grid that fits the view: what it reports.
     var grid: (columns: Int, rows: Int) {
         let w = bounds.width - 2 * inset, h = bounds.height - 2 * inset
         return (max(1, Int(w / renderer.cellWidth)), max(1, Int(h / renderer.cellHeight)))
+    }
+
+    /// Shows the whole screen, scaled down to fit when it is larger than the view (see the file notes).
+    var fitsScreen = false {
+        didSet {
+            guard fitsScreen != oldValue else { return }
+            publishScroll()
+            invalidate(nil)
+        }
+    }
+
+    /// How much the text is scaled to show the whole screen (fitsScreen): at most 1; 1 when not fitting. The inset is
+    /// scaled with the text, as it is drawn, so the screen and its inset fill the view.
+    var zoom: CGFloat {
+        guard fitsScreen, let model, model.columns > 0, model.rows > 0, bounds.width > 0, bounds.height > 0 else { return 1 }
+        let w = bounds.width / (CGFloat(model.columns) * renderer.cellWidth + 2 * inset)
+        let h = bounds.height / (CGFloat(model.rows) * renderer.cellHeight + 2 * inset)
+        return max(0.05, min(1, w, h))
+    }
+
+    /// The cells the view shows: the grid that fits it, or, fitting the screen, at least the screen's, at the zoom.
+    var shown: (columns: Int, rows: Int) {
+        guard fitsScreen, let model else { return grid }
+        let z = zoom
+        let w = bounds.width / z - 2 * inset, h = bounds.height / z - 2 * inset
+        return (max(model.columns, Int(w / renderer.cellWidth)), max(model.rows, Int(h / renderer.cellHeight)))
+    }
+
+    /// A point of the view in the text's own space, which the zoom scales.
+    private func unzoomed(_ point: CGPoint) -> CGPoint {
+        let z = zoom
+        return z == 1 ? point : CGPoint(x: point.x / z, y: point.y / z)
+    }
+
+    /// A rect of the text's own space in the view.
+    private func zoomed(_ rect: CGRect) -> CGRect {
+        let z = zoom
+        return z == 1 ? rect : CGRect(x: rect.minX * z, y: rect.minY * z, width: rect.width * z, height: rect.height * z)
     }
 
     private func reportGrid() {
@@ -226,7 +276,7 @@ final class TerminalViewCore {
     /// Combined line index (history + screen) of the top visible row.
     var topLine: Int {
         guard let model else { return 0 }
-        let rowsShown = grid.rows
+        let rowsShown = shown.rows
         let screenTop = model.history.count + max(0, model.rows - rowsShown)
         return model.alternateScreen ? screenTop : max(0, screenTop - scrollOffset)
     }
@@ -234,14 +284,16 @@ final class TerminalViewCore {
     private func rectForScreenRow(_ row: Int) -> CGRect? {
         guard let model else { return nil }
         let viewRow = model.history.count + row - topLine
-        guard viewRow >= 0, viewRow < grid.rows + 1 else { return nil }
-        return CGRect(x: 0, y: inset + CGFloat(viewRow) * renderer.cellHeight, width: bounds.width,
-                      height: renderer.cellHeight)
+        guard viewRow >= 0, viewRow < shown.rows + 1 else { return nil }
+        let rect = zoomed(CGRect(x: 0, y: inset + CGFloat(viewRow) * renderer.cellHeight, width: 0,
+                                 height: renderer.cellHeight))
+        return CGRect(x: 0, y: rect.minY, width: bounds.width, height: rect.height)
     }
 
     /// The cell under a point: absolute line and column, clamped to the text area.
     func position(at point: CGPoint) -> TerminalSelection.Position {
-        let g = grid
+        let point = unzoomed(point)
+        let g = shown
         let column = max(0, min(Int((point.x - inset) / renderer.cellWidth), g.columns))
         let row = Int(floor((point.y - inset) / renderer.cellHeight))
         return .init(line: (model?.historyBase ?? 0) + topLine + row, column: column)
@@ -250,6 +302,7 @@ final class TerminalViewCore {
     /// The screen cell under a point (for mouse reports), or nil outside the screen.
     func screenCell(at point: CGPoint) -> (column: Int, row: Int)? {
         guard let model else { return nil }
+        let point = unzoomed(point)
         let column = Int((point.x - inset) / renderer.cellWidth)
         let viewRow = Int(floor((point.y - inset) / renderer.cellHeight))
         let row = topLine + viewRow - model.history.count
@@ -261,9 +314,9 @@ final class TerminalViewCore {
     var cursorRect: CGRect {
         guard let model else { return CGRect(x: inset, y: inset, width: renderer.cellWidth, height: renderer.cellHeight) }
         let viewRow = model.history.count + model.cursor.row - topLine
-        return CGRect(x: inset + CGFloat(model.cursor.column) * renderer.cellWidth,
-                      y: inset + CGFloat(viewRow) * renderer.cellHeight, width: renderer.cellWidth,
-                      height: renderer.cellHeight)
+        return zoomed(CGRect(x: inset + CGFloat(model.cursor.column) * renderer.cellWidth,
+                             y: inset + CGFloat(viewRow) * renderer.cellHeight, width: renderer.cellWidth,
+                             height: renderer.cellHeight))
     }
 
     // MARK: Scrolling
@@ -292,7 +345,7 @@ final class TerminalViewCore {
     /// bar's slider).
     func scrollTo(top: Int) {
         guard let model, !model.alternateScreen else { return }
-        let liveTop = model.history.count + max(0, model.rows - grid.rows)
+        let liveTop = model.history.count + max(0, model.rows - shown.rows)
         let offset = max(0, min(liveTop - top, model.history.count))
         jumpedPrompt = nil
         scrollState?.movedAt = Date()
@@ -305,7 +358,7 @@ final class TerminalViewCore {
     /// Tells the scroll bar where the view is (a no-op when nothing changed, so it costs nothing per frame).
     func publishScroll() {
         guard let state = scrollState else { return }
-        let rows = grid.rows
+        let rows = shown.rows
         let liveTop = model.map { $0.history.count + max(0, $0.rows - rows) } ?? 0
         let top = model == nil ? 0 : topLine
         let alternate = model?.alternateScreen ?? false
@@ -716,7 +769,7 @@ final class TerminalViewCore {
         // On the alternate screen the view stays on the live screen (see the file notes).
         if let model, !model.alternateScreen {
             let index = match.line - model.historyBase
-            let rows = grid.rows
+            let rows = shown.rows
             let liveTop = model.history.count + max(0, model.rows - rows)
             if index < topLine || index >= topLine + rows {
                 // Put the match a third of the way down the view.
@@ -735,12 +788,22 @@ final class TerminalViewCore {
     private static let currentMatchColor = CGColor(srgbRed: 1, green: 0.624, blue: 0.039, alpha: 0.9)
 
     func draw(in ctx: CGContext, dirty requested: CGRect) {
-        let dirty = requested.intersection(CGRect(origin: .zero, size: bounds))
+        var dirty = requested.intersection(CGRect(origin: .zero, size: bounds))
         guard !dirty.isNull else { return }
         ctx.setFillColor(theme.background)
         ctx.fill(dirty)
         guard let model, !model.empty else { return }
-        let g = grid
+        // Fitting the screen, the text is drawn in its own space, scaled into the view.
+        let z = zoom
+        var space = bounds
+        if z != 1 {
+            ctx.saveGState()
+            ctx.scaleBy(x: z, y: z)
+            dirty = CGRect(x: dirty.minX / z, y: dirty.minY / z, width: dirty.width / z, height: dirty.height / z)
+            space = CGSize(width: bounds.width / z, height: bounds.height / z)
+        }
+        defer { if z != 1 { ctx.restoreGState() } }
+        let g = shown
         let cellHeight = renderer.cellHeight
         let top = topLine
         let range = selectedRange()
@@ -806,18 +869,18 @@ final class TerminalViewCore {
         }
         // Scroll position, while scrolled up, when no scroll bar shows it.
         if drawsScrollPosition, scrollOffset > 0, model.lineCount > g.rows {
-            let height = bounds.height - 2 * inset
+            let height = space.height - 2 * inset
             let knob = max(24, height * CGFloat(g.rows) / CGFloat(model.lineCount))
             let fraction = CGFloat(top) / CGFloat(max(1, model.lineCount - g.rows))
             ctx.setFillColor(theme.foreground.copy(alpha: 0.35) ?? theme.foreground)
-            let rect = CGRect(x: bounds.width - 6, y: inset + (height - knob) * fraction, width: 3, height: knob)
+            let rect = CGRect(x: space.width - 6, y: inset + (height - knob) * fraction, width: 3, height: knob)
             ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 1.5, cornerHeight: 1.5, transform: nil))
             ctx.fillPath()
         }
         // Visual bell.
         if let until = bellUntil, until > Date() {
             ctx.setFillColor(theme.foreground.copy(alpha: 0.08) ?? theme.foreground)
-            ctx.fill(CGRect(origin: .zero, size: bounds))
+            ctx.fill(CGRect(origin: .zero, size: space))
         }
     }
 }

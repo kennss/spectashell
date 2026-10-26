@@ -7,7 +7,8 @@
 > `client.go` (a client).
 
 A keeper is a small process that holds one program on a pseudo-terminal, keeps its recent output,
-and serves one client at a time over a Unix socket, so the program outlives whoever started it: an
+and serves its clients over Unix sockets — one at a time holding the keyboard, the others watching
+(§2.1) — so the program outlives whoever started it: an
 app that quits or updates, a session that is replaced, a connection that drops (Docs/DESIGN.md §5).
 This is the terminal engine's protocol, not any application's; sdTerm and SiliconDesk speak it
 (SiliconDesk's host defined it, `host/internal/keeper`, 2026-10-14).
@@ -28,7 +29,9 @@ it:
 | `build` | *(sdTerm, 2026-10-23)* The keeper program's build, for its description |
 
 It answers one line on standard output — `ready`, or `error: <reason>` — then points its standard
-streams at `/dev/null`. The socket is mode 0600, in a folder that must be the user's own (§5).
+streams at `/dev/null`. It listens on two sockets, each mode 0600, in a folder that must be the
+user's own (§5): `<keeper id>.sock`, where a connection takes the keeper over, and *(sdTerm,
+2026-10-26)* `<keeper id>.join`, where a connection joins to watch (§2.1).
 
 ## 2. Frames
 
@@ -44,12 +47,15 @@ key it does not know is ignored, and nothing that exists changes meaning.
 | 4 Exit | keeper → client | JSON: `code` (-1 for a signal), `signal` (`SIGHUP`) |
 | 5 TakenOver | keeper → client | *(sdTerm, 2026-10-23)* None: another client connected and this connection closes next |
 | 6 Info | keeper → client | *(sdTerm, 2026-10-23)* JSON: what runs in the shell (§6) |
-| 7 Size | keeper → client | *(sdTerm, 2026-10-23)* Columns and rows, 2 bytes each, big-endian: in the replay, the size the kept output after it was written at |
+| 7 Size | keeper → client | *(sdTerm, 2026-10-23)* Columns and rows, 2 bytes each, big-endian: in the replay, the size the kept output after it was written at; *(2026-10-26)* to a watcher, also the terminal's size whenever it changes |
+| 8 Present | keeper → client | *(sdTerm, 2026-10-26)* JSON: `holding` (this connection holds the keyboard), `holder` (`{client, client_id}` of the one that does, absent when none does), `watchers` (the same of each watcher): to every connection that joined or said Who, whenever it changes (§2.1) |
 | 10 Input | client → keeper | Bytes for the program's input |
 | 11 Resize | client → keeper | Columns and rows, 2 bytes each, big-endian |
 | 12 Meta | client → keeper | JSON: what to remember (§3) |
 | 13 Hangup | client → keeper | None, or *(sdTerm, 2026-10-26)* JSON `{client, client_id}`: the client hanging up, as it names itself in Meta, for the keeper's end (§7). The program's process group gets `SIGHUP`, and the keeper ends |
 | 14 Stop | client → keeper | None: `SIGTERM` to the program's whole process group, `SIGKILL` 10 seconds later, until it is empty; then the keeper ends |
+| 15 Who | client → keeper | *(sdTerm, 2026-10-26)* JSON `{client, client_id}`: names this connection, and says it can watch (§2.1) |
+| 16 Take | client → keeper | *(sdTerm, 2026-10-26)* None: a watcher takes the keyboard (§2.1) |
 
 Each connection gets, in order: Hello; the kept output — first the sequences that put back the modes
 the program set in output no longer kept, then the last 1 MiB of output from a clean place (the
@@ -68,7 +74,41 @@ whole replay at one size, as before.
 **A new connection takes the keeper over.** The keeper sends the connection it had TakenOver, closes
 it, and serves the new one. A client from before TakenOver skips the frame and sees its connection
 end. Connecting to look at a keeper therefore takes it from whoever held it: clients list keepers
-from their descriptions (§4), never by connecting.
+from their descriptions (§4), never by connecting. *(2026-10-26.)* Only the keyboard's holder is
+taken over; the connections watching stay (§2.1).
+
+### 2.1 Joining
+
+*(sdTerm, 2026-10-26; Docs/DESIGN.md §6.9.)* A connection on the second socket, `<keeper id>.join`,
+joins the keeper to watch: it gets Hello and the replay as any connection does, and takes nothing
+from anyone. Of all the keeper's connections one at most holds the keyboard, and the others watch.
+
+| | The holder | A watcher |
+|---|---|---|
+| Output, Exit, Info | Sent | Sent |
+| Size after the replay | Not sent: it set the size | Sent whenever the terminal's size changes |
+| Input | Reaches the program | Ignored |
+| Resize | Sizes the terminal | Remembered, for when it holds the keyboard |
+| Meta, Stop | Taken | Ignored |
+| Hangup | Ends the keeper | Only closes this connection |
+
+**Who and Take.** Who names a connection and says it can watch. Take moves the keyboard to a
+watcher, and the terminal to the size that watcher last asked for; the connection that held it
+watches from then on if it said Who, else it is sent TakenOver and closed, as every client was
+before joining. A client says Who as it connects; a keeper from before skips it, and Take.
+
+**Present.** Every connection that joined or said Who is sent Present when it connects, and again
+whenever the holder or the watchers change: whether it holds the keyboard, who does, and who
+watches, each as it named itself.
+
+**A watcher never holds the program back.** Each connection is written from a queue of its own. The
+keeper reads no more of the program's output while more than 1 MiB waits for the holder, as its
+socket's buffer held the program back before; a watcher with more than the kept output and 4 MiB
+waiting is closed, and can join again for a replay.
+
+**A keeper from before has no `<keeper id>.join`.** Joining it fails before connecting anywhere,
+so a client meaning to watch never takes such a keeper over; `sdterm-keeper join` exits 3 and says
+so.
 
 ## 3. Meta
 
@@ -100,12 +140,13 @@ to a temporary name and renamed, so a reader never sees half of one.
 | `preview` | *(2026-10-25)* The last lines of the terminal's screen, at most 4, as the keeper's own emulator draws the output: blank lines at the bottom left out, and each line's trailing spaces. Written at most every 2 seconds, when they changed; absent from earlier keepers |
 | `full_screen` | *(2026-10-25)* The program draws its whole screen (the alternate screen: an editor, `top`, an agent's interface), so `preview` is a piece of that interface rather than output; absent while it does not |
 | `screen_title` | *(2026-10-25)* The title the program set (OSC 0 or 2), as the keeper's emulator holds it: Claude Code names its task in it; absent while it set none |
+| `watchers` | *(2026-10-26)* The connections watching (§2.1), each `{client, client_id}` as it named itself; absent while none does. `attached` and `meta.client` stay the holder's |
 
-A keeper touches its socket, its description and the two folders above them every hour, so that
+A keeper touches its sockets, its description and the two folders above them every hour, so that
 age-based cleaning of `/tmp` (systemd-tmpfiles) never removes them while it runs.
 
 *(2026-10-25.)* A keeper whose socket or description was removed while it runs makes them again —
-the socket first, then the description, in their folder made again (0700) — every 10 seconds, and
+the sockets first, then the description, in their folder made again (0700) — every 10 seconds, and
 at once on SIGUSR1, as tmux does with its socket. The listener it replaces is closed without
 unlinking the path, which is the new socket's by then. An app cleaner that removes the app's
 folder no longer leaves shells running out of every client's reach (DESIGN.md §5.1).
@@ -168,4 +209,4 @@ A reader removes ends older than 30 days, and files named `.end` that are not on
 | 2026-10-19 | Stop, and `server` in Meta (SiliconDesk's web apps) |
 | 2026-10-23 | sdTerm: TakenOver, descriptions, `build`, the folders' times refreshed, Info, Size; `client` in Meta, `attached` and `exit` in descriptions |
 | 2026-10-25 | sdTerm: `client_id` in Meta; `preview`, `full_screen` and `screen_title` in descriptions; a socket or description removed is made again |
-| 2026-10-26 | sdTerm: Hangup names its client; a keeper's end (`<id>.end`) |
+| 2026-10-26 | sdTerm: Hangup names its client; a keeper's end (`<id>.end`); joining — the second socket (`<id>.join`), Who, Take, Present, Size to watchers, `watchers` in descriptions |

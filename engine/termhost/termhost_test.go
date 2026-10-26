@@ -6,8 +6,9 @@
 // program's output and the replay after a reattach; a terminal whose keeper another client took
 // over is lost, not ended, and its program still runs; pacing holds at two frames the views have
 // not applied and goes on at each ack; a replay is drawn at the sizes its output was written at;
-// what Prepare makes of a login shell and a command; and TerminalEnv, whose extra variables win
-// and which names each variable once.
+// what Prepare makes of a login shell and a command; TerminalEnv, whose extra variables win and
+// which names each variable once; and a terminal that joined a keeper to watch, drawn at the
+// program's size, typing nothing, until it takes the keyboard (2026-10-26).
 
 //go:build unix
 
@@ -110,12 +111,16 @@ func (v *views) count() int {
 }
 
 // attach puts a terminal on conn whose frames go to v through a pacer.
-func attach(conn *keeper.Conn, v *views) (*Terminal, *Pacer) {
+func attach(conn *keeper.Conn, v *views) (*Terminal, *Pacer) { return attachAs(conn, v, false) }
+
+// attachAs is attach for a terminal that joined to watch, when watch.
+func attachAs(conn *keeper.Conn, v *views, watch bool) (*Terminal, *Pacer) {
 	var p *Pacer
 	var ready sync.WaitGroup
 	ready.Add(1)
 	t := Attach(conn, KeeperInfo(conn), Config{
-		Name: "test",
+		Name:  "test",
+		Watch: watch,
 		OnChange: func() {
 			ready.Wait()
 			p.Changed()
@@ -303,6 +308,76 @@ func TestAResizeIsSentWithoutOutput(t *testing.T) {
 		defer v.mu.Unlock()
 		last := v.frames[len(v.frames)-1]
 		return last.GetColumns() == 30 && last.GetRows() == 8
+	})
+}
+
+// lastSize is the size of the last frame v was sent.
+func (v *views) lastSize() (cols, rows uint32) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if len(v.frames) == 0 {
+		return 0, 0
+	}
+	last := v.frames[len(v.frames)-1]
+	return last.GetColumns(), last.GetRows()
+}
+
+// A teammate's terminal joins the shell: it draws at the shell's size, follows it, and types
+// nothing, until it takes the keyboard; then the shell takes its size, and the one that held it
+// watches.
+func TestAWatcherDrawsAtTheProgramsSizeUntilItTakesTheKeyboard(t *testing.T) {
+	dir := shortDir(t)
+	conn := startKeeper(t, dir, "w1", []string{"/bin/sh"})
+	va := newViews()
+	a, pa := attach(conn, va)
+	defer a.Close()
+	defer pa.Stop()
+
+	joined, err := keeper.DialJoin(keeper.SocketPath(dir, "w1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vb := newViews()
+	b, pb2 := attachAs(joined, vb, true)
+	defer b.Detach()
+	defer pb2.Stop()
+	b.Resize(30, 8) // the watcher's views: told to the keeper, not drawn at
+	a.Input(&pb.TerminalInput{Kind: &pb.TerminalInput_Text{Text: "echo held-$((1+1))\n"}})
+	waitFor(t, "the holder's command, watched", func() bool { ackAll(vb, pb2); return strings.Contains(vb.screen(), "held-2") })
+	if cols, rows := vb.lastSize(); cols != 40 || rows != 10 || !b.Watching() {
+		t.Fatalf("the watcher draws at %d × %d (watching %v), want the shell's 40 × 10", cols, rows, b.Watching())
+	}
+
+	// The watcher's typing goes nowhere.
+	b.Input(&pb.TerminalInput{Kind: &pb.TerminalInput_Text{Text: "echo typed-$((2+3))\n"}})
+	a.Input(&pb.TerminalInput{Kind: &pb.TerminalInput_Text{Text: "echo after\n"}})
+	waitFor(t, "the holder's next command", func() bool { ackAll(va, pa); return strings.Contains(va.screen(), "after") })
+	if strings.Contains(va.screen(), "typed-5") {
+		t.Fatalf("a watcher typed into the shell:\n%s", va.screen())
+	}
+
+	// The holder's size reaches the watcher.
+	a.Resize(36, 9)
+	waitFor(t, "the watcher at the shell's new size", func() bool {
+		ackAll(vb, pb2)
+		cols, rows := vb.lastSize()
+		return cols == 36 && rows == 9
+	})
+
+	// The watcher takes the keyboard: the shell takes its size, the holder watches at it.
+	b.Take()
+	waitFor(t, "the keyboard taken", func() bool { return !b.Watching() && a.Watching() })
+	waitFor(t, "both at the taker's size", func() bool {
+		ackAll(va, pa)
+		ackAll(vb, pb2)
+		ca, ra := va.lastSize()
+		cb, rb := vb.lastSize()
+		return ca == 30 && ra == 8 && cb == 30 && rb == 8
+	})
+	b.Input(&pb.TerminalInput{Kind: &pb.TerminalInput_Text{Text: "echo taken-$((3+4))\n"}})
+	waitFor(t, "the taker's command, watched by the old holder", func() bool {
+		ackAll(va, pa)
+		return strings.Contains(va.screen(), "taken-7")
 	})
 }
 

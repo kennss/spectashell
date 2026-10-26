@@ -31,6 +31,18 @@
 //   its description goes with it, so a device that held the shell can say what became of it.
 // - A keeper may hold a terminal program or a web app's server (Docs/apps/webapps.md §2.4): one
 //   with Meta.Server set is a server, which no terminal adopts.
+// - Joining (sdTerm, 2026-10-26; Docs/DESIGN.md §6.9): a keeper also listens on a second socket
+//   beside the first (JoinPath, `<id>.join`), and a connection there watches instead of taking the
+//   keeper over. Of all the keeper's connections one at most holds the keyboard — its Input reaches
+//   the program and its Resize sizes the terminal — and the others watch: they get the output,
+//   the exit and Info as the holder does, and Size whenever the terminal's size changes, also after
+//   the replay; their Input, Meta and Stop are ignored, their Hangup only detaches them, and their
+//   Resize is remembered for when they hold the keyboard. Who (client -> keeper) names a
+//   connection and says it can watch; Take (client -> keeper) moves the keyboard to a watcher, and
+//   the holder watches from then on if it said Who, else it is TakenOver as before. Present
+//   (keeper -> client) tells every connection that said Who, or joined, whether it holds the
+//   keyboard, who does, and who watches, whenever that changes. A keeper from before has no
+//   `<id>.join`: joining it fails, and never takes it over.
 // - Unknown frame types are skipped and unknown JSON keys ignored, so either side may add types
 //   or keys later; nothing existing may change meaning.
 // - Frames are at most maxFrame bytes; Output and Input are split to stay below it.
@@ -59,12 +71,15 @@ const (
 	frameTakenOver = 5
 	frameInfo      = 6
 	frameSize      = 7
+	framePresent   = 8
 
 	frameInput  = 10
 	frameResize = 11
 	frameMeta   = 12
 	frameHangup = 13
 	frameStop   = 14
+	frameWho    = 15
+	frameTake   = 16
 )
 
 // Hello is what a keeper says first on every connection.
@@ -146,6 +161,18 @@ type End struct {
 	Exit *Exit `json:"exit,omitempty"`
 }
 
+// Present is who is connected to a keeper (sdTerm, 2026-10-26): sent to every connection that
+// joined or said Who, whenever it changes.
+type Present struct {
+	// Holding says this connection holds the keyboard.
+	Holding bool `json:"holding"`
+	// Holder is the connection that holds it, as it named itself (a zero Who when it named none);
+	// nil when none does.
+	Holder *Who `json:"holder,omitempty"`
+	// Watchers are the connections that watch, as they named themselves, in the order they came.
+	Watchers []Who `json:"watchers,omitempty"`
+}
+
 // ErrTakenOver is what a connection's ReadEvents returns when another client took the keeper over.
 var ErrTakenOver = errors.New("keeper: taken over by another client")
 
@@ -180,6 +207,10 @@ type Description struct {
 	// added 2026-10-25; absent from earlier keepers.
 	FullScreen  bool   `json:"full_screen,omitempty"`
 	ScreenTitle string `json:"screen_title,omitempty"`
+	// Watchers are the connections watching the terminal, as they named themselves (sdTerm, added
+	// 2026-10-26; absent while none does, and from earlier keepers). Attached and Meta.Client stay
+	// the holder's.
+	Watchers []Who `json:"watchers,omitempty"`
 }
 
 // Info is what runs in the shell, as the keeper reads it beside it (Docs/DESIGN.md §5.3; the
@@ -208,16 +239,44 @@ type Exit struct {
 }
 
 func writeFrame(w io.Writer, kind byte, payload []byte) error {
-	if len(payload)+1 > maxFrame {
-		return fmt.Errorf("keeper: frame of %d bytes is too large", len(payload))
-	}
-	head := make([]byte, 5)
-	binary.BigEndian.PutUint32(head, uint32(len(payload)+1))
-	head[4] = kind
-	if _, err := w.Write(append(head, payload...)); err != nil {
+	f, err := encodeFrame(kind, payload)
+	if err != nil {
 		return err
 	}
-	return nil
+	_, err = w.Write(f)
+	return err
+}
+
+// encodeFrame is a frame as it goes on the wire, in a buffer of its own.
+func encodeFrame(kind byte, payload []byte) ([]byte, error) {
+	if len(payload)+1 > maxFrame {
+		return nil, fmt.Errorf("keeper: frame of %d bytes is too large", len(payload))
+	}
+	f := make([]byte, 5, 5+len(payload))
+	binary.BigEndian.PutUint32(f, uint32(len(payload)+1))
+	f[4] = kind
+	return append(f, payload...), nil
+}
+
+// encodeBytes is data as frames of at most maxFrame-1 bytes each, as writeBytes sends it.
+func encodeBytes(kind byte, data []byte) [][]byte {
+	var out [][]byte
+	for len(data) > 0 {
+		n := min(len(data), maxFrame-1)
+		f, _ := encodeFrame(kind, data[:n])
+		out = append(out, f)
+		data = data[n:]
+	}
+	return out
+}
+
+// encodeJSON is v as a frame.
+func encodeJSON(kind byte, v any) ([]byte, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	return encodeFrame(kind, b)
 }
 
 func writeJSON(w io.Writer, kind byte, v any) error {

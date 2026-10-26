@@ -12,6 +12,9 @@
 //                              session of its own and prints {"keeper_id": …} — or {"error": …}
 //   sdterm-keeper attach <id>  copies standard input and output to that keeper's socket, unchanged:
 //                              the keeper protocol travels through an exec channel
+//   sdterm-keeper join <id>    the same through the keeper's socket for joining, to watch without
+//                              taking it over (Docs/DESIGN.md §6.9); exits 3, saying so, when the
+//                              keeper is from a build that cannot be joined
 //   sdterm-keeper list         prints {"boot": …, "keepers": [descriptions]} without connecting to
 //                              any keeper (connecting would take it over)
 //   sdterm-keeper version      prints "sdterm-keeper <build>", for the installer
@@ -44,8 +47,10 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -89,6 +94,17 @@ func main() {
 		}
 		if err := attach(os.Args[2], os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "sdterm-keeper attach:", err)
+			os.Exit(1)
+		}
+	case "join":
+		if len(os.Args) != 3 {
+			usage()
+		}
+		if err := join(os.Args[2], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "sdterm-keeper join:", err)
+			if errors.Is(err, keeper.ErrCannotJoin) {
+				os.Exit(exitCannotJoin)
+			}
 			os.Exit(1)
 		}
 	case "list":
@@ -137,7 +153,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: sdterm-keeper start | attach <id> | list | version | builds | keep | page <command> | mcp")
+	fmt.Fprintln(os.Stderr, "usage: sdterm-keeper start | attach <id> | join <id> | list | version | builds | keep | page <command> | mcp")
 	os.Exit(2)
 }
 
@@ -184,6 +200,9 @@ func start(in io.Reader) StartAnswer {
 	return StartAnswer{KeeperID: id}
 }
 
+// exitCannotJoin is join's exit status for a keeper that cannot be joined (keeper.ErrCannotJoin).
+const exitCannotJoin = 3
+
 // attach joins in and out to keeper id's socket until either side ends.
 func attach(id string, in io.Reader, out io.Writer) error {
 	if !keeper.ValidID(id) {
@@ -193,7 +212,31 @@ func attach(id string, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	conn, err := net.Dial("unix", keeper.SocketPath(dir, id))
+	return relay(keeper.SocketPath(dir, id), id, in, out)
+}
+
+// join joins in and out to keeper id's socket for joining (keeper.JoinPath) until either side
+// ends; keeper.ErrCannotJoin when the keeper runs but has none.
+func join(id string, in io.Reader, out io.Writer) error {
+	if !keeper.ValidID(id) {
+		return fmt.Errorf("%q is not a keeper id", id)
+	}
+	dir, err := place.Dir()
+	if err != nil {
+		return err
+	}
+	socket := keeper.SocketPath(dir, id)
+	if _, err := os.Stat(keeper.JoinPath(socket)); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(socket); err == nil {
+			return keeper.ErrCannotJoin
+		}
+	}
+	return relay(keeper.JoinPath(socket), id, in, out)
+}
+
+// relay copies in to the socket at path and the socket to out until either side ends.
+func relay(path, id string, in io.Reader, out io.Writer) error {
+	conn, err := net.Dial("unix", path)
 	if err != nil {
 		return fmt.Errorf("keeper %s is not running: %w", id, err)
 	}

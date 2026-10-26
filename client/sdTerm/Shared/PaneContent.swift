@@ -1,10 +1,11 @@
 //
 //  @file        PaneContent.swift
 //  @description What a window shows for one terminal: the engine's pane (TerminalKit's TerminalPaneView), wired to the
-//               session, and under it, once the terminal ended, a line saying why — with Take Back for a shell another
-//               device took over, Reconnect for a shell on a host, and Forget Old Key for a host whose key changed
+//               session, and under it, once the terminal ended, a line saying why — with Take Back or Watch for a shell
+//               another device took over, Reconnect for a shell on a host, and Forget Old Key for a host whose key changed
 //               (sdterm.md §1, Docs/DESIGN.md §5.2, §5.3); while a shell on a host first connects, how far it has
-//               come (ConnectingView), and its connection's log on Show Logs.
+//               come (ConnectingView), and its connection's log on Show Logs; while it watches a shell another client
+//               holds, who holds it, with Take Keyboard, its whole screen shown (§6.9).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -46,6 +47,8 @@ struct PaneContent: View {
     var focusChanged: @MainActor (Bool) -> Void = { _ in }
     /// Attaches again to a shell another device took over, or connects again to a host.
     let takeBack: () -> Void
+    /// Joins a shell another device took over, to watch it there (DESIGN.md §6.9).
+    let watch: () -> Void
     /// Forgets the key trusted for a host whose key changed, then connects again.
     var forgetHostKey: () -> Void = {}
     /// Opens the shell again on its host, after the host restarted.
@@ -73,7 +76,7 @@ struct PaneContent: View {
         let state = PaneState.of(handle, hostName: host)
         VStack(spacing: 0) {
             TerminalPaneView(model: handle.model, settings: store.settings, find: find, focusRequest: focusRequest,
-                             covered: covered, hooks: hooks)
+                             covered: covered, watching: handle.watching, hooks: hooks)
                 // A pane that wants the user is ringed in amber until it is looked at (DESIGN.md §6.5).
                 .overlay {
                     if handle.attention.waiting {
@@ -96,6 +99,8 @@ struct PaneContent: View {
                 StateLine(state: state) { action in
                     switch action {
                     case .takeBack, .reconnect: takeBack()
+                    case .watch: watch()
+                    case .takeKeyboard: session.take(handle)
                     case .reopen: reopen()
                     case .forgetKey: forgetHostKey()
                     case .showLog: showsLog = true

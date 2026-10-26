@@ -3,8 +3,9 @@
 // Created: 2026-10-14 · Last updated: 2026-10-26
 //
 // Purpose: the keeper process (`sdterm-keeper keep`, Docs/KEEPER.md): it holds one terminal
-// program on its pseudo-terminal, keeps the program's recent output, and serves one client at a
-// time over a Unix socket, so the program outlives the client that started it.
+// program on its pseudo-terminal, keeps the program's recent output, and serves its clients over
+// two Unix sockets — one that takes the keeper over, one that joins it to watch — so the program
+// outlives the client that started it.
 //
 // Notes:
 // - Taken from SiliconDesk's host/internal/keeper/keeper.go on 2026-10-23. Grown in sdTerm: the
@@ -29,14 +30,19 @@
 //   last screen came only from a pane open on the device, and an emulator in every keeper had been
 //   turned down for that one preview.
 // - Where these notes say "session", read the client: whoever is connected.
+// - Joining (2026-10-26, Docs/DESIGN.md §6.9): a connection on the second socket (JoinPath)
+//   watches; one connection at most holds the keyboard (holder), the rest watch (watchers), and a
+//   watcher takes the keyboard with Take. A connection on the first socket takes the keyboard from
+//   the holder, who is TakenOver and closed as before; watchers stay. Every connection is written
+//   from its own queue (peer.go), so a watcher on a slow link never holds the shell back.
 // - Start-up: the session writes a Config (JSON) to the keeper's standard input and closes it; the
 //   keeper starts the program, listens on Config.Socket and prints "ready" (or "error: <reason>")
 //   on its standard output, then points its standard streams at /dev/null.
-// - A new connection takes over from the previous one (a new session replaces an old one). Each
-//   connection gets Hello, the kept output, ReplayEnd, the Exit if the program ended, then live
-//   output. Output written while no session is connected is only kept.
+// - A new connection on the first socket takes over from the holder (a new session replaces an old
+//   one). Each connection gets Hello, the kept output, ReplayEnd, the Exit if the program ended,
+//   then live output. Output written while no session is connected is only kept.
 // - The keeper ends after Hangup (the app closed the terminal: the program's process group gets
-//   SIGHUP, as a terminal closing does), after Stop (SIGTERM, then SIGKILL after stopGrace, to the
+//   SIGHUP, as a terminal closing does; only the holder's Hangup ends it), after Stop (SIGTERM, then SIGKILL after stopGrace, to the
 //   program's whole process group until it is empty, the program gone or not: a web app's server
 //   shuts down its work on SIGTERM, and its children must not outlive it), or after exitedIdle
 //   with the program ended and no session connected. A session that merely disconnects — it ended, or it only looked (Discover) — never
@@ -133,12 +139,13 @@ type keeper struct {
 	ptmx    *os.File
 	cmd     *exec.Cmd
 
-	// lnMu guards the listener — replaced when its socket was removed (relisten) — and finishing.
+	// lnMu guards the endpoints' listeners — replaced when a socket was removed (relisten) — and
+	// finishing. The first endpoint takes the keeper over; the second joins it.
 	lnMu      sync.Mutex
-	listener  net.Listener
+	endpoints []*endpoint
 	finishing bool
 
-	// out guards what sessions see in order: the kept output, the current connection and the exit.
+	// out guards what sessions see in order: the kept output, the connections and the exit.
 	out        sync.Mutex
 	kept       []byte
 	modes      *term.Terminal // has read kept[:fed] and everything cut off before it
@@ -150,13 +157,21 @@ type keeper struct {
 	title      string         // the title the program had set then
 	fed        int
 	sizes      []sizeMark // the size in effect from each offset of kept on; the first is at 0
-	conn       net.Conn
+	holder     *peer      // the connection that holds the keyboard; nil when none does
+	watchers   []*peer    // the connections that watch, in the order they came
 	exit       *Exit
 	cols, rows int
 	meta       Meta
 	idle       *time.Timer
-	lastInfo   *Info         // what the connected client was last sent
 	infoNow    chan struct{} // asks watchInfo to read at once (a client connected)
+}
+
+// endpoint is a socket the keeper listens on.
+type endpoint struct {
+	path string
+	// join: a connection here watches, rather than taking the keeper over.
+	join bool
+	ln   net.Listener
 }
 
 // Main runs a keeper process and returns its exit status.
@@ -198,19 +213,31 @@ func start(cfg Config) (*keeper, error) {
 	if cfg.Columns <= 0 || cfg.Rows <= 0 {
 		cfg.Columns, cfg.Rows = 80, 24
 	}
-	_ = os.Remove(cfg.Socket)
-	ln, err := listen(cfg.Socket)
-	if err != nil {
-		return nil, err
+	endpoints := []*endpoint{{path: cfg.Socket}, {path: JoinPath(cfg.Socket), join: true}}
+	closeAll := func() {
+		for _, e := range endpoints {
+			if e.ln != nil {
+				e.ln.Close()
+				os.Remove(e.path)
+			}
+		}
+	}
+	for _, e := range endpoints {
+		_ = os.Remove(e.path)
+		ln, err := listen(e.path)
+		if err != nil {
+			closeAll()
+			return nil, err
+		}
+		e.ln = ln
 	}
 	cmd := &exec.Cmd{Path: cfg.Path, Args: cfg.Argv, Dir: cfg.Dir, Env: cfg.Env}
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cfg.Columns), Rows: uint16(cfg.Rows)})
 	if err != nil {
-		ln.Close()
-		os.Remove(cfg.Socket)
+		closeAll()
 		return nil, fmt.Errorf("start %s: %w", cfg.Path, err)
 	}
-	return &keeper{cfg: cfg, started: time.Now(), ptmx: ptmx, cmd: cmd, listener: ln,
+	return &keeper{cfg: cfg, started: time.Now(), ptmx: ptmx, cmd: cmd, endpoints: endpoints,
 		cols: cfg.Columns, rows: cfg.Rows, meta: cfg.Meta, modes: newModes(cfg.Columns, cfg.Rows),
 		screen:  newModes(cfg.Columns, cfg.Rows),
 		sizes:   []sizeMark{{cols: cfg.Columns, rows: cfg.Rows}},
@@ -236,25 +263,33 @@ func (k *keeper) serve() {
 	go k.waitProgram(readDone)
 	go k.stayReachable()
 	go k.writePreviews()
+	for _, e := range k.endpoints[1:] {
+		go k.accept(e)
+	}
+	k.accept(k.endpoints[0])
+}
+
+// accept serves e's connections until finish closes its listener.
+func (k *keeper) accept(e *endpoint) {
 	for {
 		k.lnMu.Lock()
-		ln := k.listener
+		ln := e.ln
 		k.lnMu.Unlock()
 		conn, err := ln.Accept()
 		if err != nil {
 			k.lnMu.Lock()
-			replaced := k.listener != ln && !k.finishing
+			replaced := e.ln != ln && !k.finishing
 			k.lnMu.Unlock()
 			if replaced {
 				continue // relisten closed it for a new one
 			}
 			return // closed by finish
 		}
-		go k.session(conn)
+		go k.session(conn, e.join)
 	}
 }
 
-// stayReachable makes the socket and the description again when they were removed, every
+// stayReachable makes the sockets and the description again when they were removed, every
 // reachableEvery and at once on SIGUSR1.
 func (k *keeper) stayReachable() {
 	again := make(chan os.Signal, 1)
@@ -266,10 +301,14 @@ func (k *keeper) stayReachable() {
 		case <-tick.C:
 		case <-again:
 		}
-		if _, err := os.Lstat(k.cfg.Socket); errors.Is(err, fs.ErrNotExist) {
-			if k.relisten() != nil {
-				continue // the folder cannot be made now; the next look tries again
+		lost := false
+		for _, e := range k.endpoints {
+			if _, err := os.Lstat(e.path); errors.Is(err, fs.ErrNotExist) && k.relisten(e) != nil {
+				lost = true // the folder cannot be made now; the next look tries again
 			}
+		}
+		if lost {
+			continue
 		}
 		// After the socket: a description is what clients list, and one listed must be reachable.
 		k.out.Lock()
@@ -324,17 +363,17 @@ func lastLines(t *term.Terminal, count int) []string {
 	return out
 }
 
-// relisten listens on a new socket at the removed one's path, in its folder made again (only the
+// relisten listens on a new socket at e's removed one's path, in its folder made again (only the
 // user's, as Place.Dir makes it), and closes the old listener without unlinking the path.
-func (k *keeper) relisten() error {
-	dir := filepath.Dir(k.cfg.Socket)
+func (k *keeper) relisten(e *endpoint) error {
+	dir := filepath.Dir(e.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	if err := EnsurePrivateDir(dir); err != nil {
 		return err
 	}
-	ln, err := listen(k.cfg.Socket)
+	ln, err := listen(e.path)
 	if err != nil {
 		return err
 	}
@@ -344,15 +383,17 @@ func (k *keeper) relisten() error {
 		ln.Close()
 		return nil
 	}
-	old := k.listener
-	k.listener = ln
+	old := e.ln
+	e.ln = ln
 	if socket, ok := old.(*net.UnixListener); ok {
 		socket.SetUnlinkOnClose(false)
 	}
 	return old.Close()
 }
 
-// readProgram keeps the program's output and passes it to the connected session.
+// readProgram keeps the program's output and passes it to the connected sessions. It reads no more
+// while the holder has more than holderQueued bytes waiting, as a client's socket held the
+// program back before; a watcher never holds it back (peer.go).
 func (k *keeper) readProgram(done chan<- struct{}) {
 	defer close(done)
 	buf := make([]byte, 64*1024)
@@ -361,10 +402,12 @@ func (k *keeper) readProgram(done chan<- struct{}) {
 		if n > 0 {
 			k.out.Lock()
 			k.keep(buf[:n])
-			if k.conn != nil && writeBytes(k.conn, frameOutput, buf[:n]) != nil {
-				k.dropConn(k.conn)
-			}
+			k.deliver(encodeBytes(frameOutput, buf[:n])...)
+			holder := k.holder
 			k.out.Unlock()
+			if holder != nil {
+				holder.waitBelow(holderQueued)
+			}
 		}
 		if err != nil {
 			return // EIO once every holder of the terminal has closed it, or the master was closed
@@ -521,11 +564,10 @@ func (k *keeper) waitProgram(readDone <-chan struct{}) {
 	defer k.out.Unlock()
 	k.exit = &exit
 	k.describe()
-	if k.conn != nil {
-		if writeJSON(k.conn, frameExit, exit) != nil {
-			k.dropConn(k.conn)
-		}
-	} else {
+	if f, err := encodeJSON(frameExit, exit); err == nil {
+		k.deliver(f)
+	}
+	if !k.connected() {
 		k.idle = time.AfterFunc(exitedIdle, func() { k.finish(EndExpired, nil) })
 	}
 }
@@ -544,50 +586,33 @@ func exitOf(err error) Exit {
 	return Exit{Code: -1}
 }
 
-// session serves one connection until it closes or another takes over.
-func (k *keeper) session(conn net.Conn) {
+// session serves one connection until it closes or another takes over: on the first socket it
+// takes the keyboard from the holder, who is TakenOver; on the second (join) it watches.
+func (k *keeper) session(conn net.Conn, join bool) {
 	k.out.Lock()
-	if k.conn != nil {
-		// Taken over: the first client is told, so it knows its program still runs. A client that
-		// stopped reading must not hold the keeper up.
-		_ = k.conn.SetWriteDeadline(time.Now().Add(time.Second))
-		_ = writeFrame(k.conn, frameTakenOver, nil)
-		k.conn.Close()
-		k.conn = nil
+	if !join && k.holder != nil {
+		k.takenOver(k.holder)
+		k.holder = nil
 	}
 	if k.idle != nil {
 		k.idle.Stop()
 		k.idle = nil
 	}
-	hello := Hello{Version: Version, KeeperID: k.cfg.KeeperID, PID: k.cmd.Process.Pid, Columns: k.cols, Rows: k.rows,
-		Started: k.started.Unix(), Meta: k.meta, Exited: k.exit != nil}
-	w := bufio.NewWriterSize(conn, 256*1024)
-	err := writeJSON(w, frameHello, hello)
-	for _, part := range k.keptOutput() {
-		if err == nil {
-			err = writeFrame(w, frameSize, sizePayload(part.cols, part.rows))
-		}
-		if err == nil {
-			err = writeBytes(w, frameOutput, part.out)
-		}
-	}
-	if err == nil {
-		err = writeFrame(w, frameReplayEnd, nil)
-	}
-	if err == nil && k.exit != nil {
-		err = writeJSON(w, frameExit, *k.exit)
-	}
-	if err == nil {
-		err = w.Flush()
-	}
+	p := newPeer(conn, join)
+	frames, err := k.replay()
 	if err != nil {
 		k.out.Unlock()
-		conn.Close()
+		p.close()
 		return
 	}
-	k.conn = conn
-	k.lastInfo = nil // the new client has heard nothing yet
-	k.describe()     // attached now
+	p.push(frames...)
+	if join {
+		k.watchers = append(k.watchers, p)
+	} else {
+		k.holder = p
+	}
+	k.describe() // attached, or watched, now
+	k.tellPresent()
 	k.out.Unlock()
 	select {
 	case k.infoNow <- struct{}{}:
@@ -599,33 +624,44 @@ func (k *keeper) session(conn net.Conn) {
 		kind, payload, err := readFrame(r)
 		if err != nil {
 			k.out.Lock()
-			k.dropConn(conn)
+			k.dropConn(p)
 			k.out.Unlock()
 			return
 		}
+		k.out.Lock()
+		holds := k.holder == p
+		k.out.Unlock()
 		switch kind {
 		case frameInput:
-			_, _ = k.ptmx.Write(payload)
+			if holds {
+				_, _ = k.ptmx.Write(payload)
+			}
 		case frameResize:
 			if cols, rows, ok := sizeOf(payload); ok {
 				// Under out, so the output read after the program was told is kept at the new size.
 				k.out.Lock()
-				_ = pty.Setsize(k.ptmx, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
-				k.cols, k.rows = cols, rows
-				k.markSize(cols, rows)
-				k.screen.Resize(cols, rows)
-				k.drawn = true
+				p.cols, p.rows = cols, rows
+				if k.holder == p {
+					k.resize(cols, rows)
+				}
 				k.out.Unlock()
 			}
 		case frameMeta:
 			var m Meta
-			if json.Unmarshal(payload, &m) == nil {
+			if holds && json.Unmarshal(payload, &m) == nil {
 				k.out.Lock()
 				k.meta = m
 				k.describe()
 				k.out.Unlock()
 			}
 		case frameHangup:
+			if !holds {
+				// A watcher hanging up only leaves.
+				k.out.Lock()
+				k.dropConn(p)
+				k.out.Unlock()
+				return
+			}
 			var by *Who
 			if len(payload) > 0 {
 				var who Who
@@ -636,20 +672,164 @@ func (k *keeper) session(conn net.Conn) {
 			k.finish(EndClosed, by)
 			return
 		case frameStop:
-			go k.stop()
+			if holds {
+				go k.stop()
+			}
+		case frameWho:
+			var who Who
+			if json.Unmarshal(payload, &who) == nil {
+				k.out.Lock()
+				p.who, p.aware = who, true
+				k.describe()
+				k.tellPresent()
+				k.out.Unlock()
+			}
+		case frameTake:
+			k.out.Lock()
+			k.take(p)
+			k.out.Unlock()
 		}
 	}
 }
 
-// dropConn forgets conn if it is the current one; out is held.
-func (k *keeper) dropConn(conn net.Conn) {
-	conn.Close()
-	if k.conn != conn {
-		return
+// replay is what a new connection is sent first: Hello, the kept output at the sizes it was
+// written at, ReplayEnd, and the Exit if the program ended; out is held.
+func (k *keeper) replay() ([][]byte, error) {
+	hello := Hello{Version: Version, KeeperID: k.cfg.KeeperID, PID: k.cmd.Process.Pid, Columns: k.cols, Rows: k.rows,
+		Started: k.started.Unix(), Meta: k.meta, Exited: k.exit != nil}
+	f, err := encodeJSON(frameHello, hello)
+	if err != nil {
+		return nil, err
 	}
-	k.conn = nil
-	k.describe() // no longer attached
-	if k.exit != nil && k.idle == nil {
+	frames := [][]byte{f}
+	for _, part := range k.keptOutput() {
+		size, _ := encodeFrame(frameSize, sizePayload(part.cols, part.rows))
+		frames = append(frames, size)
+		frames = append(frames, encodeBytes(frameOutput, part.out)...)
+	}
+	end, _ := encodeFrame(frameReplayEnd, nil)
+	frames = append(frames, end)
+	if k.exit != nil {
+		if f, err := encodeJSON(frameExit, *k.exit); err == nil {
+			frames = append(frames, f)
+		}
+	}
+	return frames, nil
+}
+
+// peers are the holder, if any, and the watchers; out is held.
+func (k *keeper) peers() []*peer {
+	out := make([]*peer, 0, len(k.watchers)+1)
+	if k.holder != nil {
+		out = append(out, k.holder)
+	}
+	return append(out, k.watchers...)
+}
+
+// connected says some client is connected, holding or watching; out is held.
+func (k *keeper) connected() bool { return k.holder != nil || len(k.watchers) > 0 }
+
+// deliver queues frames for every connection, and drops a watcher that has fallen too far behind
+// (peer.go); out is held.
+func (k *keeper) deliver(frames ...[]byte) {
+	var behind []*peer
+	for _, p := range k.peers() {
+		p.push(frames...)
+		if p != k.holder && p.waiting() > watcherQueued {
+			behind = append(behind, p)
+		}
+	}
+	for _, p := range behind {
+		k.dropConn(p)
+	}
+}
+
+// resize makes cols × rows the terminal's size, and tells the watchers, who draw at it; out is held.
+func (k *keeper) resize(cols, rows int) {
+	_ = pty.Setsize(k.ptmx, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
+	k.cols, k.rows = cols, rows
+	k.markSize(cols, rows)
+	k.screen.Resize(cols, rows)
+	k.drawn = true
+	f, _ := encodeFrame(frameSize, sizePayload(cols, rows))
+	for _, w := range k.watchers {
+		w.push(f)
+	}
+}
+
+// take gives p, a watcher, the keyboard. The holder watches from then on if it can, else it is
+// TakenOver; the terminal takes p's size, once p asked for one. Out is held.
+func (k *keeper) take(p *peer) {
+	i := slices.Index(k.watchers, p)
+	if i < 0 {
+		return // the holder already, or gone
+	}
+	k.watchers = slices.Delete(k.watchers, i, i+1)
+	if old := k.holder; old != nil {
+		if old.aware {
+			k.watchers = append(k.watchers, old)
+		} else {
+			k.takenOver(old)
+		}
+	}
+	k.holder = p
+	if p.cols > 0 && (p.cols != k.cols || p.rows != k.rows) {
+		k.resize(p.cols, p.rows)
+	}
+	k.describe()
+	k.tellPresent()
+}
+
+// takenOver tells p another client took the keeper over and closes it once that is written: so a
+// client knows its program still runs. A client that stopped reading must not hold the keeper up
+// (closeWithin). Out is held.
+func (k *keeper) takenOver(p *peer) {
+	f, _ := encodeFrame(frameTakenOver, nil)
+	p.push(f)
+	p.closeAfter()
+}
+
+// tellPresent sends Present to every connection that can watch; out is held.
+func (k *keeper) tellPresent() {
+	present := Present{Watchers: k.watcherNames()}
+	if k.holder != nil {
+		who := k.holder.who
+		present.Holder = &who
+	}
+	for _, p := range k.peers() {
+		if !p.aware {
+			continue
+		}
+		present.Holding = p == k.holder
+		if f, err := encodeJSON(framePresent, present); err == nil {
+			p.push(f)
+		}
+	}
+}
+
+// watcherNames are the watchers as they named themselves; out is held.
+func (k *keeper) watcherNames() []Who {
+	var out []Who
+	for _, w := range k.watchers {
+		out = append(out, w.who)
+	}
+	return out
+}
+
+// dropConn forgets p and closes it; out is held.
+func (k *keeper) dropConn(p *peer) {
+	p.close()
+	switch i := slices.Index(k.watchers, p); {
+	case k.holder == p:
+		k.holder = nil
+	case i >= 0:
+		k.watchers = slices.Delete(k.watchers, i, i+1)
+	default:
+		return // forgotten already
+	}
+	k.describe() // no longer attached, or watched
+	k.tellPresent()
+	if k.exit != nil && k.idle == nil && !k.connected() {
 		k.idle = time.AfterFunc(exitedIdle, func() { k.finish(EndExpired, nil) })
 	}
 }
@@ -701,6 +881,7 @@ func (k *keeper) finish(how string, by *Who) {
 	running := k.exit == nil
 	k.ending = true
 	end := End{Version: Version, KeeperID: k.cfg.KeeperID, Ended: time.Now().Unix(), How: how, By: by, Exit: k.exit}
+	peers := k.peers()
 	k.out.Unlock()
 	writeEnd(EndPath(k.cfg.Socket), end, true)
 	if p := k.cmd.Process; p != nil && running {
@@ -708,11 +889,20 @@ func (k *keeper) finish(how string, by *Who) {
 	}
 	k.lnMu.Lock()
 	k.finishing = true
-	ln := k.listener
+	for _, e := range k.endpoints {
+		e.ln.Close()
+		_ = os.Remove(e.path)
+	}
 	k.lnMu.Unlock()
-	ln.Close()
-	_ = os.Remove(k.cfg.Socket)
 	_ = os.Remove(DescriptionPath(k.cfg.Socket))
+	// What was queued — a stopped program's Exit — reaches the clients before the keeper ends.
+	deadline := time.Now().Add(closeWithin)
+	for _, p := range peers {
+		p.closeAfter()
+	}
+	for _, p := range peers {
+		p.waitClosed(deadline)
+	}
 	_ = k.ptmx.Close()
 	os.Exit(0)
 }
@@ -724,8 +914,8 @@ func (k *keeper) describe() {
 		return
 	}
 	d := Description{Version: Version, KeeperID: k.cfg.KeeperID, KeeperPID: os.Getpid(), PID: k.cmd.Process.Pid,
-		Started: k.started.Unix(), Meta: k.meta, Exited: k.exit != nil, Build: k.cfg.Build, Attached: k.conn != nil,
-		Exit: k.exit, Preview: k.preview, FullScreen: k.fullScreen, ScreenTitle: k.title}
+		Started: k.started.Unix(), Meta: k.meta, Exited: k.exit != nil, Build: k.cfg.Build, Attached: k.holder != nil,
+		Exit: k.exit, Preview: k.preview, FullScreen: k.fullScreen, ScreenTitle: k.title, Watchers: k.watcherNames()}
 	b, err := json.Marshal(d)
 	if err != nil {
 		return
@@ -762,8 +952,8 @@ func writeEnd(path string, end End, replace bool) {
 	}
 }
 
-// watchInfo reads what runs in the shell while a client is connected, and sends it when it changed,
-// until the program ends.
+// watchInfo reads what runs in the shell while a client is connected, and sends it to each when it
+// changed for it, until the program ends.
 func (k *keeper) watchInfo() {
 	reader := paneinfo.NewReader()
 	timer := time.NewTimer(infoEvery)
@@ -775,7 +965,7 @@ func (k *keeper) watchInfo() {
 		}
 		timer.Reset(infoEvery)
 		k.out.Lock()
-		connected, directory, ended := k.conn != nil, k.meta.Directory, k.exit != nil
+		connected, directory, ended := k.connected(), k.meta.Directory, k.exit != nil
 		k.out.Unlock()
 		if ended {
 			return
@@ -788,12 +978,15 @@ func (k *keeper) watchInfo() {
 			continue
 		}
 		info := infoOf(read)
+		f, err := encodeJSON(frameInfo, info)
+		if err != nil {
+			continue
+		}
 		k.out.Lock()
-		if k.conn != nil && (k.lastInfo == nil || !reflect.DeepEqual(*k.lastInfo, info)) {
-			if writeJSON(k.conn, frameInfo, info) != nil {
-				k.dropConn(k.conn)
-			} else {
-				k.lastInfo = &info
+		for _, p := range k.peers() {
+			if p.lastInfo == nil || !reflect.DeepEqual(*p.lastInfo, info) {
+				p.push(f)
+				p.lastInfo = &info
 			}
 		}
 		k.out.Unlock()
@@ -810,14 +1003,14 @@ func infoOf(read paneinfo.Info) Info {
 	return info
 }
 
-// refreshTimes touches the socket, the description and the two folders above them every
+// refreshTimes touches the sockets, the description and the two folders above them every
 // refreshEvery, so that age-based cleaning of /tmp (systemd-tmpfiles) never takes them while the
 // keeper runs.
 func (k *keeper) refreshTimes() {
 	dir := filepath.Dir(k.cfg.Socket)
 	for {
 		now := time.Now()
-		for _, p := range []string{k.cfg.Socket, DescriptionPath(k.cfg.Socket), dir, filepath.Dir(dir)} {
+		for _, p := range []string{k.cfg.Socket, JoinPath(k.cfg.Socket), DescriptionPath(k.cfg.Socket), dir, filepath.Dir(dir)} {
 			_ = os.Chtimes(p, now, now)
 		}
 		time.Sleep(refreshEvery)

@@ -22,6 +22,10 @@
 //  How each connecting goes — its stage and a line for its log — is kept on the terminal's handle (connectStage,
 //  connectLog), for the pane to show while it connects and the log after (ConnectLog.swift).
 //
+//  A kept shell can be joined to watch (`join`, Docs/DESIGN.md §6.9): its pane shows what another client does in it,
+//  at that client's size, until the user takes the keyboard (`take`); who holds it and who watches come as the
+//  terminal's Present (TerminalHandle.present). A pane that held its shell watches once another takes it.
+//
 //  checkConnections() is called when the app comes to the front, the Mac wakes or the network changes, so a dead
 //  connection is found in seconds rather than minutes (§5.4).
 //
@@ -99,6 +103,21 @@ final class TerminalHandle: Identifiable {
     /// how (closed, and by which device; its program's exit), nil when it left none (KeeperGone.end).
     enum Gone { case hostRestarted, ended(SCKeeperEnd?) }
     var gone: Gone?
+    /// The pane was opened to watch its shell, joined from its keeper (DESIGN.md §6.9).
+    var joined = false
+    /// Who holds the shell's keyboard and who watches it, as its keeper last said; nil until a keeper that shares its
+    /// program says.
+    var present: TKTerminalPresent?
+    /// Another client holds the keyboard: the pane watches, at that client's size, and what is typed goes nowhere.
+    var watching: Bool { present.map { !$0.holding } ?? joined }
+    /// The one holding the keyboard while the pane watches, by name ("Kennt's MacBook Pro"); nil when none does.
+    var holderName: String? {
+        guard let present, present.hasHolder else { return nil }
+        let holder = present.holder
+        if holder.clientID == TerminalSession.deviceID { return TerminalSession.deviceName }
+        if holder.client.isEmpty { return "another device" }
+        return holder.client == TerminalSession.deviceName ? "another \(holder.client)" : holder.client
+    }
     /// The shell has ended: found gone (closed, expired, its host restarted) or its program exited. Nothing runs in the
     /// pane any more; at most it opens a new shell (Reopen, Reconnect).
     var hasEnded: Bool {
@@ -397,8 +416,9 @@ final class TerminalSession {
         core.stop()
     }
 
-    /// Opens a terminal on this Mac: a new login shell in `directory` (nil: home), or the keeper `adopt` names.
-    func openLocal(adopt: String? = nil, directory: String? = nil) -> TerminalHandle {
+    /// Opens a terminal on this Mac: a new login shell in `directory` (nil: home), or the keeper `adopt` names — joined
+    /// to watch, with `join` (DESIGN.md §6.9).
+    func openLocal(adopt: String? = nil, directory: String? = nil, join: Bool = false) -> TerminalHandle {
         let integration = shellIntegration
         let handle = TerminalHandle(id: nextID)
         nextID += 1
@@ -409,7 +429,9 @@ final class TerminalSession {
                 open.triggers = triggerMessages
                 if let adopt {
                     open.adopt = adopt
+                    open.join = join
                     handle.keeperID = adopt
+                    handle.joined = join
                 } else {
                     open.persist = true
                     open.shellIntegration = integration
@@ -421,14 +443,16 @@ final class TerminalSession {
     }
 
     /// Opens a terminal on a host: its shell over SSH (DESIGN.md §5.2) — with `destination.keeper`, in a keeper there,
-    /// a new one in `directory` or the one `adopt` names, last seen in the host's boot `hostBoot` (§5.3).
+    /// a new one in `directory` or the one `adopt` names, last seen in the host's boot `hostBoot` (§5.3) — joined to
+    /// watch, with `join` (§6.9).
     func openHost(_ destination: SCDestination, adopt: String = "", hostBoot: String = "",
-                  directory: String? = nil) -> TerminalHandle {
+                  directory: String? = nil, join: Bool = false) -> TerminalHandle {
         let handle = TerminalHandle(id: nextID, destination: destination)
         nextID += 1
         terminals[handle.id] = handle
         handle.keeperID = adopt
         handle.hostBoot = hostBoot
+        handle.joined = join && !adopt.isEmpty
         let integration = shellIntegration
         core.send(SCAppToCore.with {
             $0.openHost = SCOpenHost.with { open in
@@ -436,6 +460,7 @@ final class TerminalSession {
                     $0.terminalID = handle.id
                     $0.triggers = triggerMessages
                     $0.adopt = adopt
+                    $0.join = join && !adopt.isEmpty
                     $0.shellIntegration = integration
                     if let directory { $0.workingDirectory = directory }
                 }
@@ -843,20 +868,28 @@ final class TerminalSession {
         entry.ended(transfer)
     }
 
+    /// Takes the keyboard of a pane that watches (DESIGN.md §6.9): its shell gets this pane's typing and size from now
+    /// on, and the one that held it watches. The terminal's Present follows.
+    func take(_ handle: TerminalHandle) {
+        guard handle.watching else { return }
+        core.send(SCAppToCore.with { $0.take = TKTerminalTake.with { $0.terminalID = handle.id } })
+    }
+
     /// Asks the core to check every connection now (DESIGN.md §5.4).
     func checkConnections() {
         core.send(SCAppToCore.with { $0.checkConnections = SCCheckConnections() })
     }
 
     /// Attaches again to the keeper of a terminal whose link was lost — or, for a shell on a host, connects again —
-    /// as a new terminal.
-    func reattach(_ handle: TerminalHandle) -> TerminalHandle? {
+    /// as a new terminal: joined to watch with `join`, else as the pane was (watching or holding).
+    func reattach(_ handle: TerminalHandle, join: Bool? = nil) -> TerminalHandle? {
+        let join = join ?? handle.watching
         if let destination = handle.destination {
             if destination.keeper && !handle.keeperID.isEmpty && handle.gone == nil {
                 // Detached, not closed: the keeper keeps the shell for the new terminal.
                 core.send(SCAppToCore.with { $0.detach = SCDetach.with { $0.terminalID = handle.id } })
                 forget(handle)
-                return openHost(destination, adopt: handle.keeperID, hostBoot: handle.hostBoot)
+                return openHost(destination, adopt: handle.keeperID, hostBoot: handle.hostBoot, join: join)
             }
             close(handle)
             forget(handle)
@@ -864,7 +897,7 @@ final class TerminalSession {
         }
         guard !handle.keeperID.isEmpty else { return nil }
         forget(handle)
-        return openLocal(adopt: handle.keeperID)
+        return openLocal(adopt: handle.keeperID, join: join)
     }
 
     /// Answers a connection's question.
@@ -1195,6 +1228,8 @@ final class TerminalSession {
                 .map { (command.command, $0) }
         case .info(let info):
             handle.info = info
+        case .present(let present):
+            handle.present = present
         case .triggered(let triggered):
             // Only a trigger that notifies is heard of; it is told as a program's notification is (sdterm.md §2.14).
             attention?.triggered(triggerNames[triggered.id] ?? "A trigger", line: triggered.line, in: handle)

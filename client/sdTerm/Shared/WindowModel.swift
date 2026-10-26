@@ -198,9 +198,10 @@ final class WindowModel {
         add(WindowTab(shell: session.openHost(destination)))
     }
 
-    /// A new tab attached to a shell kept on a host, taking it over from whoever holds it.
-    func adopt(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String) {
-        let handle = session.openHost(destination, adopt: kept.keeperID, hostBoot: hostBoot)
+    /// A new tab attached to a shell kept on a host, taking it over from whoever holds it — or, with `join`, watching it
+    /// (DESIGN.md §6.9).
+    func adopt(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String, join: Bool = false) {
+        let handle = session.openHost(destination, adopt: kept.keeperID, hostBoot: hostBoot, join: join)
         handle.savedDirectory = kept.workingDirectory
         add(WindowTab(shell: handle))
     }
@@ -217,9 +218,10 @@ final class WindowModel {
         add(WindowTab(shell: session.openLocal(directory: directory)))
     }
 
-    /// A new tab attached to a shell kept on this Mac, taking it over from whoever holds it (the Mac).
-    func adoptLocal(_ kept: TKKeptTerminal) {
-        let handle = session.openLocal(adopt: kept.keeperID)
+    /// A new tab attached to a shell kept on this Mac, taking it over from whoever holds it — or, with `join`, watching
+    /// it (the Mac).
+    func adoptLocal(_ kept: TKKeptTerminal, join: Bool = false) {
+        let handle = session.openLocal(adopt: kept.keeperID, join: join)
         handle.savedDirectory = kept.workingDirectory
         add(WindowTab(shell: handle))
     }
@@ -415,7 +417,12 @@ final class WindowModel {
 
     /// Takes a shell back from another device, or connects again to its host.
     func takeBack(_ id: UInt64) {
-        replace(id) { old in session.reattach(old) }
+        replace(id) { old in session.reattach(old, join: false) }
+    }
+
+    /// Watches pane `id`'s shell, which another device took over, without taking it back (DESIGN.md §6.9).
+    func watch(_ id: UInt64) {
+        replace(id) { old in session.reattach(old, join: true) }
     }
 
     /// Opens a pane again on its host, which restarted: a new shell in its saved folder, with what resumes its coding

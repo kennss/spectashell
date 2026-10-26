@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  The iPad's Hosts view (HostsView) laid out as a phone's lists: the same models, the same editors and dialogs, the
 //  same quick connection (a "user@host" typed in the search is offered as a row). A group opens as a page of its own.
@@ -208,6 +208,7 @@ struct PhoneHostsView: View {
             }
         }
         .contextMenu {
+            if shell.canBeWatched { Button("Watch", systemImage: "eye") { actions.openRunning(shell.toWatch()) } }
             if shell.canBeRemoved { Button("Remove", systemImage: "trash", role: .destructive) { running.remove(shell) } }
         }
         .accessibilityIdentifier("running.\(shell.name)")

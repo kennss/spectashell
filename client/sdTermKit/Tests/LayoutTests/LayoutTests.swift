@@ -5,7 +5,8 @@
 //               share goes to its neighbours; the pane before a closed one takes the keyboard; a dragged divider keeps
 //               its place; a saved layout comes back without the shells that are gone, its splits and tabs folding
 //               away, a tab with the name the user gave it, and survives the file; a window of a scene the system
-//               closed for good is forgotten.
+//               closed for good is forgotten; a pane that watched its shell is saved so, and one saved before reads as
+//               holding it.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -162,6 +163,16 @@ struct SavedLayoutTests {
         // A window saved before scenes were kept reads with none.
         let old = try JSONDecoder().decode(SavedWindow.self, from: Data(#"{"tabs":[],"selected":0}"#.utf8))
         #expect(old.scene.isEmpty)
+    }
+
+    @Test func aPaneThatWatchedItsShellIsSavedSo() throws {
+        let watching = SavedPane(keeper: "k1", host: SavedDestination(host: "box"), watching: true)
+        let read = try JSONDecoder().decode(SavedPane.self, from: JSONEncoder().encode(watching))
+        #expect(read.watching && read == watching)
+        // A pane that held its shell writes no such key, and one saved before watching reads as holding it.
+        let holding = SavedPane(keeper: "k2")
+        #expect(!String(decoding: try JSONEncoder().encode(holding), as: UTF8.self).contains("watching"))
+        #expect(try !JSONDecoder().decode(SavedPane.self, from: Data(#"{"keeper":"k3"}"#.utf8)).watching)
     }
 
     @Test func theLayoutSurvivesTheFile() throws {

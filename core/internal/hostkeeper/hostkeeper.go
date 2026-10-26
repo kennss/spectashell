@@ -4,8 +4,8 @@
 //
 // Purpose: sdterm-keeper on a host, driven over SSH (Docs/DESIGN.md §5.3): what its start and list
 // commands read and print, and running them — start a keeper for a terminal, list the keepers
-// there with the host's boot, and attach to one, the keeper protocol carried by an exec channel
-// running `sdterm-keeper attach <id>`.
+// there with the host's boot, and attach to one — or join it to watch (2026-10-26) — the keeper
+// protocol carried by an exec channel running `sdterm-keeper attach <id>` (or `join <id>`).
 //
 // Notes:
 // - The binary is at ~/.local/share/sdterm/<build>/sdterm-keeper (install.Ensure). Commands name
@@ -318,16 +318,31 @@ func ParseList(out []byte) (ListAnswer, error) {
 // Attach connects to keeper id on the host, taking it over from whoever held it. done is called
 // once the link is closed (the connection's release, sshc.Pool), or at once when it fails.
 func Attach(r Runner, p Program, id string, done func()) (*keeper.Conn, error) {
-	conn, err := again(p, func() (*keeper.Conn, error) { return attach(r, p.Build, id, done) })
+	return relay(r, p, "attach", id, done)
+}
+
+// Join connects to keeper id on the host to watch, taking nothing from whoever holds it
+// (Docs/KEEPER.md §2.1); keeper.ErrCannotJoin for a keeper from a build before joining. done is as
+// Attach's.
+func Join(r Runner, p Program, id string, done func()) (*keeper.Conn, error) {
+	return relay(r, p, "join", id, done)
+}
+
+// relay runs the program's relay how ("attach" or "join") to keeper id, and connects through it.
+func relay(r Runner, p Program, how, id string, done func()) (*keeper.Conn, error) {
+	conn, err := again(p, func() (*keeper.Conn, error) { return attach(r, p.Build, how, id, done) })
 	if err != nil {
 		done()
 	}
 	return conn, err
 }
 
-// attach is one attempt at Attach; done is the channel's only once it is attached.
-func attach(r Runner, build, id string, done func()) (*keeper.Conn, error) {
-	cmd, err := command(build, "attach", id)
+// exitCannotJoin is `sdterm-keeper join`'s exit status for a keeper that cannot be joined.
+const exitCannotJoin = 3
+
+// attach is one attempt at relay; done is the channel's only once it is attached.
+func attach(r Runner, build, how, id string, done func()) (*keeper.Conn, error) {
+	cmd, err := command(build, how, id)
 	if err != nil {
 		return nil, err
 	}
@@ -358,7 +373,10 @@ func attach(r Runner, build, id string, done func()) (*keeper.Conn, error) {
 	}
 	if err != nil {
 		// Its standard error is read once the session has ended, as the session writes it until then.
-		_ = s.Wait()
+		var exit *ssh.ExitError
+		if errors.As(s.Wait(), &exit) && how == "join" && exit.ExitStatus() == exitCannotJoin {
+			return nil, keeper.ErrCannotJoin
+		}
 		return nil, failure(build, stderr.String(), err)
 	}
 	return conn, nil
