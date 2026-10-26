@@ -2,8 +2,9 @@
 //  @file        SyncedItem.swift
 //  @description What syncs through iCloud (Docs/DESIGN.md §6.7) — the app's hosts and their groups, the choices of
 //               keeping shells on a host, the trusted host keys with when and where each was trusted, the snippets,
-//               triggers, saved port forwards, the file manager's favourite folders, the devices' listing keys and the
-//               cloud inventories — one CloudKit record each, and how each is written to its record and read back.
+//               triggers, saved port forwards, the file manager's favourite folders, the devices' listing keys, the
+//               cloud inventories and a team's members' device keys — one CloudKit record each, and how each is
+//               written to its record and read back.
 //               A cloud's credentials are never one: they sync through iCloud Keychain (DESIGN.md §6.8).
 //  @author      Kennt Kim
 //  @company     Calida Lab
@@ -81,6 +82,9 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     case listingKey(DeviceListingKey)
     /// A cloud whose machines are hosts (DESIGN.md §6.8), without its credentials.
     case cloud(CloudInventory)
+    /// A team member's device key, in the team's zone (DESIGN.md §6.9); who published it is read from the record's
+    /// creator and last changer, which iCloud sets.
+    case memberKey(TeamMemberKey)
 
     /// The fields this build reads, as a number: raised whenever a record gains a field, so a record an earlier build
     /// read without it is read again (SyncLedger.catchUp). 1: up to 2026-10-24; 2: a host's platform, os and cloud
@@ -100,6 +104,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .favourite(let favourite): "favourite-" + favourite.id.uuidString
         case .listingKey(let key): "listing-" + Self.digest(key.deviceID)
         case .cloud(let cloud): "cloud-" + cloud.id.uuidString
+        case .memberKey(let key): "member-" + Self.digest(key.deviceID)
         }
     }
 
@@ -119,6 +124,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .favourite(let favourite): favourite.modified
         case .listingKey(let key): key.modified
         case .cloud(let cloud): cloud.modified
+        case .memberKey(let key): key.modified
         }
     }
 
@@ -131,7 +137,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     private enum Kind: String {
         case host = "Host", group = "HostGroup", keepShells = "KeepShells", hostKey = "HostKey", snippet = "Snippet",
              trigger = "Trigger", forward = "Forward", favourite = "Favourite", listingKey = "ListingKey",
-             cloud = "CloudInventory"
+             cloud = "CloudInventory", memberKey = "MemberKey"
     }
 
     /// Its record in `zone`, written on `base` — the server's copy, rebuilt from its system fields — or new.
@@ -220,6 +226,11 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["removed"] = cloud.removed.isEmpty ? nil : cloud.removed
             record["created"] = cloud.created
             record["modified"] = cloud.modified
+        case .memberKey(let key):
+            record["device"] = key.deviceID
+            record["deviceName"] = key.deviceName
+            record["key"] = key.key
+            record["modified"] = key.modified
         }
         return record
     }
@@ -236,6 +247,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .favourite: .favourite
         case .listingKey: .listingKey
         case .cloud: .cloud
+        case .memberKey: .memberKey
         }
     }
 
@@ -342,6 +354,15 @@ public enum SyncedItem: Codable, Hashable, Sendable {
                                          regions: record["regions"] as? [String] ?? [],
                                          removed: record["removed"] as? [String] ?? [],
                                          created: created, modified: modified))
+        case .memberKey:
+            guard let device = record["device"] as? String, !device.isEmpty,
+                  let key = record["key"] as? String, key.split(separator: " ").count == 2,
+                  let modified = record["modified"] as? Date else { return nil }
+            // Who published it is who iCloud says made it — only when they last changed it too.
+            let creator = record.creatorUserRecordID?.recordName
+            let publisher = creator != nil && creator == record.lastModifiedUserRecordID?.recordName ? creator : nil
+            self = .memberKey(TeamMemberKey(deviceID: device, deviceName: record["deviceName"] as? String ?? "",
+                                            key: key, modified: modified, publisher: publisher))
         case nil:
             return nil
         }

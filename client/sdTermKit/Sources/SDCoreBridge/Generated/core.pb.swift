@@ -440,6 +440,17 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .take(newValue)}
   }
 
+  /// Put teammates' keys on a host, take them off, and say which are there (DESIGN.md §6.9);
+  /// answered with HostKeysDone. Connects when no connection to the host is there, asking what a
+  /// connection asks (no terminal's).
+  public var hostKeys: SCHostKeys {
+    get {
+      if case .hostKeys(let v)? = kind {return v}
+      return SCHostKeys()
+    }
+    set {kind = .hostKeys(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -543,6 +554,10 @@ public nonisolated struct SCAppToCore: Sendable {
     /// Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join; DESIGN.md
     /// §6.9); the terminal's Present follows.
     case take(TerminalKit.TKTerminalTake)
+    /// Put teammates' keys on a host, take them off, and say which are there (DESIGN.md §6.9);
+    /// answered with HostKeysDone. Connects when no connection to the host is there, asking what a
+    /// connection asks (no terminal's).
+    case hostKeys(SCHostKeys)
 
   }
 
@@ -2007,6 +2022,15 @@ public nonisolated struct SCCoreToApp: Sendable {
     set {kind = .pageCommand(newValue)}
   }
 
+  /// The answer to HostKeys.
+  public var hostKeysDone: SCHostKeysDone {
+    get {
+      if case .hostKeysDone(let v)? = kind {return v}
+      return SCHostKeysDone()
+    }
+    set {kind = .hostKeysDone(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -2075,8 +2099,63 @@ public nonisolated struct SCCoreToApp: Sendable {
     case connectProgress(SCConnectProgress)
     /// A coding agent's command to a page beside its shell, answered with PageReply.
     case pageCommand(SCPageCommand)
+    /// The answer to HostKeys.
+    case hostKeysDone(SCHostKeysDone)
 
   }
+
+  public init() {}
+}
+
+/// Other people's keys on a host: a team's members' device keys, put in the login's authorized_keys
+/// by someone who logs in there (DESIGN.md §6.9).
+public nonisolated struct SCHostKeys: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  public var destination: SCDestination {
+    get {_destination ?? SCDestination()}
+    set {_destination = newValue}
+  }
+  /// Returns true if `destination` has been explicitly set.
+  public var hasDestination: Bool {self._destination != nil}
+  /// Clears the value of `destination`. Subsequent reads from it will return its default value.
+  public mutating func clearDestination() {self._destination = nil}
+
+  /// authorized_keys lines to put on, each a key and a comment with no options; a key already there
+  /// is not added again.
+  public var add: [String] = []
+
+  /// Keys (base64 blobs) whose lines are taken off first. This device's own key is never taken off.
+  public var remove: [String] = []
+
+  /// Keys (base64 blobs) to say whether they are on the host, after the changes.
+  public var check: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _destination: SCDestination? = nil
+}
+
+public nonisolated struct SCHostKeysDone: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: UInt64 = 0
+
+  /// Why nothing, or not everything, was done; empty when all was.
+  public var error: String = String()
+
+  /// The keys of HostKeys.check that are on the host.
+  public var present: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 }
@@ -3599,7 +3678,7 @@ fileprivate nonisolated let _protobuf_package = "sdterm.core.v1"
 
 nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AppToCore"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}start\0\u{3}open_local\0\u{1}input\0\u{1}resize\0\u{1}ack\0\u{1}write\0\u{1}close\0\u{1}detach\0\u{1}colors\0\u{3}start_over\0\u{3}open_host\0\u{1}answer\0\u{3}list_hosts\0\u{3}forget_host_key\0\u{3}check_connections\0\u{3}list_kept\0\u{3}trust_host_keys\0\u{1}upload\0\u{1}download\0\u{3}cancel_transfer\0\u{3}find_remote_paths\0\u{3}read_ssh_folder\0\u{1}triggers\0\u{3}check_pattern\0\u{3}start_forward\0\u{3}stop_forward\0\u{3}list_folder\0\u{3}file_op\0\u{3}cancel_file_op\0\u{3}answer_name_taken\0\u{3}get_info\0\u{3}search_files\0\u{3}list_places\0\u{3}make_thumbnail\0\u{3}read_file\0\u{3}write_file\0\u{3}remove_kept\0\u{3}set_device_name\0\u{3}set_listing_keys\0\u{3}page_reply\0\u{1}take\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}start\0\u{3}open_local\0\u{1}input\0\u{1}resize\0\u{1}ack\0\u{1}write\0\u{1}close\0\u{1}detach\0\u{1}colors\0\u{3}start_over\0\u{3}open_host\0\u{1}answer\0\u{3}list_hosts\0\u{3}forget_host_key\0\u{3}check_connections\0\u{3}list_kept\0\u{3}trust_host_keys\0\u{1}upload\0\u{1}download\0\u{3}cancel_transfer\0\u{3}find_remote_paths\0\u{3}read_ssh_folder\0\u{1}triggers\0\u{3}check_pattern\0\u{3}start_forward\0\u{3}stop_forward\0\u{3}list_folder\0\u{3}file_op\0\u{3}cancel_file_op\0\u{3}answer_name_taken\0\u{3}get_info\0\u{3}search_files\0\u{3}list_places\0\u{3}make_thumbnail\0\u{3}read_file\0\u{3}write_file\0\u{3}remove_kept\0\u{3}set_device_name\0\u{3}set_listing_keys\0\u{3}page_reply\0\u{1}take\0\u{3}host_keys\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4140,6 +4219,19 @@ nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._Message
           self.kind = .take(v)
         }
       }()
+      case 42: try {
+        var v: SCHostKeys?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .hostKeys(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .hostKeys(v)
+        }
+      }()
       default: break
       }
     }
@@ -4314,6 +4406,10 @@ nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._Message
     case .take?: try {
       guard case .take(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 41)
+    }()
+    case .hostKeys?: try {
+      guard case .hostKeys(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 42)
     }()
     case nil: break
     }
@@ -6007,7 +6103,7 @@ nonisolated extension SCStartOver: SwiftProtobuf.Message, SwiftProtobuf._Message
 
 nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CoreToApp"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ready\0\u{1}frame\0\u{1}event\0\u{1}closed\0\u{1}clipboard\0\u{1}lost\0\u{1}log\0\u{1}opened\0\u{1}question\0\u{3}question_withdrawn\0\u{1}hosts\0\u{3}host_key_changed\0\u{3}keeper_gone\0\u{3}kept_on_host\0\u{3}trusted_host_keys\0\u{1}transfer\0\u{3}remote_paths\0\u{3}device_key_installed\0\u{3}ssh_folder\0\u{3}pattern_checked\0\u{1}forward\0\u{1}folder\0\u{3}file_op_done\0\u{3}name_taken\0\u{1}info\0\u{1}found\0\u{1}places\0\u{1}thumbnail\0\u{3}file_text\0\u{3}file_written\0\u{3}kept_removed\0\u{3}file_op_progress\0\u{3}connect_progress\0\u{3}page_command\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ready\0\u{1}frame\0\u{1}event\0\u{1}closed\0\u{1}clipboard\0\u{1}lost\0\u{1}log\0\u{1}opened\0\u{1}question\0\u{3}question_withdrawn\0\u{1}hosts\0\u{3}host_key_changed\0\u{3}keeper_gone\0\u{3}kept_on_host\0\u{3}trusted_host_keys\0\u{1}transfer\0\u{3}remote_paths\0\u{3}device_key_installed\0\u{3}ssh_folder\0\u{3}pattern_checked\0\u{1}forward\0\u{1}folder\0\u{3}file_op_done\0\u{3}name_taken\0\u{1}info\0\u{1}found\0\u{1}places\0\u{1}thumbnail\0\u{3}file_text\0\u{3}file_written\0\u{3}kept_removed\0\u{3}file_op_progress\0\u{3}connect_progress\0\u{3}page_command\0\u{3}host_keys_done\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6457,6 +6553,19 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
           self.kind = .pageCommand(v)
         }
       }()
+      case 35: try {
+        var v: SCHostKeysDone?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .hostKeysDone(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .hostKeysDone(v)
+        }
+      }()
       default: break
       }
     }
@@ -6604,6 +6713,10 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
       guard case .pageCommand(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 34)
     }()
+    case .hostKeysDone?: try {
+      guard case .hostKeysDone(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 35)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -6611,6 +6724,100 @@ nonisolated extension SCCoreToApp: SwiftProtobuf.Message, SwiftProtobuf._Message
 
   public static func ==(lhs: SCCoreToApp, rhs: SCCoreToApp) -> Bool {
     if lhs.kind != rhs.kind {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCHostKeys: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HostKeys"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}destination\0\u{1}add\0\u{1}remove\0\u{1}check\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._destination) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.add) }()
+      case 4: try { try decoder.decodeRepeatedStringField(value: &self.remove) }()
+      case 5: try { try decoder.decodeRepeatedStringField(value: &self.check) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._destination {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if !self.add.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.add, fieldNumber: 3)
+    }
+    if !self.remove.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.remove, fieldNumber: 4)
+    }
+    if !self.check.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.check, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCHostKeys, rhs: SCHostKeys) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._destination != rhs._destination {return false}
+    if lhs.add != rhs.add {return false}
+    if lhs.remove != rhs.remove {return false}
+    if lhs.check != rhs.check {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCHostKeysDone: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HostKeysDone"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}error\0\u{1}present\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.present) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.requestID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 2)
+    }
+    if !self.present.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.present, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCHostKeysDone, rhs: SCHostKeysDone) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.present != rhs.present {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

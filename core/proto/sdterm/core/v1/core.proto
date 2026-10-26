@@ -125,6 +125,10 @@ message AppToCore {
     // Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join; DESIGN.md
     // §6.9); the terminal's Present follows.
     terminal.v1.TerminalTake take = 41;
+    // Put teammates' keys on a host, take them off, and say which are there (DESIGN.md §6.9);
+    // answered with HostKeysDone. Connects when no connection to the host is there, asking what a
+    // connection asks (no terminal's).
+    HostKeys host_keys = 42;
   }
 }
 
@@ -590,7 +594,31 @@ message CoreToApp {
     ConnectProgress connect_progress = 33;
     // A coding agent's command to a page beside its shell, answered with PageReply.
     PageCommand page_command = 34;
+    // The answer to HostKeys.
+    HostKeysDone host_keys_done = 35;
   }
+}
+
+// Other people's keys on a host: a team's members' device keys, put in the login's authorized_keys
+// by someone who logs in there (DESIGN.md §6.9).
+message HostKeys {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  // authorized_keys lines to put on, each a key and a comment with no options; a key already there
+  // is not added again.
+  repeated string add = 3;
+  // Keys (base64 blobs) whose lines are taken off first. This device's own key is never taken off.
+  repeated string remove = 4;
+  // Keys (base64 blobs) to say whether they are on the host, after the changes.
+  repeated string check = 5;
+}
+
+message HostKeysDone {
+  uint64 request_id = 1;
+  // Why nothing, or not everything, was done; empty when all was.
+  string error = 2;
+  // The keys of HostKeys.check that are on the host.
+  repeated string present = 3;
 }
 
 message Folder {

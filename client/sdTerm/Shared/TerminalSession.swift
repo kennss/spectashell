@@ -288,6 +288,7 @@ final class TerminalSession {
     private var infoRequests: [UInt64: (SCInfo) -> Void] = [:]
     private var searches: [UInt64: (SCFound) -> Void] = [:]
     private var placeRequests: [UInt64: (SCPlaces) -> Void] = [:]
+    private var hostKeyRequests: [UInt64: (SCHostKeysDone) -> Void] = [:]
     private var thumbnailRequests: [UInt64: (SCThumbnail) -> Void] = [:]
     private var fileTexts: [UInt64: (SCFileText) -> Void] = [:]
     private var fileWrites: [UInt64: (SCFileWritten) -> Void] = [:]
@@ -754,6 +755,25 @@ final class TerminalSession {
     }
 
     /// The places, disks and Trash of `destination`, for the file manager's sidebar.
+    /// Puts teammates' keys on a host (`add`, authorized_keys lines), takes keys off (`remove`, blobs) and says which of
+    /// `check` are there after (DESIGN.md §6.9); connects when no connection is there. This device's own key is never
+    /// taken off.
+    func hostKeys(on destination: SCDestination, add: [String] = [], remove: [String] = [], check: [String],
+                  answer: @escaping (SCHostKeysDone) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        hostKeyRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.hostKeys = SCHostKeys.with {
+                $0.requestID = id
+                $0.destination = destination
+                $0.add = add
+                $0.remove = remove
+                $0.check = check
+            }
+        })
+    }
+
     func listPlaces(on destination: SCDestination, answer: @escaping (SCPlaces) -> Void) {
         let id = nextRequest
         nextRequest += 1
@@ -1180,6 +1200,8 @@ final class TerminalSession {
             answer?(found)
         case .places(let places):
             placeRequests.removeValue(forKey: places.requestID)?(places)
+        case .hostKeysDone(let done):
+            hostKeyRequests.removeValue(forKey: done.requestID)?(done)
         case .thumbnail(let thumbnail):
             thumbnailRequests.removeValue(forKey: thumbnail.requestID)?(thumbnail)
         case .fileWritten(let written):

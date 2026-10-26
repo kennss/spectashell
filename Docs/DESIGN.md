@@ -1710,8 +1710,9 @@ old, and when asked (Refresh in the group).
 ### 6.9 Teams
 
 > Proposed with Kennt, 2026-10-26, and begun the same day (Kennt: "팀구현 시작해"). Built: joining a
-> shell to watch and taking its keyboard; a group shared with a team, by invitation, with its roles.
-> Not yet: members' keys reaching hosts, a team's snippets, and joining across Unix accounts.
+> shell to watch and taking its keyboard; a group shared with a team, by invitation, with its
+> roles; its members' keys let in host by host. Not yet: a team's snippets, and joining across Unix
+> accounts.
 
 Termius's Team plan shares a vault of hosts, keys and snippets among its members, each with a role
 (Can view, Can edit), and lets them share a terminal live, seeing who is connected to what. Its
@@ -1777,14 +1778,27 @@ host saved without a user keeps none: each person logs in as their own user, so 
 not write one in for everyone. A role is about the group only: what a person may do on a host is the
 host account's.
 
-**Keys are never shared: each member logs in with their own device key.** Termius keeps keys in the
-team vault; sdTerm keeps §6.7, where no key or password leaves the device it was made on. A new
-member's device key reaches a host's `authorized_keys` as any device's does, by one password login
-(§5.2), or, where there is no password, from a member already let in: each member publishes their
-devices' public keys in the team's zone, and Add Key installs them — the idea §6.7 notes for one
-person's devices. Removing someone from a host removes their lines ("SpectaShell on <device>"), and
-no one else's key changes. *Turned down:* a team key, which every departure would make the whole
-team replace on every host.
+**Keys are never shared: each member logs in with their own device key, let in host by host.**
+Termius keeps keys in the team vault; sdTerm keeps §6.7, where no key or password leaves the device
+it was made on. A member's device key reaches a host's `authorized_keys` as any device's does, by
+one password login (§5.2), or through a teammate who logs in there: each device of someone the team
+is shared with to edit publishes its public key in the team's zone (`TeamMemberKey`), and Who May
+Log In… on a team's host — offered to whoever may change it — shows each member's device, on or off
+the host as the host says now, and puts on and takes off what the user changes, over their own login
+(`HostKeys`, `sshc.OtherKeys`). A line put on names the team, the person and the device
+("SpectaShell team GPU Lab: Robin Lee on Robin's iPad"), with no options; the device's own key is
+never taken off. Removing someone from a host removes their lines, and no one else's key changes.
+*Turned down:* a team key, which every departure would make the whole team replace on every host;
+and letting keys in by themselves whenever someone logs in, as listing keys are (§5.3): a key let in
+may do anything the host's account may, so a person decides, host by host.
+
+**Who published a key is iCloud's to say, not the key's.** A key is offered only when iCloud says
+the same user made its record and last changed it (`creatorUserRecordID`,
+`lastModifiedUserRecordID`), and that user is in the team now; the record's own fields are never
+believed, since anyone allowed to change the team could write another's name, or put their own key
+in another's record — whose creator stays the other's. Another key is shown, not offered. A member
+who may only view the team cannot write in it, so cannot publish a key: their group page offers Send
+My Key…, which sends the key by Messages or Mail, and Who May Log In… takes a key pasted in.
 
 **A second device of the same person takes the shell over; another person joins it.** A shell has
 one size. One person looks at one device at a time, so their shell follows the device in their hand
@@ -1829,7 +1843,10 @@ again too — it never takes the keyboard back by itself, so a teammate holding 
 closing it only leaves: its shell is never hung up, also not later by a close made while its link
 was lost.
 
-*Built 2026-10-26*, sharing a group: the zones and their ledgers (`Sync/SyncZone.swift`,
+*Built 2026-10-26*, members' keys: `sshc/otherkeys.go` (`OtherKeys`; its tests), the core's
+`HostKeys` (`bus/otherkeys.go`; `TestATeammatesKeyGoesOnAHostAndComesOffAndThisDevicesStays`), the
+record (`TeamMemberKey`, `SyncedItem.memberKey`), publishing (`AppSync.publishOwnKeys`) and Who May
+Log In… (`LetInSheet.swift`). Sharing a group: the zones and their ledgers (`Sync/SyncZone.swift`,
 `CloudSync.swift`; `SyncTests`), the book's teams (`Hosts/Teams.swift`; `TeamsTests`), the app's
 partition of its items and the invitations (`AppSync.swift`, `ConnectModel.swift`,
 `TeamControls.swift`; `TeamsSyncTests`). Joining a shell: the keeper (`engine/keeper/peer.go`,
@@ -2092,8 +2109,8 @@ Mac free and iOS $24 per major version after a 14-day trial (§8.3).
 3. **Family Sharing of the $24 purchase** (§8.3). *Recommended: on.* Once on it cannot be turned
    off, so Kennt says yes before M6.
 4. **Teams** (§6.9). Joining a shell to watch and taking its keyboard, and a group shared with a
-   team by invitation, with its roles, are built (2026-10-26); members' keys reaching hosts and a
-   team's snippets come next. Open until a team asks: whether members on accounts of their own must
+   team by invitation, with its roles, and its members' keys let in host by host, are built
+   (2026-10-26); a team's snippets come next. Open until a team asks: whether members on accounts of their own must
    join each other's shells, which needs keepers that let other users in.
 
 ## 11. Sources

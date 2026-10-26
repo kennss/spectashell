@@ -54,6 +54,8 @@ struct HostsView: View {
     @State private var openGroup: UUID?
     @State private var listing: SCDestination?
     @State private var removing: SavedHost?
+    /// A team's host whose members' keys are being let in (LetInSheet).
+    @State private var lettingIn: SavedHost?
     /// A host whose shells to continue, chosen among (more than one kept there).
     @State private var choosing: HostChoice?
     @State private var dropTarget: UUID?
@@ -107,6 +109,9 @@ struct HostsView: View {
                                                  destination: destination, kept: kept, hostBoot: boot,
                                                  look: .kind(.other, .gray)))
             }, done: { listing = nil })
+        }
+        .sheet(item: $lettingIn) { host in
+            LetInSheet(host: host, connect: model, session: session) { lettingIn = nil }
         }
         .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
@@ -500,6 +505,10 @@ struct HostsView: View {
                 }
             }
             Button("Copy SSH Command") { Clipboard.copy(Self.sshCommand(destination)) }
+            // A team's host: its members' keys, let in by whoever logs in there (DESIGN.md §6.9).
+            if model.book.team(of: host) != nil && editable {
+                Button("Who May Log In…") { lettingIn = host }
+            }
             Divider()
             Button("Remove", role: .destructive) { removing = host }
                 .disabled(!editable)

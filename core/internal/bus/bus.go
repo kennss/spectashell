@@ -268,6 +268,8 @@ func (c *Core) handle(m *cpb.AppToCore) {
 				t.host.Write(k.Write.GetData())
 			}
 		}
+	case *cpb.AppToCore_HostKeys:
+		go c.onHostKeys(k.HostKeys)
 	case *cpb.AppToCore_Take:
 		if t := c.terminal(k.Take.GetTerminalId()); t != nil {
 			t.host.Take()

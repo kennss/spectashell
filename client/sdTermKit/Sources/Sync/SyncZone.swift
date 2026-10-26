@@ -71,6 +71,12 @@ extension TeamShare {
             guard let components = participant.userIdentity.nameComponents else { return "" }
             return PersonNameComponentsFormatter.localizedString(from: components, style: .default)
         }
+        // As a record's creator names them: this user as CKCurrentUserDefaultName, as iCloud names the records this
+        // user made; anyone else by their user record.
+        func userID(_ participant: CKShare.Participant) -> String {
+            if participant == share.currentUserParticipant { return CKCurrentUserDefaultName }
+            return participant.userIdentity.userRecordID?.recordName ?? ""
+        }
         func contact(_ participant: CKShare.Participant) -> String {
             let lookup = participant.userIdentity.lookupInfo
             return lookup?.emailAddress ?? lookup?.phoneNumber ?? ""
@@ -82,7 +88,8 @@ extension TeamShare {
                 func rank(_ p: CKShare.Participant) -> Int { p.role == .owner ? 0 : p.acceptanceStatus == .accepted ? 1 : 2 }
                 return (rank(a), name(a)) < (rank(b), name(b))
             }
-            .map { Person(name: name($0), contact: contact($0), role: role($0), accepted: $0.acceptanceStatus == .accepted) }
+            .map { Person(name: name($0), contact: contact($0), role: role($0), accepted: $0.acceptanceStatus == .accepted,
+                          userID: userID($0)) }
         self.init(role: share.currentUserParticipant.map(role) ?? .viewer, people: people,
                   openLink: share.publicPermission != .none)
     }

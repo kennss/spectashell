@@ -24,9 +24,10 @@
 //  Teams (DESIGN.md §6.9): a group shared with a team and its hosts are the team's zone's items, not the user's own;
 //  every other item stays in the user's own zone. Sharing a group moves them (`share`): CloudKit has no move, so they
 //  are deleted from one zone and saved in the other, and a device of the same user may hear of the two in either order
-//  — ConnectModel takes either. Ending a team moves them back before its zone is deleted (`endTeam`). Only a group and
-//  hosts are a team's for now: snippets, triggers and trusted host keys stay each user's own, so a teammate's device
-//  never trusts a host key it did not check (§6.9).
+//  — ConnectModel takes either. Ending a team moves them back before its zone is deleted (`endTeam`). A team's zone
+//  also holds its members' device keys: a device of someone the team is shared with to edit publishes its own there
+//  (`publishOwnKeys`), for whoever logs in to a team's host to let them in. Snippets, triggers and trusted host keys
+//  stay each user's own, so a teammate's device never trusts a host key it did not check (§6.9).
 //
 //  Reaching iCloud needs the container in the app's signature: `CKContainer(identifier:)` raises otherwise, and a build
 //  can lack it unnoticed (2026-10-23: XcodeGen had emptied the entitlements files, and both apps were signed with the
@@ -117,6 +118,7 @@ final class AppSync: SyncSource {
 
     private func startIfReady() {
         guard let cloud, isEnabled, coreKeys != nil else { return }
+        publishOwnKeys()
         cloud.start(self)
     }
 
@@ -177,6 +179,10 @@ final class AppSync: SyncSource {
         try await cloud.leave(Self.zone(of: group, team))
     }
 
+    /// This device's key as authorized_keys writes it, for a member the team is shared with to view only, who sends it
+    /// to whoever lets them in (DESIGN.md §6.9); nil before the key is loaded.
+    var deviceKeyLine: String? { session.identity?.authorizedKeysLine }
+
     /// The share of a group this user shared, as iCloud has it now, for managing it; nil when none.
     func existingShare(of group: UUID) async -> CKShare? {
         await cloud?.existingShare(.team(group))
@@ -211,6 +217,7 @@ final class AppSync: SyncSource {
         if let group = zone.teamGroup {
             guard let team = book.teams[group], Self.zone(of: group, team) == zone else { return [] }
             return (book.group(group).map { [.group($0)] } ?? []) + book.hosts(in: group).map { .host($0) }
+                + team.memberKeys.map { .memberKey($0) }
         }
         guard zone == .personal else { return [] }
         return personalItems
@@ -247,15 +254,18 @@ final class AppSync: SyncSource {
     func shareChanged(_ share: TeamShare, in zone: SyncZone) {
         guard let group = zone.teamGroup else { return }
         connect.teamShared(group, owner: Self.owner(of: zone), share: share)
+        publishOwnKeys()
     }
 
     /// A team's zone holds its group and hosts only; anything else there is not taken.
     private func receiveTeam(_ group: UUID, owner: String, changed: [SyncedItem], removed: [SyncedItem]) {
         var hosts: [SavedHost] = [], groups: [HostGroup] = [], removedHosts: [UUID] = [], removedGroups: [UUID] = []
+        var keys: [TeamMemberKey] = [], removedKeys: [String] = []
         for item in changed {
             switch item {
             case .host(let host): hosts.append(host)
             case .group(let changed): groups.append(changed)
+            case .memberKey(let key): keys.append(key)
             default: break
             }
         }
@@ -263,11 +273,26 @@ final class AppSync: SyncSource {
             switch item {
             case .host(let host): removedHosts.append(host.id)
             case .group(let gone): removedGroups.append(gone.id)
+            case .memberKey(let key): removedKeys.append(key.deviceID)
             default: break
             }
         }
         connect.receiveTeam(group, owner: owner, hosts: hosts, removing: removedHosts, groups: groups,
-                            removingGroups: removedGroups)
+                            removingGroups: removedGroups, memberKeys: keys, removingMemberKeys: removedKeys)
+        publishOwnKeys()
+    }
+
+    /// Puts this device's key in each team it may change and does not own (DESIGN.md §6.9), or brings it up to date
+    /// there — its name, or a key made anew; a team it may only view gets none, which it could not write.
+    func publishOwnKeys() {
+        guard let identity = session.identity else { return }
+        let key = "\(identity.algorithm) \(identity.keyBlob)"
+        for (group, team) in connect.book.teams where !team.isMine && team.canEdit {
+            let own = team.memberKeys.first { $0.deviceID == TerminalSession.deviceID }
+            guard own?.key != key || own?.deviceName != TerminalSession.deviceName else { continue }
+            connect.setMemberKey(TeamMemberKey(deviceID: TerminalSession.deviceID, deviceName: TerminalSession.deviceName,
+                                               key: key), in: group)
+        }
     }
 
     /// Changes in the user's own zone.
@@ -306,6 +331,7 @@ final class AppSync: SyncSource {
             case .favourite(let favourite): favourites.append(favourite)
             case .listingKey(let key): listingKeys.append(key)
             case .cloud(let cloud): clouds.append(cloud)
+            case .memberKey: break   // a team's, never in the user's own zone
             }
         }
         for item in removed {
@@ -320,6 +346,7 @@ final class AppSync: SyncSource {
             case .favourite(let favourite): removedFavourites.append(favourite.id)
             case .listingKey(let key): removedListingKeys.append(key.deviceID)
             case .cloud(let cloud): removedClouds.append(cloud.id)
+            case .memberKey: break
             }
         }
         if !changedTriggers.isEmpty || !removedTriggers.isEmpty {

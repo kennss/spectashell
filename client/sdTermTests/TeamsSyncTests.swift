@@ -7,7 +7,7 @@
 //               hosts' forwards and the snippets that name them stay; a team ended comes back as the user's own;
 //               whoever it is shared with to view only changes nothing; a group someone else shares is not theirs to
 //               delete; its line names the people invited who have not accepted by where they were invited; and its
-//               owner is warned while its link is open to anyone.
+//               owner is warned while its link is open to anyone; and its members' device keys are its zone's items.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
@@ -199,6 +199,25 @@ struct TeamsSyncTests {
         // A share kept before this was read reads as invited only.
         let old = try JSONDecoder().decode(TeamShare.self, from: Data(#"{"role":"owner","people":[]}"#.utf8))
         #expect(!old.openLink)
+    }
+
+    /// A team's members' device keys come and go with its zone, and stay out of the user's own.
+    @Test func membersKeysAreTheTeamsItems() {
+        let app = App()
+        let zone = SyncZone.team(UUID(), owner: "_0a1b")
+        let group = HostGroup(id: zone.teamGroup!, name: "Kennt's Lab")
+        let robin = TeamMemberKey(deviceID: "robin-ipad", deviceName: "Robin's iPad", key: "ecdsa-sha2-nistp256 AAAA",
+                                  publisher: "_robin")
+        app.sync.receive(changed: [.group(group), .memberKey(robin)], removed: [], in: zone)
+        #expect(app.connect.book.teams[group.id]?.memberKeys == [robin])
+        #expect(app.connect.book.teams[group.id]?.memberKeys.first?.publisher == "_robin")
+        #expect(names(app.sync.syncedItems(in: zone)).contains(SyncedItem.memberKey(robin).name))
+        #expect(!app.sync.syncedItems(in: .personal).contains { $0.name.hasPrefix("member-") })
+        app.sync.receive(changed: [], removed: [.memberKey(robin)], in: zone)
+        #expect(app.connect.book.teams[group.id]?.memberKeys.isEmpty == true)
+        // In the user's own zone a member's key is no one's: not taken.
+        app.sync.receive(changed: [.memberKey(robin)], removed: [], in: .personal)
+        #expect(app.connect.book.teams[group.id]?.memberKeys.isEmpty == true)
     }
 
     @Test func deletingAGroupThisUserSharedEndsItsTeam() {

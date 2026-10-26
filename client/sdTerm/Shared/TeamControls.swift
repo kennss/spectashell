@@ -3,7 +3,8 @@
 //  @description Sharing a group with a team (Docs/DESIGN.md §6.9), as a group's page offers it: Share… — the system's
 //               sheet, which invites people by email or phone number through Messages, Mail or a link — and, once
 //               shared, Manage Sharing… (the same sheet, on the group's share) and Stop Sharing…; for a group someone
-//               else shares, Leave Team…. And the line that says who a group is shared with.
+//               else shares, Leave Team…, and Send My Key… to one shared to view only, whose key cannot be published in
+//               it. And the line that says who a group is shared with.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
@@ -76,6 +77,14 @@ struct TeamActions: View {
                         Button("Stop Sharing…", systemImage: "person.2.slash", role: .destructive) { confirming = .stop }
                     }
                 } else {
+                    // Viewing only, this device cannot publish its key in the team: it is sent instead (§6.9).
+                    if team?.canEdit == false, let line = sync.deviceKeyLine {
+                        ShareLink(item: line, subject: Text("My key for \(group.name)"),
+                                  message: Text("This is my device's key for \(group.name) in \(AppName.shown). In "
+                                                + "\(AppName.shown), open a host's Who May Log In… and paste it there.")) {
+                            Label("Send My Key…", systemImage: "key")
+                        }
+                    }
                     Button("Leave Team…", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         confirming = .leave
                     }

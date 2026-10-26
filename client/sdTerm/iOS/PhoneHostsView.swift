@@ -31,6 +31,8 @@ struct PhoneHostsView: View {
     @State private var source: HostSource?
     @State private var listing: PhoneListing?
     @State private var removing: SavedHost?
+    /// A team's host whose members' keys are being let in (LetInSheet).
+    @State private var lettingIn: SavedHost?
     /// A host whose shells to continue, chosen among (more than one kept there).
     @State private var choosing: HostChoice?
 
@@ -101,6 +103,9 @@ struct PhoneHostsView: View {
                                                  destination: destination, kept: kept, hostBoot: boot,
                                                  look: .kind(.other, .gray)))
             }, done: { listing = nil })
+        }
+        .sheet(item: $lettingIn) { host in
+            LetInSheet(host: host, connect: connect, session: session) { lettingIn = nil }
         }
         .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
@@ -311,6 +316,10 @@ struct PhoneHostsView: View {
             Button("Edit…", systemImage: "pencil") { editing = HostEditorItem(host: host, isNew: false) }
                 .disabled(!connect.book.canEdit(host))
             Button("Copy SSH Command", systemImage: "doc.on.doc") { Clipboard.copy(HostsView.sshCommand(destination)) }
+            // A team's host: its members' keys, let in by whoever logs in there (DESIGN.md §6.9).
+            if connect.book.team(of: host) != nil && connect.book.canEdit(host) {
+                Button("Who May Log In…", systemImage: "person.badge.key") { lettingIn = host }
+            }
             Divider()
             Button("Remove", systemImage: "trash", role: .destructive) { removing = host }
                 .disabled(!connect.book.canEdit(host))

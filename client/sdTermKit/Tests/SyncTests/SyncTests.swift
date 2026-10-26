@@ -233,6 +233,28 @@ struct SyncTests {
         #expect(SyncedItem(record) == item)
     }
 
+    @Test func aMembersKeyIsItsRecordAndWhoPublishedItIsICloudsToSay() {
+        let key = TeamMemberKey(deviceID: "robin-ipad", deviceName: "Robin's iPad", key: "ecdsa-sha2-nistp256 AAAA",
+                                modified: day)
+        let item = SyncedItem.memberKey(key)
+        let zone = SyncZone.team(UUID(), owner: "_0a1b")
+        let record = item.record(on: nil, in: zone)
+        #expect(record.recordType == "MemberKey" && record.recordID.recordName.hasPrefix("member-"))
+        #expect(record.recordID.zoneID == zone.zoneID)
+        // A record no server saved has no creator: no publisher is read from it, whatever it says of itself.
+        guard case .memberKey(let read)? = SyncedItem(record) else { Issue.record("not read back"); return }
+        #expect(read == key && read.publisher == nil)
+        // The ledger weighs what a device publishes, not who iCloud says published it.
+        var withPublisher = key
+        withPublisher.publisher = "_robin"
+        var ledger = SyncLedger(zone: zone)
+        ledger.saved(serverRecord(.memberKey(withPublisher), tag: "1"), item: .memberKey(withPublisher))
+        #expect(ledger.outgoing([item]) == ([], []))
+        // Not a key: a record whose key is not two fields is not taken.
+        record["key"] = "AAAA"
+        #expect(SyncedItem(record) == nil)
+    }
+
     @MainActor @Test func aTeamsLedgerIsFoundAgainAtTheNextStart() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

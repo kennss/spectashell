@@ -1,6 +1,6 @@
 // files.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: files between this device and a host (Docs/DESIGN.md §5.5, §5.6) — Upload into the
 // user's Downloads there (a terminal's) or a folder the file manager names, Download to a file the
@@ -67,23 +67,7 @@ func (c *Core) filesOn(ctx context.Context, d *cpb.Destination, id uint64, dial 
 		h, err := c.device(start)
 		return h, func() {}, err
 	}
-	hops, err := sshc.Route(sshc.Destination{Host: d.GetHost(), User: d.GetUser(), Port: int(d.GetPort()),
-		Jump: d.GetJump(), ForwardAgent: d.GetForwardAgent()}, c.routeEnv(start))
-	if err != nil {
-		return nil, nil, err
-	}
-	asker := &asker{c: c, terminal: id}
-	dialer := c.dialer(start)
-	client, release, err := c.pool.Get(ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
-		if !dial {
-			return nil, errNotConnected
-		}
-		client, err := dialer.Dial(ctx, hops, asker)
-		if err == nil {
-			c.offerDeviceKey(ctx, asker, client, start)
-		}
-		return client, err
-	})
+	client, release, err := c.clientOn(ctx, start, d, id, dial)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -109,6 +93,29 @@ func (c *Core) filesOn(ctx context.Context, d *cpb.Destination, id uint64, dial 
 		return nil, nil, fh.err
 	}
 	return fh.h, release, nil
+}
+
+// clientOn is a connection to d's host — the pool's, else a new one when dial, asking what a login
+// asks for terminal id (0: none) — and its release.
+func (c *Core) clientOn(ctx context.Context, start *cpb.Start, d *cpb.Destination, id uint64,
+	dial bool) (*sshc.Client, func(), error) {
+	hops, err := sshc.Route(sshc.Destination{Host: d.GetHost(), User: d.GetUser(), Port: int(d.GetPort()),
+		Jump: d.GetJump(), ForwardAgent: d.GetForwardAgent()}, c.routeEnv(start))
+	if err != nil {
+		return nil, nil, err
+	}
+	asker := &asker{c: c, terminal: id}
+	dialer := c.dialer(start)
+	return c.pool.Get(ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
+		if !dial {
+			return nil, errNotConnected
+		}
+		client, err := dialer.Dial(ctx, hops, asker)
+		if err == nil {
+			c.offerDeviceKey(ctx, asker, client, start)
+		}
+		return client, err
+	})
 }
 
 // device is this device's own files, opened once from start's folders.

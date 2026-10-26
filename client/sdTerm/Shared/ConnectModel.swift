@@ -185,13 +185,24 @@ final class ConnectModel {
     /// A team's group and hosts as its zone holds them, changed or removed by whoever may: `owner` owns the team
     /// ("" this user).
     func receiveTeam(_ group: UUID, owner: String, hosts: [SavedHost], removing removedHosts: [UUID],
-                     groups: [HostGroup], removingGroups removedGroups: [UUID]) {
+                     groups: [HostGroup], removingGroups removedGroups: [UUID], memberKeys: [TeamMemberKey] = [],
+                     removingMemberKeys removedKeys: [String] = []) {
         if book.teams[group] == nil { book.setTeam(GroupTeam(owner: owner), for: group) }
         for changed in groups where changed.id == group { book.receive(changed) }
         for host in hosts where host.groupID == group { book.receive(host) }
         for id in removedHosts { book.receiveRemoval(id) }
+        for key in memberKeys { book.receive(key, deviceID: key.deviceID, in: group) }
+        for device in removedKeys { book.receive(nil, deviceID: device, in: group) }
         if removedGroups.contains(group) { book.dropTeam(group) }
         persist()
+    }
+
+    /// Publishes or changes a member's device key in a team's zone: this device's own, or (nil) one its owner removes.
+    func setMemberKey(_ key: TeamMemberKey?, deviceID: String? = nil, in group: UUID) {
+        guard let id = key?.deviceID ?? deviceID, book.teams[group] != nil else { return }
+        book.receive(key, deviceID: id, in: group)
+        persist()
+        onChange?()
     }
 
     /// Who a team's group is shared with, as its share says.
