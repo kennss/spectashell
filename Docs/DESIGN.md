@@ -475,6 +475,15 @@ own small `main`:
   the connection's log says it too. *Evidence (2026-10-26):* Kennt closed two shells on the Mac,
   and the iPads' tabs said their programs had ended — the only thing a pane could say, since a
   keeper's description went with it and nothing told a closed shell from one whose program ended.
+- **A host that refuses this device's login is asked with the listing key whether the shell is still
+  there** (2026-10-26). A pane that adopts a shell — restored at launch, taken back, connecting
+  again — whose login the host refused lists the host with the listing key, which needs no login
+  (below): a shell gone there is told as gone, with how it ended, and the pane
+  stops trying; one still running fails as before, its log saying it runs on. A shell found gone is
+  not announced as a connection that failed. *Evidence (2026-10-25):* the M5 iPad kept a tab of a
+  CalidaLab shell closed elsewhere; root's `authorized_keys` held no key of that iPad and the host
+  took no password, so every launch said "Could not connect to root@100.64.0.10" for a shell that
+  no longer existed.
 - **Builds.** The keeper protocol is version 1 forever and only grows (SiliconDesk `protocol.go`):
   a newer app's `attach` and SDCore talk to keepers an older build started.
 - **A build's folder is removed by the next install once nothing runs from it** (2026-10-26) — no
@@ -593,9 +602,13 @@ terminal uses it where files meet the terminal:
   local pane on the Mac is only typed.
 - **Click to open.** A path a remote command printed (`src/main.py:42`, a name in `ls`), which
   sdterm already finds and underlines (SDTERM-2.md §9.1), is checked with SFTP's `stat` instead of
-  SiliconDesk's path query, and opened by downloading it: Quick Look or its app on the Mac, Quick
-  Look, Share and Save to Files on the iPad and iPhone. An edited file is not sent back: that would
-  be an editor's job, and silent write-back is how files get lost.
+  SiliconDesk's path query, and opened as the SFTP page opens it (§5.6): text in the text viewer,
+  read from the host, which edits and saves it back on purpose; anything else downloaded into Quick
+  Look or its app on the Mac, Quick Look, Share and Save to Files on the iPad and iPhone. Until
+  2026-10-26 every path went to Quick Look, which the text viewer, made a day later for the SFTP
+  page, was never wired to: Kennt tapped `install_acestep.sh` in a pane on the iPhone and got
+  Quick Look's plain text. A file Quick Look shows is not sent back: silent write-back is how files
+  get lost.
 - **Transfers** show in a list with their progress, and can be cancelled.
 - **Hosts without SFTP** (busybox and dropbear on routers): one file at a time over `cat` on an
   exec channel, as SiliconDesk's installer moves its binary.
@@ -628,8 +641,8 @@ the app's `HostFiles.swift`. What changed from the plan, and why:
   system, sent in `Opened.host_home` and `KeptOnHost.host_home`, and saved with a pane). The app's
   own home is another machine's: an iPad's is its app container, so the iPad showed every folder on
   a host whole, and the Running cards cut them to "/Users…" (found 2026-10-23 on the iPad).
-- **A host's file opens in Quick Look** on the Mac too, which offers its app, Share and Save; it is
-  downloaded first into the app's caches, a folder per download.
+- **A host's file that is not text opens in Quick Look** on the Mac too, which offers its app,
+  Share and Save; it is downloaded first into the app's caches, a folder per download.
 
 A file manager for remote hosts follows in M7, made from SiliconDesk's (§5.6).
 
@@ -1295,6 +1308,23 @@ quit. The model is the app's, in Swift, since the platform's windows and tabs ho
 - **Keyboard focus** is the platform's: each pane is a real view in a real window, so the
   `KeyboardRelay` SiliconDesk needed for its shared window is not taken; a pane that becomes the
   one in use is made first responder.
+- **A pane under something drawn over it holds no keyboard** (`TerminalPaneView.covered`,
+  `PagePane.covered`; Kennt on the iPhone, 2026-10-26). The iPhone's tab switcher is drawn over
+  the terminal, which kept the keyboard, and the on-screen keyboard with its key row covered the
+  switcher's lower half and New Tab. Covered, a terminal gives up the keyboard and refuses it
+  however it comes — a tap, a focus request, or UIKit giving it back after a sheet. Uncovered, it
+  takes it back only if it held it, with the on-screen keyboard shown or put away (⌨) as before. A
+  page gives up its field's keyboard; the user taps the field again, as in a browser. *Why not a
+  resign sent down the responder chain:* the app sent one, and it never reached the terminal. The
+  view declines every action it has no menu item for (`canPerformAction`), so UIKit passed the
+  resign on to a view above it.
+- **A tab's menu closes it, the others, or the tabs whose shells have all ended** (Close Tab,
+  Close Other Tabs, Close Ended Tabs; `TabCloseMenu`). The menu is a pill's on the iPad and the
+  Mac, and a tab held in the iPhone's switcher (Kennt, 2026-10-26: a swipe is not found by
+  looking, and one would hold a tab and expect a menu). An ended shell is one found gone (closed
+  elsewhere, expired, gone with a host's restart) or whose program exited. Such tabs pile up on a
+  device that was away while another device closed the shells, and nothing brings them back.
+  Shells taken over by another device or with a dropped connection are not ended.
 - **A tab can be named** (Rename Tab…, Shift-Command-R; on the iPad also the tab's and the title's
   menus), as cmux names its tabs (Kennt, 2026-10-23). A tab is named after its pane in use — a
   pane on a host by the host's name, a local shell by the title its program set, else its folder —

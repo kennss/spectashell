@@ -10,13 +10,14 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-26
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalNSView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/DESIGN.md §6.1), when
 //  clicked or asked to (takeKeyboard); SiliconDesk's keyboard relay for its shared window is not taken. Its commands are
 //  `terminal*` actions the app's menu bar sends, with the shortcuts in the menu (TerminalActions.swift), so the view no
-//  longer takes Command-F, -G, Shift-Command-Up, -Down, -A and -H itself. Its menus are AppKit's.
+//  longer takes Command-F, -G, Shift-Command-Up, -Down, -A and -H itself. Its menus are AppKit's. Covered (setCovered,
+//  as TerminalUIView), it lets go of the keyboard and takes none until uncovered.
 //
 //  Key handling order (keyDown):
 //   1. Command shortcuts are left to the menus (Copy, Paste, ...).
@@ -42,6 +43,10 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
     private var blinkTimer: Timer?
     /// Asked to take the keyboard before it was in a window: it takes it when it joins one.
     private var takesKeyboardInWindow = false
+    /// Something is drawn over the view (setCovered): it holds no keyboard.
+    private var covered = false
+    /// The view takes the keyboard back when uncovered.
+    private var keyboardOnUncover = false
     /// The view set the cursor last (updateCursor).
     private var ownsCursor = false
 
@@ -76,10 +81,12 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
+    override var acceptsFirstResponder: Bool { !covered }
     override var isOpaque: Bool { true }
 
+    // Covered, it refuses the keyboard: makeFirstResponder asks this, not acceptsFirstResponder (that is for clicks).
     override func becomeFirstResponder() -> Bool {
+        guard !covered else { return false }
         core.setFocused(true)
         return true
     }
@@ -102,10 +109,30 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
 
     /// Takes the keyboard (the pane became the one in use): now, or when the view joins a window.
     func takeKeyboard() {
-        if let window {
+        if covered {
+            keyboardOnUncover = true
+        } else if let window {
             window.makeFirstResponder(self)
         } else {
             takesKeyboardInWindow = true
+        }
+    }
+
+    /// Covers or uncovers the view: covered, it gives up the keyboard and takes none; uncovered, it takes the keyboard
+    /// back if it held it.
+    func setCovered(_ covered: Bool) {
+        guard covered != self.covered else { return }
+        if covered {
+            let held = window?.firstResponder === self
+            keyboardOnUncover = held || takesKeyboardInWindow
+            takesKeyboardInWindow = false
+            self.covered = true
+            if held { window?.makeFirstResponder(nil) }
+        } else {
+            self.covered = false
+            guard keyboardOnUncover else { return }
+            keyboardOnUncover = false
+            takeKeyboard()
         }
     }
 

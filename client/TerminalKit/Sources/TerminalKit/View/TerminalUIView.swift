@@ -12,12 +12,13 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-26
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalUIView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/DESIGN.md §6.1), when
 //  tapped or asked to (takeKeyboard); SiliconDesk's keyboard relay for its shared window is not taken. Its commands are
 //  `terminal*` actions the app's key commands send (TerminalActions.swift), so the view has no key commands of its own.
+//  Covered (setCovered: the iPhone's tab switcher over it), it lets go of the keyboard and takes none until uncovered.
 //  The keys it passes on are the app's (isAppShortcut), not SiliconDesk's desktop keys. The key row's keys and menus
 //  come from the engine's user (setKeyRow, TerminalViewCore.rowMenu). The scale is the view's display's, not the main
 //  screen's. On the iPhone, sdterm's find bar is too wide: Find is UIFindInteraction's navigator (Docs/DESIGN.md §6.4,
@@ -97,6 +98,10 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     private var pointerReports = false
     /// That press was a Command-click that opened a link: the rest of it does nothing.
     private var pointerOpenedLink = false
+    /// Something is drawn over the view (setCovered): it holds no keyboard.
+    private var covered = false
+    /// The view takes the keyboard back when uncovered, its on-screen keyboard put away (true) or not; nil: it does not.
+    private var keyboardOnUncover: Bool?
     /// Asked to take the keyboard before it was in a window: it takes it when it joins one.
     private var takesKeyboardInWindow = false
     /// The system's find navigator, on the iPhone (`usesFindNavigator`).
@@ -185,7 +190,8 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override var canBecomeFirstResponder: Bool { true }
+    // Covered, it refuses the keyboard however it comes: a tap, takeKeyboard, or UIKit giving it back after a sheet.
+    override var canBecomeFirstResponder: Bool { !covered }
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
@@ -215,12 +221,36 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
         }
     }
 
-    /// Takes the keyboard (the pane became the one in use): now, or when the view joins a window.
+    /// Takes the keyboard (the pane became the one in use): now, or when the view joins a window; covered, when it is
+    /// uncovered.
     func takeKeyboard() {
-        if window != nil {
+        if covered {
+            // Held when covered, it keeps the on-screen keyboard as it was then (the resign showed it again).
+            keyboardOnUncover = keyboardOnUncover ?? softKeyboardAway
+        } else if window != nil {
             _ = becomeFirstResponder()
         } else {
             takesKeyboardInWindow = true
+        }
+    }
+
+    /// Covers or uncovers the view. Covered, it gives up the keyboard — the on-screen keyboard and its key row would
+    /// stay over what covers it — and takes none; uncovered, it takes the keyboard back if it held it, the on-screen
+    /// keyboard shown or put away as it was. The keyboard is the view's to give up: a resign sent down the responder
+    /// chain does not reach it, as canPerformAction declines what the view has no menu item for.
+    func setCovered(_ covered: Bool) {
+        guard covered != self.covered else { return }
+        if covered {
+            keyboardOnUncover = isFirstResponder || takesKeyboardInWindow ? softKeyboardAway : nil
+            takesKeyboardInWindow = false
+            self.covered = true
+            if isFirstResponder { _ = resignFirstResponder() }
+        } else {
+            self.covered = false
+            guard let away = keyboardOnUncover else { return }
+            keyboardOnUncover = nil
+            setSoftKeyboardAway(away)
+            takeKeyboard()
         }
     }
 
@@ -636,8 +666,8 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
         return mods
     }
 
-    /// A key of the key row (TerminalKeyRow.swift).
-    private func rowKey(_ key: TerminalRowKey) {
+    /// A key of the key row (TerminalKeyRow.swift); not private, so tests press the keys.
+    func rowKey(_ key: TerminalRowKey) {
         commitComposition()
         let special: [TerminalRowKey: TKTerminalKeyCode] = [.escape: .escape, .tab: .tab, .up: .up, .down: .down,
                                                             .left: .left, .right: .right, .home: .home, .end: .end,

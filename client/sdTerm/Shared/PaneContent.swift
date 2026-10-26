@@ -8,12 +8,14 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  The settings are the device's (TerminalSettingsStore, from the environment). Links open on this device: a page on
 //  the shell's own machine (`http://localhost:8188`) in a pane beside it (DESIGN.md §6.1.1, `openPage`), other web
-//  pages in the browser; a local terminal's files with their app; a host's files downloaded and shown in Quick Look, which
-//  offers their app, Share and Save to Files (DESIGN.md §5.5). A file dropped on a pane on a host is uploaded into the
+//  pages in the browser; a local terminal's files with their app; a host's files as the SFTP page shows them — text in
+//  the text viewer, read from the host, with its line numbers, colours, Find, Follow and Edit; anything else downloaded
+//  and shown in Quick Look, which offers their app, Share and Save to Files (DESIGN.md §5.5). Until 2026-10-26 every one
+//  went to Quick Look, which the text viewer was never wired to (Kennt on the iPhone: "isn't the latest code here?"). A file dropped on a pane on a host is uploaded into the
 //  user's Downloads there and its path typed (HostFiles.swift); its progress shows under the pane. A command the shell
 //  did not find, typed with the Korean input on ("ㅣㄴ"), is offered back as the keys it was meant as ("ls"), to run with
 //  one tap (HangulKeys.swift).
@@ -38,6 +40,8 @@ struct PaneContent: View {
     var look: TileLook = .glyph("?", .gray)
     /// Each new value makes the pane take the keyboard once (TerminalPaneView.focusRequest).
     var focusRequest = 1
+    /// Something is drawn over the pane (the iPhone's tab switcher): it holds no keyboard (TerminalPaneView.covered).
+    var covered = false
     /// The pane took the keyboard (true) or gave it up.
     var focusChanged: @MainActor (Bool) -> Void = { _ in }
     /// Attaches again to a shell another device took over, or connects again to a host.
@@ -59,6 +63,8 @@ struct PaneContent: View {
     var openSnippets: (@MainActor () -> Void)?
     /// A host's file downloaded to be shown.
     @State private var preview: URL?
+    /// A host's text file shown in the text viewer.
+    @State private var viewing: FileTextModel?
     /// The connection's log is shown (ConnectLog.swift).
     @State private var showsLog = false
 
@@ -67,7 +73,7 @@ struct PaneContent: View {
         let state = PaneState.of(handle, hostName: host)
         VStack(spacing: 0) {
             TerminalPaneView(model: handle.model, settings: store.settings, find: find, focusRequest: focusRequest,
-                             hooks: hooks)
+                             covered: covered, hooks: hooks)
                 // A pane that wants the user is ringed in amber until it is looked at (DESIGN.md §6.5).
                 .overlay {
                     if handle.attention.waiting {
@@ -105,9 +111,32 @@ struct PaneContent: View {
             }
         }
         .quickLookPreview($preview)
+        .fileTextViewer($viewing) { viewer in
+            FileTextView(model: viewer, location: handle.tilde(viewer.item.location), share: nil,
+                         quickLook: { viewing = nil; quickLook(viewer.item.path) }) { viewing = nil }
+        }
         .sheet(isPresented: $showsLog) {
             ConnectLogView(handle: handle, hostName: host) { showsLog = false }
         }
+    }
+
+    /// Shows a file of the pane's host as the SFTP page does (FilesView.isText): text in the text viewer, anything else
+    /// in Quick Look; a name that says nothing is asked of the host.
+    private func openHostFile(_ path: String) {
+        let item = FileItem(file: path)
+        guard let destination = handle.destination, FilesView.isText(item) != false else { return quickLook(path) }
+        let viewer = FileTextModel(item: item, session: session, destination: destination)
+        if FilesView.isText(item) == true {
+            viewer.load()
+            viewing = viewer
+        } else {
+            viewer.load { text in if text { viewing = viewer } else { quickLook(path) } }
+        }
+    }
+
+    /// Downloads a file of the pane's host and shows it in Quick Look.
+    private func quickLook(_ path: String) {
+        HostFiles.open(path, of: handle, session: session) { preview = $0 }
     }
 
     /// The pane's shell is on a host and connecting for the first time (connecting again keeps the last screen, under
@@ -155,7 +184,7 @@ struct PaneContent: View {
                 case .hostFile(let uri):
                     guard let url = URL(string: uri.split(separator: "#").first.map(String.init) ?? uri) else { return }
                     if handle.isRemote {
-                        HostFiles.open(url.path, of: handle, session: session) { preview = $0 }
+                        openHostFile(url.path)
                     } else {
                         open(url)
                     }

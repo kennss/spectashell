@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Taken out of the iPad's WindowView on 2026-10-25, when the Mac's tabs became the iPad's (Kennt: the system's window
 //  tabs, a title row over a row of full-width tabs, were cluttered beside Termius's one row). `TabStripMetrics` sizes it: the
@@ -16,6 +16,9 @@
 //  row, the traffic lights in its middle (Kennt, 2026-10-25: at 32 points the tabs sat too close to the top) — with
 //  32-point pills, the one in front with its close button and the others with theirs while the pointer is over
 //  them, its empty space dragging the window, and its first click in a window not in front acting.
+//
+//  A pill's menu (right-click, or held on the iPad) closes it, the others, or the tabs whose shells have all ended
+//  (TabCloseMenu, the iPhone switcher's cells' menu too).
 //
 
 import SwiftUI
@@ -155,12 +158,7 @@ struct WindowTabStrip<Menu: View>: View {
         .accessibilityIdentifier("tab.\(index)")
         .contextMenu {
             Button("Rename Tab…", systemImage: "pencil") { rename(tab) }
-            Button("Close Tab", systemImage: "xmark", role: .destructive) { model.closeTab(at: index) }
-            if model.tabs.count > 1 {
-                Button("Close Other Tabs", role: .destructive) {
-                    for other in model.tabs.indices.reversed() where other != index { model.closeTab(at: other) }
-                }
-            }
+            TabCloseMenu(model: model, tab: tab)
         }
     }
 
@@ -186,6 +184,28 @@ struct WindowTabStrip<Menu: View>: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .help(label)
+    }
+}
+
+/// What a tab's menu offers for closing — the strip's pills', the iPhone switcher's cells': the tab, the others, and the
+/// tabs whose shells have all ended (WindowModel.endedTabs: left by shells closed elsewhere or a host that restarted),
+/// when there are others than this one.
+struct TabCloseMenu: View {
+    let model: WindowModel
+    let tab: WindowTab
+
+    var body: some View {
+        Button("Close Tab", systemImage: "xmark", role: .destructive) { close { $0 === tab } }
+        if model.tabs.count > 1 {
+            Button("Close Other Tabs", role: .destructive) { close { $0 !== tab } }
+        }
+        if model.endedTabs.contains(where: { $0 !== tab }) {
+            Button("Close Ended Tabs", systemImage: "xmark.square", role: .destructive) { model.closeEndedTabs() }
+        }
+    }
+
+    private func close(where chosen: (WindowTab) -> Bool) {
+        for index in model.tabs.indices.reversed() where chosen(model.tabs[index]) { model.closeTab(at: index) }
     }
 }
 

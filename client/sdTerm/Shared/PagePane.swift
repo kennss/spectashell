@@ -7,13 +7,15 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  While a coding agent uses the page (DESIGN.md §6.1.2, PageAgents), the bar names it, so the user knows the clicks and
 //  typing on the page are not their own.
 //
 //  The web view is the page's (WebPage.webView), so a pane laid out again (a split made around it) shows the same page
 //  rather than loading it anew. `focusRequest` raised gives it the keyboard on the Mac, as a terminal pane's does.
+//  `covered` (the iPhone's tab switcher over it) takes the keyboard from the page, as from a terminal pane; uncovered,
+//  the page's field is not focused again — the user taps it, as in a browser.
 //
 
 import SwiftUI
@@ -23,6 +25,8 @@ struct PagePane: View {
     let page: WebPage
     /// Each new value makes the page take the keyboard once.
     var focusRequest = 0
+    /// Something is drawn over the pane: the page gives up the keyboard.
+    var covered = false
     /// The page took the keyboard: its pane becomes the one in use.
     var tookFocus: () -> Void = {}
     /// Try Again: the forward held again and the page loaded.
@@ -34,7 +38,7 @@ struct PagePane: View {
     var body: some View {
         VStack(spacing: 0) {
             bar
-            PageWebViewHost(page: page, focusRequest: focusRequest, tookFocus: tookFocus)
+            PageWebViewHost(page: page, focusRequest: focusRequest, covered: covered, tookFocus: tookFocus)
                 .overlay {
                     if !page.problem.isEmpty { problem }
                 }
@@ -123,6 +127,7 @@ struct PagePane: View {
 private struct PageWebViewHost: NSViewRepresentable {
     let page: WebPage
     let focusRequest: Int
+    let covered: Bool
     let tookFocus: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -134,6 +139,12 @@ private struct PageWebViewHost: NSViewRepresentable {
 
     func updateNSView(_ view: PageWebView, context: Context) {
         page.tookFocus = tookFocus
+        if covered != context.coordinator.covered {
+            context.coordinator.covered = covered
+            if covered, let window = view.window, let held = window.firstResponder as? NSView, held.isDescendant(of: view) {
+                window.makeFirstResponder(nil)
+            }
+        }
         guard context.coordinator.focusRequest != focusRequest else { return }
         context.coordinator.focusRequest = focusRequest
         // After this pass: the view may only now be put in its window.
@@ -142,13 +153,17 @@ private struct PageWebViewHost: NSViewRepresentable {
 
     final class Coordinator {
         var focusRequest = 0
+        var covered = false
     }
 }
 #else
 private struct PageWebViewHost: UIViewRepresentable {
     let page: WebPage
     let focusRequest: Int
+    let covered: Bool
     let tookFocus: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> PageWebView {
         page.tookFocus = tookFocus
@@ -157,6 +172,15 @@ private struct PageWebViewHost: UIViewRepresentable {
 
     func updateUIView(_ view: PageWebView, context: Context) {
         page.tookFocus = tookFocus
+        if covered != context.coordinator.covered {
+            context.coordinator.covered = covered
+            // The page's content, not the web view, holds the keyboard: ended from the web view, it ends there too.
+            if covered { view.endEditing(true) }
+        }
+    }
+
+    final class Coordinator {
+        var covered = false
     }
 }
 #endif

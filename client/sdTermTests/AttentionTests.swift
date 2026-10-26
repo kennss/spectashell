@@ -4,11 +4,12 @@
 //               a notification marks it; blocked waits until looked at and is announced at once, done is announced
 //               and marks only out of view, a restored status is never announced; a burst is one notification per
 //               interval; a long command's end is announced, a short one's not; the notes read as sdterm's; Go to Next
-//               Waiting picks the pane that waited last. Also how printed paths are found (PrintedPaths.swift).
+//               Waiting picks the pane that waited last; a connection that failed is announced, a shell found gone
+//               is not. Also how printed paths are found (PrintedPaths.swift).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-26
 //
 //  The note texts and burst rules follow SiliconDesk's host/internal/apps/terminal/attention_test.go. Nothing is posted
 //  to the real notification centre: every pane is out of view only where a test says so, and posting is observed
@@ -100,6 +101,16 @@ struct AttentionTests {
         let unknown = TerminalHandle(id: 3)
         attention.commandFinished(TKTerminalCommandFinished.with { $0.command = "make" }, in: unknown)
         #expect(!unknown.attention.unread)
+    }
+
+    @Test func aShellFoundGoneIsNotAFailedConnection() {
+        let (attention, handles, shown) = setUp()
+        attention.connectionEnded(handles[0], reason: "box did not let this device log in", opening: true)
+        #expect(shown.notes.count == 1)
+        handles[1].gone = .ended(nil)
+        attention.connectionEnded(handles[1], reason: "this shell is no longer on the host", opening: true)
+        #expect(shown.notes.count == 1)
+        #expect(!handles[1].attention.unread)
     }
 
     @Test func notesReadAsSdterms() {

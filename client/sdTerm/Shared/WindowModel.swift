@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  The Mac and the iPad share it (Kennt, 2026-10-25: the Mac's tabs as the iPad's, in a strip of the app's own): a
 //  split goes beside the pane in use and opens on its host, over the same connection, or for a local shell on the Mac
@@ -329,6 +329,19 @@ final class WindowModel {
         tabs.remove(at: index)
         selected = min(selected, max(tabs.count - 1, 0))
         app.changed()
+    }
+
+    /// The tabs whose every shell has ended (TerminalHandle.hasEnded): what is left of shells closed on another device,
+    /// or of a host that restarted, which nothing brings back by itself.
+    var endedTabs: [WindowTab] {
+        tabs.filter { !$0.handles.isEmpty && $0.handles.values.allSatisfy(\.hasEnded) }
+    }
+
+    /// Closes the tabs whose every shell has ended (Close Ended Tabs).
+    func closeEndedTabs() {
+        for tab in endedTabs {
+            if let index = tabs.firstIndex(where: { $0 === tab }) { closeTab(at: index) }
+        }
     }
 
     /// Hangs up every tab's shells and lets their pages go: the window closed (not the app quitting, which leaves them

@@ -2,13 +2,14 @@
 //  @file        WindowTabsTests.swift
 //  @description A window's tabs, the Mac's and the iPad's (WindowModel, WindowTabStrip, Docs/DESIGN.md §6.1): a tab opened
 //               comes to the front, the next and previous tab go round the strip with the page first, closing tabs
-//               keeps one in front until the page is left; and on the Mac, a window opens with its sidebar open, its
-//               content starts at its top, under the transparent title bar, where the strip is (MacChrome.split's
-//               `underTitlebar`), and the strip's row is the title bar's, its clicks the strip's.
+//               keeps one in front until the page is left, Close Ended Tabs closes those whose shells ended; and on
+//               the Mac, a window opens with its sidebar open, its content starts at its top, under the transparent
+//               title bar, where the strip is (MacChrome.split's `underTitlebar`), and the strip's row is the title
+//               bar's, its clicks the strip's.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Replaces HostsSidebarTests, whose first test is here; its Hosts tab among the system's window tabs is gone (Kennt,
 //  2026-10-25: the Mac's tabs became the iPad's strip, in the title bar's row). The shells here are never opened:
@@ -122,6 +123,24 @@ struct WindowTabsTests {
         let model = window(tabs: 3, services: services)
         model.closeAll()
         #expect(model.tabs.isEmpty && front(model) == "page")
+    }
+
+    /// Close Ended Tabs closes the tabs whose shells ended — closed elsewhere, gone with a host's restart, or exited — and
+    /// keeps those that run, or may come back (Kennt on the iPhone, 2026-10-26: five tabs of shells closed elsewhere,
+    /// and no way to clear them but one swipe at a time).
+    @Test func closeEndedTabsLeavesTheShellsThatRunOrMayComeBack() {
+        let services = Services()
+        let model = window(tabs: 5, services: services)
+        let shells = model.tabs.map { $0.handles.values.first! }
+        shells[0].gone = .ended(nil)
+        shells[1].gone = .hostRestarted
+        shells[2].state = .exited(code: 0, signal: "")
+        shells[3].state = .running
+        shells[4].state = .lost(takenOver: true, reason: "")
+        #expect(model.endedTabs.count == 3)
+        model.closeEndedTabs()
+        #expect(model.tabs.map { $0.handles.values.first!.id } == [4, 5])
+        #expect(model.endedTabs.isEmpty)
     }
 
     // MARK: The Mac's title bar

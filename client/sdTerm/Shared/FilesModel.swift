@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  The work is the core's (core/internal/files): the folder is read over SFTP, the changes are done on the host. A
 //  folder shown is asked again every `pollEvery` while its view is on screen, and listed again only when it changed
@@ -82,6 +82,22 @@ struct FileItem: Identifiable, Hashable {
         mode = entry.mode
         trashedFrom = entry.trashedFrom
         trashedAt = entry.trashedAt == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(entry.trashedAt))
+    }
+
+    /// A file known by its path alone — one a pane printed (PaneContent's links) — for the text viewer, which reads its
+    /// size and time from the host.
+    init(file path: String) {
+        self.path = path
+        name = (path as NSString).lastPathComponent
+        folder = false
+        link = false
+        linkTarget = ""
+        broken = false
+        size = 0
+        modified = .distantPast
+        mode = 0
+        trashedFrom = ""
+        trashedAt = nil
     }
 
     /// The folder holding it: a search's Where column.

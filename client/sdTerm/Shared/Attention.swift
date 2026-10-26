@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/attention.go, whose rules it keeps:
 //  - A bell is only a mark: the pane is unread while the user is not looking at it; nothing is posted (the pane already
@@ -142,6 +142,10 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
     /// The pane's connection to its host ended for good — not one that comes back by itself — or could not be made
     /// (`opening`): the pane wants the user, to reconnect.
     func connectionEnded(_ handle: TerminalHandle, reason: String, opening: Bool) {
+        // A shell found gone did not fail to connect: its pane says how it ended (closed on another device, its
+        // program's exit). Told as a failure, a tab of a closed shell said "Could not connect" at every launch
+        // (the M5 iPad's CalidaLab tab, 2026-10-25).
+        if handle.gone != nil { return }
         if !isInView(handle) {
             handle.attention.unread = true
             handle.attention.waitingSince = Date()

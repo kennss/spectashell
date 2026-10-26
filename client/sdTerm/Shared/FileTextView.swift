@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-26
 //
 //  The text is the platform's text view on TextKit 2 (UITextView, NSTextView), which TextKit 2 lays out only near the
 //  screen, so an 8 MiB log opens without laying out all of it. Edit makes it take typing, with the platform's own undo;
@@ -262,6 +262,41 @@ struct FileTextView: View {
                 DialogContent.Action(title: "Cancel", kind: .secondary, run: { _ in }),
                 DialogContent.Action(title: "Save", kind: .primary, run: { _ in save(then: done) }),
             ])
+    }
+}
+
+// MARK: - Showing it
+
+/// Shows the text viewer over a view, as the platform shows a document: over the whole screen on the iPhone (compact
+/// width), as a page sheet on the iPad, as a sheet on the Mac. The SFTP page's files and the paths a pane printed open
+/// in it alike (FilesView, PaneContent).
+struct FileTextPresenter<Viewer: View>: ViewModifier {
+    @Binding var viewing: FileTextModel?
+    let viewer: (FileTextModel) -> Viewer
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .fullScreenCover(item: Binding(get: { sizeClass == .compact ? viewing : nil }, set: { viewing = $0 })) {
+                viewer($0)
+            }
+            .sheet(item: Binding(get: { sizeClass == .compact ? nil : viewing }, set: { viewing = $0 })) {
+                viewer($0).presentationSizing(.page)
+            }
+        #else
+        content.sheet(item: $viewing) { viewer($0) }
+        #endif
+    }
+}
+
+extension View {
+    /// The text viewer over this view while `viewing` is set (FileTextPresenter).
+    func fileTextViewer<Viewer: View>(_ viewing: Binding<FileTextModel?>,
+                                      viewer: @escaping (FileTextModel) -> Viewer) -> some View {
+        modifier(FileTextPresenter(viewing: viewing, viewer: viewer))
     }
 }
 

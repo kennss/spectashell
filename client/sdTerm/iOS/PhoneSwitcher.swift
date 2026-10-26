@@ -3,17 +3,20 @@
 //  @description The iPhone's tab switcher (design ROUND3.md §11.1): the window's tabs in a two-column grid under
 //               "5 Tabs" and Done — a tab whose shell runs here as a 170 pt picture of its screen, one that does not as
 //               a 96 pt card saying where it is and what it is — each with its host's tile, title and dot; a tab swiped
-//               away closes; New Tab at the foot.
+//               away closes, and a tab held offers Close Tab, Close Other Tabs and Close Ended Tabs, as the iPad's
+//               strip does; New Tab at the foot.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  The picture is the screen's last lines as text (RunningShells.lastLines), as a Running card shows them: drawing the
 //  terminal itself small would cost a renderer per tab for a glance. A tab that waits for the user is ringed in amber.
 //  The card says what the pane's state line would ("Another device took this shell over"), with its host and folder.
 //
-//  Closing a tab hangs up its shells, as Close Tab does; their keepers keep them (WindowModel.closeTab).
+//  Closing a tab hangs up its shells, as Close Tab does; their keepers keep them (WindowModel.closeTab). The menu is
+//  there because a swipe is not found by looking (Kennt on the iPhone, 2026-10-26: one would hold a tab and expect a
+//  menu); it is how tabs left by shells that ended go, all at once.
 //
 
 import SwiftUI
@@ -46,6 +49,7 @@ struct PhoneSwitcher: View {
                         } close: {
                             if let index = model.tabs.firstIndex(where: { $0 === tab }) { model.closeTab(at: index) }
                         }
+                        .contextMenu { TabCloseMenu(model: model, tab: tab) }
                         // One element per tab, a button, as VoiceOver and the tests find it.
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(.isButton)
@@ -56,7 +60,7 @@ struct PhoneSwitcher: View {
                 .padding(.vertical, 8)
             }
             HStack {
-                Text("Swipe a tab away to close it").font(.system(size: 12.5)).foregroundStyle(SD.faint)
+                Text("Hold a tab, or swipe it away, to close it").font(.system(size: 12.5)).foregroundStyle(SD.faint)
                 Spacer()
                 Button(action: newTab) { Label("New Tab", systemImage: "plus") }
                     .font(.system(size: 15, weight: .semibold))

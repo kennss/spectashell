@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  The work is FilesModel's; this draws it and asks what must be asked (a name taken, deleting for good). The
 //  collections are the platform's own tables (FilesTable: AppKit's on the Mac, UIKit's on the iPad) and the icon view
@@ -22,6 +22,10 @@
 //
 //  A page may show two of these side by side (FilesPage, DESIGN.md §5.6.1): each a place, a host or this device, with
 //  `other` the pane beside it, which "Copy to …" in an item's menu copies into, as a drag across does.
+//
+//  On the iPhone (compact width) the place chosen is pushed onto the tab's navigation stack over the chooser, so the
+//  system's back button and edge swipe go back to choose another; swapped in place, the folder left only the last item
+//  of two menus for that, which Kennt did not find (2026-10-26: "no way out to another device").
 //
 
 import Hosts
@@ -62,19 +66,20 @@ struct FilesView: View {
 
     var body: some View {
         Group {
-            if model.destination == nil {
-                FilesHostPicker(connect: connect) { host in
-                    model.open(connect.destination(host), hostName: host.title, hostID: host.id)
-                } openDevice: {
-                    model.open(DeviceFiles.destination, hostName: DeviceFiles.name, hostID: nil)
-                }
+            #if os(iOS)
+            if sizeClass == .compact {
+                picker(titled: false)
+                    .navigationTitle("SFTP")
+                    .navigationBarTitleDisplayMode(.large)
+                    .navigationDestination(isPresented: placeOpen) { compact }
+            } else if model.destination == nil {
+                picker(titled: true)
             } else {
-                #if os(iOS)
-                if sizeClass == .compact { compact } else { regular }
-                #else
                 regular
-                #endif
             }
+            #else
+            if model.destination == nil { picker(titled: true) } else { regular }
+            #endif
         }
         .background(SD.bg)
         .task(id: model.destination.map(ConnectModel.key)) { await model.follow() }
@@ -95,16 +100,7 @@ struct FilesView: View {
         .sheet(item: $info) { info in
             FileInfoSheet(files: model, info: info) { self.info = nil }
         }
-        #if os(iOS)
-        .fullScreenCover(item: Binding(get: { sizeClass == .compact ? viewing : nil }, set: { viewing = $0 })) { viewer in
-            textViewer(viewer)
-        }
-        .sheet(item: Binding(get: { sizeClass == .compact ? nil : viewing }, set: { viewing = $0 })) { viewer in
-            textViewer(viewer).presentationSizing(.page)
-        }
-        #else
-        .sheet(item: $viewing) { viewer in textViewer(viewer) }
-        #endif
+        .fileTextViewer($viewing) { textViewer($0) }
         #if os(iOS)
         .sheet(item: $sharing) { file in ShareSheet(url: file.url).ignoresSafeArea() }
         #endif
@@ -589,9 +585,24 @@ struct FilesView: View {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
+    /// The hosts and this device to choose from, before a place is open; `titled` heads it with its own title (the
+    /// iPhone's navigation bar holds the tab's).
+    private func picker(titled: Bool) -> some View {
+        FilesHostPicker(connect: connect, titled: titled) { host in
+            model.open(connect.destination(host), hostName: host.title, hostID: host.id)
+        } openDevice: {
+            model.open(DeviceFiles.destination, hostName: DeviceFiles.name, hostID: nil)
+        }
+    }
+
     // MARK: The iPhone
 
     #if os(iOS)
+    /// Whether a place is open, pushed over the chooser on the iPhone; going back closes it.
+    private var placeOpen: Binding<Bool> {
+        Binding(get: { model.destination != nil }, set: { open in if !open { model.close() } })
+    }
+
     /// README §5's iPhone: a large title with the host and folder under it, an inset list (or the icons), Upload and •••
     /// in the navigation bar, the places in a menu, the transfers under the list; Select picks items for the bar at the
     /// bottom.
@@ -800,6 +811,8 @@ struct FilesView: View {
 /// The hosts to browse, before one is chosen.
 private struct FilesHostPicker: View {
     let connect: ConnectModel
+    /// Heads the page with "Choose a place"; false where a navigation bar holds the title.
+    var titled = true
     let open: (SavedHost) -> Void
     /// Opens this device's own files (DESIGN.md §5.6.1).
     let openDevice: () -> Void
@@ -807,7 +820,7 @@ private struct FilesHostPicker: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Choose a place").font(.system(size: 22, weight: .bold))
+                if titled { Text("Choose a place").font(.system(size: 22, weight: .bold)) }
                 Text("A host's files open here over SFTP, and this device's beside them: browse them, sort them into "
                      + "folders, and drag them from one to the other.")
                     .font(.system(size: 13.5)).foregroundStyle(SD.sub)

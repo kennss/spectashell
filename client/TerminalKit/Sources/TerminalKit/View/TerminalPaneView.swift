@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-26
 //
 //  Written after SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalWidget.swift (its `configure`
 //  wiring and its two representables), which showed a terminal as a widget of a remote window; here the engine's user
@@ -21,7 +21,9 @@
 //
 //  The keyboard: the view takes it when clicked or tapped, and when `focusRequest` takes a new value (Docs/DESIGN.md
 //  §6.1: the pane that becomes the one in use is made first responder); `hooks.focusChanged` says when it takes it or
-//  gives it up, so the engine's user knows which pane is in use.
+//  gives it up, so the engine's user knows which pane is in use. While `covered` (something the engine's user draws over
+//  the pane, as the iPhone's tab switcher), it gives up the keyboard and takes none, and takes it back when uncovered if
+//  it held it: left in the pane, the on-screen keyboard and key row stayed over what covered it.
 //
 //  Find: the find bar of the pane's group (`find`, TerminalFind.swift) shows over the pane's top-right corner while it is
 //  open over this pane, in the platform's look (Docs/DESIGN.md §6); on the iPhone, Find is the system's find navigator
@@ -130,6 +132,7 @@ public struct TerminalPaneView: View {
     private let settings: TerminalSettings
     private let find: TerminalFind?
     private let focusRequest: Int
+    private let covered: Bool
     private let hooks: TerminalHooks
     @Environment(\.colorScheme) private var appearance
     /// Where the view is scrolled, for the scroll bar; only the bar observes it.
@@ -141,13 +144,15 @@ public struct TerminalPaneView: View {
     ///   - find: the find state of the pane's window or tab group; nil: the pane has no Find.
     ///   - focusRequest: each new non-zero value makes the pane take the keyboard once (also the value it is first
     ///     shown with).
+    ///   - covered: something is drawn over the pane: it holds no keyboard (see the file notes).
     ///   - hooks: what the pane asks of its user.
     public init(model: TerminalModel?, settings: TerminalSettings = TerminalSettings(), find: TerminalFind? = nil,
-                focusRequest: Int = 0, hooks: TerminalHooks) {
+                focusRequest: Int = 0, covered: Bool = false, hooks: TerminalHooks) {
         self.model = model
         self.settings = settings
         self.find = find
         self.focusRequest = focusRequest
+        self.covered = covered
         self.hooks = hooks
     }
 
@@ -156,7 +161,7 @@ public struct TerminalPaneView: View {
         let ink = Color(cgColor: theme.foreground), background = Color(cgColor: theme.background)
         HStack(spacing: 0) {
             TerminalViewRepresentable(model: model, settings: settings, theme: theme, find: find, scroll: scroll,
-                                      focusRequest: focusRequest, hooks: hooks)
+                                      focusRequest: focusRequest, covered: covered, hooks: hooks)
                 .overlay(alignment: .trailing) {
                     if settings.scrollBar == .whileScrolling {
                         TerminalScrollBarSlot(state: scroll, setting: settings.scrollBar, ink: ink,
@@ -246,6 +251,7 @@ private struct TerminalViewRepresentable: NSViewRepresentable {
     let find: TerminalFind?
     let scroll: TerminalScrollState
     let focusRequest: Int
+    let covered: Bool
     let hooks: TerminalHooks
 
     func makeCoordinator() -> TerminalFocusRequests { TerminalFocusRequests() }
@@ -258,6 +264,7 @@ private struct TerminalViewRepresentable: NSViewRepresentable {
         configure(view.core, model: model, settings: settings, theme: theme,
                   scale: view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2, find: find,
                   scroll: scroll, hooks: hooks)
+        view.setCovered(covered)
         if focusRequest != context.coordinator.honoured {
             context.coordinator.honoured = focusRequest
             view.takeKeyboard()
@@ -272,6 +279,7 @@ private struct TerminalViewRepresentable: UIViewRepresentable {
     let find: TerminalFind?
     let scroll: TerminalScrollState
     let focusRequest: Int
+    let covered: Bool
     let hooks: TerminalHooks
 
     func makeCoordinator() -> TerminalFocusRequests { TerminalFocusRequests() }
@@ -285,6 +293,7 @@ private struct TerminalViewRepresentable: UIViewRepresentable {
                   find: find, scroll: scroll, hooks: hooks)
         view.setKeyRow(settings.keyRow, withKeyboard: settings.keyRowWithKeyboard)
         view.setKeyRowStyle(context.environment.terminalKeyRowStyle)
+        view.setCovered(covered)
         if focusRequest != context.coordinator.honoured {
             context.coordinator.honoured = focusRequest
             view.takeKeyboard()

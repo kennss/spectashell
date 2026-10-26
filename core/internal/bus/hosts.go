@@ -23,7 +23,9 @@
 //   host's boot (hostKeeper, once per connection); each terminal is a keeper started there, or
 //   one adopted, attached to over an exec channel (hostkeeper.Attach). A keeper to adopt that is
 //   gone is reported (KeeperGone), with whether the host restarted since it was seen and how it
-//   ended, as it left word (keeper.End: closed by which device, its program's exit). A command
+//   ended, as it left word (keeper.End: closed by which device, its program's exit) — also when
+//   the host refuses this device's login, which the listing key does not need (goneWithoutLogin).
+//   A command
 //   that finds the program gone from the host after that — another device's app removed it — puts
 //   it back and runs again (hostkeeper.Program, restoreKeeper).
 // - A terminal in a keeper on a host whose link is lost — the network, the host's sshd, a
@@ -194,6 +196,9 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 				TerminalId: id, Host: changed.Host, Algorithm: changed.Key.Type(),
 				Fingerprint: sshc.Fingerprint(changed.Key), TrustedFingerprint: sshc.Fingerprint(changed.Trusted)}}})
 		}
+		if d.GetKeeper() && c.goneWithoutLogin(ctx, id, hops, start, open.GetAdopt(), hostBoot, asker, err) {
+			err = errKeeperGone
+		}
 		finish(err)
 		return
 	}
@@ -332,6 +337,41 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		triggers: triggers, restorationID: rm.open.GetRestorationId(), remote: rm}, nil
 }
 
+// goneWithoutLogin asks the host, with the listing key, whether the shell a pane adopts is still
+// there, when the host refused this device's login (err); it tells the app a shell found gone, as
+// openKeeper does, and says whether it was. A host this device cannot log in to otherwise leaves a
+// pane for a shell closed there failing to connect at every launch (the M5 iPad's tab of a closed
+// CalidaLab shell, 2026-10-25), though any device that put its listing key there can list it.
+func (c *Core) goneWithoutLogin(ctx context.Context, id uint64, hops []sshc.Hop, start *cpb.Start, adopt,
+	hostBoot string, a *asker, err error) bool {
+	var refused *sshc.LoginRefusedError
+	host := hops[len(hops)-1].Label()
+	// Only the shell's own host: a jump that refused this device refuses the listing too.
+	if adopt == "" || !errors.As(err, &refused) || refused.Hop.Label() != host {
+		return false
+	}
+	a.progress(cpb.ConnectProgress_STAGE_LOGIN, openFailure(err))
+	a.progress(cpb.ConnectProgress_STAGE_LOGIN, "Asking "+host+" with the listing key whether the shell is still there")
+	listed, lerr := c.listWithListingKey(ctx, hops, start)
+	switch {
+	case lerr != nil:
+		a.progress(cpb.ConnectProgress_STAGE_LOGIN, "The listing key could not list it either: "+openFailure(lerr))
+		return false
+	case listedKeeper(listed, adopt):
+		a.progress(cpb.ConnectProgress_STAGE_LOGIN, "The shell still runs there; only this device cannot log in")
+		return false
+	}
+	end := hostkeeper.EndOf(listed, adopt)
+	if end != nil {
+		a.shell("The keeper is no longer on the host: %s", endSentence(end))
+	} else {
+		a.shell("The keeper is no longer on the host")
+	}
+	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_KeeperGone{KeeperGone: &cpb.KeeperGone{TerminalId: id,
+		HostRestarted: hostBoot != "" && listed.Boot != hostBoot, End: keeperEnd(end)}}})
+	return true
+}
+
 // shortKeeper is a keeper's id as the log shows it: its first eight characters.
 func shortKeeper(id string) string {
 	if len(id) > 8 {
@@ -460,6 +500,9 @@ func (c *Core) reattach(id uint64, rm *remote) error {
 		return dialer.Dial(ctx, hops, asker)
 	})
 	if err != nil {
+		if c.goneWithoutLogin(rm.ctx, id, hops, start, rm.keeperID, rm.hostBoot, asker, err) {
+			err = errKeeperGone
+		}
 		asker.failed(err)
 		return err
 	}

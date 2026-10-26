@@ -99,6 +99,13 @@ final class TerminalHandle: Identifiable {
     /// how (closed, and by which device; its program's exit), nil when it left none (KeeperGone.end).
     enum Gone { case hostRestarted, ended(SCKeeperEnd?) }
     var gone: Gone?
+    /// The shell has ended: found gone (closed, expired, its host restarted) or its program exited. Nothing runs in the
+    /// pane any more; at most it opens a new shell (Reopen, Reconnect).
+    var hasEnded: Bool {
+        if gone != nil { return true }
+        if case .exited = state { return true }
+        return false
+    }
     /// The folder and resume command saved for the pane, for opening it again on its host after a restart there.
     var savedDirectory = ""
     var savedResume = ""

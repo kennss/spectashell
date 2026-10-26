@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  A tab split on the iPad keeps its panes here (DESIGN.md §6.1): the pane in use is shown, the others wait in the
 //  strip, and choosing one makes it the pane in use, so the iPad finds the same one in use. The panes are the iPad's
@@ -18,6 +18,9 @@
 //
 //  The swipe is the terminal's sideways drag, told apart from its own vertical scrolling by direction: at least
 //  `swipeDistance` across and twice as far across as down.
+//
+//  Under the switcher, the pane in use is covered (PaneContent.covered, PagePane.covered): it puts its keyboard away,
+//  and a terminal takes it back when the switcher closes on it.
 //
 
 import Snippets
@@ -42,7 +45,8 @@ struct PhoneTerminal<Menu: View>: View {
             header
             if panes.count > 1 { paneStrip(panes) }
             if let id = tab.tab.focus.page, let page = tab.tab.pages[id] {
-                actions.page(page, tab).id(tab.tab.focus)
+                pagePane(page)
+                    .id(tab.tab.focus)
             } else if let handle = tab.focused {
                 pane(handle)
                     .id(handle.id)
@@ -63,6 +67,15 @@ struct PhoneTerminal<Menu: View>: View {
     private func pane(_ handle: TerminalHandle) -> PaneContent {
         var pane = actions.pane(handle, tab)
         pane.openSnippets = { snippetsFor = SnippetSheetItem(handle: handle) }
+        // Under the switcher, the pane's keyboard goes down: left up, it covered the switcher's lower half and New Tab
+        // (Kennt on the iPhone, 2026-10-26).
+        pane.covered = model.showsSwitcher
+        return pane
+    }
+
+    private func pagePane(_ page: WebPage) -> PagePane {
+        var pane = actions.page(page, tab)
+        pane.covered = model.showsSwitcher
         return pane
     }
 
