@@ -4,7 +4,7 @@
 # @author      Kennt Kim
 # @company     Calida Lab
 # @created     2026-10-23
-# @lastUpdated 2026-10-25
+# @lastUpdated 2026-10-26
 #
 # The apps are shown as SpectaShell, of the Specta family (Kennt, 2026-10-23): CFBundleName, CFBundleDisplayName and
 # PRODUCT_NAME, so the Mac's app is SpectaShell.app. sdTerm stays the name of everything the user does not see and
@@ -109,6 +109,8 @@ targets:
         NSLocalNetworkUsageDescription: >-
           Shells in SpectaShell and its own connections reach machines on your network, such as a NAS or another
           computer you connect to with ssh.
+        # A group shared with a team: the system hands the app the invitations the user accepts (DESIGN.md §6.9).
+        CKSharingSupported: true
         # An item of the file manager carries its path on its host beside its file, for the app's own drops (FilesView).
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: ai.calidalab.sdterm.host-item
@@ -221,6 +223,8 @@ targets:
         # Another device's change to the synced hosts arrives as a silent push: without this background mode iOS
         # never wakes the app for one, even with aps-environment (SpectaBooks' sync, 2026-09).
         UIBackgroundModes: [remote-notification]
+        # A group shared with a team: the system hands the app the invitations the user accepts (DESIGN.md §6.9).
+        CKSharingSupported: true
         # The app's Documents are this device's files in the file manager, and Files shows them as On My iPad ›
         # SpectaShell, opened in place (DESIGN.md §5.6.1).
         UIFileSharingEnabled: true

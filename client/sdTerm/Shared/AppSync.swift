@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  The trusted host keys are the core's (its known_hosts file); the app holds the list the core last sent. A key from
 //  another device is sent to the core and counted as trusted at once, until the core's answer to that request
@@ -20,6 +20,13 @@
 //  appears in the core's list after its first, and did not come from another device, was trusted here just now; one
 //  from another device brings its own. Keys trusted before this was kept, and those in the core's first list, carry
 //  none (DESIGN.md §6, round 3).
+//
+//  Teams (DESIGN.md §6.9): a group shared with a team and its hosts are the team's zone's items, not the user's own;
+//  every other item stays in the user's own zone. Sharing a group moves them (`share`): CloudKit has no move, so they
+//  are deleted from one zone and saved in the other, and a device of the same user may hear of the two in either order
+//  — ConnectModel takes either. Ending a team moves them back before its zone is deleted (`endTeam`). Only a group and
+//  hosts are a team's for now: snippets, triggers and trusted host keys stay each user's own, so a teammate's device
+//  never trusts a host key it did not check (§6.9).
 //
 //  Reaching iCloud needs the container in the app's signature: `CKContainer(identifier:)` raises otherwise, and a build
 //  can lack it unnoticed (2026-10-23: XcodeGen had emptied the entitlements files, and both apps were signed with the
@@ -33,6 +40,7 @@
 //    trustFile     key-trust.json in the app's folder: [{key, trust}], mode 0600.
 //
 
+import CloudKit
 import Foundation
 import Hosts
 import Observation
@@ -46,7 +54,7 @@ import Security
 
 @MainActor @Observable
 final class AppSync: SyncSource {
-    static let containerID = "iCloud.ai.calidalab.sdterm"
+    nonisolated static let containerID = "iCloud.ai.calidalab.sdterm"
     private static let enabledKey = "sync.enabled"
 
     /// The engine; nil in a build not signed with iCloud.
@@ -78,6 +86,7 @@ final class AppSync: SyncSource {
         connect.onChange = { [weak self] in self?.cloud?.localChanged() }
         snippets.onChange = { [weak self] in self?.cloud?.localChanged() }
         triggers.onChange = { [weak self] in self?.cloud?.localChanged() }
+        connect.onTeamEnded = { [weak self] group in self?.cloud?.endTeam(.team(group)) }
         session.onTrustedHostKeys = { [weak self] keys, request in self?.coreSent(keys, answering: request) }
     }
 
@@ -137,11 +146,81 @@ final class AppSync: SyncSource {
         return keys
     }
 
+    // MARK: Teams
+
+    /// The zone of a team's group.
+    static func zone(of group: UUID, _ team: GroupTeam) -> SyncZone {
+        .team(group, owner: team.isMine ? CKCurrentUserDefaultName : team.owner)
+    }
+
+    /// A team's owner as the book keeps it: "" for this user.
+    private static func owner(of zone: SyncZone) -> String { zone.isShared ? zone.owner : "" }
+
+    /// Shares a group: it and its hosts move to its team's zone, and the share people are invited to is made.
+    func share(_ group: HostGroup) async throws -> CKShare {
+        guard let cloud else { throw CKError(.notAuthenticated) }
+        connect.shareGroup(group.id)
+        return try await cloud.share(.team(group.id), title: group.name)
+    }
+
+    /// Ends a team this user shared: its group and hosts come back to the user's own zone, then its zone goes, for
+    /// everyone it was shared with.
+    func endTeam(_ group: UUID) {
+        guard connect.book.teams[group]?.isMine == true else { return }
+        connect.unshareGroup(group)
+        cloud?.endTeam(.team(group))
+    }
+
+    /// Leaves a team another user shared: its group and hosts leave this user's devices.
+    func leave(_ group: UUID) async throws {
+        guard let team = connect.book.teams[group], !team.isMine, let cloud else { return }
+        try await cloud.leave(Self.zone(of: group, team))
+    }
+
+    /// The share of a group this user shared, as iCloud has it now, for managing it; nil when none.
+    func existingShare(of group: UUID) async -> CKShare? {
+        await cloud?.existingShare(.team(group))
+    }
+
+    /// Why the last invitation could not be taken, for the windows to say; nil when it was.
+    var acceptFailure: String?
+
+    /// Takes an invitation the user accepted (the system hands it to the app); a failure is kept in `acceptFailure`.
+    func accept(_ metadata: CKShare.Metadata) {
+        guard let cloud else {
+            acceptFailure = "This build of \(AppName.shown) does not sync through iCloud, which teams need."
+            return
+        }
+        Task {
+            do {
+                try await cloud.accept(metadata)
+            } catch {
+                acceptFailure = error.localizedDescription
+            }
+        }
+    }
+
     // MARK: SyncSource
 
-    var syncedItems: [SyncedItem] {
-        connect.book.hosts.map { .host($0) }
-            + connect.book.groups.map { .group($0) }
+    var syncedZones: [SyncZone] {
+        [.personal] + connect.book.teams.map { Self.zone(of: $0.key, $0.value) }
+    }
+
+    func syncedItems(in zone: SyncZone) -> [SyncedItem] {
+        let book = connect.book
+        if let group = zone.teamGroup {
+            guard let team = book.teams[group], Self.zone(of: group, team) == zone else { return [] }
+            return (book.group(group).map { [.group($0)] } ?? []) + book.hosts(in: group).map { .host($0) }
+        }
+        guard zone == .personal else { return [] }
+        return personalItems
+    }
+
+    /// The items of the user's own zone: everything but the teams' groups and hosts.
+    private var personalItems: [SyncedItem] {
+        let teams = Set(connect.book.teams.keys)
+        return connect.book.hosts.filter { $0.groupID.map { !teams.contains($0) } ?? true }.map { .host($0) }
+            + connect.book.groups.filter { !teams.contains($0.id) }.map { .group($0) }
             + connect.book.keepShells.map { .keepShells(host: $0.key, choice: $0.value) }
             + trustedKeys.map { .hostKey($0, trust: trust[$0]) }
             + snippets.book.snippets.map { .snippet($0) }
@@ -152,7 +231,47 @@ final class AppSync: SyncSource {
             + connect.book.clouds.map { .cloud($0) }
     }
 
-    func receive(changed: [SyncedItem], removed: [SyncedItem]) {
+    func receive(changed: [SyncedItem], removed: [SyncedItem], in zone: SyncZone) {
+        if let group = zone.teamGroup {
+            receiveTeam(group, owner: Self.owner(of: zone), changed: changed, removed: removed)
+        } else if zone == .personal {
+            receive(changed: changed, removed: removed)
+        }
+    }
+
+    func zoneGone(_ zone: SyncZone) {
+        guard let group = zone.teamGroup else { return }
+        connect.teamGone(group, owner: Self.owner(of: zone))
+    }
+
+    func shareChanged(_ share: TeamShare, in zone: SyncZone) {
+        guard let group = zone.teamGroup else { return }
+        connect.teamShared(group, owner: Self.owner(of: zone), share: share)
+    }
+
+    /// A team's zone holds its group and hosts only; anything else there is not taken.
+    private func receiveTeam(_ group: UUID, owner: String, changed: [SyncedItem], removed: [SyncedItem]) {
+        var hosts: [SavedHost] = [], groups: [HostGroup] = [], removedHosts: [UUID] = [], removedGroups: [UUID] = []
+        for item in changed {
+            switch item {
+            case .host(let host): hosts.append(host)
+            case .group(let changed): groups.append(changed)
+            default: break
+            }
+        }
+        for item in removed {
+            switch item {
+            case .host(let host): removedHosts.append(host.id)
+            case .group(let gone): removedGroups.append(gone.id)
+            default: break
+            }
+        }
+        connect.receiveTeam(group, owner: owner, hosts: hosts, removing: removedHosts, groups: groups,
+                            removingGroups: removedGroups)
+    }
+
+    /// Changes in the user's own zone.
+    private func receive(changed: [SyncedItem], removed: [SyncedItem]) {
         var hosts: [SavedHost] = []
         var removedHosts: [UUID] = []
         var groups: [HostGroup] = []

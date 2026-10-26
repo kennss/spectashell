@@ -224,7 +224,8 @@ struct PhoneHostsView: View {
                         GroupTile(colour: group.colour, size: 36, provider: connect.book.cloud(ofGroup: group.id)?.provider)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(group.name).font(.system(size: 16, weight: .medium)).lineLimit(1)
-                            Text(group.note(count: connect.book.hosts(in: group.id).count))
+                            Text(group.note(count: connect.book.hosts(in: group.id).count,
+                                            shared: connect.book.teams[group.id] != nil))
                                 .font(.system(size: 12.5)).foregroundStyle(SD.sub).lineLimit(1)
                         }
                     }
@@ -293,8 +294,11 @@ struct PhoneHostsView: View {
         .listRowBackground(SD.card)
         .accessibilityIdentifier("host.\(host.title)")
         .swipeActions(edge: .trailing) {
-            Button("Remove", role: .destructive) { removing = host }
-            Button("Edit") { editing = HostEditorItem(host: host, isNew: false) }.tint(SD.sub)
+            // A team's host shared to view only is not changed here (DESIGN.md §6.9).
+            if connect.book.canEdit(host) {
+                Button("Remove", role: .destructive) { removing = host }
+                Button("Edit") { editing = HostEditorItem(host: host, isNew: false) }.tint(SD.sub)
+            }
         }
         .contextMenu {
             Button("New Shell", systemImage: "terminal") { actions.connect(destination) }
@@ -305,9 +309,11 @@ struct PhoneHostsView: View {
             }
             Divider()
             Button("Edit…", systemImage: "pencil") { editing = HostEditorItem(host: host, isNew: false) }
+                .disabled(!connect.book.canEdit(host))
             Button("Copy SSH Command", systemImage: "doc.on.doc") { Clipboard.copy(HostsView.sshCommand(destination)) }
             Divider()
             Button("Remove", systemImage: "trash", role: .destructive) { removing = host }
+                .disabled(!connect.book.canEdit(host))
         }
     }
 
@@ -363,11 +369,25 @@ private struct PhoneGroupView<Row: View>: View {
             .refreshable {
                 if let cloud { await connect.clouds.list(cloud.id) }
             }
+            .safeAreaInset(edge: .top) {
+                if let line = teamLine(connect.book.teams[group.id]) {
+                    Label(line, systemImage: "person.2.fill").font(.system(size: 13)).foregroundStyle(SD.sub)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 6)
+                }
+            }
             .toolbar {
                 if let cloud {
                     Button("Edit") { editCloud(cloud) }
                 } else {
-                    Button("Edit") { edit(GroupEditorItem(group: group, isNew: false)) }
+                    Menu {
+                        TeamActions(group: group, connect: connect)
+                        if connect.book.canEdit(group: group.id) {
+                            Button("Edit Group…", systemImage: "pencil") { edit(GroupEditorItem(group: group, isNew: false)) }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityIdentifier("group.menu")
                 }
             }
         } else {
@@ -379,10 +399,10 @@ private struct PhoneGroupView<Row: View>: View {
 
 private extension HostGroup {
     /// "3 hosts", or "3 · via bastion" for a group reached through a jump host (as the iPad's group card says).
-    func note(count: Int) -> String {
+    func note(count: Int, shared: Bool = false) -> String {
         let hosts = count == 1 ? "1 host" : "\(count) hosts"
         let trimmed = jump.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? hosts : "\(count) · via \(trimmed)"
+        return (trimmed.isEmpty ? hosts : "\(count) · via \(trimmed)") + (shared ? " · shared" : "")
     }
 }
 

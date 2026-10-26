@@ -133,6 +133,7 @@ final class AppModel: WindowServices {
         }
         AppDelegate.onPush = { [unowned self] userInfo in sync.receivedPush(userInfo) }
         AppDelegate.onScenesDiscarded = { [unowned self] scenes in scenesClosed(scenes) }
+        AppDelegate.onShareAccepted = { [unowned self] metadata in sync.accept(metadata) }
         // After the sync is made: the core's first list of trusted keys goes to it.
         session.start()
         connect.shareListingKeys(session)

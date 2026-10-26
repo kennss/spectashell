@@ -5,11 +5,13 @@
 //               name on every device; what is sent; a
 //               record from another device taken, or this device's later change kept; deletions both ways; a read of
 //               the whole zone catching up on a missed change and a deletion while leaving alone what changed during
-//               it; and the ledger surviving its file, private to the user.
+//               it; and the ledger surviving its file, private to the user. Teams' zones (SyncZone, DESIGN.md §6.9):
+//               named after their group and their owner, a record of one under the same name as in the user's own,
+//               and a team's ledger kept in a file of its own that names its zone, found again at the next start.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Records "from the server" carry a change tag, which only CloudKit's server sets: `serverRecord` writes one into a
 //  record's system fields as CKRecord archives them (under "ETag", read back as recordChangeTag).
@@ -83,7 +85,7 @@ struct SyncTests {
         for item in items {
             let record = serverRecord(item, tag: "t1")
             #expect(SyncedItem(record) == item)
-            #expect(record.recordID.zoneID == SyncedItem.zoneID && record.recordID.recordName == item.name)
+            #expect(record.recordID.zoneID == SyncZone.personal.zoneID && record.recordID.recordName == item.name)
             #expect(item.name.utf8.count <= 255 && item.name.allSatisfy(\.isASCII))
         }
         // An empty list is no field, which CloudKit could not make from it; read back, it is empty.
@@ -99,9 +101,9 @@ struct SyncTests {
                                                                trust: nil).name)
         // A kind this build does not know, or a record under another item's name, is not taken.
         #expect(SyncedItem(CKRecord(recordType: "Trigger", recordID: CKRecord.ID(recordName: "trigger-1",
-                                                                                 zoneID: SyncedItem.zoneID))) == nil)
+                                                                                 zoneID: SyncZone.personal.zoneID))) == nil)
         let misnamed = items[1].record(on: CKRecord(recordType: "KeepShells",
-                                                     recordID: CKRecord.ID(recordName: "keep-x", zoneID: SyncedItem.zoneID)))
+                                                     recordID: CKRecord.ID(recordName: "keep-x", zoneID: SyncZone.personal.zoneID)))
         #expect(SyncedItem(misnamed) == nil)
     }
 
@@ -213,6 +215,41 @@ struct SyncTests {
         let again = ledger.catchUp([serverRecord(.host(full), tag: "1")], before: ledger.changeTags,
                                    current: { _ in .host(full) })
         #expect(again.incoming.isEmpty)
+    }
+
+    @Test func aTeamsZoneIsNamedAfterItsGroupAndOwner() {
+        let group = UUID()
+        let mine = SyncZone.team(group)
+        #expect(mine.name == "team-" + group.uuidString && mine.owner == CKCurrentUserDefaultName)
+        #expect(!mine.isShared && mine.teamGroup == group && mine.isSynced)
+        let theirs = SyncZone(CKRecordZone.ID(zoneName: mine.name, ownerName: "_0a1b2c"))
+        #expect(theirs.isShared && theirs.teamGroup == group && theirs != mine)
+        #expect(SyncZone.personal.isSynced && SyncZone.personal.teamGroup == nil && !SyncZone.personal.isShared)
+        #expect(!SyncZone(name: "com.apple.coredata.cloudkit.zone").isSynced)
+        // A host's record in a team's zone has the name it has in the user's own.
+        let item = SyncedItem.host(host("gpu"))
+        let record = item.record(on: nil, in: theirs)
+        #expect(record.recordID.zoneID == theirs.zoneID && record.recordID.recordName == item.name)
+        #expect(SyncedItem(record) == item)
+    }
+
+    @MainActor @Test func aTeamsLedgerIsFoundAgainAtTheNextStart() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let zone = SyncZone.team(UUID(), owner: "_0a1b2c")
+        var ledger = SyncLedger(zone: zone)
+        let item = SyncedItem.host(host("gpu"))
+        ledger.saved(serverRecord(item, tag: "3"), item: item)
+        let url = CloudSync.ledgerURL(of: zone, in: folder)
+        #expect(url.lastPathComponent.hasPrefix(CloudSync.zoneFilePrefix))
+        #expect(url == CloudSync.ledgerURL(of: zone, in: folder), "the same file every time")
+        try SyncLedgerStore(url: url).save(ledger)
+        // A ledger that names no zone, or the user's own, is not a team's.
+        try SyncLedgerStore(url: folder.appendingPathComponent(CloudSync.zoneFilePrefix + "stray.plist")).save(SyncLedger())
+        let sync = CloudSync(containerID: "iCloud.test", ledgerURL: folder.appendingPathComponent("sync.plist"))
+        #expect(sync.knownZones == [.personal, zone])
+        #expect(SyncLedgerStore(url: url).load().zone == zone)
     }
 
     @Test func theLedgerSurvivesItsFile() throws {

@@ -1,13 +1,16 @@
 //
 //  @file        CloudSync.swift
-//  @description Syncs what the app holds (SyncSource: hosts, choices, trusted host keys) with the user's other devices
-//               through CloudKit's private database, on CKSyncEngine (Docs/DESIGN.md §6.7): sends what differs from the
-//               ledger, takes what other devices sent, settles what the server answers, and reads the whole zone at
-//               launch to catch up on what the engine would not fetch.
+//  @description Syncs what the app holds (SyncSource: hosts, choices, trusted host keys…) with the user's other devices
+//               through CloudKit's private database, and the groups shared with a team through the zone of each team
+//               — in its owner's private database, in the shared database of the people it is shared with — on one
+//               CKSyncEngine per database (Docs/DESIGN.md §6.7, §6.9): sends what differs from each zone's ledger,
+//               takes what others sent, settles what the server answers, and reads every zone at launch to catch up on
+//               what the engines would not fetch. And sharing a team's zone: making its share, accepting one, leaving
+//               one, and ending one.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-26
 //
 //  Lessons from SpectaBooks and SpectaKool (their ReadingSyncEngine and SchoolSync, 2026-09 and 2026-10), kept here:
 //    - Every fetch and send runs in a detached task. A `Task { }` started while a delegate event is handled is, to
@@ -22,30 +25,52 @@
 //      are best effort.
 //    - `fetchChanges()` does nothing unless a push told the engine its database moved (SpectaKool, 2026-10-08: "no zone
 //      IDs needing to be fetched, not fetching changes", also when asked for the zone): a Mac that was closed while the
-//      iPad sent never fetched on four launches. So at launch, at Sync Now, and when the app comes forward after
-//      `catchUpInterval`, the whole zone is read and weighed against the ledger (`catchUp`) — a few dozen small records.
+//      iPad sent never fetched on four launches. So at launch, at Sync Now, when the app comes forward after
+//      `catchUpInterval`, and after a share is accepted, every zone is read whole and weighed against its ledger
+//      (`catchUp`) — a few dozen small records each.
 //    - Not being signed in to iCloud is the account's state, shown as such, not an error.
+//
+//  Teams (DESIGN.md §6.9). A zone is synced when the source names it (`syncedZones`) or its database holds it: the
+//  user's own, the teams this user owns (private database) and the teams shared with them (shared database). Each zone
+//  has its ledger, in a file of its own; the user's own keeps its file (sync.plist), with the private engine's state,
+//  and the shared engine's state has a file of its own. A team's zone that is gone from its database — its owner ended
+//  it, or this user left or was removed — is told to the source (`zoneGone`), which lets go of the team's group and
+//  hosts; a zone is only taken for gone once its ledger knew records in it, so a team just shared, whose zone is not
+//  saved yet, is not. Who a team's zone is shared with is read from its share (`shareChanged`). A team's zone is ended
+//  only when the app asks (`endTeam`), never because the source stopped naming it: a source that lost track of a team
+//  must not delete it for everyone.
+//
+//  A change a viewer is not allowed to make (CKError.permissionFailure) is put back as the server has it (`revert`):
+//  sent again, it would fail for ever.
 //
 //  `CKContainer(identifier:)` raises when the container is not in the app's entitlements, so the app starts this only
 //  in a build signed with it.
 //
 //  Key declared values:
 //    sendDelay        quiet after the last change before sending (1 s): a host edited field by field goes as one.
-//    catchUpInterval  how long after the last read of the whole zone coming forward reads it again (5 min).
+//    catchUpInterval  how long after the last read of every zone coming forward reads them again (5 min).
 //    batchRecords     records in one request (CloudKit takes 400).
 //
 
 import CloudKit
+import CryptoKit
 import Foundation
+import Hosts
 import os
 
 /// What syncs, as the app holds it.
 @MainActor
 public protocol SyncSource: AnyObject {
-    /// Everything this device holds that syncs, now.
-    var syncedItems: [SyncedItem] { get }
-    /// Another device's changes: items added or changed there, and items removed there.
-    func receive(changed: [SyncedItem], removed: [SyncedItem])
+    /// The zones this device holds items in: the user's own, and the teams' (DESIGN.md §6.9).
+    var syncedZones: [SyncZone] { get }
+    /// Everything this device holds in `zone` that syncs, now.
+    func syncedItems(in zone: SyncZone) -> [SyncedItem]
+    /// Changes made elsewhere in `zone`: items added or changed, and items removed.
+    func receive(changed: [SyncedItem], removed: [SyncedItem], in zone: SyncZone)
+    /// A team's zone is gone: its owner ended it, or this user left it or was removed from it.
+    func zoneGone(_ zone: SyncZone)
+    /// Who a team's zone is shared with, and what this user may do in it.
+    func shareChanged(_ share: TeamShare, in zone: SyncZone)
 }
 
 @MainActor @Observable
@@ -61,6 +86,13 @@ public final class CloudSync {
         case problem(String)
     }
 
+    /// A database, and its engine.
+    enum Scope: CaseIterable, Sendable {
+        case `private`, shared
+
+        init(_ zone: SyncZone) { self = zone.isShared ? .shared : .private }
+    }
+
     public private(set) var phase: Phase = .off
     /// The last exchange with iCloud that had no failure in it.
     public private(set) var lastSynced: Date?
@@ -68,16 +100,25 @@ public final class CloudSync {
     static let sendDelay: Duration = .seconds(1)
     static let catchUpInterval: TimeInterval = 5 * 60
     static let batchRecords = 300
+    /// The prefix of a team's ledger's file.
+    nonisolated static let zoneFilePrefix = "sync-zone-"
 
     public let containerID: String
-    @ObservationIgnored private let store: SyncLedgerStore
-    @ObservationIgnored private var ledger: SyncLedger
+    @ObservationIgnored private let folder: URL
+    @ObservationIgnored private let personalStore: SyncLedgerStore
+    /// Each zone's ledger, and where it is kept.
+    @ObservationIgnored private var ledgers: [SyncZone: SyncLedger] = [:]
+    @ObservationIgnored private var stores: [SyncZone: SyncLedgerStore] = [:]
+    /// The shared engine's state, in a file of its own (the private engine's is in the user's own ledger).
+    @ObservationIgnored private let sharedStateURL: URL
     @ObservationIgnored private weak var source: SyncSource?
     @ObservationIgnored private var container: CKContainer?
-    @ObservationIgnored private var engine: CKSyncEngine?
-    @ObservationIgnored private var delegate: Delegate?
-    /// Items in the batch under way, by record name, until the server answers.
-    @ObservationIgnored private var inFlight: [String: SyncedItem] = [:]
+    @ObservationIgnored private var engines: [Scope: CKSyncEngine] = [:]
+    @ObservationIgnored private var delegates: [Scope: Delegate] = [:]
+    /// The zones this run asked its database to save (the user's own and the teams' it owns).
+    @ObservationIgnored private var zonesSaved: Set<SyncZone> = []
+    /// Items in the batch under way, by record, until the server answers.
+    @ObservationIgnored private var inFlight: [CKRecord.ID: SyncedItem] = [:]
     /// The wait before the next send — cancelled by every change; never a send itself.
     @ObservationIgnored private var sendTask: Task<Void, Never>?
     @ObservationIgnored private var sending = false
@@ -89,32 +130,49 @@ public final class CloudSync {
 
     private static let log = Logger(subsystem: "ai.calidalab.sdterm", category: "sync")
 
+    /// - Parameters:
+    ///   - ledgerURL: the user's own zone's ledger; the teams' ledgers and the shared engine's state are kept beside it.
     public init(containerID: String, ledgerURL: URL) {
         self.containerID = containerID
-        store = SyncLedgerStore(url: ledgerURL)
-        ledger = store.load()
+        folder = ledgerURL.deletingLastPathComponent()
+        personalStore = SyncLedgerStore(url: ledgerURL)
+        sharedStateURL = folder.appendingPathComponent("sync-shared.plist")
+        ledgers[.personal] = personalStore.load()
+        stores[.personal] = personalStore
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for url in files where url.lastPathComponent.hasPrefix(Self.zoneFilePrefix) {
+            let store = SyncLedgerStore(url: url)
+            let ledger = store.load()
+            guard let zone = ledger.zone, zone.teamGroup != nil else { continue }
+            ledgers[zone] = ledger
+            stores[zone] = store
+        }
     }
+
+    /// The zones this device keeps a ledger of: the teams' among them are those it synced.
+    var knownZones: Set<SyncZone> { Set(ledgers.keys) }
 
     // MARK: - Running
 
     /// Starts syncing `source`. Safe to call more than once.
     public func start(_ source: SyncSource) {
         self.source = source
-        guard engine == nil else { return }
+        guard engines.isEmpty else { return }
         phase = .working
         detached { await $0.connect() }
     }
 
-    /// Stops syncing; what was synced stays on the device, and the ledger remembers it for the next start.
+    /// Stops syncing; what was synced stays on the device, and the ledgers remember it for the next start.
     public func stop() {
         sendTask?.cancel()
         sendTask = nil
         sending = false
         sendAgain = false
-        engine = nil
-        delegate = nil
+        engines = [:]
+        delegates = [:]
         container = nil
         inFlight = [:]
+        zonesSaved = []
         phase = .off
     }
 
@@ -126,25 +184,27 @@ public final class CloudSync {
         } catch {
             Self.log.error("account status: \(Self.describe(error), privacy: .public)")
         }
-        let delegate = Delegate(owner: self)
-        self.delegate = delegate
-        var state: CKSyncEngine.State.Serialization?
-        if let data = ledger.engineState {
-            state = try? PropertyListDecoder().decode(CKSyncEngine.State.Serialization.self, from: data)
+        for scope in Scope.allCases {
+            let delegate = Delegate(owner: self, scope: scope)
+            delegates[scope] = delegate
+            var state: CKSyncEngine.State.Serialization?
+            if let data = engineState(scope) {
+                state = try? PropertyListDecoder().decode(CKSyncEngine.State.Serialization.self, from: data)
+            }
+            let database = scope == .private ? container.privateCloudDatabase : container.sharedCloudDatabase
+            var configuration = CKSyncEngine.Configuration(database: database, stateSerialization: state,
+                                                           delegate: delegate)
+            configuration.automaticallySync = true
+            engines[scope] = CKSyncEngine(configuration)
         }
-        var configuration = CKSyncEngine.Configuration(database: container.privateCloudDatabase,
-                                                       stateSerialization: state, delegate: delegate)
-        configuration.automaticallySync = true
-        let engine = CKSyncEngine(configuration)
-        self.engine = engine
-        engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: SyncedItem.zoneID))])
+        saveZone(.personal)
         await catchUp()
         await send()
     }
 
     /// Something this device holds changed: it is sent once changes stop for `sendDelay`.
     public func localChanged() {
-        guard engine != nil else { return }
+        guard !engines.isEmpty else { return }
         if sending {
             sendAgain = true
             return
@@ -157,9 +217,9 @@ public final class CloudSync {
         }
     }
 
-    /// The app came forward: ask iCloud, and read the whole zone if that was not done for a while.
+    /// The app came forward: ask iCloud, and read every zone if that was not done for a while.
     public func cameForward() {
-        guard engine != nil else { return }
+        guard !engines.isEmpty else { return }
         detached { sync in
             if Date.now.timeIntervalSince(sync.lastCatchUp ?? .distantPast) > Self.catchUpInterval {
                 await sync.catchUp()
@@ -169,17 +229,17 @@ public final class CloudSync {
         }
     }
 
-    /// Sync Now: read the whole zone, then send.
+    /// Sync Now: read every zone, then send.
     public func syncNow() {
-        guard engine != nil else { return }
+        guard !engines.isEmpty else { return }
         detached { sync in
             await sync.catchUp()
             await sync.send()
         }
     }
 
-    /// A remote notification arrived: true when it is CloudKit saying this container's database moved, which is then
-    /// fetched.
+    /// A remote notification arrived: true when it is CloudKit saying a database of this container moved, which is
+    /// then fetched.
     @discardableResult
     public func receivedPush(_ userInfo: [AnyHashable: Any]) -> Bool {
         guard CKNotification(fromRemoteNotificationDictionary: userInfo)?.containerIdentifier == containerID else {
@@ -199,16 +259,17 @@ public final class CloudSync {
     }
 
     private func fetch() async {
-        guard let engine else { return }
-        do {
-            try await engine.fetchChanges()
-        } catch {
-            failed("fetch", error)
+        for (scope, engine) in engines {
+            do {
+                try await engine.fetchChanges()
+            } catch {
+                failed("fetch (\(scope))", error)
+            }
         }
     }
 
     private func send() async {
-        guard let engine, let source else { return }
+        guard !engines.isEmpty, let source else { return }
         if sending {
             sendAgain = true
             return
@@ -221,39 +282,144 @@ public final class CloudSync {
                 localChanged()
             }
         }
-        let (saves, deletes) = ledger.outgoing(source.syncedItems)
-        let pending = Set(engine.state.pendingRecordZoneChanges.map(Self.key))
-        var changes: [CKSyncEngine.PendingRecordZoneChange] = []
-        for name in saves where !pending.contains("s" + name) { changes.append(.saveRecord(Self.recordID(name))) }
-        for name in deletes where !pending.contains("d" + name) { changes.append(.deleteRecord(Self.recordID(name))) }
-        if !changes.isEmpty { engine.state.add(pendingRecordZoneChanges: changes) }
-        guard !engine.state.pendingRecordZoneChanges.isEmpty || !engine.state.pendingDatabaseChanges.isEmpty else {
-            if phase == .working { phase = .upToDate }
-            return
-        }
-        do {
-            try await engine.sendChanges()
-        } catch {
-            if (error as? CKError)?.code == .partialFailure && !Self.isSignedOut(error) {
-                exchangeFailed = true   // each record's failure was settled on its own
-            } else {
-                failed("send", error)
+        for zone in source.syncedZones where zone.isSynced {
+            guard let engine = engines[Scope(zone)] else { continue }
+            if !zone.isShared { saveZone(zone) }
+            let (saves, deletes) = ledger(zone).outgoing(source.syncedItems(in: zone))
+            let pending = Set(engine.state.pendingRecordZoneChanges.map(Self.key))
+            var changes: [CKSyncEngine.PendingRecordZoneChange] = []
+            for name in saves {
+                let id = CKRecord.ID(recordName: name, zoneID: zone.zoneID)
+                if !pending.contains(Self.key(.saveRecord(id))) { changes.append(.saveRecord(id)) }
             }
+            for name in deletes {
+                let id = CKRecord.ID(recordName: name, zoneID: zone.zoneID)
+                if !pending.contains(Self.key(.deleteRecord(id))) { changes.append(.deleteRecord(id)) }
+            }
+            if !changes.isEmpty { engine.state.add(pendingRecordZoneChanges: changes) }
+        }
+        var idle = true
+        for (scope, engine) in engines {
+            guard !engine.state.pendingRecordZoneChanges.isEmpty || !engine.state.pendingDatabaseChanges.isEmpty
+            else { continue }
+            idle = false
+            do {
+                try await engine.sendChanges()
+            } catch {
+                if (error as? CKError)?.code == .partialFailure && !Self.isSignedOut(error) {
+                    exchangeFailed = true   // each record's failure was settled on its own
+                } else {
+                    failed("send (\(scope))", error)
+                }
+            }
+        }
+        if idle && phase == .working { phase = .upToDate }
+    }
+
+    /// Asks the private database to make `zone` once this run, before its records are sent; saving a zone that is
+    /// there already changes nothing.
+    private func saveZone(_ zone: SyncZone) {
+        guard !zone.isShared, let engine = engines[.private], zonesSaved.insert(zone).inserted else { return }
+        engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: zone.zoneID))])
+    }
+
+    // MARK: - Ledgers
+
+    /// `zone`'s ledger, a new one when this device kept none.
+    private func ledger(_ zone: SyncZone) -> SyncLedger {
+        if let ledger = ledgers[zone] { return ledger }
+        let ledger = SyncLedger(zone: zone)
+        ledgers[zone] = ledger
+        stores[zone] = SyncLedgerStore(url: Self.ledgerURL(of: zone, in: folder))
+        return ledger
+    }
+
+    /// Changes `zone`'s ledger.
+    private func update(_ zone: SyncZone, _ change: (inout SyncLedger) -> Void) {
+        var ledger = ledger(zone)
+        change(&ledger)
+        ledgers[zone] = ledger
+    }
+
+    /// Where a team's ledger is kept: a file named by a digest of its zone, which names it inside (SyncLedger.zone).
+    nonisolated static func ledgerURL(of zone: SyncZone, in folder: URL) -> URL {
+        let digest = SHA256.hash(data: Data((zone.owner + "/" + zone.name).utf8))
+            .prefix(12).map { String(format: "%02x", $0) }.joined()
+        return folder.appendingPathComponent(zoneFilePrefix + digest + ".plist")
+    }
+
+    /// Forgets a team's zone: its ledger and its file, and what was waiting to be sent to it.
+    private func forget(_ zone: SyncZone) {
+        guard zone != .personal else { return }
+        ledgers[zone] = nil
+        if let store = stores.removeValue(forKey: zone) { try? FileManager.default.removeItem(at: store.url) }
+        zonesSaved.remove(zone)
+        if let engine = engines[Scope(zone)] {
+            let waiting = engine.state.pendingRecordZoneChanges.filter { Self.zone(of: $0) == zone }
+            if !waiting.isEmpty { engine.state.remove(pendingRecordZoneChanges: waiting) }
         }
     }
 
-    /// Reads the whole zone and takes what the ledger missed (header).
+    /// A team's zone is gone from its database: forgotten, and the source told.
+    private func gone(_ zone: SyncZone) {
+        guard zone != .personal, ledgers[zone] != nil else { return }
+        Self.log.notice("the team's zone \(zone.description, privacy: .public) is gone")
+        forget(zone)
+        source?.zoneGone(zone)
+    }
+
+    private func engineState(_ scope: Scope) -> Data? {
+        switch scope {
+        case .private: ledgers[.personal]?.engineState
+        case .shared: try? Data(contentsOf: sharedStateURL)
+        }
+    }
+
+    // MARK: - Catching up
+
+    /// Reads every zone whole and takes what the ledgers missed (header).
     private func catchUp() async {
-        guard let container, let source, !catchingUp else { return }
+        guard let container, source != nil, !catchingUp else { return }
         catchingUp = true
         defer { catchingUp = false }
-        let before = ledger.changeTags
+        var finished = true
+        for scope in Scope.allCases {
+            let database = scope == .private ? container.privateCloudDatabase : container.sharedCloudDatabase
+            let zones: [SyncZone]
+            do {
+                zones = try await database.allRecordZones().map { SyncZone($0.zoneID) }.filter(\.isSynced)
+            } catch {
+                failed("listing the zones (\(scope))", error)
+                finished = false
+                continue
+            }
+            if scope == .private && !zones.contains(.personal) && !(ledgers[.personal]?.entries.isEmpty ?? true) {
+                // iCloud has nothing (its copy was deleted): this device's items all go.
+                Self.log.notice("the zone is gone; sending everything again")
+                update(.personal) { $0.startOver() }
+                persist(.personal)
+            }
+            // A team's zone this device synced and its database no longer holds is gone.
+            for zone in ledgers.keys where zone != .personal && Scope(zone) == scope && !zones.contains(zone)
+                && !(ledgers[zone]?.entries.isEmpty ?? true) {
+                gone(zone)
+            }
+            for zone in zones {
+                if !(await catchUp(zone, in: database)) { finished = false }
+            }
+        }
+        if finished { lastCatchUp = .now }
+    }
+
+    /// Reads one zone whole; false when the read failed.
+    private func catchUp(_ zone: SyncZone, in database: CKDatabase) async -> Bool {
+        guard let source else { return false }
+        let before = ledger(zone).changeTags
         var records: [CKRecord] = []
         var token: CKServerChangeToken?
         do {
             while true {
-                let changes = try await container.privateCloudDatabase.recordZoneChanges(
-                    inZoneWith: SyncedItem.zoneID, since: token)
+                let changes = try await database.recordZoneChanges(inZoneWith: zone.zoneID, since: token)
                 for (_, result) in changes.modificationResultsByID {
                     if case .success(let modification) = result { records.append(modification.record) }
                 }
@@ -261,33 +427,133 @@ public final class CloudSync {
                 if !changes.moreComing { break }
             }
         } catch let error as CKError where error.code == .zoneNotFound || error.code == .userDeletedZone {
-            // iCloud has nothing (a first launch, or its copy was deleted): this device's items all go.
-            if !ledger.entries.isEmpty {
-                Self.log.notice("the zone is gone; sending everything again")
-                ledger.startOver()
-                persist()
+            if zone == .personal {
+                update(.personal) { $0.startOver() }
+                persist(.personal)
+            } else {
+                gone(zone)
             }
-            lastCatchUp = .now
-            return
+            return true
         } catch {
-            failed("catch up", error)
-            return
+            failed("catch up \(zone.description)", error)
+            return false
         }
-        lastCatchUp = .now
-        let current = Dictionary(source.syncedItems.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        let shares = records.compactMap { $0 as? CKShare }
+        records.removeAll { $0 is CKShare }
+        if zone != .personal {
+            if let share = shares.first {
+                told(share, in: zone)
+            } else if let share = try? await database.record(for: Self.shareID(zone)) as? CKShare {
+                told(share, in: zone)
+            }
+        }
+        let current = Dictionary(source.syncedItems(in: zone).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        var ledger = ledger(zone)
         let (incoming, deletions) = ledger.catchUp(records, before: before, current: { current[$0] })
-        apply(incoming, deletions)
+        ledgers[zone] = ledger
+        apply(incoming, deletions, in: zone)
         if !incoming.isEmpty || !deletions.isEmpty {
-            Self.log.notice("caught up: \(incoming.count) changed, \(deletions.count) deleted")
+            Self.log.notice("caught up \(zone.description, privacy: .public): \(incoming.count) changed, \(deletions.count) deleted")
         }
+        return true
     }
 
-    // MARK: - The engine's questions
+    // MARK: - Teams
+
+    /// Tells the source a team's share, and logs who is in it by role and state — never their names or addresses.
+    private func told(_ share: CKShare, in zone: SyncZone) {
+        let people = share.participants.map { participant in
+            let role = participant.role == .owner ? "owner" : participant.permission == .readWrite ? "editor" : "viewer"
+            let state = switch participant.acceptanceStatus {
+            case .accepted: "accepted"
+            case .pending: "pending"
+            case .removed: "removed"
+            default: "unknown"
+            }
+            let named = participant.userIdentity.nameComponents == nil ? "unnamed" : "named"
+            let found = participant.userIdentity.lookupInfo == nil ? "no contact" : "contact"
+            return "\(role) \(state) \(named) \(found)\(participant == share.currentUserParticipant ? " (this user)" : "")"
+        }
+        let open = share.publicPermission == .none ? "invited only" : "anyone with the link"
+        Self.log.notice("the share of \(zone.description, privacy: .public), \(open, privacy: .public): \(people.joined(separator: "; "), privacy: .public)")
+        source?.shareChanged(TeamShare(share), in: zone)
+    }
+
+    /// The id of a team's zone's share (a zone-wide share has this name).
+    nonisolated static func shareID(_ zone: SyncZone) -> CKRecord.ID {
+        CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zone.zoneID)
+    }
+
+    /// The container, for the system's sharing views (CKShareTransferRepresentation); nil until started.
+    public var cloudContainer: CKContainer? { container }
+
+    /// The share of a team's zone this user owns, made when there is none yet — titled `title`, for the people invited
+    /// only (DESIGN.md §6.9) — its zone saved first.
+    public func share(_ zone: SyncZone, title: String) async throws -> CKShare {
+        guard let container, !zone.isShared, zone.teamGroup != nil else { throw CKError(.badContainer) }
+        let database = container.privateCloudDatabase
+        _ = try await database.modifyRecordZones(saving: [CKRecordZone(zoneID: zone.zoneID)], deleting: [])
+        zonesSaved.insert(zone)
+        if let existing = try? await database.record(for: Self.shareID(zone)) as? CKShare { return existing }
+        let share = CKShare(recordZoneID: zone.zoneID)
+        share[CKShare.SystemFieldKey.title] = title
+        share.publicPermission = .none
+        let (saved, _) = try await database.modifyRecords(saving: [share], deleting: [])
+        guard case .success(let record) = saved[share.recordID], let made = record as? CKShare else {
+            throw CKError(.internalError)
+        }
+        localChanged()   // the team's items, now that their zone is there
+        return made
+    }
+
+    /// The share of a team's zone this user owns, as iCloud has it now; nil when it has none (or cannot be read).
+    public func existingShare(_ zone: SyncZone) async -> CKShare? {
+        guard let container, !zone.isShared else { return nil }
+        return try? await container.privateCloudDatabase.record(for: Self.shareID(zone)) as? CKShare
+    }
+
+    /// Takes an invitation the user accepted: the team's zone comes into the shared database, and is read at once —
+    /// or with the first read, when the invitation opened the app before syncing started.
+    public func accept(_ metadata: CKShare.Metadata) async throws {
+        _ = try await (container ?? CKContainer(identifier: containerID)).accept(metadata)
+        await catchUp()
+    }
+
+    /// Leaves a team another user shares: its share is deleted from this user's shared database, which takes the zone
+    /// away; the source is told it is gone.
+    public func leave(_ zone: SyncZone) async throws {
+        guard let container, zone.isShared else { throw CKError(.badContainer) }
+        do {
+            _ = try await container.sharedCloudDatabase.deleteRecord(withID: Self.shareID(zone))
+        } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
+            // Gone already.
+        }
+        if ledgers[zone] != nil { gone(zone) } else { source?.zoneGone(zone) }
+    }
+
+    /// Ends a team this user owns: its zone is deleted, its share and records with it, for everyone. The app has moved
+    /// its group and hosts back to the user's own zone first, so nothing of them is lost here.
+    public func endTeam(_ zone: SyncZone) {
+        guard !zone.isShared, zone.teamGroup != nil, let engine = engines[.private] else { return }
+        forget(zone)
+        engine.state.add(pendingDatabaseChanges: [.deleteZone(zone.zoneID)])
+        localChanged()
+    }
+
+    // MARK: - The engines' questions
 
     fileprivate func nextBatch(_ context: CKSyncEngine.SendChangesContext,
                                engine: CKSyncEngine) async -> CKSyncEngine.RecordZoneChangeBatch? {
         guard let source else { return nil }
-        let current = Dictionary(source.syncedItems.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        var current: [SyncZone: [String: SyncedItem]] = [:]
+        func item(_ id: CKRecord.ID) -> SyncedItem? {
+            let zone = SyncZone(id.zoneID)
+            if current[zone] == nil {
+                current[zone] = Dictionary(source.syncedItems(in: zone).map { ($0.name, $0) },
+                                           uniquingKeysWith: { a, _ in a })
+            }
+            return current[zone]?[id.recordName]
+        }
         var batch: [CKSyncEngine.PendingRecordZoneChange] = []
         var records: [CKRecord.ID: CKRecord] = [:]
         for change in engine.state.pendingRecordZoneChanges where context.options.scope.contains(change) {
@@ -295,16 +561,18 @@ public final class CloudSync {
             switch change {
             case .saveRecord(let id):
                 // Built now, from what the device holds; nothing to send when it is gone or iCloud has it already.
-                guard let item = current[id.recordName], ledger.entries[id.recordName]?.item != item else {
+                let zone = SyncZone(id.zoneID)
+                let ledger = ledger(zone)
+                guard let item = item(id), ledger.entries[id.recordName]?.item != item else {
                     engine.state.remove(pendingRecordZoneChanges: [change])
                     continue
                 }
-                inFlight[id.recordName] = item
-                records[id] = item.record(on: ledger.base(id.recordName))
+                inFlight[id] = item
+                records[id] = item.record(on: ledger.base(id.recordName), in: zone)
                 batch.append(change)
             case .deleteRecord(let id):
                 // Added back since: it is saved instead.
-                guard current[id.recordName] == nil else {
+                guard item(id) == nil else {
                     engine.state.remove(pendingRecordZoneChanges: [change])
                     continue
                 }
@@ -318,52 +586,95 @@ public final class CloudSync {
         return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: batch) { provided[$0] }
     }
 
-    fileprivate func handle(_ event: CKSyncEngine.Event, engine: CKSyncEngine) {
+    fileprivate func handle(_ event: CKSyncEngine.Event, engine: CKSyncEngine, scope: Scope) {
         switch event {
         case .stateUpdate(let update):
             let encoder = PropertyListEncoder()
             encoder.outputFormat = .binary
-            ledger.engineState = try? encoder.encode(update.stateSerialization)
-            persist()
+            let state = try? encoder.encode(update.stateSerialization)
+            switch scope {
+            case .private:
+                self.update(.personal) { $0.engineState = state }
+                persist(.personal)
+            case .shared:
+                if let state {
+                    try? state.write(to: sharedStateURL, options: .atomic)
+                    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: sharedStateURL.path)
+                }
+            }
 
         case .accountChange(let change):
+            guard scope == .private else { break }   // told once, by each engine: handled once
             switch change.changeType {
             case .signIn, .switchAccounts:
                 Self.log.notice("iCloud account signed in or switched")
                 phase = .working
-                startOver(engine)
+                startOver()
             case .signOut:
                 Self.log.notice("signed out of iCloud")
                 phase = .noAccount
-                startOver(engine)
+                startOver()
             @unknown default:
                 break
             }
 
         case .fetchedDatabaseChanges(let changes):
-            for deletion in changes.deletions where deletion.zoneID == SyncedItem.zoneID {
-                // iCloud's copy was deleted (Settings › iCloud): this device still has everything, and sends it.
-                Self.log.notice("the zone was deleted; sending everything again")
-                startOver(engine)
+            for deletion in changes.deletions {
+                let zone = SyncZone(deletion.zoneID)
+                if zone == .personal {
+                    // iCloud's copy was deleted (Settings › iCloud): this device still has everything, and sends it.
+                    Self.log.notice("the zone was deleted; sending everything again")
+                    startOver(personalOnly: true)
+                } else if zone.isSynced {
+                    gone(zone)
+                }
             }
 
         case .fetchedRecordZoneChanges(let changes):
             guard let source else { return }
-            let current = Dictionary(source.syncedItems.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
-            let incoming = changes.modifications.map { ledger.receive($0.record, current: current[$0.record.recordID.recordName]) }
-            let deletions = changes.deletions.map {
-                ledger.receiveDeletion($0.recordID.recordName, current: current[$0.recordID.recordName])
+            var byZone: [SyncZone: (records: [CKRecord], deleted: [String])] = [:]
+            for modification in changes.modifications {
+                let record = modification.record
+                let zone = SyncZone(record.recordID.zoneID)
+                guard zone.isSynced else { continue }
+                if let share = record as? CKShare {
+                    if zone != .personal { told(share, in: zone) }
+                    continue
+                }
+                byZone[zone, default: ([], [])].records.append(record)
             }
-            apply(incoming, deletions)
+            for deletion in changes.deletions where deletion.recordType != "cloudkit.share" {
+                let zone = SyncZone(deletion.recordID.zoneID)
+                guard zone.isSynced else { continue }
+                byZone[zone, default: ([], [])].deleted.append(deletion.recordID.recordName)
+            }
+            for (zone, change) in byZone {
+                let current = Dictionary(source.syncedItems(in: zone).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+                var ledger = ledger(zone)
+                let incoming = change.records.map { ledger.receive($0, current: current[$0.recordID.recordName]) }
+                let deletions = change.deleted.map { ledger.receiveDeletion($0, current: current[$0]) }
+                ledgers[zone] = ledger
+                apply(incoming, deletions, in: zone)
+            }
 
         case .sentRecordZoneChanges(let sent):
             settle(sent, engine: engine)
 
         case .sentDatabaseChanges(let sent):
             for failure in sent.failedZoneSaves { failed("making the zone", failure.error) }
+            for (id, error) in sent.failedZoneDeletes where error.code != .zoneNotFound {
+                failed("deleting the zone \(id.zoneName)", error)
+            }
 
         case .didFetchRecordZoneChanges(let finished):
-            if let error = finished.error { failed("fetching the zone", error) }
+            if let error = finished.error {
+                let zone = SyncZone(finished.zoneID)
+                if let ck = error as? CKError, ck.code == .zoneNotFound || ck.code == .userDeletedZone, zone != .personal {
+                    gone(zone)
+                } else {
+                    failed("fetching \(zone.description)", error)
+                }
+            }
 
         case .willFetchChanges, .willSendChanges:
             exchangeFailed = false
@@ -372,7 +683,8 @@ public final class CloudSync {
         case .didFetchChanges, .didSendChanges:
             if !exchangeFailed && phase != .noAccount {
                 lastSynced = .now
-                phase = engine.state.pendingRecordZoneChanges.isEmpty ? .upToDate : .working
+                let waiting = engines.values.contains { !$0.state.pendingRecordZoneChanges.isEmpty }
+                phase = waiting ? .working : .upToDate
             }
 
         default:
@@ -380,8 +692,8 @@ public final class CloudSync {
         }
     }
 
-    /// Hands what other devices did to the source, and sends again what this device keeps.
-    private func apply(_ incoming: [SyncLedger.Incoming], _ deletions: [SyncLedger.Deletion]) {
+    /// Hands what was done elsewhere in `zone` to the source, and sends again what this device keeps.
+    private func apply(_ incoming: [SyncLedger.Incoming], _ deletions: [SyncLedger.Deletion], in zone: SyncZone) {
         var changed: [SyncedItem] = []
         var removed: [SyncedItem] = []
         var resend = false
@@ -399,75 +711,124 @@ public final class CloudSync {
             case .nothing: break
             }
         }
-        persist()
+        persist(zone)
         if !changed.isEmpty || !removed.isEmpty {
-            Self.log.notice("received \(changed.count) change(s), \(removed.count) removal(s)")
-            source?.receive(changed: changed, removed: removed)
+            Self.log.notice("received \(changed.count) change(s), \(removed.count) removal(s) in \(zone.description, privacy: .public)")
+            source?.receive(changed: changed, removed: removed, in: zone)
         }
         if resend { localChanged() }
     }
 
     /// What the server did with a batch.
     private func settle(_ sent: CKSyncEngine.Event.SentRecordZoneChanges, engine: CKSyncEngine) {
+        var touched: Set<SyncZone> = []
+        defer { for zone in touched where ledgers[zone] != nil { persist(zone) } }
         for record in sent.savedRecords {
-            let name = record.recordID.recordName
-            if let item = inFlight.removeValue(forKey: name) ?? SyncedItem(record) { ledger.saved(record, item: item) }
-        }
-        for id in sent.deletedRecordIDs { ledger.deleted(id.recordName) }
-        for (id, error) in sent.failedRecordDeletes {
-            if error.code == .unknownItem {
-                ledger.deleted(id.recordName)
-            } else {
-                failed("deleting \(id.recordName)", error)
+            let id = record.recordID
+            if let item = inFlight.removeValue(forKey: id) ?? SyncedItem(record) {
+                update(SyncZone(id.zoneID)) { $0.saved(record, item: item) }
+                touched.insert(SyncZone(id.zoneID))
             }
         }
-        var incoming: [SyncLedger.Incoming] = []
+        for id in sent.deletedRecordIDs {
+            update(SyncZone(id.zoneID)) { $0.deleted(id.recordName) }
+            touched.insert(SyncZone(id.zoneID))
+        }
+        var refused: [SyncZone: [String]] = [:]
+        for (id, error) in sent.failedRecordDeletes {
+            switch error.code {
+            case .unknownItem:
+                update(SyncZone(id.zoneID)) { $0.deleted(id.recordName) }
+                touched.insert(SyncZone(id.zoneID))
+            case .permissionFailure: refused[SyncZone(id.zoneID), default: []].append(id.recordName)
+            case .zoneNotFound, .userDeletedZone: if SyncZone(id.zoneID).isShared { gone(SyncZone(id.zoneID)) }
+            default: failed("deleting \(id.recordName)", error)
+            }
+        }
+        var incoming: [SyncZone: [SyncLedger.Incoming]] = [:]
         var again: [CKRecord.ID] = []
-        var zoneMissing = false
-        let current = source.map { Dictionary($0.syncedItems.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a }) } ?? [:]
+        var zonesMissing: Set<SyncZone> = []
         for failure in sent.failedRecordSaves {
             let id = failure.record.recordID
-            inFlight[id.recordName] = nil
+            let zone = SyncZone(id.zoneID)
+            inFlight[id] = nil
             switch failure.error.code {
             case .serverRecordChanged:
                 // Another device saved it since: the later change wins, here or there (SyncLedger).
                 if let server = failure.error.serverRecord {
-                    let result = ledger.receive(server, current: current[id.recordName])
-                    if result == .keepLocal { again.append(id) } else { incoming.append(result) }
+                    let current = source?.syncedItems(in: zone).first { $0.name == id.recordName }
+                    var result = SyncLedger.Incoming.nothing
+                    update(zone) { result = $0.receive(server, current: current) }
+                    if result == .keepLocal { again.append(id) } else { incoming[zone, default: []].append(result) }
                 }
             case .unknownItem:
-                ledger.forgetServerCopy(id.recordName)
+                update(zone) { $0.forgetServerCopy(id.recordName) }
+                touched.insert(zone)
                 again.append(id)
+            case .permissionFailure:
+                refused[zone, default: []].append(id.recordName)
             case .zoneNotFound, .userDeletedZone:
-                zoneMissing = true
-                exchangeFailed = true
+                if zone.isShared {
+                    gone(zone)
+                } else {
+                    zonesMissing.insert(zone)
+                    exchangeFailed = true
+                }
             default:
                 // CKSyncEngine retries what is transient by itself; what is left is tried at the next start.
                 failed("saving \(id.recordName)", failure.error)
             }
         }
-        if zoneMissing {
-            engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: SyncedItem.zoneID))])
-            again.append(contentsOf: sent.failedRecordSaves.map(\.record.recordID).filter { !again.contains($0) })
+        for zone in zonesMissing {
+            zonesSaved.remove(zone)
+            saveZone(zone)
+            again.append(contentsOf: sent.failedRecordSaves.map(\.record.recordID)
+                .filter { SyncZone($0.zoneID) == zone && !again.contains($0) })
         }
         if !again.isEmpty { engine.state.add(pendingRecordZoneChanges: again.map { .saveRecord($0) }) }
-        apply(incoming, [])
+        for (zone, results) in incoming { apply(results, [], in: zone) }
+        for (zone, names) in refused { revert(names, in: zone) }
     }
 
-    /// The account changed, or iCloud's copy is gone: everything is sent again.
-    private func startOver(_ engine: CKSyncEngine) {
-        ledger.startOver()
+    /// Puts back changes the server refused (a viewer's) as the server has them: a changed or deleted item comes back
+    /// as it was, a new one goes.
+    private func revert(_ names: [String], in zone: SyncZone) {
+        guard let source else { return }
+        Self.log.notice("\(names.count) change(s) in \(zone.description, privacy: .public) not allowed; put back")
+        let ledger = ledger(zone)
+        let current = Dictionary(source.syncedItems(in: zone).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        var changed: [SyncedItem] = []
+        var removed: [SyncedItem] = []
+        for name in names {
+            if let synced = ledger.entries[name]?.item {
+                changed.append(synced)
+            } else if let made = current[name] {
+                removed.append(made)
+            }
+        }
+        if !changed.isEmpty || !removed.isEmpty { source.receive(changed: changed, removed: removed, in: zone) }
+    }
+
+    /// The account changed, or iCloud's copy of the user's own zone is gone: everything is sent again. Teams' zones
+    /// belong to an account: on a change of account they are let go of, and come back with the account that has them.
+    private func startOver(personalOnly: Bool = false) {
+        update(.personal) { $0.startOver() }
         inFlight = [:]
-        persist()
-        engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: SyncedItem.zoneID))])
+        zonesSaved = []
+        persist(.personal)
+        if !personalOnly {
+            for zone in ledgers.keys where zone != .personal { gone(zone) }
+        }
+        saveZone(.personal)
         localChanged()
     }
 
-    private func persist() {
+    private func persist(_ zone: SyncZone) {
+        guard let ledger = ledgers[zone], let store = stores[zone] else { return }
         do {
             try store.save(ledger)
         } catch {
-            Self.log.error("the sync ledger could not be saved: \(String(describing: error), privacy: .public)")
+            Self.log.error("the sync ledger of \(zone.description, privacy: .public) could not be saved: \(String(describing: error), privacy: .public)")
         }
     }
 
@@ -501,29 +862,37 @@ public final class CloudSync {
         return parts.joined(separator: " | ")
     }
 
-    private static func recordID(_ name: String) -> CKRecord.ID {
-        CKRecord.ID(recordName: name, zoneID: SyncedItem.zoneID)
-    }
-
-    /// A pending change as "s<name>" (save) or "d<name>" (delete).
+    /// A pending change as "s" (save) or "d" (delete), its zone and its name.
     private static func key(_ change: CKSyncEngine.PendingRecordZoneChange) -> String {
         switch change {
-        case .saveRecord(let id): "s" + id.recordName
-        case .deleteRecord(let id): "d" + id.recordName
+        case .saveRecord(let id): "s" + SyncZone(id.zoneID).description + "/" + id.recordName
+        case .deleteRecord(let id): "d" + SyncZone(id.zoneID).description + "/" + id.recordName
         @unknown default: ""
+        }
+    }
+
+    /// The zone a pending change is in.
+    private static func zone(of change: CKSyncEngine.PendingRecordZoneChange) -> SyncZone? {
+        switch change {
+        case .saveRecord(let id), .deleteRecord(let id): SyncZone(id.zoneID)
+        @unknown default: nil
         }
     }
 
     // MARK: - Delegate
 
-    /// CKSyncEngine calls from its own queues; every call hops to the main actor, where the ledger lives.
+    /// CKSyncEngine calls from its own queues; every call hops to the main actor, where the ledgers live.
     private final class Delegate: NSObject, CKSyncEngineDelegate, @unchecked Sendable {
         private weak var owner: CloudSync?
+        private let scope: Scope
 
-        init(owner: CloudSync) { self.owner = owner }
+        init(owner: CloudSync, scope: Scope) {
+            self.owner = owner
+            self.scope = scope
+        }
 
         func handleEvent(_ event: CKSyncEngine.Event, syncEngine: CKSyncEngine) async {
-            await owner?.handle(event, engine: syncEngine)
+            await owner?.handle(event, engine: syncEngine, scope: scope)
         }
 
         func nextRecordZoneChangeBatch(_ context: CKSyncEngine.SendChangesContext,

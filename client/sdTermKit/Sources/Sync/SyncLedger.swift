@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Why a ledger, not a list of changes to send: whatever changed the device's items — an edit while sync was off, the
 //  core trusting a key, a crash before a send — the difference from the ledger is what has to go, so nothing is lost
@@ -24,6 +24,9 @@
 //  field reads a record without it, and the record's change tag alone would tell a later build it holds that record
 //  already — so the field stayed out until the record changed again, and a change made then would have cleared it on
 //  every device (2026-10-25, a host's cloud machine). A read of the whole zone takes such a record again (`catchUp`).
+//
+//  A ledger is one zone's (SyncZone, Docs/DESIGN.md §6.9): the user's own, whose file is sync.plist and keeps the
+//  private database's engine state too, or a team's, in a file of its own that names its zone (`zone`).
 //
 //  Its file holds hosts and accounts, as hosts.json does: mode 0600.
 //
@@ -46,10 +49,15 @@ public struct SyncLedger: Codable, Sendable {
 
     /// By record name.
     public private(set) var entries: [String: Entry] = [:]
-    /// CKSyncEngine's state (State.Serialization, as a property list), kept with the ledger so the two never part.
+    /// CKSyncEngine's state (State.Serialization, as a property list), kept with the ledger so the two never part: the
+    /// private database's, in the user's own zone's ledger; nil in a team's.
     public var engineState: Data?
+    /// The zone it is of; nil: the user's own (a ledger kept before teams names none).
+    public var zone: SyncZone?
 
-    public init() {}
+    public init(zone: SyncZone? = nil) {
+        self.zone = zone
+    }
 
     /// What iCloud holds that this device does not hold the same: saves (new or changed here) and deletions (removed
     /// here), by record name.

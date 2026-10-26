@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Taken out of ConnectView.swift on 2026-10-23, when the Hosts view (HostsView.swift, design round 3) replaced New
 //  Connection.
@@ -32,6 +32,14 @@
 //  its UserDefaults by the host's key, not synced: a page and its website data are the device's. It is on unless turned
 //  off.
 //
+//  A group shared with a team (DESIGN.md §6.9) and its hosts sync in the team's zone (`shareGroup`, `receiveTeam`);
+//  whoever it is shared with to view only changes none of them (`book.canEdit`), and a team's host saved with no user
+//  keeps none: each person logs in as their own user, so the first login does not write one in for everyone.
+//
+//  A host removed on another device leaves its forwards, favourites and snippets' hosts here (`receive`): the device
+//  that removed it removes them too, and those removals sync of their own; a host that moved into a team's zone looks
+//  removed from the user's own, and took them along until 2026-10-26.
+//
 //  Hosts also come from elsewhere (DESIGN.md §6.8): copied from an ssh config file (`importable`, `importHosts`), and
 //  listed from a cloud (`clouds`, CloudInventories.swift), whose inventory and machines are kept here like the rest.
 //
@@ -52,8 +60,10 @@ final class ConnectModel {
     var trustedKeys: [TrustedKey] = []
     /// The user changed the book here (not another device): for the sync to send.
     @ObservationIgnored var onChange: (() -> Void)?
-    /// Hosts left the book, here or on another device: what names them (snippets) forgets them.
+    /// Hosts left the book here: what names them (snippets) forgets them, and the change syncs.
     @ObservationIgnored var onHostsRemoved: (([UUID]) -> Void)?
+    /// A group this user shared was deleted: its team ends (AppSync deletes its zone).
+    @ObservationIgnored var onTeamEnded: ((UUID) -> Void)?
     /// The devices' listing keys changed, here or on another device: every one, for the core.
     @ObservationIgnored var onListingKeys: (([String]) -> Void)?
     /// This device's listing key as an authorized_keys line, once shared.
@@ -90,12 +100,16 @@ final class ConnectModel {
     }
 
     func save(_ host: SavedHost) {
+        // A team's host or group shared to view only is not changed (DESIGN.md §6.9): sent, the change would be refused.
+        if let old = book[host.id], !book.canEdit(old) { return }
+        if let group = host.groupID, !book.canEdit(group: group) { return }
         book.add(host)
         persist()
         onChange?()
     }
 
     func remove(_ id: UUID) {
+        guard let host = book[id], book.canEdit(host) else { return }
         book.remove(id)
         persist()
         onChange?()
@@ -137,13 +151,64 @@ final class ConnectModel {
         for id in removedForwards { book.removeForward(id) }
         for favourite in favourites { book.receive(favourite) }
         for id in removedFavourites { book.removeFavourite(id) }
-        for group in groups { book.receive(group) }
+        for group in groups {
+            // A group in the user's own zone is no team's: one this user shared came back when its team ended.
+            if book.teams[group.id]?.isMine == true { book.setTeam(nil, for: group.id) }
+            book.receive(group)
+        }
         for host in hosts { book.receive(host) }
-        for id in removedHosts { book.remove(id) }
-        for id in removedGroups { book.receiveGroupRemoval(id) }
+        // A host or group of a team now left the user's own zone for the team's: it stays (AppSync, header).
+        for id in removedHosts where book[id].map({ book.team(of: $0) == nil }) ?? true { book.receiveRemoval(id) }
+        for id in removedGroups where book.teams[id] == nil { book.receiveGroupRemoval(id) }
         for (host, choice) in choices { book.receiveKeepsShells(choice, on: host) }
         persist()
-        if !removedHosts.isEmpty { onHostsRemoved?(removedHosts) }
+    }
+
+    // MARK: Teams (DESIGN.md §6.9)
+
+    /// Shares `group` with a team: it and its hosts sync in the team's zone from now on.
+    func shareGroup(_ group: UUID) {
+        guard book.teams[group] == nil else { return }
+        book.setTeam(GroupTeam(), for: group)
+        persist()
+        onChange?()
+    }
+
+    /// Makes a group this user shared their own again: it and its hosts go back to the user's own zone.
+    func unshareGroup(_ group: UUID) {
+        guard book.teams[group]?.isMine == true else { return }
+        book.setTeam(nil, for: group)
+        persist()
+        onChange?()
+    }
+
+    /// A team's group and hosts as its zone holds them, changed or removed by whoever may: `owner` owns the team
+    /// ("" this user).
+    func receiveTeam(_ group: UUID, owner: String, hosts: [SavedHost], removing removedHosts: [UUID],
+                     groups: [HostGroup], removingGroups removedGroups: [UUID]) {
+        if book.teams[group] == nil { book.setTeam(GroupTeam(owner: owner), for: group) }
+        for changed in groups where changed.id == group { book.receive(changed) }
+        for host in hosts where host.groupID == group { book.receive(host) }
+        for id in removedHosts { book.receiveRemoval(id) }
+        if removedGroups.contains(group) { book.dropTeam(group) }
+        persist()
+    }
+
+    /// Who a team's group is shared with, as its share says.
+    func teamShared(_ group: UUID, owner: String, share: TeamShare) {
+        var team = book.teams[group] ?? GroupTeam(owner: owner)
+        guard team.owner == owner, team.share != share else { return }
+        team.share = share
+        book.setTeam(team, for: group)
+        persist()
+    }
+
+    /// A team is gone — it ended, or this user left it or was removed: its group and hosts leave this device. One
+    /// this user shared that is their own again (its group came back to the user's own zone first) stays.
+    func teamGone(_ group: UUID, owner: String) {
+        guard book.teams[group]?.owner == owner else { return }
+        book.dropTeam(group)
+        persist()
     }
 
     // MARK: Importing (DESIGN.md §6.8)
@@ -312,7 +377,7 @@ final class ConnectModel {
     /// (see the header), its choices following it to its new key.
     func noteLogin(of handle: TerminalHandle) {
         guard let destination = handle.destination, !handle.loginUser.isEmpty, var host = savedHost(destination),
-              host.user.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+              host.user.trimmingCharacters(in: .whitespaces).isEmpty, book.team(of: host) == nil else { return }
         let old = self.destination(host)
         host.user = handle.loginUser
         moveHostChoices(from: old, to: self.destination(host))
@@ -489,6 +554,7 @@ final class ConnectModel {
         guard let destination = handle.destination, !handle.hostSystem.isEmpty else { return }
         let seen = handle.seen
         if let host = savedHost(destination) {
+            guard book.canEdit(host) else { return }
             book.noteSystem(seen, of: host.id)
             guard book[host.id] != host else { return }
         } else {
@@ -510,15 +576,22 @@ final class ConnectModel {
     }
 
     func save(_ group: HostGroup) {
+        guard book.canEdit(group: group.id) else { return }
         book.add(group)
         persist()
         onChange?()
     }
 
+    /// Deletes a group; its hosts stay, without one. A group this user shared ends its team with it; a team's group
+    /// someone else shares is not theirs to delete (DESIGN.md §6.9).
     func removeGroup(_ id: UUID) {
+        let team = book.teams[id]
+        guard team?.isMine ?? true else { return }
+        book.setTeam(nil, for: id)
         book.removeGroup(id)
         persist()
         onChange?()
+        if team != nil { onTeamEnded?(id) }
     }
 }
 

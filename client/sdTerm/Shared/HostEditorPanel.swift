@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  No password field: a password is never kept (DESIGN.md §5.2) — it is asked when connecting, or this device's key
 //  logs in. The hosts beside the panel stay in view, a new host's card among them as it is typed (`onDraft`).
@@ -50,7 +50,10 @@ struct HostEditorFields: View {
                 EditorRow(icon: "square.grid.2x2", label: "Group") {
                     Picker("", selection: $host.groupID) {
                         Text("None").tag(UUID?.none)
-                        ForEach(model.book.groups) { Text($0.name).tag(UUID?.some($0.id)) }
+                        // A team's group shared to view only takes no host (DESIGN.md §6.9).
+                        ForEach(model.book.groups.filter { model.book.canEdit(group: $0.id) || $0.id == host.groupID }) {
+                            Text($0.name).tag(UUID?.some($0.id))
+                        }
                     }
                     .labelsHidden().fixedSize()
                 }

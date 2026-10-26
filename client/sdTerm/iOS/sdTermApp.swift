@@ -10,12 +10,15 @@
 //
 //  AppDelegate is the app's UIKit delegate for what SwiftUI does not pass on: remote notifications, by which CloudKit
 //  says another device changed what syncs (AppSync) — a SwiftUI app receives none without a delegate (SpectaBooks
-//  measured it, 2026-09-17) — and the scene sessions the system closed for good, whose windows AppModel forgets.
+//  measured it, 2026-09-17) — the scene sessions the system closed for good, whose windows AppModel forgets, and the
+//  invitations to a team the user accepted (DESIGN.md §6.9), which iOS hands to a scene's delegate only: SceneDelegate
+//  is each scene's, SwiftUI still drawing its window.
 //
 //  The keys are the Mac's (MainMenu.swift; sdterm.md §2.3). The terminal's own commands — Find, prompts, copy and paste
 //  — are the terminal view's (TerminalKit), which takes them while it has the keyboard.
 //
 
+import CloudKit
 import SwiftUI
 import TerminalKit
 import UIKit
@@ -28,8 +31,10 @@ struct SDTermApp: App {
     var body: some Scene {
         WindowGroup {
             WindowView()
+                .modifier(TeamInvitationAlert())
                 .environment(app)
                 .environment(app.settings)
+                .environment(app.sync)
                 // sdTerm's own colour for every control and the sheets shown from here (DESIGN.md §6), not the
                 // system's blue.
                 .tint(SD.tint)
@@ -116,6 +121,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
     @MainActor private static var discardedEarly: Set<String> = []
+    /// Told an invitation the user accepted. One accepted before it is set (the invitation opened the app) waits.
+    @MainActor static var onShareAccepted: ((CKShare.Metadata) -> Void)? {
+        didSet {
+            guard let onShareAccepted else { return }
+            for metadata in acceptedEarly { onShareAccepted(metadata) }
+            acceptedEarly = []
+        }
+    }
+    @MainActor private static var acceptedEarly: [CKShare.Metadata] = []
+
+    @MainActor static func shareAccepted(_ metadata: CKShare.Metadata) {
+        if let onShareAccepted { onShareAccepted(metadata) } else { acceptedEarly.append(metadata) }
+    }
+
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
+    }
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -140,5 +165,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         // Then another device's changes arrive only when a window becomes active or the app launches.
         NSLog("sdTerm: no remote notifications for iCloud sync: %@", String(describing: error))
+    }
+}
+
+/// Each scene's delegate, for the invitations iOS hands to one: at once, or in the options of a scene the invitation
+/// opened. SwiftUI draws the scene's window as without it.
+final class SceneDelegate: NSObject, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let metadata = options.cloudKitShareMetadata else { return }
+        MainActor.assumeIsolated { AppDelegate.shareAccepted(metadata) }
+    }
+
+    func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
+        MainActor.assumeIsolated { AppDelegate.shareAccepted(metadata) }
     }
 }

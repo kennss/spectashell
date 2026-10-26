@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Replaces ConnectView's HostEditor. Keep running is the host's keep-shells choice (HostBook.keepShells, by the host
 //  as the app connects to it): Ask First removes it, so the next connection asks; when the address, user or port
@@ -285,8 +285,12 @@ struct GroupEditorSheet: View {
                         .padding(.horizontal, 14).padding(.vertical, 8)
                     }
                 }
-                FormSection(footer: "Its hosts stay, without a group.") {
-                    FormDestructiveRow(title: "Delete Group") { deleting = true }
+                // A team's group someone else shares is theirs to delete (DESIGN.md §6.9).
+                if model.book.teams[group.id]?.isMine ?? true {
+                    FormSection(footer: model.book.teams[group.id] == nil ? "Its hosts stay, without a group."
+                                : "Its hosts stay yours, without a group. The people it is shared with lose it.") {
+                        FormDestructiveRow(title: "Delete Group") { deleting = true }
+                    }
                 }
             }
         }

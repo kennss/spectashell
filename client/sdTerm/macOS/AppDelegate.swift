@@ -26,6 +26,7 @@
 //
 
 import AppKit
+import CloudKit
 import Hosts
 import Network
 import Observation
@@ -201,6 +202,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
         sync.receivedPush(userInfo)
+    }
+
+    /// An invitation to a team the user accepted, from Messages, Mail or a link (DESIGN.md §6.9).
+    func application(_ application: NSApplication, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
+        sync.accept(metadata)
     }
 
     func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {

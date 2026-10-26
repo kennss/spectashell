@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-21
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskSSH/HostBook.swift on 2026-10-23. Changed: the
 //  fields a terminal's connection needs (jump, forward agent) in place of SiliconDesk's desktop ones (resume, last
@@ -422,10 +422,12 @@ public struct HostBook: Codable, Equatable, Sendable {
     public private(set) var listingKeys: [DeviceListingKey]
     /// The clouds whose machines are hosts here (CloudInventory.swift), in the order they were added.
     public internal(set) var clouds: [CloudInventory]
+    /// The groups shared with a team, by group (Teams.swift); this device's knowledge, never synced as a record.
+    public internal(set) var teams: [UUID: GroupTeam]
 
     public init(hosts: [SavedHost] = [], keepShells: [String: KeepChoice] = [:], groups: [HostGroup] = [],
                 forwards: [SavedForward] = [], favourites: [SavedFavourite] = [], seen: [String: SeenSystem] = [:],
-                listingKeys: [DeviceListingKey] = [], clouds: [CloudInventory] = []) {
+                listingKeys: [DeviceListingKey] = [], clouds: [CloudInventory] = [], teams: [UUID: GroupTeam] = [:]) {
         self.hosts = hosts
         self.keepShells = keepShells
         self.groups = groups
@@ -434,10 +436,11 @@ public struct HostBook: Codable, Equatable, Sendable {
         self.seen = seen
         self.listingKeys = listingKeys
         self.clouds = clouds
+        self.teams = teams
     }
 
     private enum CodingKeys: String, CodingKey {
-        case hosts, keepShells, groups, forwards, favourites, seen, listingKeys, clouds
+        case hosts, keepShells, groups, forwards, favourites, seen, listingKeys, clouds, teams
     }
 
     public init(from decoder: Decoder) throws {
@@ -450,6 +453,7 @@ public struct HostBook: Codable, Equatable, Sendable {
         seen = try c.decodeIfPresent([String: SeenSystem].self, forKey: .seen) ?? [:]
         listingKeys = try c.decodeIfPresent([DeviceListingKey].self, forKey: .listingKeys) ?? []
         clouds = try c.decodeIfPresent([CloudInventory].self, forKey: .clouds) ?? []
+        teams = try c.decodeIfPresent([UUID: GroupTeam].self, forKey: .teams) ?? [:]
     }
 
     // MARK: Listing keys

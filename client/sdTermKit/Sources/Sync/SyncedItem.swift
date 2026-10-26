@@ -8,10 +8,11 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
-//  Records live in one zone of the private database (`zoneID`), so CKSyncEngine follows its changes. A record's name
-//  says what it is, the same on every device: a host, a group and a snippet by its id ("host-<uuid>"), a choice and a
+//  Records live in the user's own zone of the private database (SyncZone.personal), so CKSyncEngine follows its
+//  changes — or, for a group shared with a team and its hosts, in the team's zone (SyncZone.team, DESIGN.md §6.9),
+//  under the same names. A record's name says what it is, the same on every device: a host, a group and a snippet by its id ("host-<uuid>"), a choice and a
 //  key by a SHA-256 of
 //  what they are about ("keep-<hex>", "key-<hex>"), since a host as ssh names it ("[nas]:2222") or a key can hold
 //  characters a record name cannot, and a name has 255 bytes at most.
@@ -86,9 +87,6 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     /// machine, listing keys and clouds (2026-10-25).
     public static let schema = 2
 
-    /// The zone every record is in.
-    public static let zoneID = CKRecordZone.ID(zoneName: "sdTerm", ownerName: CKCurrentUserDefaultName)
-
     /// Its record's name.
     public var name: String {
         switch self {
@@ -105,7 +103,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         }
     }
 
-    public var recordID: CKRecord.ID { CKRecord.ID(recordName: name, zoneID: Self.zoneID) }
+    /// Its record's id in `zone`.
+    public func recordID(in zone: SyncZone) -> CKRecord.ID { CKRecord.ID(recordName: name, zoneID: zone.zoneID) }
 
     /// When it last changed, on whichever device; nil for what is never changed, only added and removed (a host key).
     public var modified: Date? {
@@ -135,9 +134,9 @@ public enum SyncedItem: Codable, Hashable, Sendable {
              cloud = "CloudInventory"
     }
 
-    /// Its record, written on `base` — the server's copy, rebuilt from its system fields — or new.
-    public func record(on base: CKRecord?) -> CKRecord {
-        let record = base ?? CKRecord(recordType: kind.rawValue, recordID: recordID)
+    /// Its record in `zone`, written on `base` — the server's copy, rebuilt from its system fields — or new.
+    public func record(on base: CKRecord?, in zone: SyncZone = .personal) -> CKRecord {
+        let record = base ?? CKRecord(recordType: kind.rawValue, recordID: recordID(in: zone))
         switch self {
         case .host(let host):
             record["label"] = host.label

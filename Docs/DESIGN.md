@@ -1588,7 +1588,8 @@ generation), development environment: the iPad's hosts, choices and trusted keys
 at its launch by the read of the whole zone; a host added on the Mac appeared on the iPad, and its
 deletion followed.
 
-- **One zone, `sdTerm`, one record per thing, named the same on every device.** A host is
+- **One zone, `sdTerm`, one record per thing, named the same on every device** — and a zone per
+  group shared with a team, whose records are named the same (§6.9). A host is
   `host-<uuid>`; a choice of keeping shells on a host and a trusted key are `keep-` and `key-` and a
   SHA-256 of what they are about, since `[nas]:2222` or a key cannot be a record's name. A key's name
   is made from its host and key together, so a key trusted on two devices is one record, never
@@ -1709,8 +1710,8 @@ old, and when asked (Refresh in the group).
 ### 6.9 Teams
 
 > Proposed with Kennt, 2026-10-26, and begun the same day (Kennt: "팀구현 시작해"). Built: joining a
-> shell to watch and taking its keyboard, for one person's devices and a team's alike. Not yet: the
-> team's vault, its invitations and roles, members' keys, and joining across Unix accounts.
+> shell to watch and taking its keyboard; a group shared with a team, by invitation, with its roles.
+> Not yet: members' keys reaching hosts, a team's snippets, and joining across Unix accounts.
 
 Termius's Team plan shares a vault of hosts, keys and snippets among its members, each with a role
 (Can view, Can edit), and lets them share a terminal live, seeing who is connected to what. Its
@@ -1723,26 +1724,54 @@ people and grants nothing on a host: the host's account and its `authorized_keys
 in, as without teams. A keeper never sees an Apple ID, so what a client says about who it is stays a
 claim, good for showing names, never for letting anyone in.
 
-**A team's vault is a CloudKit zone, shared whole.** One zone per team (`team-<uuid>`) in its
-owner's private database, shared by a `CKShare` of the zone; its members find it in their shared
-database, and `CKSyncEngine` syncs it beside the user's own `sdTerm` zone (§6.7), with the same
-ledger and the same rules for conflicts. It holds what the team's hosts need: hosts, groups,
-snippets, triggers, saved forwards, and the trusted keys of its hosts, so a host key checked by one
-member is trusted by all, and a changed one is refused for all. A member's own hosts stay in their
-own zone and are shown apart from the team's; putting a host in the team moves its record from one
-zone to the other. *Turned down:* a share per host, which would ask for an invitation per host and
-leave a team as many shares to keep in step.
+**A team's vault is a group, shared whole as a CloudKit zone** (Kennt, 2026-10-26: a group shared,
+not a vault switched to). Share… on a group's page makes the group a team's: the group and its hosts
+move from the user's own zone to a zone of their own, `team-<group id>`, in the owner's private
+database, shared by a `CKShare` of the whole zone; the people it is shared with find it in their
+shared database. One `CKSyncEngine` per database follows them, each zone with a ledger of its own,
+and the same rules for conflicts as the user's own zone (§6.7). A host moved into the group joins
+the team, and moved out leaves it. *Turned down:* a vault the Hosts page switches between, as
+Termius's: a second place to look, where a group already names hosts together; and a share per host,
+which would ask for an invitation per host.
 
-**Invitations go out through the system's share sheet, by email or phone number.** The owner picks
-people by email address or phone number and sends the link by Messages, Mail or AirDrop, or copies
-it; only the people invited can accept it (the share's public permission is none), never anyone
-holding the link. The link opens the app, which accepts it (`userDidAcceptCloudKitShareWith`), and
-the team's hosts appear. A member removed from the share loses the zone on every device.
+**A team holds its group and hosts, nothing else for now.** Its hosts' forwards and favourites, the
+choice of keeping shells on them, and the snippets that name them stay each user's own. *Changed
+from the proposal:* the team's trusted host keys are not shared. A key in the team's zone would be
+trusted on every member's device without being checked there, and anyone allowed to change the team
+could add a host with a key of their choosing; each device checks a host's key itself, as for one
+person's devices it is checked once per account. Snippets for a team come later, with what a team's
+snippet may run.
 
-**Two roles, CloudKit's own permissions.** Read-only members connect, run snippets and use the
-forwards; read-write members also add, change and remove what the vault holds. The owner adds and
-removes members. These are Termius's Can view and Can edit. A role is about the vault only: what a
-member may do on a host is the host account's.
+**A group moving zones is a deletion in one and a save in the other.** CloudKit has no move, so the
+user's other devices may hear of the two in either order: a host or group of a team removed from the
+user's own zone is kept, and a host removed elsewhere no longer takes its forwards, favourites and
+snippets' hosts along — the device that removed it removes those too, and their removals sync of
+their own (until 2026-10-26 they were removed again on each device that heard of the removal, which
+a move would have done to everything of the group's hosts). Ending a team moves its group back to
+the user's own zone before its zone is deleted, so nothing of it is lost.
+
+**Invitations go out through the system's share sheet, by email or phone number.** Share… on a
+group's page opens the system's sheet on the team's share (`CKShareTransferRepresentation`): the
+owner picks people by email address or phone number and sends the link by Messages, Mail or AirDrop,
+or copies it; only the people invited can accept it (`specifiedRecipientsOnly`), never anyone
+holding the link, and the share is made only when the user picks how to send it. The link opens the
+app, which accepts it — the Mac's delegate, and on the iPad and iPhone each scene's delegate
+(`userDidAcceptCloudKitShareWith`), which a SwiftUI app has only when it gives one — and the team's
+group appears. Once shared, the same button is Manage Sharing…, the sheet on the existing share;
+Stop Sharing… ends the team for everyone, and the group stays its owner's; the people it is shared
+with have Leave Team…. A member removed, or a team ended, takes the group and its hosts off their
+devices. A cloud's group is not shared: its hosts are its account's listing, which a team cannot
+make.
+
+**Two roles, CloudKit's own permissions.** The owner chooses, for each person, whether they may
+change the group or only view it; the group's page says who it is shared with, or whose team it is
+and "view only". A viewer connects to its hosts and opens shells, but changes none of them, adds
+none, and moves none in or out — the app does not offer it and the book refuses it
+(`HostBook.canEdit`); a change the server refuses anyway is put back as the server has it, since
+sent again it would fail for ever. Only the owner deletes the group, which ends the team. A team's
+host saved without a user keeps none: each person logs in as their own user, so a first login does
+not write one in for everyone. A role is about the group only: what a person may do on a host is the
+host account's.
 
 **Keys are never shared: each member logs in with their own device key.** Termius keeps keys in the
 team vault; sdTerm keeps §6.7, where no key or password leaves the device it was made on. A new
@@ -1796,7 +1825,11 @@ again too — it never takes the keyboard back by itself, so a teammate holding 
 closing it only leaves: its shell is never hung up, also not later by a close made while its link
 was lost.
 
-*Built 2026-10-26*: the keeper (`engine/keeper/peer.go`, `keeper.go`, `protocol.go`, `client.go`;
+*Built 2026-10-26*, sharing a group: the zones and their ledgers (`Sync/SyncZone.swift`,
+`CloudSync.swift`; `SyncTests`), the book's teams (`Hosts/Teams.swift`; `TeamsTests`), the app's
+partition of its items and the invitations (`AppSync.swift`, `ConnectModel.swift`,
+`TeamControls.swift`; `TeamsSyncTests`). Joining a shell: the keeper (`engine/keeper/peer.go`,
+`keeper.go`, `protocol.go`, `client.go`;
 `join_test.go`), the relay (`sdterm-keeper join`), the terminal (`termhost` Watch, Take, OnPresent),
 the core (`TerminalOpen.join`, `TerminalTake`, `TerminalPresent`, `hostkeeper.Join`;
 `bus/join_test.go`, on a host and on this Mac), the views (`TerminalPaneView.watching`), and the app
@@ -2054,10 +2087,13 @@ Mac free and iOS $24 per major version after a 14-day trial (§8.3).
    and mosh would need its server on every host. Noted because Blink and Termius users ask for it.
 3. **Family Sharing of the $24 purchase** (§8.3). *Recommended: on.* Once on it cannot be turned
    off, so Kennt says yes before M6.
-4. **Teams** (§6.9). Joining a shell to watch and taking its keyboard are built (2026-10-26); the
-   shared host book through a shared CloudKit zone, with its invitations, roles and members' keys,
-   comes next. Open until a team asks: whether members on accounts of their own must join each
-   other's shells, which needs keepers that let other users in.
+4. **Teams** (§6.9). Joining a shell to watch and taking its keyboard, and a group shared with a
+   team by invitation, with its roles, are built (2026-10-26); members' keys reaching hosts and a
+   team's snippets come next. Open until a team asks: whether members on accounts of their own must
+   join each other's shells, which needs keepers that let other users in. Open now: the system's
+   Copy Link still offers its owner Allow Anyone with the Link, though the app shares with the
+   people invited only (seen on the Mac, 2026-10-26). *Recommended:* leave the choice to the owner,
+   and say on the group's page when its link is open to anyone.
 
 ## 11. Sources
 

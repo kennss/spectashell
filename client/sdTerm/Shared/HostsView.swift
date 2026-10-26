@@ -336,7 +336,8 @@ struct HostsView: View {
     private func groupNote(_ group: HostGroup, count: Int) -> String {
         let hosts = count == 1 ? "1 host" : "\(count) hosts"
         let jump = group.jump.trimmingCharacters(in: .whitespaces)
-        let note = jump.isEmpty ? hosts : "\(count) · via \(jump)"
+        var note = jump.isEmpty ? hosts : "\(count) · via \(jump)"
+        if model.book.teams[group.id] != nil { note += " · shared" }
         guard let cloud = model.book.cloud(ofGroup: group.id) else { return note }
         let status = model.clouds.status[cloud.id]
         if status?.listing == true { return "\(cloud.provider.name) · listing…" }
@@ -346,8 +347,10 @@ struct HostsView: View {
 
     private func moveHosts(_ ids: [String], to group: UUID?) -> Bool {
         var moved = false
+        // A team's group, or its hosts, shared to view only, is not changed here (DESIGN.md §6.9).
+        guard group.map(model.book.canEdit(group:)) ?? true else { return false }
         for id in ids.compactMap(UUID.init(uuidString:)) {
-            guard var host = model.book[id] else { continue }
+            guard var host = model.book[id], model.book.canEdit(host) else { continue }
             host.groupID = group
             model.save(host)
             moved = true
@@ -383,9 +386,17 @@ struct HostsView: View {
                     Button("Edit \(cloud.provider.name)…") { source = .cloud(cloud.provider, cloud) }
                         .buttonStyle(.sdSecondary)
                 } else {
-                    Button("Edit Group…") { editingGroup = GroupEditorItem(group: group, isNew: false) }
+                    TeamActions(group: group, connect: model)
+                        .labelStyle(.titleOnly)
                         .buttonStyle(.sdSecondary)
+                    if model.book.canEdit(group: group.id) {
+                        Button("Edit Group…") { editingGroup = GroupEditorItem(group: group, isNew: false) }
+                            .buttonStyle(.sdSecondary)
+                    }
                 }
+            }
+            if let line = teamLine(model.book.teams[group.id]) {
+                Label(line, systemImage: "person.2.fill").font(.system(size: 12.5)).foregroundStyle(SD.sub)
             }
             if let cloud { CloudStatusLine(clouds: model.clouds, cloud: cloud) }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
@@ -468,10 +479,13 @@ struct HostsView: View {
                 AgentPagesButton(on: model.agentsUsePages(destination)) { model.setAgentsUsePages($0, destination) }
             }
             Divider()
+            // A team's host shared to view only is not changed here (DESIGN.md §6.9).
+            let editable = model.book.canEdit(host)
             Button("Edit…") { editing = HostEditorItem(host: host, isNew: false) }
-            if !model.book.groups.isEmpty {
+                .disabled(!editable)
+            if !model.book.groups.isEmpty && editable {
                 Menu("Move to Group") {
-                    ForEach(model.book.groups) { group in
+                    ForEach(model.book.groups.filter { model.book.canEdit(group: $0.id) }) { group in
                         Button(group.name) { _ = moveHosts([host.id.uuidString], to: group.id) }
                             .disabled(host.groupID == group.id)
                     }
@@ -484,6 +498,7 @@ struct HostsView: View {
             Button("Copy SSH Command") { Clipboard.copy(Self.sshCommand(destination)) }
             Divider()
             Button("Remove", role: .destructive) { removing = host }
+                .disabled(!editable)
         }
         .draggable(host.id.uuidString)
     }
