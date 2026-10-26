@@ -1705,6 +1705,71 @@ Terminated machines are left out; stopped ones are listed, without an address un
 device with the credentials lists when the Hosts page shows and its last listing is five minutes
 old, and when asked (Refresh in the group).
 
+### 6.9 Teams
+
+> Proposed with Kennt, 2026-10-26; not scheduled. Built when a team needs it, not before.
+
+Termius's Team plan shares a vault of hosts, keys and snippets among its members, each with a role
+(Can view, Can edit), and lets them share a terminal live, seeing who is connected to what. Its
+members are Termius accounts. sdTerm would offer the same two things, a shared host book and a
+shared shell, with no account and no server of its own (AGENTS.md, Security).
+
+**Who someone is comes from their Apple ID; whether they may log in, from the host.** Devices of one
+Apple ID are one person; a team is the people a CloudKit share was accepted by. The share names
+people and grants nothing on a host: the host's account and its `authorized_keys` decide who logs
+in, as without teams. A keeper never sees an Apple ID, so what a client says about who it is stays a
+claim, good for showing names, never for letting anyone in.
+
+**A team's vault is a CloudKit zone, shared whole.** One zone per team (`team-<uuid>`) in its
+owner's private database, shared by a `CKShare` of the zone; its members find it in their shared
+database, and `CKSyncEngine` syncs it beside the user's own `sdTerm` zone (§6.7), with the same
+ledger and the same rules for conflicts. It holds what the team's hosts need: hosts, groups,
+snippets, triggers, saved forwards, and the trusted keys of its hosts, so a host key checked by one
+member is trusted by all, and a changed one is refused for all. A member's own hosts stay in their
+own zone and are shown apart from the team's; putting a host in the team moves its record from one
+zone to the other. *Turned down:* a share per host, which would ask for an invitation per host and
+leave a team as many shares to keep in step.
+
+**Invitations go out through the system's share sheet, by email or phone number.** The owner picks
+people by email address or phone number and sends the link by Messages, Mail or AirDrop, or copies
+it; only the people invited can accept it (the share's public permission is none), never anyone
+holding the link. The link opens the app, which accepts it (`userDidAcceptCloudKitShareWith`), and
+the team's hosts appear. A member removed from the share loses the zone on every device.
+
+**Two roles, CloudKit's own permissions.** Read-only members connect, run snippets and use the
+forwards; read-write members also add, change and remove what the vault holds. The owner adds and
+removes members. These are Termius's Can view and Can edit. A role is about the vault only: what a
+member may do on a host is the host account's.
+
+**Keys are never shared: each member logs in with their own device key.** Termius keeps keys in the
+team vault; sdTerm keeps §6.7, where no key or password leaves the device it was made on. A new
+member's device key reaches a host's `authorized_keys` as any device's does, by one password login
+(§5.2), or, where there is no password, from a member already let in: each member publishes their
+devices' public keys in the team's zone, and Add Key installs them — the idea §6.7 notes for one
+person's devices. Removing someone from a host removes their lines ("SpectaShell on <device>"), and
+no one else's key changes. *Turned down:* a team key, which every departure would make the whole
+team replace on every host.
+
+**A second device of the same person takes the shell over; another person joins it.** A shell has
+one size. One person looks at one device at a time, so their shell follows the device in their hand
+and the one before lets go, as now (§5.3, KEEPER.md §2). A teammate joins instead: the keeper serves
+several connections, one of which holds the keyboard, and the shell has its size; the others watch,
+drawn at that size (scaled down or bordered on a smaller screen), and may ask for the keyboard.
+*Turned down:* tmux's rule, the smallest attached screen's size for everyone, which narrows the
+shell of whoever types to the iPhone that only watches. The same watching serves one person too: a
+second device may look at a shell without taking it, a long build followed from the sofa.
+
+**Joining is a keeper protocol addition, and a client that does not ask to join still takes over.**
+Like TakenOver and Size (KEEPER.md, history), it adds to protocol version 1 without changing it: a
+client that says nothing of joining behaves as today, and a client from before never meets frames it
+does not know.
+
+**A teammate can join only a keeper whose socket they may reach.** A keeper's folder is its user's
+alone (0700, §5.3). A team that logs in to one shared account (`deploy@host`) can join with nothing
+more. A team whose members have accounts of their own needs the keeper to let other users in, which
+is a design of its own — a socket shared with a Unix group of the team, checked as strictly as the
+folder is now — made when such a team asks, and never a socket open to every user of the host.
+
 ## 7. What comes from SiliconDesk
 
 Counted 2026-10-23 at SiliconDesk `28a42e2`. *Copy*: taken as it is (names and branding changed).
@@ -1951,6 +2016,9 @@ Mac free and iOS $24 per major version after a 14-day trial (§8.3).
    and mosh would need its server on every host. Noted because Blink and Termius users ask for it.
 3. **Family Sharing of the $24 purchase** (§8.3). *Recommended: on.* Once on it cannot be turned
    off, so Kennt says yes before M6.
+4. **Teams** (§6.9). Proposed, not scheduled: a shared host book through a shared CloudKit zone,
+   and joining a teammate's shell. Open until a team asks: whether members on accounts of their own
+   must join each other's shells, which needs keepers that let other users in.
 
 ## 11. Sources
 
@@ -1962,6 +2030,10 @@ Mac free and iOS $24 per major version after a 14-day trial (§8.3).
 - Build checks of 2026-10-23 (Go 1.27.2, Xcode 27.0, macOS 27.0): SiliconDesk's `internal/term` and
   `golang.org/x/crypto/ssh` v0.58.0 as C archives for `ios/arm64`, the iOS Simulator and
   `darwin/arm64` + `darwin/amd64`, joined into one xcframework and run on the Mac.
+- Termius's team features, read 2026-10-26:
+  [team vaults](https://docs.termius.com/team-collaboration/team-vaults),
+  [team management](https://docs.termius.com/team-collaboration/team-management) and
+  [plans](https://www.termius.com/plans).
 
 [sdterm2]: ../../SiliconDesk/Docs/SDTERM-2.md
 [sdfile]: ../../SiliconDesk/Docs/apps/sdfile.md
