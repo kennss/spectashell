@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Send to Host uploads files picked from Files or photos from the library into the user's Downloads on the host of
 //  the pane in use, and types their paths there, as a drop does (HostFiles.swift, DESIGN.md §5.5) — on an iPad a
@@ -22,7 +22,8 @@
 //  at a time. An iPhone keeps it in landscape too, where the largest are of regular width.
 //
 //  The window's id lives in its scene storage, so iPadOS's own restoration of the scene brings its tabs back
-//  (AppModel.window). The keys of the window's commands are TerminalCommands', through the focused window.
+//  (AppModel.window); the window tells AppModel the scene session it lives in (SceneSessionReader), so a scene closed
+//  for good forgets its window. The keys of the window's commands are TerminalCommands', through the focused window.
 //
 
 import Hosts
@@ -57,12 +58,39 @@ struct WindowView: View {
             if windowID.isEmpty { windowID = UUID().uuidString }
             model = app.window(windowID)
         }
+        .background(SceneSessionReader { app.window(windowID, livesIn: $0) })
         .onChange(of: phase) { _, phase in
             switch phase {
             case .active: app.becameActive(windowID)
             case .background: app.wentAway()
             default: break
             }
+        }
+    }
+}
+
+/// Reads the scene session the view's window lives in, once the view is in a window.
+private struct SceneSessionReader: UIViewRepresentable {
+    let found: (String) -> Void
+
+    func makeUIView(context: Context) -> ReaderView { ReaderView(found: found) }
+    func updateUIView(_ view: ReaderView, context: Context) { view.found = found }
+
+    final class ReaderView: UIView {
+        var found: (String) -> Void
+
+        init(found: @escaping (String) -> Void) {
+            self.found = found
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let scene = window?.windowScene { found(scene.session.persistentIdentifier) }
         }
     }
 }

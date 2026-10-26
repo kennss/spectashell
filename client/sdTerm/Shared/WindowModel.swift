@@ -355,6 +355,17 @@ final class WindowModel {
         selected = 0
     }
 
+    /// Lets every tab's shells go to their keepers and its pages go, and empties the window: the system closed the
+    /// window for good (an iPad scene), which ends no shell, as quitting the app ends none.
+    func leaveAll() {
+        for tab in tabs {
+            for handle in tab.handles.values { session.leave(handle) }
+            for page in tab.tab.pages.values { app.pages.close(page) }
+        }
+        tabs.removeAll()
+        selected = 0
+    }
+
     /// Lets every tab's pages go, its shells left to their keepers: the app quits.
     func leavePages() {
         for tab in tabs {

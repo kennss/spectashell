@@ -173,7 +173,7 @@ struct PaneContent: View {
             send: { [session] input in session.send(input) },
             resize: { [session] resize in session.resize(resize) },
             focusChanged: focusChanged,
-            openLink: { [session, handle] target in
+            openLink: { [handle] target in
                 switch target {
                 case .web(let url):
                     if let page = LocalPage(url), let openPage {

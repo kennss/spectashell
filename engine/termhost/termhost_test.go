@@ -1,6 +1,6 @@
 // termhost_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: a terminal on a real keeper (this test binary re-run as `keep`): its frames show the
 // program's output and the replay after a reattach; a terminal whose keeper another client took
@@ -57,6 +57,12 @@ func startKeeper(t *testing.T, dir, id string, argv []string) *keeper.Conn {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A test that fails before its own Hangup does not leave the keeper running (keeper's hangUpLeftover).
+	t.Cleanup(func() {
+		if left, err := keeper.Dial(keeper.SocketPath(dir, id)); err == nil {
+			left.Hangup(keeper.Who{})
+		}
+	})
 	return c
 }
 

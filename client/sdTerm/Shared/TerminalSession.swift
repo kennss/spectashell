@@ -1004,6 +1004,18 @@ final class TerminalSession {
         core.send(SCAppToCore.with { $0.close = TKTerminalClose.with { $0.terminalID = handle.id } })
     }
 
+    /// Lets a terminal go without ending its shell, as quitting the app does: a keeper's shell is detached and kept for
+    /// a later launch or another device; one with no keeper ends, as nothing can keep it.
+    func leave(_ handle: TerminalHandle) {
+        guard terminals[handle.id] != nil else { return }
+        if handle.keeperID.isEmpty {
+            close(handle)
+        } else {
+            core.send(SCAppToCore.with { $0.detach = SCDetach.with { $0.terminalID = handle.id } })
+        }
+        forget(handle)
+    }
+
     /// The colours the views draw with, for the programs' colour queries.
     func setColors(_ colors: TKTerminalColors) {
         core.send(SCAppToCore.with { $0.colors = colors })

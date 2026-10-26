@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  One core serves every window: a pane moved between windows, or two windows on one host, share its connections.
 //
@@ -20,7 +20,12 @@
 //  within 3 seconds of returning (DESIGN.md §5.4).
 //
 //  The host book and the trusted host keys sync through iCloud (AppSync, §6.7): another device's change arrives as a
-//  remote notification (PushDelegate, sdTermApp.swift), and iCloud is asked whenever a window becomes active.
+//  remote notification (AppDelegate, sdTermApp.swift), and iCloud is asked whenever a window becomes active.
+//
+//  A window closed for good — its scene removed in the app switcher, or with Close Window — leaves its shells to their
+//  keepers, as quitting the app does, and is forgotten, here and in the saved layout (Kennt, 2026-10-26). The system
+//  names the scene session, not the window, and may do so at a later launch: each window keeps the scene it lives in
+//  (`scenes`, saved with it).
 //
 
 import Foundation
@@ -58,6 +63,8 @@ final class AppModel: WindowServices {
     let questions = QuestionCenter()
     /// Open windows, by id.
     private(set) var windows: [String: WindowModel] = [:]
+    /// The scene session each open window lives in, by window id (WindowView); saved with the window.
+    @ObservationIgnored private var scenes: [String: String] = [:]
     /// The window last brought to the front: what a question with no pane of its own is asked in.
     var activeWindow = ""
     @ObservationIgnored private let store: LayoutStore
@@ -124,7 +131,8 @@ final class AppModel: WindowServices {
             let saved = handle.destination.flatMap { connect.savedHost($0) }
             history.add(command, in: handle, host: saved?.title ?? handle.hostLabel, hostID: saved?.id)
         }
-        PushDelegate.onPush = { [unowned self] userInfo in sync.receivedPush(userInfo) }
+        AppDelegate.onPush = { [unowned self] userInfo in sync.receivedPush(userInfo) }
+        AppDelegate.onScenesDiscarded = { [unowned self] scenes in scenesClosed(scenes) }
         // After the sync is made: the core's first list of trusted keys goes to it.
         session.start()
         connect.shareListingKeys(session)
@@ -145,12 +153,24 @@ final class AppModel: WindowServices {
         return window
     }
 
-    /// A window's scene was closed for good: its shells are let go (their keepers keep them), and it is forgotten.
-    func discard(_ id: String) {
-        guard let window = windows.removeValue(forKey: id) else { return }
-        for handle in window.allHandles { session.close(handle) }
-        saved.windows.removeAll { $0.id == id }
+    /// Window `id` lives in scene session `scene` (its persistent identifier).
+    func window(_ id: String, livesIn scene: String) {
+        guard !scene.isEmpty, scenes[id] != scene else { return }
+        scenes[id] = scene
         changed()
+    }
+
+    /// The system closed these scene sessions for good: their windows' shells are left to their keepers, and the
+    /// windows are forgotten.
+    func scenesClosed(_ closed: Set<String>) {
+        for (id, scene) in scenes where closed.contains(scene) {
+            windows.removeValue(forKey: id)?.leaveAll()
+            scenes[id] = nil
+            saved.windows.removeAll { $0.id == id }
+        }
+        // Windows not open now: closed while the app was not running, or not brought back yet.
+        saved = saved.forgettingScenes(closed).layout
+        saveNow()
     }
 
     func becameActive(_ id: String) {
@@ -190,7 +210,11 @@ final class AppModel: WindowServices {
     private func save() {
         // Windows not open now (their scenes are in the background) keep what was saved for them.
         var layout = SavedLayout(windows: saved.windows.filter { windows[$0.id] == nil })
-        layout.windows += windows.values.compactMap { $0.saved() }
+        layout.windows += windows.values.compactMap { window in
+            var kept = window.saved()
+            kept?.scene = scenes[window.id] ?? ""
+            return kept
+        }
         saved = layout
         do {
             try store.save(layout)

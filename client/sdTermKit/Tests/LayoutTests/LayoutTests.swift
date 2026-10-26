@@ -4,11 +4,12 @@
 //               after the pane in use, inside its split when the axis matches; a closed pane's split dissolves and its
 //               share goes to its neighbours; the pane before a closed one takes the keyboard; a dragged divider keeps
 //               its place; a saved layout comes back without the shells that are gone, its splits and tabs folding
-//               away, a tab with the name the user gave it, and survives the file.
+//               away, a tab with the name the user gave it, and survives the file; a window of a scene the system
+//               closed for good is forgotten.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  The splitting and closing cases follow SiliconDesk's host/internal/apps/terminal/layout_test.go.
 //
@@ -145,6 +146,22 @@ struct SavedLayoutTests {
         #expect(tab.restore(["page-1": 100], isShell: isShell) == nil)
         // The page not back, the focus falls to a shell.
         #expect(tab.restore(["a": 1], isShell: isShell)?.focus == 1)
+    }
+
+    /// An iPad window keeps its scene, and is forgotten when the system closes that scene for good (Kennt, 2026-10-26:
+    /// the window's shells are left to their keepers); windows of no scene, and of others, stay.
+    @Test func aWindowOfAClosedSceneIsForgotten() throws {
+        let tab = SavedTab(root: SavedPane(leaf("a")), focus: "a")
+        let closed = SavedWindow(id: "w1", tabs: [tab], selected: 0, scene: "scene-1")
+        let open = SavedWindow(id: "w2", tabs: [tab], selected: 0, scene: "scene-2")
+        let unknown = SavedWindow(id: "w3", tabs: [tab], selected: 0)
+        let (layout, forgotten) = SavedLayout(windows: [closed, open, unknown]).forgettingScenes(["scene-1", ""])
+        #expect(forgotten == ["w1"])
+        #expect(layout.windows.map(\.id) == ["w2", "w3"])
+        #expect(try JSONDecoder().decode(SavedWindow.self, from: JSONEncoder().encode(closed)).scene == "scene-1")
+        // A window saved before scenes were kept reads with none.
+        let old = try JSONDecoder().decode(SavedWindow.self, from: Data(#"{"tabs":[],"selected":0}"#.utf8))
+        #expect(old.scene.isEmpty)
     }
 
     @Test func theLayoutSurvivesTheFile() throws {

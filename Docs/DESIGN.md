@@ -1285,6 +1285,13 @@ quit. The model is the app's, in Swift, since the platform's windows and tabs ho
   (sdterm.md §2.4).
 - **The iPad's windows are scenes**, and since iPadOS has no window tabs, a window shows its own
   tab strip, the same as the Mac's.
+- **An iPad window closed for good leaves its shells to their keepers** (Kennt, 2026-10-26).
+  Closing a window means removing its scene in the app switcher, or Close Window. Its shells are
+  detached, as when the app quits, so another device or a later window can take them; a shell with
+  no keeper ends, as nothing can keep it. The window is forgotten, here and in the saved layout.
+  The system names the closed scene session, not the window, and may do so only at the next
+  launch, so each window saves the scene it lives in. Before this, a closed scene's window stayed
+  in memory with its connections until the app quit, and in the saved layout for good.
 - **Panes** are laid out by one SwiftUI split view on both platforms, the terminal views inside it
   as representables, as in SiliconDesk; dividers drag. Each split keeps its children's shares of
   its length, saved with the layout, so a divider dragged stays where it was put across launches —
@@ -1612,7 +1619,7 @@ deletion followed.
   SpectaKool's Mac, closed while its iPad sent, never fetched in four launches (2026-10-08, "no
   zone IDs needing to be fetched"). sdTerm's zone is a few dozen small records, so reading it and
   weighing each against the ledger is cheap, and a record saved or heard of while the read was under
-  way is left out. Pushes are registered for (the Mac's delegate, iOS's `PushDelegate`) and fetched
+  way is left out. Pushes are registered for (the Mac's delegate, iOS's `AppDelegate`) and fetched
   as they come.
 - **The trusted keys stay the core's file.** The core sends its list after Ready, after the user
   trusts a key, and as the answer to the app's TrustHostKeys and ForgetHostKey, each answer naming

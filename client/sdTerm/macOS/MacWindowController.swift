@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Replaces the system's window tabs (Kennt, 2026-10-25: a title row over a row of full-width tabs was cluttered beside
 //  Termius's one row and the iPad's strip). The window is MacChrome.tabbedWindow: an empty toolbar makes its title bar
@@ -22,6 +22,10 @@
 //  The rules of panes and tabs are WindowModel's. Closing the window hangs its shells up, as closing a tab does, after
 //  the user agrees when it holds a shell; quitting the app leaves them to their keepers (AppDelegate.isTerminating).
 //  Command-W closes the pane in use; on the page, with no tab open, the window.
+//
+//  The window's SwiftUI views hold this controller, which holds them through the window and `split`. Closed, the window
+//  lets go of its content (letGoOfContent), or neither it nor the controller was ever freed (MacWindowsTests,
+//  2026-10-26: a closed window stayed in the app's window list).
 //
 //  The sidebar's toggle is in its header, beside the traffic lights, and first in the strip while it is closed, as the
 //  iPad's; the right-hand panel's toggle is the strip's last, while a terminal tab is in front.
@@ -288,6 +292,15 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
             model.closeAll()
         }
         windows.closed(self)
+        letGoOfContent()
+    }
+
+    /// Lets go of the window's content, whose views hold this controller: the cycle is broken, and the closed window
+    /// and its controller are freed.
+    private func letGoOfContent() {
+        observations.removeAll()
+        split = nil
+        window?.contentViewController = nil
     }
 
     func windowDidMove(_ notification: Notification) { windows.changed() }

@@ -1,6 +1,6 @@
 // keeper_test.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-23
+// Created: 2026-10-14 · Last updated: 2026-10-26
 //
 // Purpose: keepers as real processes (this test binary re-run as `keep`): input and output, a
 // session detaching and another taking over with the kept output replayed and the remembered
@@ -9,6 +9,7 @@
 // output that was cut put back before the replay; Stop for a web app's server — SIGTERM, then
 // SIGKILL for a program that ignores it — with its Exit before the keeper ends, the server's port
 // and token kept in the meta, and what the program left in its process group stopped after it died.
+// A test's keepers end with it, even when it stops before its own Hangup (startKeeper).
 //
 // Notes:
 // - Taken from SiliconDesk's host/internal/keeper/keeper_test.go on 2026-10-23.
@@ -57,7 +58,30 @@ func startKeeper(t *testing.T, dir, id string, argv []string) *Conn {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { hangUpLeftover(SocketPath(dir, id)) })
 	return c
+}
+
+// hangUpLeftover ends the keeper at socket if it still answers: a test that failed before its own
+// Hangup left it running with its shell, for good (2026-10-26: six keepers of tests that failed
+// the day before). It runs before shortDir's cleanup removes the socket's folder.
+func hangUpLeftover(socket string) {
+	if c, err := Dial(socket); err == nil {
+		c.Hangup(Who{})
+	}
+}
+
+// A test that stops before its Hangup — failed, or skipped as here — leaves no keeper running.
+func TestAKeeperDoesNotOutliveItsTest(t *testing.T) {
+	dir := shortDir(t)
+	var pid int
+	t.Run("stopped early", func(t *testing.T) {
+		startKeeper(t, dir, "s1", []string{"/bin/sh"})
+		waitFor(t, "its description", func() bool { return len(List(dir)) == 1 })
+		pid = List(dir)[0].KeeperPID
+		t.SkipNow()
+	})
+	waitFor(t, "the keeper to end", func() bool { return !alive(pid) })
 }
 
 // recorder collects what a connection delivers.

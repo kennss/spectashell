@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/layout.go (savedPane, savedTab, savedWindow, restore,
 //  loadLayouts, storeLayouts). A pane is named by its shell's keeper id, which a local shell keeps across launches, so
@@ -24,7 +24,9 @@
 //  A page beside a shell (Docs/DESIGN.md §6.1.1) is saved as its host, its port there and its path (`SavedPage`); it
 //  comes back with its tab, which comes back only with a shell: a page alone keeps no tab.
 //
-//  A window here is what the system draws as one window with tabs: on the Mac a tab group, on the iPad a scene.
+//  A window here is what the system draws as one window with tabs: on the Mac a tab group, on the iPad a scene. An
+//  iPad window keeps the scene session it lives in (`scene`), so the window is forgotten when the system says that
+//  scene was closed for good (`forgettingScenes`), even at a later launch.
 //
 
 import Foundation
@@ -207,17 +209,22 @@ public struct SavedWindow: Codable, Equatable, Sendable {
     /// The machine's boot the window was saved in: a window of another boot whose shells did not come back is one a
     /// restart took, kept until the user says whether to open it again.
     public var boot: String
+    /// The scene session the window lives in (the iPad's `UISceneSession.persistentIdentifier`); empty on the Mac, or
+    /// before the window has learnt it.
+    public var scene: String
 
-    public init(id: String = "", tabs: [SavedTab], selected: Int, frame: [Double]? = nil, boot: String = "") {
+    public init(id: String = "", tabs: [SavedTab], selected: Int, frame: [Double]? = nil, boot: String = "",
+                scene: String = "") {
         self.id = id
         self.tabs = tabs
         self.selected = selected
         self.frame = frame
         self.boot = boot
+        self.scene = scene
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, tabs, selected, frame, boot
+        case id, tabs, selected, frame, boot, scene
     }
 
     public init(from decoder: Decoder) throws {
@@ -227,6 +234,7 @@ public struct SavedWindow: Codable, Equatable, Sendable {
         selected = try c.decodeIfPresent(Int.self, forKey: .selected) ?? 0
         frame = try c.decodeIfPresent([Double].self, forKey: .frame)
         boot = try c.decodeIfPresent(String.self, forKey: .boot) ?? ""
+        scene = try c.decodeIfPresent(String.self, forKey: .scene) ?? ""
     }
 
     /// Every shell's saved form, in order; pages are left out.
@@ -252,6 +260,13 @@ public struct SavedLayout: Codable, Equatable, Sendable {
     /// The keeper of every shell, in order.
     public var keepers: [String] {
         windows.flatMap { $0.panes.map(\.keeper) }
+    }
+
+    /// The layout without the windows that lived in `scenes` — scene sessions the system closed for good — and those
+    /// windows' ids.
+    public func forgettingScenes(_ scenes: Set<String>) -> (layout: SavedLayout, forgotten: [String]) {
+        let gone = windows.filter { !$0.scene.isEmpty && scenes.contains($0.scene) }
+        return (SavedLayout(windows: windows.filter { $0.scene.isEmpty || !scenes.contains($0.scene) }), gone.map(\.id))
     }
 }
 

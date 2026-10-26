@@ -6,10 +6,11 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-26
 //
-//  PushDelegate is the app's UIKit delegate for one thing: remote notifications, by which CloudKit says another device
-//  changed what syncs (AppSync). A SwiftUI app receives none without a delegate (SpectaBooks measured it, 2026-09-17).
+//  AppDelegate is the app's UIKit delegate for what SwiftUI does not pass on: remote notifications, by which CloudKit
+//  says another device changed what syncs (AppSync) — a SwiftUI app receives none without a delegate (SpectaBooks
+//  measured it, 2026-09-17) — and the scene sessions the system closed for good, whose windows AppModel forgets.
 //
 //  The keys are the Mac's (MainMenu.swift; sdterm.md §2.3). The terminal's own commands — Find, prompts, copy and paste
 //  — are the terminal view's (TerminalKit), which takes them while it has the keyboard.
@@ -21,7 +22,7 @@ import UIKit
 
 @main
 struct SDTermApp: App {
-    @UIApplicationDelegateAdaptor(PushDelegate.self) private var pushDelegate
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var app = AppModel()
 
     var body: some Scene {
@@ -102,9 +103,19 @@ private struct TerminalCommands: Commands {
 }
 
 /// Registers for remote notifications once the app has launched — not in AppModel, which SwiftUI may make before
-/// UIApplication exists — and hands them to the sync (AppModel sets onPush).
-final class PushDelegate: NSObject, UIApplicationDelegate {
+/// UIApplication exists — and hands them to the sync (AppModel sets onPush); and tells AppModel of the scene sessions
+/// the system closed for good (onScenesDiscarded).
+final class AppDelegate: NSObject, UIApplicationDelegate {
     @MainActor static var onPush: (([AnyHashable: Any]) -> Void)?
+    /// Told the scene sessions closed for good. Those told before it is set wait for it.
+    @MainActor static var onScenesDiscarded: ((Set<String>) -> Void)? {
+        didSet {
+            guard let onScenesDiscarded, !discardedEarly.isEmpty else { return }
+            onScenesDiscarded(discardedEarly)
+            discardedEarly = []
+        }
+    }
+    @MainActor private static var discardedEarly: Set<String> = []
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -116,6 +127,14 @@ final class PushDelegate: NSObject, UIApplicationDelegate {
         async -> UIBackgroundFetchResult {
         await MainActor.run { Self.onPush?(userInfo) }
         return .newData
+    }
+
+    /// Scenes the user closed for good (the app switcher, Close Window), told at once or at the next launch.
+    func application(_ application: UIApplication, didDiscardSceneSessions sceneSessions: Set<UISceneSession>) {
+        let scenes = Set(sceneSessions.map(\.persistentIdentifier))
+        MainActor.assumeIsolated {
+            if let told = Self.onScenesDiscarded { told(scenes) } else { Self.discardedEarly.formUnion(scenes) }
+        }
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {

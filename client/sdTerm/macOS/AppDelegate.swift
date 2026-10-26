@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  At launch the windows saved last time come back from the shells still in their keepers (MacWindows.restore).
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
@@ -42,7 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private let session = TerminalSession()
     private let settings = TerminalSettingsStore()
-    private lazy var windows = MacWindows(session: session, settings: settings, context: context)
+    /// The app's windows; read by the tests too (MacWindowsTests).
+    private(set) lazy var windows = MacWindows(session: session, settings: settings, context: context)
     private lazy var running = RunningShells(session: session, connect: connectModel)
     private lazy var history = CommandHistory(url: AppFolders.support.appendingPathComponent("history.json"))
     private lazy var keyRecords = KeyRecords(url: AppFolders.support.appendingPathComponent("key-records.json"))
