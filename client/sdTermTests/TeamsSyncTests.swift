@@ -6,7 +6,8 @@
 //               zone; a group moving into a team's zone is heard of by the user's other devices in either order — its
 //               hosts' forwards and the snippets that name them stay; a team ended comes back as the user's own;
 //               whoever it is shared with to view only changes nothing; a group someone else shares is not theirs to
-//               delete; and its line names the people invited who have not accepted by where they were invited.
+//               delete; its line names the people invited who have not accepted by where they were invited; and its
+//               owner is warned while its link is open to anyone.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
@@ -185,6 +186,19 @@ struct TeamsSyncTests {
             .init(name: "", role: .viewer, accepted: false)])
         #expect(teamLine(GroupTeam(share: share)) == "Shared with robin@example.com (invited), Robin Lee, someone (invited)")
         #expect(teamLine(GroupTeam(share: TeamShare(role: .owner, people: []))) == "Shared · no one has joined yet")
+    }
+
+    /// The system's Copy Link offers to open a team's link to anyone (2026-10-26, on the Mac): its owner is warned while
+    /// it is open; the people it is shared with are not, the choice being the owner's.
+    @Test func theOwnerIsWarnedWhileATeamsLinkIsOpenToAnyone() throws {
+        var team = GroupTeam(share: TeamShare(role: .owner, people: [], openLink: true))
+        #expect(teamWarning(team)?.hasPrefix("Anyone with the link can join this group") == true)
+        team.share?.openLink = false
+        #expect(teamWarning(team) == nil)
+        #expect(teamWarning(GroupTeam(owner: "_0a1b", share: TeamShare(role: .editor, people: [], openLink: true))) == nil)
+        // A share kept before this was read reads as invited only.
+        let old = try JSONDecoder().decode(TeamShare.self, from: Data(#"{"role":"owner","people":[]}"#.utf8))
+        #expect(!old.openLink)
     }
 
     @Test func deletingAGroupThisUserSharedEndsItsTeam() {

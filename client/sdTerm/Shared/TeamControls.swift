@@ -133,6 +133,15 @@ struct TeamInvitationAlert: ViewModifier {
     }
 }
 
+/// A warning for the owner of a team's group whose link anyone may open — the system's Copy Link offers that, though
+/// the app shares with the people invited only (DESIGN.md §6.9); nil otherwise.
+@MainActor
+func teamWarning(_ team: GroupTeam?) -> String? {
+    guard let team, team.isMine, team.share?.openLink == true else { return nil }
+    return "Anyone with the link can join this group and see its hosts. Manage Sharing… sets it back to the people "
+        + "you invite."
+}
+
 /// Who a team's group is shared with, for its page: "Shared with Robin, Mina" to its owner; "Kennt Kim's team · view
 /// only" to the people it is shared with. Nil for a group of the user's own.
 @MainActor

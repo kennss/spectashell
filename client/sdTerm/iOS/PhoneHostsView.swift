@@ -225,7 +225,7 @@ struct PhoneHostsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(group.name).font(.system(size: 16, weight: .medium)).lineLimit(1)
                             Text(group.note(count: connect.book.hosts(in: group.id).count,
-                                            shared: connect.book.teams[group.id] != nil))
+                                            team: connect.book.teams[group.id]))
                                 .font(.system(size: 12.5)).foregroundStyle(SD.sub).lineLimit(1)
                         }
                     }
@@ -370,10 +370,15 @@ private struct PhoneGroupView<Row: View>: View {
                 if let cloud { await connect.clouds.list(cloud.id) }
             }
             .safeAreaInset(edge: .top) {
-                if let line = teamLine(connect.book.teams[group.id]) {
-                    Label(line, systemImage: "person.2.fill").font(.system(size: 13)).foregroundStyle(SD.sub)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 6)
+                VStack(alignment: .leading, spacing: 6) {
+                    if let line = teamLine(connect.book.teams[group.id]) {
+                        Label(line, systemImage: "person.2.fill").font(.system(size: 13)).foregroundStyle(SD.sub)
+                    }
+                    if let warning = teamWarning(connect.book.teams[group.id]) {
+                        Label(warning, systemImage: "link").font(.system(size: 13)).foregroundStyle(SD.amber)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 6)
             }
             .toolbar {
                 if let cloud {
@@ -399,10 +404,11 @@ private struct PhoneGroupView<Row: View>: View {
 
 private extension HostGroup {
     /// "3 hosts", or "3 · via bastion" for a group reached through a jump host (as the iPad's group card says).
-    func note(count: Int, shared: Bool = false) -> String {
+    func note(count: Int, team: GroupTeam? = nil) -> String {
         let hosts = count == 1 ? "1 host" : "\(count) hosts"
         let trimmed = jump.trimmingCharacters(in: .whitespaces)
-        return (trimmed.isEmpty ? hosts : "\(count) · via \(trimmed)") + (shared ? " · shared" : "")
+        let shared = team.map { $0.share?.openLink == true ? " · link open" : " · shared" } ?? ""
+        return (trimmed.isEmpty ? hosts : "\(count) · via \(trimmed)") + shared
     }
 }
 

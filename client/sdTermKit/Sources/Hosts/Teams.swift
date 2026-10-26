@@ -67,10 +67,23 @@ public struct TeamShare: Codable, Hashable, Sendable {
     public var role: Role
     /// Everyone it is shared with, the owner first.
     public var people: [Person]
+    /// Anyone with its link may join it, not only the people invited: the app shares with those only, but the
+    /// system's Copy Link offers its owner to open it (DESIGN.md §6.9).
+    public var openLink: Bool
 
-    public init(role: Role, people: [Person]) {
+    public init(role: Role, people: [Person], openLink: Bool = false) {
         self.role = role
         self.people = people
+        self.openLink = openLink
+    }
+
+    private enum CodingKeys: String, CodingKey { case role, people, openLink }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        role = try c.decode(Role.self, forKey: .role)
+        people = try c.decodeIfPresent([Person].self, forKey: .people) ?? []
+        openLink = try c.decodeIfPresent(Bool.self, forKey: .openLink) ?? false
     }
 
     /// Whether this user may change what it holds.

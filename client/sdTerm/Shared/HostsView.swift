@@ -337,7 +337,7 @@ struct HostsView: View {
         let hosts = count == 1 ? "1 host" : "\(count) hosts"
         let jump = group.jump.trimmingCharacters(in: .whitespaces)
         var note = jump.isEmpty ? hosts : "\(count) · via \(jump)"
-        if model.book.teams[group.id] != nil { note += " · shared" }
+        if let team = model.book.teams[group.id] { note += team.share?.openLink == true ? " · link open" : " · shared" }
         guard let cloud = model.book.cloud(ofGroup: group.id) else { return note }
         let status = model.clouds.status[cloud.id]
         if status?.listing == true { return "\(cloud.provider.name) · listing…" }
@@ -397,6 +397,10 @@ struct HostsView: View {
             }
             if let line = teamLine(model.book.teams[group.id]) {
                 Label(line, systemImage: "person.2.fill").font(.system(size: 12.5)).foregroundStyle(SD.sub)
+            }
+            if let warning = teamWarning(model.book.teams[group.id]) {
+                Label(warning, systemImage: "link").font(.system(size: 12.5)).foregroundStyle(SD.amber)
+                    .accessibilityIdentifier("group.openLink")
             }
             if let cloud { CloudStatusLine(clouds: model.clouds, cloud: cloud) }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {

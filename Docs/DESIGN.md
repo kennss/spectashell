@@ -1761,7 +1761,11 @@ group appears. Once shared, the same button is Manage Sharing…, the sheet on t
 Stop Sharing… ends the team for everyone, and the group stays its owner's; the people it is shared
 with have Leave Team…. A member removed, or a team ended, takes the group and its hosts off their
 devices. A cloud's group is not shared: its hosts are its account's listing, which a team cannot
-make.
+make. **An open link is its owner's choice, and is said** (Kennt, 2026-10-26). The system's Copy
+Link still offers the owner Allow Anyone with the Link, though the app asks for the people invited
+only (seen on the Mac, 2026-10-26); the app leaves that choice to the owner, and while the link is
+open the group's page warns them and its card says "link open". *Turned down:* closing an opened
+link again by itself, which would undo what its owner chose in the system's own sheet.
 
 **Two roles, CloudKit's own permissions.** The owner chooses, for each person, whether they may
 change the group or only view it; the group's page says who it is shared with, or whose team it is
@@ -2090,10 +2094,7 @@ Mac free and iOS $24 per major version after a 14-day trial (§8.3).
 4. **Teams** (§6.9). Joining a shell to watch and taking its keyboard, and a group shared with a
    team by invitation, with its roles, are built (2026-10-26); members' keys reaching hosts and a
    team's snippets come next. Open until a team asks: whether members on accounts of their own must
-   join each other's shells, which needs keepers that let other users in. Open now: the system's
-   Copy Link still offers its owner Allow Anyone with the Link, though the app shares with the
-   people invited only (seen on the Mac, 2026-10-26). *Recommended:* leave the choice to the owner,
-   and say on the group's page when its link is open to anyone.
+   join each other's shells, which needs keepers that let other users in.
 
 ## 11. Sources
 

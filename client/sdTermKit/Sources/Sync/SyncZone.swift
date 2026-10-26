@@ -83,6 +83,7 @@ extension TeamShare {
                 return (rank(a), name(a)) < (rank(b), name(b))
             }
             .map { Person(name: name($0), contact: contact($0), role: role($0), accepted: $0.acceptanceStatus == .accepted) }
-        self.init(role: share.currentUserParticipant.map(role) ?? .viewer, people: people)
+        self.init(role: share.currentUserParticipant.map(role) ?? .viewer, people: people,
+                  openLink: share.publicPermission != .none)
     }
 }
