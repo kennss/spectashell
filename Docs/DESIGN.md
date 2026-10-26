@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-26
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-27
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -543,7 +543,8 @@ own small `main`:
 
 **A device lists a host's kept shells with its listing key, which asks no one** (Kennt, 2026-10-25).
 Each device has a second key in its Secure Enclave, made without user presence, and puts it in a
-host's authorized_keys beside the device key whenever the device key logs in there, as
+host's authorized_keys beside the device key whenever the device key logs in there — except on the
+account of a team's host someone else shares (§6.9) — as
 `restrict,command="$HOME/.local/share/sdterm/current/sdterm-keeper list"`: OpenSSH runs that command
 whatever the key asks, and gives it no terminal, forwarding or files. A quiet listing with no
 connection to the host logs in with that key alone; a host that turns it down is not tried again in
@@ -1711,8 +1712,11 @@ old, and when asked (Refresh in the group).
 
 > Proposed with Kennt, 2026-10-26, and begun the same day (Kennt: "팀구현 시작해"). Built: joining a
 > shell to watch and taking its keyboard; a group shared with a team, by invitation, with its
-> roles; its members' keys let in host by host. Not yet: a team's snippets, and joining across Unix
-> accounts.
+> roles; its members' keys let in host by host, as tagged lines read back from the host, each change
+> listed with its fingerprint; no key changed by itself on a team's host someone else shares, nor on
+> any host before iCloud is read; this release's rule, said where people decide: a member let in
+> may do anything the host's account may. Not yet: a team's snippets, and members on accounts of
+> their own (proposed in [TEAM-ACCOUNTS.md](TEAM-ACCOUNTS.md)).
 
 Termius's Team plan shares a vault of hosts, keys and snippets among its members, each with a role
 (Can view, Can edit), and lets them share a terminal live, seeing who is connected to what. Its
@@ -1786,11 +1790,71 @@ is shared with to edit publishes its public key in the team's zone (`TeamMemberK
 Log In… on a team's host — offered to whoever may change it — shows each member's device, on or off
 the host as the host says now, and puts on and takes off what the user changes, over their own login
 (`HostKeys`, `sshc.OtherKeys`). A line put on names the team, the person and the device
-("SpectaShell team GPU Lab: Robin Lee on Robin's iPad"), with no options; the device's own key is
-never taken off. Removing someone from a host removes their lines, and no one else's key changes.
+("SpectaShell team GPU Lab: Robin Lee on Robin's iPad"), with no options, and ends in its tags (the
+next paragraph); the device's own key is never taken off. Removing someone from a host removes their
+lines, and no one else's key changes.
 *Turned down:* a team key, which every departure would make the whole team replace on every host;
 and letting keys in by themselves whenever someone logs in, as listing keys are (§5.3): a key let in
 may do anything the host's account may, so a person decides, host by host.
+
+**Who may log in is read from the host, by the tags of the lines the app put there** (a review of
+2026-10-26, Kennt). Every line Who May Log In… puts on ends its comment with
+`sdterm-team=<group id> sdterm-member=<iCloud user> sdterm-device=<device id> sdterm-kind=login`
+(or `listing`; a key someone sent is member `sent`, device its fingerprint), and `HostKeys` reads
+back every line tagged with the team. The sheet shows the host's lines, not the records: a device
+replaced, or a key made anew, leaves its line on the host, which the sheet lists and takes off at
+the next save; a member who left the team, whose records are gone, is still listed there and goes
+unless kept. A member let out goes by member (every line tagged with them, so one put on since the
+sheet read the host goes too); a single line by its key, among the team's tagged lines only. Only
+lines tagged with the team are ever taken off: never the owner's own keys, a line put on by hand, or
+the device's own key, whatever the app asks, and a line to add that is not tagged with the team is
+refused by the core. The tags are the comment's last fields and only they: a member names their own
+device, so the app takes out of a name whatever would read as a tag, and the core reads tags from
+the end. *Evidence:* the first build removed a member by the keys their records held (2026-10-26); a
+device replaced or a key made anew left its old line on the host for good, and a member who left
+took their records with them. *Turned down:* removing by blob from the records, for that reason;
+and a ledger of what was put where, kept in iCloud, which the host's file would contradict as soon
+as anyone edited it.
+
+**Every key a save puts on or takes off is listed first, with its fingerprint; a changed key is
+marked.** Each device row shows its key's fingerprint (SHA256, as OpenSSH prints it), and the sheet
+lists what saving adds and removes, each with its fingerprint, to compare with the one the person's
+device shows in Keys. A device whose line on the host holds another key than it publishes now is
+marked, with the fingerprint the host holds: saving puts the new key in place of the old, so the
+owner checks the person made it anew. A device whose key is on the host in a line not its own (put
+on by hand, or as someone else's) is left as it is: adding would change nothing, and taking it off
+is not the sheet's to do.
+
+**A team's host someone else shares gets no key by itself** (the same review). On the account of a
+host of a team someone else shares, the core offers no device key after a password login and puts
+on no listing key, at a login or when more arrive: who may log in there is the owner's to say, in
+Who May Log In…. The app tells the core those hosts (`SetTeamHosts`) at launch, before any terminal
+opens, and when they change; the core knows them by route (`sshc.RouteKey`), as it logs in, so the
+same account reached by another name — an alias of ~/.ssh/config, a saved host of the user's own —
+is left alone too. Until the app has said them whole, every host's keys are left alone (fail
+closed): a pane restored at launch that connects first, or a device that has not yet read its teams
+from iCloud — new to a team, or started offline — must not write to a teammate's account for not
+knowing it is one. The list is whole once iCloud has been read in the run (`catchUp` finished;
+`SetTeamHosts.complete`), or at once when nothing syncs (sync off, no iCloud account). While keys
+wait, the sidebar's device row says "Keys wait for iCloud" and Settings' iCloud section "Keys on
+Hosts: Waiting for iCloud". A device key not offered then is offered at the next login; listing keys
+held back are judged by the list when it comes, over the open connections, and judged again as each
+starts to go on, so a list that comes meanwhile still keeps one off a teammate's account
+(`TestAPaneRestoredBeforeTheTeamsHostsAreKnownPutsNoKey`,
+`TestListingKeysHeldBackAreJudgedByTheTeamsHostsWhenTheyCome`). *Turned down:* a flag on each
+Destination, which every place that makes one would have to set — a restored pane, the file
+manager, Running's listing — and one missed would write to a teammate's account.
+
+**This release trusts a member let in on a host with its whole account** (Kennt, 2026-10-26, after
+a review). A member let in logs in as the host's account, so they can do anything it may: read its
+`~/.ssh`, reach its keepers' sockets (0600, the account's own), list every kept shell with its last
+lines (`sdterm-keeper list`), and watch or take any of them. *Evidence:* on 2026-10-26 Robin's
+iPad, let in on the GPU box as kennt, watched Kennt's shell and took its keyboard, and opening its
+card the usual way takes it over. So the app says it where people decide — the sheet that shares a
+group (TeamShareSheet) and Who May Log In… — and hides nothing. *Turned down:* hiding the owner's
+shells from members in Running, which would look like a protection and be none. Keeping members
+apart takes an account of their own on each host; its design is
+[TEAM-ACCOUNTS.md](TEAM-ACCOUNTS.md), proposed.
 
 **Who published a key is iCloud's to say, not the key's.** A key is offered only when iCloud says
 the same user made its record and last changed it (`creatorUserRecordID`,
@@ -1799,6 +1863,15 @@ believed, since anyone allowed to change the team could write another's name, or
 in another's record — whose creator stays the other's. Another key is shown, not offered. A member
 who may only view the team cannot write in it, so cannot publish a key: their group page offers Send
 My Key…, which sends the key by Messages or Mail, and Who May Log In… takes a key pasted in.
+
+**A member let in gets their listing key too** (Kennt, 2026-10-26: Robin's iPad watched Kennt's
+shell only while it had a connection to the host). Each member's device publishes its listing key
+with its device key, and Who May Log In… puts it on beside it, restricted by the host as every
+listing key is (`restrict,command=… list`, §5.3; `HostKeys.add_listing`), so the member's device
+lists the host's kept shells — and watches one — with no connection of its own. A member let in
+before their device published it gets it at the next save, which the sheet then offers; letting a
+member out takes every line of theirs off. The app never writes the restriction itself: the core
+does, from a plain key, so no line with options reaches a host from a member's record.
 
 **A second device of the same person takes the shell over; another person joins it.** A shell has
 one size. One person looks at one device at a time, so their shell follows the device in their hand

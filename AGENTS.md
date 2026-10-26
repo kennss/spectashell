@@ -1,6 +1,6 @@
 # AGENTS.md — working on sdTerm
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-25
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-26
 
 Instructions for coding agents (and people) changing this repository. Read this first, then the
 document for the part you touch. [`CLAUDE.md`](CLAUDE.md) only points here.
@@ -64,7 +64,7 @@ The design is [Docs/DESIGN.md](Docs/DESIGN.md); read the section for the part yo
 | `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, DESIGN.md §6.7), `Cloud` (a cloud's machines and their credentials, DESIGN.md §6.8) | Swift 6 |
 | `client/sdTerm/` | The app: Mac and iOS targets (XcodeGen, `client/project.yml`) | Swift 6 |
 | `scripts/` | Builds (`build-core.sh`, `build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
-| `Docs/` | The design (`DESIGN.md`), the keeper protocol (`KEEPER.md`) | Markdown |
+| `Docs/` | The design (`DESIGN.md`), the keeper protocol (`KEEPER.md`), and proposals under review (`TEAM-ACCOUNTS.md`) | Markdown |
 
 ## Build and test
 

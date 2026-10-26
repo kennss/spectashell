@@ -56,6 +56,8 @@ struct HostsView: View {
     @State private var removing: SavedHost?
     /// A team's host whose members' keys are being let in (LetInSheet).
     @State private var lettingIn: SavedHost?
+    /// What a group's team actions present (TeamPresentations).
+    @State private var teamPresenting: TeamPresentation?
     /// A host whose shells to continue, chosen among (more than one kept there).
     @State private var choosing: HostChoice?
     @State private var dropTarget: UUID?
@@ -391,7 +393,7 @@ struct HostsView: View {
                     Button("Edit \(cloud.provider.name)…") { source = .cloud(cloud.provider, cloud) }
                         .buttonStyle(.sdSecondary)
                 } else {
-                    TeamActions(group: group, connect: model)
+                    TeamActions(group: group, connect: model, presenting: $teamPresenting)
                         .labelStyle(.titleOnly)
                         .buttonStyle(.sdSecondary)
                     if model.book.canEdit(group: group.id) {
@@ -419,6 +421,7 @@ struct HostsView: View {
                     }
             }
         }
+        .modifier(TeamPresentations(group: group, connect: model, presenting: $teamPresenting))
     }
 
     // MARK: Hosts

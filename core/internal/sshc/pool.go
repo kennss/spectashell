@@ -1,6 +1,6 @@
 // pool.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-26
 //
 // Purpose: connections shared by the terminals on one host (Docs/DESIGN.md §5.2): a second pane
 // opened to a host takes a new shell on the connection already there, so the user is not asked for
@@ -73,16 +73,16 @@ func (p *Pool) Holds(key string) bool {
 	}
 }
 
-// Clients returns the connections made and not ended.
-func (p *Pool) Clients() []*Client {
+// Routes returns the connections made and not ended, by their keys (RouteKey).
+func (p *Pool) Routes() map[string]*Client {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	var clients []*Client
-	for _, e := range p.entries {
+	clients := map[string]*Client{}
+	for key, e := range p.entries {
 		select {
 		case <-e.ready:
 			if e.err == nil && !e.client.ended() {
-				clients = append(clients, e.client)
+				clients[key] = e.client
 			}
 		default:
 		}

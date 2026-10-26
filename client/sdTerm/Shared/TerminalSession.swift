@@ -755,10 +755,12 @@ final class TerminalSession {
     }
 
     /// The places, disks and Trash of `destination`, for the file manager's sidebar.
-    /// Puts teammates' keys on a host (`add`, authorized_keys lines), takes keys off (`remove`, blobs) and says which of
-    /// `check` are there after (DESIGN.md §6.9); connects when no connection is there. This device's own key is never
-    /// taken off.
-    func hostKeys(on destination: SCDestination, add: [String] = [], remove: [String] = [], check: [String],
+    /// Puts a team's members' keys on a host (`add`, tagged authorized_keys lines; `addListing`, their listing keys,
+    /// which the host restricts to listing), takes the team's tagged lines off (every one of `removeMembers`, and those
+    /// holding `removeTagged`, blobs), and says which of `check` are there after and which of the team's lines (DESIGN.md
+    /// §6.9); connects when no connection is there. Nothing untagged, and never this device's own key, is taken off.
+    func hostKeys(on destination: SCDestination, team: UUID, add: [String] = [], addListing: [String] = [],
+                  removeMembers: [String] = [], removeTagged: [String] = [], check: [String],
                   answer: @escaping (SCHostKeysDone) -> Void) {
         let id = nextRequest
         nextRequest += 1
@@ -767,9 +769,23 @@ final class TerminalSession {
             $0.hostKeys = SCHostKeys.with {
                 $0.requestID = id
                 $0.destination = destination
+                $0.team = team.uuidString
                 $0.add = add
-                $0.remove = remove
+                $0.addListing = addListing
+                $0.removeMembers = removeMembers
+                $0.removeTagged = removeTagged
                 $0.check = check
+            }
+        })
+    }
+
+    /// The hosts of teams someone else shares, whose keys the core changes nothing of by itself (DESIGN.md §6.9);
+    /// `complete`: the list is whole, else the core leaves every host's keys alone.
+    func setTeamHosts(_ hosts: [SCDestination], complete: Bool) {
+        core.send(SCAppToCore.with {
+            $0.setTeamHosts = SCSetTeamHosts.with {
+                $0.hosts = hosts
+                $0.complete = complete
             }
         })
     }

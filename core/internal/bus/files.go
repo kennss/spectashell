@@ -112,7 +112,7 @@ func (c *Core) clientOn(ctx context.Context, start *cpb.Start, d *cpb.Destinatio
 		}
 		client, err := dialer.Dial(ctx, hops, asker)
 		if err == nil {
-			c.offerDeviceKey(ctx, asker, client, start)
+			c.offerDeviceKey(ctx, asker, client, start, sshc.RouteKey(hops))
 		}
 		return client, err
 	})

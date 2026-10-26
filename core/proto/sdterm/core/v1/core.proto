@@ -129,6 +129,10 @@ message AppToCore {
     // answered with HostKeysDone. Connects when no connection to the host is there, asking what a
     // connection asks (no terminal's).
     HostKeys host_keys = 42;
+    // The hosts of teams someone else shares (DESIGN.md §6.9), whose accounts this device changes
+    // no keys on by itself: no device key offered at a login there, no listing key put on. Replaces
+    // the last; sent before any terminal opens, and again when they change or become whole.
+    SetTeamHosts set_team_hosts = 43;
   }
 }
 
@@ -453,6 +457,16 @@ message SetListingKeys {
   repeated string keys = 1;
 }
 
+// The hosts of teams someone else shares. Each is known by its route, as the core logs in to it: any
+// login to the same account, under whatever name, leaves its keys alone.
+message SetTeamHosts {
+  repeated Destination hosts = 1;
+  // The list is whole: the app has read everything iCloud holds for it in this run, or there is
+  // nothing to read (sync off, no iCloud account). Until a whole list comes, every host's keys are
+  // left alone: a device that has not yet heard of a team must not write to its accounts.
+  bool complete = 2;
+}
+
 message KeptRemoved {
   uint64 request_id = 1;
   // Why it was not removed; empty when it was.
@@ -604,13 +618,25 @@ message CoreToApp {
 message HostKeys {
   uint64 request_id = 1;
   Destination destination = 2;
-  // authorized_keys lines to put on, each a key and a comment with no options; a key already there
-  // is not added again.
+  // Members' login lines to put on, each a key and a comment with no options, the comment ending in
+  // the member's tags (sdterm-team=<team> sdterm-member= sdterm-device= sdterm-kind=login); a key
+  // already there under any line is not added again. A line not so is refused.
   repeated string add = 3;
-  // Keys (base64 blobs) whose lines are taken off first. This device's own key is never taken off.
-  repeated string remove = 4;
-  // Keys (base64 blobs) to say whether they are on the host, after the changes.
+  reserved 4;
+  // Keys (base64 blobs) to say whether they are on the host, under any line, after the changes.
   repeated string check = 5;
+  // Members' listing keys, the same with sdterm-kind=listing, put on restricted as this device's own
+  // listing key is (DESIGN.md §5.3): they list the host's kept shells and do nothing else.
+  repeated string add_listing = 6;
+  // The team (its group's id). Only lines tagged with it are taken off or read back
+  // (HostKeysDone.tagged): the owner's own keys, and any line put on by hand, never are.
+  string team = 7;
+  // Members of team (iCloud user record names) whose tagged lines are all taken off first, whatever
+  // key each holds: a device replaced, or a key made anew, leaves no line of theirs behind.
+  repeated string remove_members = 8;
+  // Keys (base64 blobs) whose lines tagged with team are taken off first. This device's own key is
+  // never taken off.
+  repeated string remove_tagged = 9;
 }
 
 message HostKeysDone {
@@ -619,6 +645,20 @@ message HostKeysDone {
   string error = 2;
   // The keys of HostKeys.check that are on the host.
   repeated string present = 3;
+  // The lines on the host tagged with HostKeys.team, after the changes, in the file's order.
+  repeated TaggedKey tagged = 4;
+}
+
+// A line of a host's authorized_keys tagged as a team member's.
+message TaggedKey {
+  // Its tags: the member (an iCloud user record name), their device's id, and "login" or "listing".
+  string member = 1;
+  string device = 2;
+  string kind = 3;
+  // Its key, base64 (the blob), without its type, options or comment.
+  string blob = 4;
+  // Its comment before the tags, for whoever reads the list: whom and which device it names.
+  string comment = 5;
 }
 
 message Folder {

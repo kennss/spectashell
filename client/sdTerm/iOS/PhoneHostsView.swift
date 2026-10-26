@@ -355,6 +355,8 @@ private struct PhoneGroupView<Row: View>: View {
     let row: (SavedHost) -> Row
     let edit: (GroupEditorItem) -> Void
     let editCloud: (CloudInventory) -> Void
+    /// What the team's items in the menu present (TeamPresentations): a menu's item presents nothing itself.
+    @State private var teamPresenting: TeamPresentation?
 
     var body: some View {
         if let group = connect.book.group(groupID) {
@@ -394,7 +396,7 @@ private struct PhoneGroupView<Row: View>: View {
                     Button("Edit") { editCloud(cloud) }
                 } else {
                     Menu {
-                        TeamActions(group: group, connect: connect)
+                        TeamActions(group: group, connect: connect, presenting: $teamPresenting)
                         if connect.book.canEdit(group: group.id) {
                             Button("Edit Group…", systemImage: "pencil") { edit(GroupEditorItem(group: group, isNew: false)) }
                         }
@@ -404,6 +406,7 @@ private struct PhoneGroupView<Row: View>: View {
                     .accessibilityIdentifier("group.menu")
                 }
             }
+            .modifier(TeamPresentations(group: group, connect: connect, presenting: $teamPresenting))
         } else {
             // The group was removed (here or on another device) while its page showed.
             Text("This group was removed.").foregroundStyle(SD.sub)

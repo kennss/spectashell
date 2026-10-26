@@ -136,6 +136,8 @@ final class AppModel: WindowServices {
         AppDelegate.onShareAccepted = { [unowned self] metadata in sync.accept(metadata) }
         // After the sync is made: the core's first list of trusted keys goes to it.
         session.start()
+        // Whole at once when nothing syncs; else once iCloud is read (AppSync.everythingRead).
+        connect.shareTeamHosts(session, known: !sync.isSyncing)
         connect.shareListingKeys(session)
         network.pathUpdateHandler = { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.session.checkConnections() } }

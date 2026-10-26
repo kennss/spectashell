@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  A row is shown only once its screen exists (DESIGN.md §6): Hosts, Running, SFTP (the file manager, M7), Port
 //  Forwarding, Snippets, Keys, Known Hosts and History. The trial card waits for the purchase (§8.3) and is never on
@@ -197,6 +197,16 @@ struct AppSidebar: View {
                     .foregroundStyle(syncLine.colour)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("iCloud, " + syncLine.text)
+                    // Until iCloud is read in this run, no key goes on any host by itself (DESIGN.md §6.9).
+                    if sync?.keysWaitForICloud == true {
+                        HStack(spacing: 4) {
+                            Image(systemName: "key").font(.system(size: 10))
+                            Text("Keys wait for iCloud").font(.system(size: 11)).lineLimit(1)
+                        }
+                        .foregroundStyle(SD.amber)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("sidebar.keysWait")
+                    }
                 }
                 Spacer(minLength: 0)
             }

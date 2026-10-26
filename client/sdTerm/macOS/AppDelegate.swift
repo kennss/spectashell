@@ -133,6 +133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Before the core starts: its first list of trusted keys goes to the sync.
         if sync.cloud != nil { NSApp.registerForRemoteNotifications() }
         session.start()
+        // Whole at once when nothing syncs; else once iCloud is read (AppSync.everythingRead).
+        connectModel.shareTeamHosts(session, known: !sync.isSyncing)
         connectModel.shareListingKeys(session)
         sendColors()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,

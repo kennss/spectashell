@@ -7,8 +7,9 @@
 // when none is open, asking what a login asks.
 //
 // Notes:
-// - This device's own key is never taken off, whatever the app asks: the connection logs in with it,
-//   and taking it off would lock the device out of the host it is managing.
+// - Only a team's tagged lines are taken off (sshc.OtherKeys), and never one holding this device's
+//   own key, whatever the app asks: the connection logs in with it, and taking it off would lock the
+//   device out of the host it is managing.
 
 //go:build unix
 
@@ -38,18 +39,17 @@ func (c *Core) onHostKeys(k *cpb.HostKeys) {
 		return
 	}
 	defer release()
-	var own string
+	var keep []string
 	if device := deviceKey(start); device != nil {
-		own = base64.StdEncoding.EncodeToString(device.Marshal())
+		keep = append(keep, base64.StdEncoding.EncodeToString(device.Marshal()))
 	}
-	var remove []string
-	for _, b := range k.GetRemove() {
-		if b != own {
-			remove = append(remove, b)
-		}
-	}
-	answer.Present, err = sshc.OtherKeys(client, k.GetAdd(), remove, k.GetCheck())
+	state, err := sshc.OtherKeys(client, sshc.KeyChange{Team: k.GetTeam(), Add: k.GetAdd(), Listing: k.GetAddListing(),
+		RemoveMembers: k.GetRemoveMembers(), RemoveTagged: k.GetRemoveTagged(), Keep: keep, Check: k.GetCheck()})
 	if err != nil {
 		answer.Error = err.Error()
+	}
+	answer.Present = state.Present
+	for _, t := range state.Tagged {
+		answer.Tagged = append(answer.Tagged, &cpb.TaggedKey{Member: t.Member, Device: t.Device, Kind: t.Kind, Blob: t.Blob})
 	}
 }

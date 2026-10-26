@@ -7,7 +7,8 @@
 //               hosts' forwards and the snippets that name them stay; a team ended comes back as the user's own;
 //               whoever it is shared with to view only changes nothing; a group someone else shares is not theirs to
 //               delete; its line names the people invited who have not accepted by where they were invited; and its
-//               owner is warned while its link is open to anyone; and its members' device keys are its zone's items.
+//               owner is warned while its link is open to anyone; its members' device keys are its zone's items; and the
+//               core is told the hosts of teams someone else shares, not whole until iCloud was read or nothing syncs.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
@@ -229,5 +230,34 @@ struct TeamsSyncTests {
         #expect(ended == [lab.id] && app.connect.book.teams.isEmpty)
         #expect(app.connect.book[gpu.id]?.groupID == nil, "its hosts stay the user's own")
         #expect(names(app.sync.syncedItems(in: .personal)).contains(SyncedItem.host(app.connect.book[gpu.id]!).name))
+    }
+
+    /// The core is told the hosts of teams someone else shares — the team's own address, not the user's — and that the
+    /// list is not whole until iCloud was read in the run (AppSync.everythingRead), or at once when nothing syncs; it is
+    /// told again when the list changes, and not when nothing did.
+    @Test func theCoreIsToldTheTeamsHostsAndWhenTheListIsWhole() {
+        let (app, lab, gpu, _) = app()
+        var told: [(hosts: [String], whole: Bool)] = []
+        app.connect.shareTeamHosts(known: false) { hosts, whole in told.append((hosts.map(\.host), whole)) }
+        #expect(told.count == 1 && told[0].hosts.isEmpty && !told[0].whole)
+        #expect(app.sync.keysWaitForICloud == false)  // this test's AppSync has no iCloud
+
+        // Someone else's team: its host goes to the core; the user's own team's would not.
+        app.connect.receiveTeam(lab.id, owner: "_robin", hosts: [gpu], removing: [], groups: [lab], removingGroups: [])
+        #expect(told.last?.hosts == [gpu.address] && told.last?.whole == false)
+        let before = told.count
+        app.connect.save(SavedHost(address: "elsewhere"))
+        #expect(told.count == before)
+
+        app.sync.everythingRead()
+        #expect(told.last?.hosts == [gpu.address] && told.last?.whole == true && app.connect.teamHostsKnown)
+        app.sync.everythingRead()
+        #expect(told.count == before + 1)
+
+        // Nothing syncs: whole from the start.
+        let other = App()
+        var whole: [Bool] = []
+        other.connect.shareTeamHosts(known: true) { _, known in whole.append(known) }
+        #expect(whole == [true])
     }
 }

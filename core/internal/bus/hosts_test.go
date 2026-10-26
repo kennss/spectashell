@@ -67,6 +67,10 @@ func (a *app) startWithSSHAndKeepers(box, wall *sshtest.Server, keepers, build s
 		DeviceHome: a.deviceHome, DeviceDownloads: a.deviceHome,
 	}}})
 	a.find("Ready", func(m *cpb.CoreToApp) bool { return m.GetReady() != nil })
+	// As the app does before any terminal opens: no host here is a team's someone else shares.
+	if !a.teamHostsLater {
+		a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetTeamHosts{SetTeamHosts: &cpb.SetTeamHosts{Complete: true}}})
+	}
 	return deviceLine
 }
 

@@ -34,7 +34,11 @@
 //
 //  A group shared with a team (DESIGN.md §6.9) and its hosts sync in the team's zone (`shareGroup`, `receiveTeam`);
 //  whoever it is shared with to view only changes none of them (`book.canEdit`), and a team's host saved with no user
-//  keeps none: each person logs in as their own user, so the first login does not write one in for everyone.
+//  keeps none: each person logs in as their own user, so the first login does not write one in for everyone. The hosts
+//  of teams someone else shares go to the core (`shareTeamHosts`), which then changes no keys on their accounts by
+//  itself: who may log in there is their owner's to say (Kennt's review, 2026-10-26). Until iCloud has been read in the
+//  run (`teamsKnown`) the list is not whole, and the core leaves every host's keys alone: a device that has not yet
+//  heard of a team must not write to its accounts.
 //
 //  A host removed on another device leaves its forwards, favourites and snippets' hosts here (`receive`): the device
 //  that removed it removes them too, and those removals sync of their own; a host that moved into a team's zone looks
@@ -55,7 +59,9 @@ import SwiftUI
 final class ConnectModel {
     var configHosts: [SCConfigHost] = []
     var configError = ""
-    private(set) var book: HostBook
+    private(set) var book: HostBook {
+        didSet { sendTeamHosts() }
+    }
     /// The host keys sdTerm trusts (the core's known_hosts, AppSync keeps it current), for the host editor.
     var trustedKeys: [TrustedKey] = []
     /// The user changed the book here (not another device): for the sync to send.
@@ -66,6 +72,13 @@ final class ConnectModel {
     @ObservationIgnored var onTeamEnded: ((UUID) -> Void)?
     /// The devices' listing keys changed, here or on another device: every one, for the core.
     @ObservationIgnored var onListingKeys: (([String]) -> Void)?
+    /// The hosts of teams someone else shares changed: every one, for the core (`shareTeamHosts`).
+    @ObservationIgnored private var onTeamHosts: (([SCDestination], Bool) -> Void)?
+    /// The hosts of teams someone else shares, and whether the list was whole, as the core was last told.
+    @ObservationIgnored private var sentTeamHosts: (hosts: [SCDestination], known: Bool)?
+    /// Every team this user is in is in the book: iCloud was read in this run, or nothing syncs (`teamsKnown`). Until
+    /// then the core leaves every host's keys alone.
+    private(set) var teamHostsKnown = false
     /// This device's listing key as an authorized_keys line, once shared.
     @ObservationIgnored private var ownListingKey: String?
     @ObservationIgnored private let store: HostBookStore
@@ -327,6 +340,42 @@ final class ConnectModel {
         }
         onListingKeys = { [weak session] keys in session?.setListingKeys(keys) }
         session.setListingKeys(listingKeyLines)
+    }
+
+    // MARK: Teams' hosts
+
+    /// The hosts of teams someone else shares, as the core reaches them: the core changes no keys on their accounts by
+    /// itself (DESIGN.md §6.9) — their owner says who may log in there.
+    var teamHosts: [SCDestination] {
+        book.hosts.filter { book.team(of: $0).map { !$0.isMine } ?? false }.map(destination)
+    }
+
+    /// Hands `session` the hosts of teams someone else shares, now — before any terminal opens — and at each change;
+    /// `known`: they are whole already (nothing syncs, so no team can arrive).
+    func shareTeamHosts(_ session: TerminalSession, known: Bool) {
+        shareTeamHosts(known: known) { [weak session] hosts, known in session?.setTeamHosts(hosts, complete: known) }
+    }
+
+    /// `shareTeamHosts(_:known:)`, handing each list and whether it is whole to `send`.
+    func shareTeamHosts(known: Bool, send: @escaping ([SCDestination], Bool) -> Void) {
+        onTeamHosts = send
+        if known { teamHostsKnown = true }
+        sendTeamHosts()
+    }
+
+    /// Every team this user is in is in the book now: iCloud was read whole in this run, or nothing syncs.
+    func teamsKnown() {
+        guard !teamHostsKnown else { return }
+        teamHostsKnown = true
+        sendTeamHosts()
+    }
+
+    private func sendTeamHosts() {
+        guard let onTeamHosts else { return }
+        let now = (hosts: teamHosts, known: teamHostsKnown)
+        if let sent = sentTeamHosts, sent.hosts == now.hosts, sent.known == now.known { return }
+        sentTeamHosts = now
+        onTeamHosts(now.hosts, now.known)
     }
 
     /// Listing keys another device added, changed or removed. This device's own, removed elsewhere, is put back: the

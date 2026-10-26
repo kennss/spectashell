@@ -14,6 +14,11 @@
 //  for each, whether they may change the group or only view it. The share is made when the user picks how to send it
 //  (prepareShare), so a sheet dismissed before that shares nothing.
 //
+//  Share… and Manage Sharing… open the app's own sheet first (TeamShareSheet), which says what a member let in on a
+//  host may do there — every shell of its account, this release trusting them with all of it (a review of 2026-10-26) —
+//  and from which the system's sheet invites people. What the actions present is attached to the group's page
+//  (TeamPresentations), not to them: on the iPhone they are a menu's items, and a menu's item presents nothing.
+//
 //  A cloud's group is not offered: its hosts are its account's listing, made again on each listing by whoever holds
 //  the account's credentials, which a team never has.
 //
@@ -49,71 +54,87 @@ struct TeamInvite: Transferable {
     }
 }
 
+/// What a group's page shows over itself for its team: the sheet that shares it, and the questions before stopping or
+/// leaving. Attached to the page, not to the actions: on the iPhone they are a menu's items, and what a menu's item
+/// presents is never shown.
+enum TeamPresentation: Identifiable {
+    case share, stop, leave
+    var id: Self { self }
+}
+
 /// What a group's page offers for its team: Share…, Manage Sharing… and Stop Sharing… to its owner, Leave Team… to the
-/// people it is shared with. Nothing without iCloud, or for a cloud's group.
+/// people it is shared with. Nothing without iCloud, or for a cloud's group. What they present is TeamPresentations'.
 struct TeamActions: View {
     let group: HostGroup
     @Bindable var connect: ConnectModel
+    @Binding var presenting: TeamPresentation?
     @Environment(AppSync.self) private var sync: AppSync?
-    @State private var share: CKShare?
-    @State private var confirming: Confirmation?
-    @State private var failure: String?
-
-    private enum Confirmation: Identifiable {
-        case stop, leave
-        var id: Self { self }
-    }
 
     var body: some View {
         let team = connect.book.teams[group.id]
-        Group {
-            if let sync, sync.isSyncing, connect.book.cloud(ofGroup: group.id) == nil {
-                if team?.isMine ?? true {
-                    ShareLink(item: TeamInvite(group: group, share: share, sync: sync), preview: SharePreview(group.name)) {
-                        Label(team == nil ? "Share…" : "Manage Sharing…", systemImage: "person.2")
-                    }
+        if let sync, sync.isSyncing, connect.book.cloud(ofGroup: group.id) == nil {
+            if team?.isMine ?? true {
+                Button(team == nil ? "Share…" : "Manage Sharing…", systemImage: "person.2") { presenting = .share }
                     .accessibilityIdentifier("group.share")
-                    if team != nil {
-                        Button("Stop Sharing…", systemImage: "person.2.slash", role: .destructive) { confirming = .stop }
+                if team != nil {
+                    Button("Stop Sharing…", systemImage: "person.2.slash", role: .destructive) { presenting = .stop }
+                }
+            } else {
+                // Viewing only, this device cannot publish its key in the team: it is sent instead (§6.9).
+                if team?.canEdit == false, let line = sync.deviceKeyLine {
+                    ShareLink(item: line, subject: Text("My key for \(group.name)"),
+                              message: Text("This is my device's key for \(group.name) in \(AppName.shown). In "
+                                            + "\(AppName.shown), open a host's Who May Log In… and paste it there.")) {
+                        Label("Send My Key…", systemImage: "key")
                     }
-                } else {
-                    // Viewing only, this device cannot publish its key in the team: it is sent instead (§6.9).
-                    if team?.canEdit == false, let line = sync.deviceKeyLine {
-                        ShareLink(item: line, subject: Text("My key for \(group.name)"),
-                                  message: Text("This is my device's key for \(group.name) in \(AppName.shown). In "
-                                                + "\(AppName.shown), open a host's Who May Log In… and paste it there.")) {
-                            Label("Send My Key…", systemImage: "key")
-                        }
-                    }
-                    Button("Leave Team…", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                        confirming = .leave
-                    }
+                }
+                Button("Leave Team…", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    presenting = .leave
                 }
             }
         }
-        .task(id: team?.isMine) {
-            if team?.isMine == true, let sync { share = await sync.existingShare(of: group.id) }
-        }
-        .confirmationDialog(confirming == .stop ? "Stop sharing \(group.name)?" : "Leave \(group.name)?",
-                            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-                            titleVisibility: .visible, presenting: confirming) { which in
-            switch which {
-            case .stop:
-                Button("Stop Sharing", role: .destructive) { sync?.endTeam(group.id) }
-            case .leave:
-                Button("Leave", role: .destructive) { leave() }
+    }
+}
+
+/// Presents what TeamActions asks for, over a group's page.
+struct TeamPresentations: ViewModifier {
+    let group: HostGroup
+    let connect: ConnectModel
+    @Binding var presenting: TeamPresentation?
+    @Environment(AppSync.self) private var sync: AppSync?
+    @State private var failure: String?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: Binding(get: { presenting == .share }, set: { if !$0 { presenting = nil } })) {
+                if let sync {
+                    TeamShareSheet(group: group, team: connect.book.teams[group.id], sync: sync) { presenting = nil }
+                }
             }
-        } message: { which in
-            switch which {
-            case .stop: Text("The people it is shared with lose the group and its hosts. It stays yours.")
-            case .leave: Text("The group and its hosts leave your devices. Whoever shares it can invite you again.")
+            .confirmationDialog(presenting == .stop ? "Stop sharing \(group.name)?" : "Leave \(group.name)?",
+                                isPresented: Binding(get: { presenting == .stop || presenting == .leave },
+                                                     set: { if !$0 { presenting = nil } }),
+                                titleVisibility: .visible, presenting: presenting) { which in
+                switch which {
+                case .stop:
+                    Button("Stop Sharing", role: .destructive) { sync?.endTeam(group.id) }
+                case .leave:
+                    Button("Leave", role: .destructive) { leave() }
+                case .share:
+                    EmptyView()
+                }
+            } message: { which in
+                switch which {
+                case .stop: Text("The people it is shared with lose the group and its hosts. It stays yours.")
+                case .leave: Text("The group and its hosts leave your devices. Whoever shares it can invite you again.")
+                case .share: EmptyView()
+                }
             }
-        }
-        .alert("The team could not be left", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(failure ?? "")
-        }
+            .alert("The team could not be left", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+                Button("OK") {}
+            } message: {
+                Text(failure ?? "")
+            }
     }
 
     private func leave() {
@@ -127,6 +148,53 @@ struct TeamActions: View {
         }
     }
 }
+
+/// What sharing a group with a team lets people do, said before the system's sheet invites them or changes who is in
+/// it (Share…, Manage Sharing…): a member let in on a host logs in as its account, so this release trusts them with
+/// all of it (DESIGN.md §6.9).
+struct TeamShareSheet: View {
+    let group: HostGroup
+    let team: GroupTeam?
+    let sync: AppSync
+    let done: () -> Void
+    @State private var share: CKShare?
+    @State private var shareRead = false
+
+    var body: some View {
+        SDSheet(title: team == nil ? "Share \(group.name)" : "Sharing \(group.name)", confirm: "Done", canConfirm: true,
+                onConfirm: done, onCancel: done) {
+            FormSection(title: "What the team gets") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Everyone you invite sees \(group.name) and its hosts. For each, you choose whether they may "
+                         + "change them or only view them.")
+                    Text(teamTrustNote).foregroundStyle(SD.amber)
+                    Text("Give each person an account of their own on a host to keep them apart.")
+                        .foregroundStyle(SD.sub)
+                }
+                .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+            }
+            if team == nil || shareRead {
+                ShareLink(item: TeamInvite(group: group, share: share, sync: sync), preview: SharePreview(group.name)) {
+                    Label(team == nil ? "Invite People…" : "Manage People…", systemImage: "person.2")
+                }
+                .buttonStyle(.sdPrimary)
+                .accessibilityIdentifier("team.invite")
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .task {
+            if team?.isMine == true { share = await sync.existingShare(of: group.id) }
+            shareRead = true
+        }
+    }
+}
+
+/// What a member let in on a team's host may do there: this release trusts them with all of its account (DESIGN.md
+/// §6.9), and the sheets that share a group and let people in say so.
+let teamTrustNote = "A member you let in on a host logs in as that host's account: they can see and control every "
+    + "shell of that account there, yours too, and do anything the account may."
 
 /// Says why an invitation to a team could not be taken, over the window (AppSync.acceptFailure).
 struct TeamInvitationAlert: ViewModifier {

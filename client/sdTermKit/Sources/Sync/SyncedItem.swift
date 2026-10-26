@@ -230,6 +230,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["device"] = key.deviceID
             record["deviceName"] = key.deviceName
             record["key"] = key.key
+            record["listingKey"] = key.listingKey.isEmpty ? nil : key.listingKey
             record["modified"] = key.modified
         }
         return record
@@ -361,8 +362,10 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             // Who published it is who iCloud says made it — only when they last changed it too.
             let creator = record.creatorUserRecordID?.recordName
             let publisher = creator != nil && creator == record.lastModifiedUserRecordID?.recordName ? creator : nil
+            let listing = record["listingKey"] as? String ?? ""
             self = .memberKey(TeamMemberKey(deviceID: device, deviceName: record["deviceName"] as? String ?? "",
-                                            key: key, modified: modified, publisher: publisher))
+                                            key: key, listingKey: listing.split(separator: " ").count == 2 ? listing : "",
+                                            modified: modified, publisher: publisher))
         case nil:
             return nil
         }

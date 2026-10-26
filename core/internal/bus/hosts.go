@@ -191,7 +191,7 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 		dialed = true
 		client, err := dialer.Dial(ctx, hops, asker)
 		if err == nil {
-			c.offerDeviceKey(ctx, asker, client, start)
+			c.offerDeviceKey(ctx, asker, client, start, sshc.RouteKey(hops))
 		}
 		return client, err
 	})
@@ -600,7 +600,7 @@ func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
 	client, release, err := c.pool.Get(c.ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
 		client, err := dialer.Dial(ctx, hops, asker)
 		if err == nil {
-			c.offerDeviceKey(ctx, asker, client, start)
+			c.offerDeviceKey(ctx, asker, client, start, sshc.RouteKey(hops))
 		}
 		return client, err
 	})
@@ -725,7 +725,7 @@ func (c *Core) onListKept(l *cpb.ListKept) {
 		}
 		client, err := dialer.Dial(ctx, hops, asker)
 		if err == nil {
-			c.offerDeviceKey(ctx, asker, client, start)
+			c.offerDeviceKey(ctx, asker, client, start, sshc.RouteKey(hops))
 		}
 		return client, err
 	})
@@ -810,14 +810,17 @@ func (c *Core) cancelConnect(id uint64) {
 	}
 }
 
-// offerDeviceKey asks to put the device key on a host logged in to by password or code alone.
-func (c *Core) offerDeviceKey(ctx context.Context, a *asker, client *sshc.Client, start *cpb.Start) {
+// offerDeviceKey asks to put the device key on a host logged in to by password or code alone, and
+// puts the listing keys on a host logged in to with a key — neither on the account of a team's host
+// someone else shares (SetTeamHosts), whose authorized_keys only its owner changes, in Who May Log
+// In… (DESIGN.md §6.9). route is the connection's (sshc.RouteKey).
+func (c *Core) offerDeviceKey(ctx context.Context, a *asker, client *sshc.Client, start *cpb.Start, route string) {
 	key := deviceKey(start)
-	if key == nil {
+	if key == nil || c.leavesKeys(route, start) {
 		return
 	}
 	if client.Login.SignedWithKey() {
-		go c.putListingKey(client, start)
+		c.goPutListingKey(client, route, start)
 		return
 	}
 	if !client.Login.TypedOnly() {
@@ -832,9 +835,62 @@ func (c *Core) offerDeviceKey(ctx context.Context, a *asker, client *sshc.Client
 		c.log(cpb.Log_LEVEL_ERROR, err.Error())
 		return
 	}
-	go c.putListingKey(client, start)
+	c.goPutListingKey(client, route, start)
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_DeviceKeyInstalled{DeviceKeyInstalled: &cpb.DeviceKeyInstalled{
 		TerminalId: a.terminal, Host: client.Hop.Label()}}})
+}
+
+// leavesKeys says whether route logs in to the account of a host of a team someone else shares
+// (SetTeamHosts): by its route, as the core logs in, so the same account under another name — a
+// saved host of the user's own, an alias of ~/.ssh/config — is left alone too. Each host is routed
+// again at each ask, so a change to ~/.ssh/config is followed. Every route is left alone until the
+// app has said its teams' hosts whole (SetTeamHosts.complete): a pane restored at launch that
+// connects first, or a device that has not yet read its teams from iCloud, must not write to a
+// teammate's account for not knowing it is one (a review of 2026-10-26). A device key not offered
+// then is offered at the next login; listing keys held back go on when the list is whole.
+func (c *Core) leavesKeys(route string, start *cpb.Start) bool {
+	c.mu.Lock()
+	hosts, known := c.teamHosts, c.teamHostsKnown
+	c.mu.Unlock()
+	if !known || start == nil {
+		return true
+	}
+	for _, d := range hosts {
+		hops, err := sshc.Route(sshc.Destination{Host: d.GetHost(), User: d.GetUser(), Port: int(d.GetPort()),
+			Jump: d.GetJump()}, c.routeEnv(start))
+		if err == nil && sshc.RouteKey(hops) == route {
+			return true
+		}
+	}
+	return false
+}
+
+// putListingKeysOnOpen puts the listing keys on every host a key's login is open to, but those whose
+// keys are left alone (leavesKeys).
+func (c *Core) putListingKeysOnOpen(start *cpb.Start) {
+	if start == nil {
+		return
+	}
+	for route, client := range c.pool.Routes() {
+		if client.Login.SignedWithKey() && !c.leavesKeys(route, start) {
+			c.goPutListingKey(client, route, start)
+		}
+	}
+}
+
+// goPutListingKey puts the listing keys on client's host (putListingKey) in the background, counted
+// in listingPuts; not once the core is stopping.
+func (c *Core) goPutListingKey(client *sshc.Client, route string, start *cpb.Start) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stopping {
+		return
+	}
+	c.listingPuts.Add(1)
+	go func() {
+		defer c.listingPuts.Done()
+		c.putListingKey(client, route, start)
+	}()
 }
 
 // putListingKey puts the listing keys of the user's devices — this one's and the others' synced
@@ -844,7 +900,12 @@ func (c *Core) offerDeviceKey(ctx context.Context, a *asker, client *sshc.Client
 // 2026-10-25: a shell started on the Mac is listed on the iPad). At each key login, and on every
 // connection of a key's login open when the set changes (SetListingKeys). Each set of keys once per
 // host in a run; a line already there is left; any trouble is logged and tried again at the next.
-func (c *Core) putListingKey(client *sshc.Client, start *cpb.Start) {
+func (c *Core) putListingKey(client *sshc.Client, route string, start *cpb.Start) {
+	// Judged again as it starts, by the teams' hosts as the app last said them: a list that came
+	// after this was set off (SetTeamHosts) still keeps it off a teammate's account.
+	if c.leavesKeys(route, start) {
+		return
+	}
 	c.mu.Lock()
 	lines := append([]string{start.GetListingKey()}, c.listingKeys...)
 	c.mu.Unlock()

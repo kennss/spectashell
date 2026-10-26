@@ -71,6 +71,9 @@ public protocol SyncSource: AnyObject {
     func zoneGone(_ zone: SyncZone)
     /// Who a team's zone is shared with, and what this user may do in it.
     func shareChanged(_ share: TeamShare, in zone: SyncZone)
+    /// Every zone of both databases was read whole in this run (`catchUp`), or there is nothing to read — no iCloud
+    /// account: every team this user is in is known to the source from now on.
+    func everythingRead()
 }
 
 @MainActor @Observable
@@ -180,7 +183,10 @@ public final class CloudSync {
         let container = CKContainer(identifier: containerID)
         self.container = container
         do {
-            if try await container.accountStatus() != .available { phase = .noAccount }
+            if try await container.accountStatus() != .available {
+                phase = .noAccount
+                source?.everythingRead()
+            }
         } catch {
             Self.log.error("account status: \(Self.describe(error), privacy: .public)")
         }
@@ -408,7 +414,10 @@ public final class CloudSync {
                 if !(await catchUp(zone, in: database)) { finished = false }
             }
         }
-        if finished { lastCatchUp = .now }
+        if finished {
+            lastCatchUp = .now
+            source?.everythingRead()
+        }
     }
 
     /// Reads one zone whole; false when the read failed.
@@ -614,6 +623,7 @@ public final class CloudSync {
                 Self.log.notice("signed out of iCloud")
                 phase = .noAccount
                 startOver()
+                source?.everythingRead()
             @unknown default:
                 break
             }

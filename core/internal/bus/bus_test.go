@@ -88,7 +88,9 @@ type app struct {
 	// The device key and the listing key, when the test gives them (startWithSSHAndKeepers), and
 	// the known_hosts file it made.
 	device, listing *ecdsa.PrivateKey
-	knownHosts      string
+	// teamHostsLater: startWithSSHAndKeepers does not say the teams' hosts (SetTeamHosts) at once.
+	teamHostsLater bool
+	knownHosts     string
 	// deviceHome, when the test gives it, is this device's files' home (Start.device_home).
 	deviceHome string
 }

@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-26
 //
 //  Written after the logic of SiliconDesk's Terminal Options (client/SiliconDesk/Desktop/StyleManager.swift, its
 //  Terminal section): the fonts offered — SF Mono, D2Coding, the Mac's installed monospaced fonts — the text size in
@@ -568,6 +568,14 @@ private struct SyncSection: View {
                 LabeledContent("Status") {
                     let (text, colour) = status(cloud)
                     Text(text).foregroundStyle(colour)
+                }
+                if sync.keysWaitForICloud {
+                    // A device that has not read its teams yet puts no key on any host by itself (DESIGN.md §6.9).
+                    LabeledContent("Keys on Hosts") {
+                        Text("Waiting for iCloud").foregroundStyle(SD.amber)
+                    }
+                    .help("Until iCloud is read, \(AppName.shown) puts no key on a host by itself, so it never writes "
+                          + "to a teammate's account it does not know of yet.")
                 }
                 Button("Sync Now") { cloud.syncNow() }
                     .disabled(!sync.isEnabled || cloud.phase == .off || cloud.phase == .noAccount)

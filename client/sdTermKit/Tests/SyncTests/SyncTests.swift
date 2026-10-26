@@ -235,7 +235,7 @@ struct SyncTests {
 
     @Test func aMembersKeyIsItsRecordAndWhoPublishedItIsICloudsToSay() {
         let key = TeamMemberKey(deviceID: "robin-ipad", deviceName: "Robin's iPad", key: "ecdsa-sha2-nistp256 AAAA",
-                                modified: day)
+                                listingKey: "ecdsa-sha2-nistp256 BBBB", modified: day)
         let item = SyncedItem.memberKey(key)
         let zone = SyncZone.team(UUID(), owner: "_0a1b")
         let record = item.record(on: nil, in: zone)
@@ -243,7 +243,7 @@ struct SyncTests {
         #expect(record.recordID.zoneID == zone.zoneID)
         // A record no server saved has no creator: no publisher is read from it, whatever it says of itself.
         guard case .memberKey(let read)? = SyncedItem(record) else { Issue.record("not read back"); return }
-        #expect(read == key && read.publisher == nil)
+        #expect(read == key && read.publisher == nil && read.listingKey == "ecdsa-sha2-nistp256 BBBB")
         // The ledger weighs what a device publishes, not who iCloud says published it.
         var withPublisher = key
         withPublisher.publisher = "_robin"

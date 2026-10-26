@@ -99,12 +99,22 @@ final class AppSync: SyncSource {
         }
         set {
             withMutation(keyPath: \.isEnabled) { UserDefaults.standard.set(newValue, forKey: Self.enabledKey) }
-            if newValue { startIfReady() } else { cloud?.stop() }
+            if newValue {
+                startIfReady()
+            } else {
+                cloud?.stop()
+                // No team arrives with sync off: the book's teams are all there are.
+                connect.teamsKnown()
+            }
         }
     }
 
     /// Whether what syncs is syncing: this build reaches iCloud and the switch is on.
     var isSyncing: Bool { cloud != nil && isEnabled }
+
+    /// Whether the core leaves every host's keys alone, waiting for iCloud to be read in this run (DESIGN.md §6.9): a
+    /// device that has not heard of a team yet must not write to its hosts' accounts. Shown beside the sync's state.
+    var keysWaitForICloud: Bool { isSyncing && !connect.teamHostsKnown }
 
     /// The app came forward (pushes are best effort).
     func cameForward() {
@@ -251,6 +261,10 @@ final class AppSync: SyncSource {
         connect.teamGone(group, owner: Self.owner(of: zone))
     }
 
+    func everythingRead() {
+        connect.teamsKnown()
+    }
+
     func shareChanged(_ share: TeamShare, in zone: SyncZone) {
         guard let group = zone.teamGroup else { return }
         connect.teamShared(group, owner: Self.owner(of: zone), share: share)
@@ -287,11 +301,13 @@ final class AppSync: SyncSource {
     func publishOwnKeys() {
         guard let identity = session.identity else { return }
         let key = "\(identity.algorithm) \(identity.keyBlob)"
+        let listing = session.listingIdentity.map { "\($0.algorithm) \($0.keyBlob)" } ?? ""
         for (group, team) in connect.book.teams where !team.isMine && team.canEdit {
             let own = team.memberKeys.first { $0.deviceID == TerminalSession.deviceID }
-            guard own?.key != key || own?.deviceName != TerminalSession.deviceName else { continue }
+            guard own?.key != key || own?.listingKey != listing || own?.deviceName != TerminalSession.deviceName
+            else { continue }
             connect.setMemberKey(TeamMemberKey(deviceID: TerminalSession.deviceID, deviceName: TerminalSession.deviceName,
-                                               key: key), in: group)
+                                               key: key, listingKey: listing), in: group)
         }
     }
 

@@ -13,10 +13,17 @@
 //  user's own. So are its members' device keys (TeamMemberKey): each member who may change the team publishes their
 //  device's public key there, for whoever logs in to a team's host to let them in (DESIGN.md §6.9). Who published a key
 //  is what iCloud says made and last changed its record — never what the record says of itself: anyone allowed to change
-//  the team could write another's name, or put their own key in another's record. Removing a team (it ended, or this user left it) takes its group and hosts off this device; their
-//  forwards, favourites and snippets' hosts are this user's own, and stay (`dropTeam`).
+//  the team could write another's name, or put their own key in another's record. Removing a team (it ended, or this
+//  user left it) takes its group and hosts off this device; their forwards, favourites and snippets' hosts are this
+//  user's own, and stay (`dropTeam`).
+//
+//  Who may log in to a team's host is what the host holds, not what a record says (Kennt's review, 2026-10-26): each line
+//  put on is tagged with its team, member, device and kind (HostLine), and the sheet that lets members in reads them
+//  back. So a device replaced, or a key made anew, leaves no line behind — its old line is seen on the host and goes at
+//  the next save — and a member who left the team, whose records are gone, is still seen there until let out.
 //
 
+import CryptoKit
 import Foundation
 
 /// How a team's group is shared, as its share says.
@@ -105,22 +112,44 @@ public struct TeamMemberKey: Codable, Sendable {
     public var deviceName: String
     /// As authorized_keys writes a key, without a comment: "ecdsa-sha2-nistp256 AAAA…".
     public var key: String
+    /// The device's listing key, the same way: put on a host beside the key, restricted to listing its kept shells
+    /// (DESIGN.md §5.3), so the device lists them with no login of its own; empty from a device before 2026-10-26.
+    public var listingKey: String
     public var modified: Date
     /// Who published it: their iCloud user, when iCloud says the same user made its record and last changed it; nil
     /// when that is not known (this device's own, before iCloud has it) or not so — then it is not offered to let in.
     /// Not part of the item: iCloud sets it, no device writes it.
     public var publisher: String?
 
-    public init(deviceID: String, deviceName: String, key: String, modified: Date = .now, publisher: String? = nil) {
+    public init(deviceID: String, deviceName: String, key: String, listingKey: String = "", modified: Date = .now,
+                publisher: String? = nil) {
         self.deviceID = deviceID
         self.deviceName = deviceName
         self.key = key
+        self.listingKey = listingKey
         self.modified = modified
         self.publisher = publisher
     }
 
+    private enum CodingKeys: String, CodingKey { case deviceID, deviceName, key, listingKey, modified, publisher }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        deviceID = try c.decode(String.self, forKey: .deviceID)
+        deviceName = try c.decodeIfPresent(String.self, forKey: .deviceName) ?? ""
+        key = try c.decode(String.self, forKey: .key)
+        listingKey = try c.decodeIfPresent(String.self, forKey: .listingKey) ?? ""
+        modified = try c.decode(Date.self, forKey: .modified)
+        publisher = try c.decodeIfPresent(String.self, forKey: .publisher)
+    }
+
     /// The key's base64 blob, as a host's authorized_keys holds it.
-    public var blob: String {
+    public var blob: String { Self.blob(of: key) }
+
+    /// The listing key's blob; empty without one.
+    public var listingBlob: String { Self.blob(of: listingKey) }
+
+    private static func blob(of key: String) -> String {
         let fields = key.split(separator: " ")
         return fields.count >= 2 ? String(fields[1]) : ""
     }
@@ -129,7 +158,8 @@ public struct TeamMemberKey: Codable, Sendable {
 extension TeamMemberKey: Hashable {
     /// What a device publishes, without who iCloud says published it.
     public static func == (a: TeamMemberKey, b: TeamMemberKey) -> Bool {
-        a.deviceID == b.deviceID && a.deviceName == b.deviceName && a.key == b.key && a.modified == b.modified
+        a.deviceID == b.deviceID && a.deviceName == b.deviceName && a.key == b.key && a.listingKey == b.listingKey
+            && a.modified == b.modified
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -164,7 +194,9 @@ public struct GroupTeam: Codable, Hashable, Sendable {
 
     /// The person who published `key`, among those it is shared with now; nil when not known, or no longer in it.
     public func publisher(of key: TeamMemberKey) -> TeamShare.Person? {
-        guard let publisher = key.publisher, !publisher.isEmpty else { return nil }
+        // A member's id is a tag of their lines on hosts (HostLine), one field.
+        guard let publisher = key.publisher, !publisher.isEmpty, !publisher.contains(where: \.isWhitespace),
+              !key.deviceID.isEmpty, !key.deviceID.contains(where: \.isWhitespace) else { return nil }
         return share?.people.first { $0.userID == publisher }
     }
 
@@ -181,9 +213,172 @@ public struct GroupTeam: Codable, Hashable, Sendable {
         return (offered, unoffered)
     }
 
-    /// A member's key as the line put on a host: the key, and a comment naming the team, the person and the device.
-    public static func line(_ key: TeamMemberKey, person: TeamShare.Person, team: String) -> String {
-        "\(key.key) SpectaShell team \(team): \(person.shownName) on \(key.deviceName)".replacingOccurrences(of: "\n", with: " ")
+    /// A member's key as the line put on a host: the key, a comment naming the team, the person and the device, and the
+    /// tags the host reads it back by (HostLine).
+    public static func line(_ key: TeamMemberKey, person: TeamShare.Person, team: UUID, teamName: String) -> String {
+        tagged(key.key, "SpectaShell team \(teamName): \(person.shownName) on \(key.deviceName)", team: team,
+               member: person.userID, device: key.deviceID, kind: HostLine.login)
+    }
+
+    /// A member's listing key as the line handed to the host, which restricts it to listing; nil without one.
+    public static func listingLine(_ key: TeamMemberKey, person: TeamShare.Person, team: UUID, teamName: String) -> String? {
+        guard !key.listingKey.isEmpty else { return nil }
+        return tagged(key.listingKey, "SpectaShell team \(teamName): \(person.shownName)'s listing on \(key.deviceName)",
+                      team: team, member: person.userID, device: key.deviceID, kind: HostLine.listing)
+    }
+
+    /// A key someone sent (an authorized_keys line, pasted) as the line put on a host — tagged as sent, by its
+    /// fingerprint, so it can be taken off again here; nil when it is no public key.
+    public static func sentLine(_ pasted: String, team: UUID, teamName: String) -> String? {
+        let fields = pasted.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isWhitespace)
+        guard fields.count >= 2, keyTypes.contains(String(fields[0])), Data(base64Encoded: String(fields[1])) != nil
+        else { return nil }
+        let comment = fields.count > 2 ? fields[2...].joined(separator: " ") : "a key someone sent"
+        let fingerprint = keyFingerprint(String(fields[1])).replacingOccurrences(of: "SHA256:", with: "")
+        return tagged("\(fields[0]) \(fields[1])", "SpectaShell team \(teamName): \(comment)", team: team,
+                      member: HostLine.sent, device: fingerprint, kind: HostLine.login)
+    }
+
+    /// The key types a key someone sent may be.
+    public static let keyTypes: Set<String> = [
+        "ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "ssh-rsa",
+        "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"]
+
+    /// `key`'s type and blob alone, then `text` cleaned and the tags. A name is a member's own to choose, so what in it
+    /// reads as a tag, or would break the line, is taken out: the tags are the comment's last fields, and only they.
+    private static func tagged(_ key: String, _ text: String, team: UUID, member: String, device: String,
+                               kind: String) -> String {
+        let keyFields = key.split(whereSeparator: \.isWhitespace).prefix(2)
+        let words = text.split(whereSeparator: \.isWhitespace).filter { !$0.hasPrefix("sdterm-") }
+        let tags = ["sdterm-team=\(team.uuidString)", "sdterm-member=\(member)", "sdterm-device=\(device)",
+                    "sdterm-kind=\(kind)"]
+        return (keyFields + words + tags.map { Substring($0) }).joined(separator: " ")
+    }
+
+    /// Where a member's device stands on a host, as the host says.
+    public enum Standing: Hashable, Sendable {
+        /// None of its lines are there.
+        case off
+        /// Its line holds its key.
+        case on
+        /// Its line holds another key: the device made its key anew, or was set up again. Saving puts its key now in
+        /// place of the one there.
+        case changed
+        /// Its key is there in a line not its own — put on by hand, or as someone else's: nothing here changes it.
+        case elsewhere
+    }
+
+    /// Where `key`'s device stands on a host whose tagged lines are `tagged` and which holds `present` (blobs) under
+    /// any line.
+    public static func standing(of key: TeamMemberKey, person: TeamShare.Person, tagged: [HostLine],
+                                present: Set<String>) -> Standing {
+        let own = tagged.filter { $0.isOf(person, key) && $0.kind == HostLine.login }
+        if own.contains(where: { $0.blob == key.blob }) { return .on }
+        if present.contains(key.blob) { return .elsewhere }
+        return own.isEmpty ? .off : .changed
+    }
+
+    /// The team's lines on a host that are no device offered — someone no longer in the team, a device no longer
+    /// theirs, a key whose record someone else changed, a key someone sent — by device, the login line first.
+    public static func otherLines(_ tagged: [HostLine],
+                                  offered: [(key: TeamMemberKey, person: TeamShare.Person)]) -> [[HostLine]] {
+        var groups: [[HostLine]] = []
+        for line in tagged where !offered.contains(where: { line.isOf($0.person, $0.key) }) {
+            if let i = groups.firstIndex(where: { $0[0].member == line.member && $0[0].device == line.device }) {
+                if line.kind == HostLine.login { groups[i].insert(line, at: 0) } else { groups[i].append(line) }
+            } else {
+                groups.append([line])
+            }
+        }
+        return groups
+    }
+
+    /// What saving Who May Log In… does on a host: the lines to put on — keys, and listing keys the host restricts —
+    /// the members all of whose lines go, and the keys (blobs) whose tagged lines go; and each change, for the sheet.
+    public struct LetIn: Equatable, Sendable {
+        public var add: [String] = []
+        public var addListing: [String] = []
+        public var removeMembers: [String] = []
+        public var removeTagged: [String] = []
+        /// Each key put on or taken off, as the sheet lists it before saving.
+        public var changes: [Change] = []
+
+        public init() {}
+
+        public var isEmpty: Bool { add.isEmpty && addListing.isEmpty && removeMembers.isEmpty && removeTagged.isEmpty }
+    }
+
+    /// One key a save puts on or takes off.
+    public struct Change: Hashable, Sendable {
+        public var adds: Bool
+        /// Whose and which: "Robin Lee on Robin's iPad", "Robin Lee's listing on Robin's iPad".
+        public var name: String
+        public var fingerprint: String
+
+        public init(adds: Bool, name: String, fingerprint: String) {
+            self.adds = adds
+            self.name = name
+            self.fingerprint = fingerprint
+        }
+    }
+
+    /// What to do on a host whose team's lines are `tagged`, and which holds `present` (blobs) under any line, so that
+    /// exactly the devices in `wanted` (DeviceRow ids) may log in, and of the other lines exactly those in `keep`
+    /// (DeviceRow ids of otherLines) stay. A device let in has its key and its listing key, and no other line of its
+    /// own — one it held before, from a key it made anew, goes; one let out has none. A member none of whose lines stay
+    /// is taken off by member, so a line put on since the host was read goes too. A device whose key is there in
+    /// another line is left as it is.
+    public static func letIn(_ offered: [(key: TeamMemberKey, person: TeamShare.Person)], tagged: [HostLine],
+                             present: Set<String>, wanted: Set<String>, keep: Set<String>, team: UUID,
+                             teamName: String) -> LetIn {
+        var plan = LetIn()
+        var going: [HostLine] = []
+        var staying: [HostLine] = []
+        var adding: Set<String> = []
+        func name(_ line: HostLine) -> String { line.comment.replacingOccurrences(of: "SpectaShell team \(teamName): ", with: "") }
+        for (key, person) in offered {
+            let own = tagged.filter { $0.isOf(person, key) }
+            if standing(of: key, person: person, tagged: tagged, present: present) == .elsewhere {
+                staying += own
+                continue
+            }
+            guard wanted.contains(HostLine.id(person.userID, key.deviceID)) else {
+                going += own
+                continue
+            }
+            for line in own {
+                let current = line.kind == HostLine.login ? key.blob : line.kind == HostLine.listing ? key.listingBlob : ""
+                if line.blob == current { staying.append(line) } else { going.append(line) }
+            }
+            let shown = "\(person.shownName) on \(key.deviceName)"
+            if !own.contains(where: { $0.kind == HostLine.login && $0.blob == key.blob }) {
+                plan.add.append(line(key, person: person, team: team, teamName: teamName))
+                adding.insert(person.userID)
+                plan.changes.append(Change(adds: true, name: shown, fingerprint: keyFingerprint(key.blob)))
+            }
+            if !key.listingBlob.isEmpty, !present.contains(key.listingBlob),
+               let listing = listingLine(key, person: person, team: team, teamName: teamName) {
+                plan.addListing.append(listing)
+                adding.insert(person.userID)
+                plan.changes.append(Change(adds: true, name: "\(person.shownName)'s listing on \(key.deviceName)",
+                                           fingerprint: keyFingerprint(key.listingBlob)))
+            }
+        }
+        for group in otherLines(tagged, offered: offered) {
+            if keep.contains(group[0].id) { staying += group } else { going += group }
+        }
+        for line in going {
+            plan.changes.append(Change(adds: false, name: name(line), fingerprint: keyFingerprint(line.blob)))
+        }
+        // A member none of whose lines stay, and none put on: taken off by member.
+        for member in Set(going.map(\.member)).sorted()
+        where member != HostLine.sent && !staying.contains(where: { $0.member == member }) && !adding.contains(member) {
+            plan.removeMembers.append(member)
+        }
+        for line in going where !plan.removeMembers.contains(line.member) && !plan.removeTagged.contains(line.blob) {
+            plan.removeTagged.append(line.blob)
+        }
+        return plan
     }
 
     /// This user shared it.
@@ -191,6 +386,49 @@ public struct GroupTeam: Codable, Hashable, Sendable {
 
     /// Whether this user may change the group and its hosts: its owner, or someone it is shared with to edit.
     public var canEdit: Bool { isMine || (share?.canEdit ?? false) }
+}
+
+/// A line of a host's authorized_keys tagged as a team member's (GroupTeam.line), as the host says.
+public struct HostLine: Hashable, Sendable {
+    /// Its tags: the member (an iCloud user, or `sent`), their device's id (a sent key's: its fingerprint), and its kind.
+    public var member: String
+    public var device: String
+    public var kind: String
+    /// Its key's base64 blob.
+    public var blob: String
+    /// Its comment before the tags: "SpectaShell team GPU Lab: Robin Lee on Robin's iPad".
+    public var comment: String
+
+    public static let login = "login"
+    public static let listing = "listing"
+    /// The member of a key someone sent, pasted in Who May Log In….
+    public static let sent = "sent"
+
+    public init(member: String, device: String, kind: String, blob: String, comment: String) {
+        self.member = member
+        self.device = device
+        self.kind = kind
+        self.blob = blob
+        self.comment = comment
+    }
+
+    /// Its device's id among the sheet's rows.
+    public var id: String { Self.id(member, device) }
+
+    /// A device's id among the sheet's rows: its member's and its own.
+    public static func id(_ member: String, _ device: String) -> String { "\(member)/\(device)" }
+
+    /// Whether it is `key`'s device's line, as `person` published it.
+    func isOf(_ person: TeamShare.Person, _ key: TeamMemberKey) -> Bool {
+        member == person.userID && device == key.deviceID
+    }
+}
+
+/// A key's fingerprint as OpenSSH prints it ("SHA256:…", base64 without padding), from its blob; empty when the blob is
+/// no base64.
+public func keyFingerprint(_ blob: String) -> String {
+    guard let data = Data(base64Encoded: blob) else { return "" }
+    return "SHA256:" + Data(SHA256.hash(data: data)).base64EncodedString().replacingOccurrences(of: "=", with: "")
 }
 
 extension HostBook {

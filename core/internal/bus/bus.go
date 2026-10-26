@@ -113,6 +113,15 @@ type Core struct {
 	listingRefused map[string]bool
 	// The listing keys of the user's other devices (SetListingKeys), put beside this device's own.
 	listingKeys []string
+	// The hosts of teams someone else shares (SetTeamHosts), whose keys are left alone (leavesKeys);
+	// teamHostsKnown is false until the app has said them whole (SetTeamHosts.complete), and every
+	// host's keys are left alone until then.
+	teamHosts      []*cpb.Destination
+	teamHostsKnown bool
+	// The listing keys being put in the background (goPutListingKey): Stop waits for them, which end
+	// once the pool's connections close, and none starts once stopping is set.
+	listingPuts sync.WaitGroup
+	stopping    bool
 	// Agents' page commands (pages.go): the Mac's own socket, and the commands the app has yet to
 	// answer, by id.
 	pagesHere       *pages.Listener
@@ -199,6 +208,10 @@ func (c *Core) Stop() {
 			here.Close()
 		}
 		c.pool.Close()
+		c.mu.Lock()
+		c.stopping = true
+		c.mu.Unlock()
+		c.listingPuts.Wait()
 	})
 }
 
@@ -319,13 +332,16 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		c.mu.Unlock()
 		// Keys that arrive while a key's login is open on a host go on it now, not at its next
 		// login: iCloud brings them minutes after launch on the Mac, whose connections outlive that.
-		if start != nil {
-			for _, client := range c.pool.Clients() {
-				if client.Login.SignedWithKey() {
-					go c.putListingKey(client, start)
-				}
-			}
-		}
+		c.putListingKeysOnOpen(start)
+	case *cpb.AppToCore_SetTeamHosts:
+		c.mu.Lock()
+		c.teamHosts = k.SetTeamHosts.GetHosts()
+		c.teamHostsKnown = k.SetTeamHosts.GetComplete()
+		start := c.start
+		c.mu.Unlock()
+		// The listing keys held back from a login made before the app said its teams' hosts whole,
+		// judged by the list now.
+		c.putListingKeysOnOpen(start)
 	case *cpb.AppToCore_SetDeviceName:
 		c.mu.Lock()
 		if c.start != nil {
