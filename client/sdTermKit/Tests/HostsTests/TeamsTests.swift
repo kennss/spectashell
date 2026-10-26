@@ -8,12 +8,13 @@
 //               named and tagged in the line put on a host, and none of them this device's own; and what saving Who
 //               May Log In… does, from the lines the host holds: a member let in gets both their keys, one let out
 //               loses every line; a device replaced or a key made anew leaves no line behind; a key there in another
-//               line is left; a member no longer in the team is let out unless kept; a name never forges a tag; and
-//               each change is listed with its key's fingerprint, as OpenSSH prints it.
+//               line is left; a member no longer in the team is let out unless kept; a name never forges a tag; each
+//               change is listed with its key's fingerprint, as OpenSSH prints it; and a team's owner, unnamed in the
+//               share a member reads, is named from what iCloud says of them, and stays named.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 
 import Foundation
@@ -277,5 +278,32 @@ struct TeamsTests {
         #expect(GroupTeam.sentLine("hello there", team: Self.team, teamName: "GPU Lab") == nil)
         #expect(GroupTeam.sentLine("ssh-ed25519 !!!", team: Self.team, teamName: "GPU Lab") == nil)
         #expect(keyFingerprint("not base64!") == "")
+    }
+
+    /// A member reads the share with its owner unnamed — an empty name, no contact (Robin's iPad, 2026-10-27) — and
+    /// learns them from the share's metadata: the owner is named where the share said nothing, no one else is, and a
+    /// name known before stays when the share is read again without it.
+    @Test func aTeamsOwnerIsNamedFromWhatICloudSaysOfThem() {
+        let owner = TeamShare.Person(name: "", contact: "", role: .owner, accepted: true, userID: "_kennt")
+        let me = TeamShare.Person(name: "Robin Lee", contact: "robin@example.com", role: .editor, accepted: true,
+                                  userID: "__defaultOwner__")
+        let read = TeamShare(role: .editor, people: [owner, me])
+        let named = read.namingOwner("Yongsoo Kim", contact: "kennt@example.com")
+        #expect(named.people[0].name == "Yongsoo Kim" && named.people[0].contact == "kennt@example.com")
+        #expect(named.people[1] == me)
+        // A name the share gives is kept over the metadata's.
+        let given = TeamShare(role: .editor, people: [TeamShare.Person(name: "Kennt", role: .owner, accepted: true,
+                                                                       userID: "_kennt")])
+        #expect(given.namingOwner("Yongsoo Kim", contact: "").people[0].name == "Kennt")
+        // Read again, unnamed, the next launch: what was known stays.
+        #expect(read.keepingNames(from: named) == named)
+        // Nothing is taken from someone else, or from a person with no iCloud user.
+        let stranger = TeamShare(role: .editor, people: [TeamShare.Person(name: "Mina", role: .owner, accepted: true,
+                                                                          userID: "_mina")])
+        #expect(read.keepingNames(from: stranger).people[0].name.isEmpty)
+        let unknown = TeamShare(role: .editor, people: [TeamShare.Person(name: "", role: .viewer, accepted: false)])
+        #expect(unknown.keepingNames(from: TeamShare(role: .editor, people: [
+            TeamShare.Person(name: "Someone", role: .viewer, accepted: false)])).people[0].name.isEmpty)
+        #expect(read.keepingNames(from: nil) == read)
     }
 }

@@ -12,7 +12,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 
 import CloudKit
@@ -187,6 +187,13 @@ struct TeamsSyncTests {
             .init(name: "", role: .viewer, accepted: false)])
         #expect(teamLine(GroupTeam(share: share)) == "Shared with robin@example.com (invited), Robin Lee, someone (invited)")
         #expect(teamLine(GroupTeam(share: TeamShare(role: .owner, people: []))) == "Shared · no one has joined yet")
+        // To a member: the owner by name, else by where they can be reached, else a team's.
+        func line(_ owner: TeamShare.Person) -> String? {
+            teamLine(GroupTeam(owner: "_kennt", share: TeamShare(role: .editor, people: [owner])))
+        }
+        #expect(line(.init(name: "Yongsoo Kim", contact: "kennt@example.com", role: .owner, accepted: true)) == "Yongsoo Kim's team")
+        #expect(line(.init(name: "", contact: "kennt@example.com", role: .owner, accepted: true)) == "kennt@example.com's team")
+        #expect(line(.init(name: "", role: .owner, accepted: true)) == "A team")
     }
 
     /// The system's Copy Link offers to open a team's link to anyone (2026-10-26, on the Mac): its owner is warned while

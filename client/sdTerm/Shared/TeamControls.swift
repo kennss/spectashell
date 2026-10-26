@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Only the people invited can open an invitation (CKAllowedSharingOptions.specifiedRecipientsOnly); the owner chooses,
 //  for each, whether they may change the group or only view it. The share is made when the user picks how to send it
@@ -231,7 +231,10 @@ func teamLine(_ team: GroupTeam?) -> String? {
         let names = others.map { $0.shownName + ($0.accepted ? "" : " (invited)") }
         return "Shared with " + names.joined(separator: ", ")
     }
-    let owner = people.first { $0.role == .owner }?.name ?? ""
+    // The owner by name, else where iCloud says they can be reached; iCloud names them to a member through the share's
+    // metadata (CloudSync.askOwner).
+    let person = people.first { $0.role == .owner }
+    let owner = person.map { $0.name.isEmpty ? $0.contact : $0.name } ?? ""
     let whose = owner.isEmpty ? "A team" : "\(owner)'s team"
     switch team.share?.role {
     case .viewer: return whose + " · view only"

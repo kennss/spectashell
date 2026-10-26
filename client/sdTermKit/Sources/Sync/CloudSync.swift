@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Lessons from SpectaBooks and SpectaKool (their ReadingSyncEngine and SchoolSync, 2026-09 and 2026-10), kept here:
 //    - Every fetch and send runs in a detached task. A `Task { }` started while a delegate event is handled is, to
@@ -36,9 +36,10 @@
 //  and the shared engine's state has a file of its own. A team's zone that is gone from its database — its owner ended
 //  it, or this user left or was removed — is told to the source (`zoneGone`), which lets go of the team's group and
 //  hosts; a zone is only taken for gone once its ledger knew records in it, so a team just shared, whose zone is not
-//  saved yet, is not. Who a team's zone is shared with is read from its share (`shareChanged`). A team's zone is ended
-//  only when the app asks (`endTeam`), never because the source stopped naming it: a source that lost track of a team
-//  must not delete it for everyone.
+//  saved yet, is not. Who a team's zone is shared with is read from its share (`shareChanged`); its owner, whom the
+//  share leaves unnamed to its members, from the share's metadata (`askOwner`), as the invitation named them. A team's
+//  zone is ended only when the app asks (`endTeam`), never because the source stopped naming it: a source that lost
+//  track of a team must not delete it for everyone.
 //
 //  A change a viewer is not allowed to make (CKError.permissionFailure) is put back as the server has it (`revert`):
 //  sent again, it would fail for ever.
@@ -130,6 +131,11 @@ public final class CloudSync {
     @ObservationIgnored private var lastCatchUp: Date?
     /// Something failed in the exchange under way: "last synced" stays where it was.
     @ObservationIgnored private var exchangeFailed = false
+    /// The owners of the teams this user is in, as their shares' metadata names them (`askOwner`), by zone; the teams'
+    /// shares last told to the source, to tell them again once their owner is named; and the zones being asked.
+    @ObservationIgnored private var owners: [SyncZone: (name: String, contact: String)] = [:]
+    @ObservationIgnored private var sharesTold: [SyncZone: TeamShare] = [:]
+    @ObservationIgnored private var askingOwner: Set<SyncZone> = []
 
     private static let log = Logger(subsystem: "ai.calidalab.sdterm", category: "sync")
 
@@ -356,6 +362,8 @@ public final class CloudSync {
 
     /// Forgets a team's zone: its ledger and its file, and what was waiting to be sent to it.
     private func forget(_ zone: SyncZone) {
+        owners[zone] = nil
+        sharesTold[zone] = nil
         guard zone != .personal else { return }
         ledgers[zone] = nil
         if let store = stores.removeValue(forKey: zone) { try? FileManager.default.removeItem(at: store.url) }
@@ -485,7 +493,48 @@ public final class CloudSync {
         }
         let open = share.publicPermission == .none ? "invited only" : "anyone with the link"
         Self.log.notice("the share of \(zone.description, privacy: .public), \(open, privacy: .public): \(people.joined(separator: "; "), privacy: .public)")
-        source?.shareChanged(TeamShare(share), in: zone)
+        var team = TeamShare(share)
+        sharesTold[zone] = team
+        if zone.isShared {
+            if let owner = owners[zone] {
+                team = team.namingOwner(owner.name, contact: owner.contact)
+            } else if let url = share.url, team.people.contains(where: { $0.role == .owner && $0.name.isEmpty }) {
+                askOwner(url, of: zone)
+            }
+        }
+        source?.shareChanged(team, in: zone)
+    }
+
+    /// Asks iCloud who owns a team this user is in, by its share's metadata: the share itself leaves its owner unnamed
+    /// to its members (an empty name, no contact — Robin's iPad, 2026-10-27), and the metadata names them as the
+    /// invitation did. Once per team in a run; the source is told the share again with the owner named.
+    private func askOwner(_ url: URL, of zone: SyncZone) {
+        guard let container, !askingOwner.contains(zone) else { return }
+        askingOwner.insert(zone)
+        detached { sync in
+            defer { sync.askingOwner.remove(zone) }
+            do {
+                let metadata = try await container.shareMetadata(for: url)
+                sync.ownerKnown(metadata.ownerIdentity, of: zone)
+            } catch {
+                let why = Self.describe(error)
+                Self.log.error("the owner of \(zone.description, privacy: .public): \(why, privacy: .public)")
+            }
+        }
+    }
+
+    /// The owner of a team this user is in, as iCloud names them: kept for the run, and the source told the share
+    /// again with them named.
+    private func ownerKnown(_ identity: CKUserIdentity, of zone: SyncZone) {
+        let name = identity.nameComponents
+            .map { PersonNameComponentsFormatter.localizedString(from: $0, style: .default) }
+        let lookup = identity.lookupInfo
+        let owner = (name: name ?? "", contact: lookup?.emailAddress ?? lookup?.phoneNumber ?? "")
+        guard !owner.name.isEmpty || !owner.contact.isEmpty else { return }
+        owners[zone] = owner
+        if let team = sharesTold[zone] {
+            source?.shareChanged(team.namingOwner(owner.name, contact: owner.contact), in: zone)
+        }
     }
 
     /// The id of a team's zone's share (a zone-wide share has this name).
@@ -525,6 +574,8 @@ public final class CloudSync {
     /// or with the first read, when the invitation opened the app before syncing started.
     public func accept(_ metadata: CKShare.Metadata) async throws {
         _ = try await (container ?? CKContainer(identifier: containerID)).accept(metadata)
+        // The invitation names its owner, which the share does not to its members (`askOwner`).
+        ownerKnown(metadata.ownerIdentity, of: SyncZone(metadata.share.recordID.zoneID))
         await catchUp()
     }
 

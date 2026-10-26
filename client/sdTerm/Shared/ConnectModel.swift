@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Taken out of ConnectView.swift on 2026-10-23, when the Hosts view (HostsView.swift, design round 3) replaced New
 //  Connection.
@@ -221,6 +221,8 @@ final class ConnectModel {
     /// Who a team's group is shared with, as its share says.
     func teamShared(_ group: UUID, owner: String, share: TeamShare) {
         var team = book.teams[group] ?? GroupTeam(owner: owner)
+        // Who is known stays known: a share read before its owner's name is (TeamShare.keepingNames).
+        let share = share.keepingNames(from: team.share)
         guard team.owner == owner, team.share != share else { return }
         team.share = share
         book.setTeam(team, for: group)

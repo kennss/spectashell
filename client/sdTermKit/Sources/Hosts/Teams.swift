@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  A group's hosts are its team's: a host moved into a shared group goes to the team's zone, and out of it back to the
 //  user's own. So are its members' device keys (TeamMemberKey): each member who may change the team publishes their
@@ -103,6 +103,30 @@ public struct TeamShare: Codable, Hashable, Sendable {
 
     /// Whether this user may change what it holds.
     public var canEdit: Bool { role != .viewer }
+
+    /// The share with its owner's name and contact as `name` and `contact`, where it said none: iCloud leaves the owner
+    /// unnamed in the share a member reads, and names them in the share's metadata (DESIGN.md §6.9).
+    public func namingOwner(_ name: String, contact: String) -> TeamShare {
+        var share = self
+        for i in share.people.indices where share.people[i].role == .owner {
+            if share.people[i].name.isEmpty { share.people[i].name = name }
+            if share.people[i].contact.isEmpty { share.people[i].contact = contact }
+        }
+        return share
+    }
+
+    /// The share with what `known` said of each person — the same iCloud user — where it says nothing itself: a share
+    /// read again before its owner's name is, at the next launch, would otherwise take the name away until it is.
+    public func keepingNames(from known: TeamShare?) -> TeamShare {
+        guard let known else { return self }
+        var share = self
+        for i in share.people.indices where !share.people[i].userID.isEmpty {
+            guard let before = known.people.first(where: { $0.userID == share.people[i].userID }) else { continue }
+            if share.people[i].name.isEmpty { share.people[i].name = before.name }
+            if share.people[i].contact.isEmpty { share.people[i].contact = before.contact }
+        }
+        return share
+    }
 }
 
 /// A team member's device key, published in the team's zone (see the file notes).

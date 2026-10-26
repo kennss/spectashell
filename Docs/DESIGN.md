@@ -1729,6 +1729,18 @@ people and grants nothing on a host: the host's account and its `authorized_keys
 in, as without teams. A keeper never sees an Apple ID, so what a client says about who it is stays a
 claim, good for showing names, never for letting anyone in.
 
+**A team's owner is named to its members by the share's metadata, not the share.** The share a
+member reads names every participant but its owner, whom it leaves with an empty name and no
+contact; the share's metadata (`CKShare.Metadata.ownerIdentity`), which the invitation showed and
+which a member can fetch again by the share's link at any time, names them, with their Apple ID's
+name and address. A member's device fetches it once per team in a run when the owner is unnamed,
+and on accepting takes it from the invitation; the book keeps a name once known, so a share read
+again before it is does not take it away. The group's line then says "Yongsoo Kim's team", and the
+owner's address where iCloud gives no name. *Evidence:* Robin's iPad, 2026-10-27: the share's
+owner had an empty name and no contact, its metadata's owner "Yongsoo Kim" and his address; the
+line said "A team". *Turned down:* the owner writing their own name in the team's zone — a claim,
+where iCloud's is known.
+
 **A team's vault is a group, shared whole as a CloudKit zone** (Kennt, 2026-10-26: a group shared,
 not a vault switched to). Share… on a group's page makes the group a team's: the group and its hosts
 move from the user's own zone to a zone of their own, `team-<group id>`, in the owner's private
