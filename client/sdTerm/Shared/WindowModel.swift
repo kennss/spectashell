@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  The Mac and the iPad share it (Kennt, 2026-10-25: the Mac's tabs as the iPad's, in a strip of the app's own): a
 //  split goes beside the pane in use and opens on its host, over the same connection, or for a local shell on the Mac
@@ -85,8 +85,14 @@ final class WindowModel {
     var selected = 0
     /// The Hosts tab is in front (design round 2: the iPad's first tab, always there); with no tab open it always is.
     var showsHosts = false
-    /// The sidebar's page that tab shows: Hosts (Running is its section), or Snippets.
-    var page = SidebarDestination.hosts
+    /// The sidebar's page that tab shows: Hosts (Running is its section), or Snippets. Another page starts with an empty
+    /// search: what was typed to find a host is no folder's filter (2026-10-27: SFTP listed none of a host's files on
+    /// the Mac, filtered by the address typed in Hosts).
+    var page = SidebarDestination.hosts {
+        didSet { if page != oldValue { search = "" } }
+    }
+    /// The page's search: the Hosts, Snippets, SFTP, Known Hosts and History pages' field.
+    var search = ""
     /// The terminal's right-hand panel is open (the iPad in landscape, the Mac), and its segment.
     var panelOpen = false
     var panelSegment = SidePanelSegment.snippets

@@ -2,14 +2,15 @@
 //  @file        WindowTabsTests.swift
 //  @description A window's tabs, the Mac's and the iPad's (WindowModel, WindowTabStrip, Docs/DESIGN.md §6.1): a tab opened
 //               comes to the front, the next and previous tab go round the strip with the page first, closing tabs
-//               keeps one in front until the page is left, Close Ended Tabs closes those whose shells ended; and on
+//               keeps one in front until the page is left, Close Ended Tabs closes those whose shells ended, another
+//               page starts with an empty search; and on
 //               the Mac, a window opens with its sidebar open, its content starts at its top, under the transparent
 //               title bar, where the strip is (MacChrome.split's `underTitlebar`), and the strip's row is the title
 //               bar's, its clicks the strip's.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Replaces HostsSidebarTests, whose first test is here; its Hosts tab among the system's window tabs is gone (Kennt,
 //  2026-10-25: the Mac's tabs became the iPad's strip, in the title bar's row). The shells here are never opened:
@@ -95,6 +96,20 @@ struct WindowTabsTests {
         #expect(back == ["2", "1", "page", "3"])
         // The tab come to by the keyboard is looked at.
         #expect(services.seen.suffix(3) == [2, 1, 3])
+    }
+
+    /// Another page starts with an empty search: the address typed in Hosts filtered SFTP's folder to nothing on the
+    /// Mac (2026-10-27). The same page keeps what was typed.
+    @Test func anotherPageStartsWithAnEmptySearch() {
+        let model = WindowModel(id: "test", services: Services())
+        model.search = "kennt@192.168.1.120"
+        model.page = .hosts
+        #expect(model.search == "kennt@192.168.1.120")
+        model.page = .files
+        #expect(model.search.isEmpty)
+        model.search = "notes"
+        model.page = .history
+        #expect(model.search.isEmpty)
     }
 
     @Test func aWindowWithNoTabStaysOnThePage() {

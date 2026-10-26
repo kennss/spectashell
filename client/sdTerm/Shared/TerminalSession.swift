@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Threading: SDCore calls back on its own threads, in order; every message is handed to the main queue with
 //  DispatchQueue.main.async, which keeps that order (a Task would not), and handled there. Frames are acknowledged once
@@ -1279,9 +1279,17 @@ final class TerminalSession {
 
 /// Where the app keeps its files, and the keeper it carries.
 enum AppFolders {
-    /// ~/Library/Application Support/sdTerm, created when missing.
+    /// The app is the host of its unit tests: Xcode's test runner loaded them into it.
+    static let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
+    /// ~/Library/Application Support/sdTerm, created when missing. The test host keeps its files in a folder of its run
+    /// instead, never the user's: a test that opened and closed a window saved the user's layout as one with no window,
+    /// and the next launch lost every tab on a host (2026-10-27).
     static var support: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = isTestHost
+            ? FileManager.default.temporaryDirectory.appendingPathComponent(
+                "test-host-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+            : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let folder = base.appendingPathComponent("sdTerm", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])

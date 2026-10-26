@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Send to Host uploads files picked from Files or photos from the library into the user's Downloads on the host of
 //  the pane in use, and types their paths there, as a drop does (HostFiles.swift, DESIGN.md §5.5) — on an iPad a
@@ -108,7 +108,6 @@ private struct WindowContent: View {
     /// The window is wider than tall: the iPad in landscape, or a wide window beside another app.
     @State private var isLandscape = false
     @State private var showsSettings = false
-    @State private var search = ""
     /// The dialog shown, and the question it answers when it is one.
     @State private var dialog: DialogContent?
     @State private var dialogQuestion: UInt64?
@@ -227,24 +226,24 @@ private struct WindowContent: View {
                 switch model.page {
                 case .snippets:
                     SnippetsView(snippets: app.snippets, connect: app.connect, syncing: app.sync.isSyncing,
-                                 search: $search)
+                                 search: $model.search)
                 case .files:
-                    FilesPage(panes: model.filesPanes, connect: app.connect, search: $search)
+                    FilesPage(panes: model.filesPanes, connect: app.connect, search: $model.search)
                 case .forwarding:
                     PortForwardingView(forwards: app.forwards, connect: app.connect)
                 case .keys:
                     KeysView(identity: app.session.identity, session: app.session, records: app.keyRecords, connect: app.connect)
                 case .knownHosts:
                     KnownHostsView(session: app.session, connect: app.connect, sync: app.sync, records: app.keyRecords,
-                                   search: $search)
+                                   search: $model.search)
                 case .history:
-                    HistoryView(history: app.history, connect: app.connect, search: $search, paneInUse: { model.focused }) { command, pane in
+                    HistoryView(history: app.history, connect: app.connect, search: $model.search, paneInUse: { model.focused }) { command, pane in
                         app.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
                         model.show(pane)
                     }
                 default:
                     HostsView(model: app.connect, running: app.running, session: app.session,
-                              actions: HostsActions(connect: connect, openRunning: openRunning), search: $search)
+                              actions: HostsActions(connect: connect, openRunning: openRunning), search: $model.search)
                 }
             } else if let tab = model.currentTab {
                 HStack(spacing: 0) {
@@ -260,7 +259,6 @@ private struct WindowContent: View {
             }
         }
         .background(SD.win)
-        .onChange(of: model.page) { search = "" }
     }
 
     /// The right-hand panel fits beside the panes: the iPad in landscape (README §3; portrait has the key row only).

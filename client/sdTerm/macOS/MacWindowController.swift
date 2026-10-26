@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Replaces the system's window tabs (Kennt, 2026-10-25: a title row over a row of full-width tabs was cluttered beside
 //  Termius's one row and the iPad's strip). The window is MacChrome.tabbedWindow: an empty toolbar makes its title bar
@@ -48,8 +48,6 @@ final class MacWindowState {
     /// The width the traffic lights take at the window's leading edge, which the strip leaves free while the sidebar is
     /// collapsed: past the zoom button, with a gap.
     var trafficLightsWidth: CGFloat = 78
-    /// The page's search.
-    var search = ""
 }
 
 @MainActor
@@ -347,16 +345,15 @@ private struct MacPage: View {
     let controller: MacWindowController
 
     var body: some View {
-        @Bindable var state = controller.state
         let context = controller.context
-        let model = controller.model
+        @Bindable var model = controller.model
         let window = controller.window
         switch model.page {
         case .snippets:
             SnippetsView(snippets: context.snippets, connect: context.connect, syncing: context.sync?.isSyncing ?? false,
-                         search: $state.search)
+                         search: $model.search)
         case .files:
-            FilesPage(panes: model.filesPanes, connect: context.connect, search: $state.search)
+            FilesPage(panes: model.filesPanes, connect: context.connect, search: $model.search)
         case .forwarding:
             PortForwardingView(forwards: context.forwards, connect: context.connect)
         case .keys:
@@ -364,9 +361,9 @@ private struct MacPage: View {
                      connect: context.connect)
         case .knownHosts:
             KnownHostsView(session: context.session, connect: context.connect, sync: context.sync,
-                           records: context.records, search: $state.search)
+                           records: context.records, search: $model.search)
         case .history:
-            HistoryView(history: context.history, connect: context.connect, search: $state.search,
+            HistoryView(history: context.history, connect: context.connect, search: $model.search,
                         paneInUse: context.paneInUse) { command, pane in
                 context.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
                 context.showPane(pane)
@@ -375,7 +372,7 @@ private struct MacPage: View {
             HostsView(model: context.connect, running: context.running, session: context.session,
                       actions: HostsActions(connect: { context.connectTo($0, window) },
                                             openRunning: { context.openRunning($0, window) }),
-                      search: $state.search)
+                      search: $model.search)
         }
     }
 }

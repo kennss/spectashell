@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  At launch the windows saved last time come back from the shells still in their keepers (MacWindows.restore).
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// The app is the host of its unit tests: it must not open, attach to or save anything of the user's.
-    static let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    static var isTestHost: Bool { AppFolders.isTestHost }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !AppDelegate.isTestHost else { return }
