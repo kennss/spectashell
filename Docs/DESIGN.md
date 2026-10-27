@@ -1458,6 +1458,23 @@ sees.
   off its pages from the host's menu (Let Agents Use Pages, on by default; per host, as Keep Shells
   is). That choice is the device's, kept in its settings and not synced: the page and its website
   data are the device's too.
+- **What a page says is untrusted input to the agent** (2026-10-27, a review of the design). The
+  agent reads the page's text — its snapshot, its console, what `eval` returns — and a page, or
+  anything that put text in it (a comment, a log line, a file it lists), can tell the agent what to
+  do: prompt injection. The agent's commands reach only its own host's pages, as the user of that
+  host could already, so what a page can make it do on this device is limited to two things the
+  app now holds back.
+- **A page an agent used asks before it saves a download** (2026-10-27, `WebPage.agentUsed`). For
+  as long as it is open — not only while the agent is named in its bar, since a command can set a
+  download off later — every download from it asks "Save … ?" over the page; declined, nothing is
+  written and its bar says so. A page no agent used saves as before (§6.1.1). *Turned down:*
+  WebKit's `WKDownload.isUserInitiated`, whose answer for a script's synthetic click or a page's own
+  script could not be verified.
+- **The user stops agents on a page from its bar** (2026-10-27, `WebPage.agentsStopped`). While an
+  agent uses the page, its bar says so with Stop; stopped, the bar says "Agents stopped" with
+  Allow, and every command to that page is refused with words the agent passes on ("the user
+  stopped agents on … in SpectaShell"). It holds for the page while it is open; Let Agents Use
+  Pages keeps a host's agents off every page.
 - **Settings ▸ Agents** gives the commands to copy that add the pages to Claude Code and Codex, on
   a host and on the Mac, and the page command for any other agent.
 - **Snapshots name elements by ref.** `snapshot` gives the page as an indented tree of roles and

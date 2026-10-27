@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  While a coding agent uses the page (DESIGN.md §6.1.2, PageAgents), the bar names it, so the user knows the clicks and
 //  typing on the page are not their own.
@@ -66,13 +66,19 @@ struct PagePane: View {
             }
             .padding(.leading, 4)
             Spacer(minLength: 8)
-            if !page.agent.isEmpty {
-                Label(page.agent + " is using this page", systemImage: "sparkles")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(SD.tint).lineLimit(1)
-                    .padding(.horizontal, 8).frame(height: 22)
-                    .background(Capsule().fill(SD.tint.opacity(0.14)))
-                    .transition(.opacity)
-                    .accessibilityIdentifier("page.agent")
+            if page.agentsStopped {
+                agentCapsule("Agents stopped", symbol: "hand.raised", colour: SD.amber, action: "Allow",
+                             help: "Let agents use this page again") {
+                    page.agentsStopped = false
+                }
+                .accessibilityIdentifier("page.agentsStopped")
+            } else if !page.agent.isEmpty {
+                agentCapsule(page.agent + " is using this page", symbol: "sparkles", colour: SD.tint, action: "Stop",
+                             help: "Stop agents using this page: their commands to it are refused") {
+                    page.agentsStopped = true
+                    page.agent = ""
+                }
+                .accessibilityIdentifier("page.agent")
             }
             if !page.downloaded.isEmpty {
                 Text(page.downloaded).font(.system(size: 11)).foregroundStyle(SD.sub).lineLimit(1)
@@ -88,8 +94,26 @@ struct PagePane: View {
         .padding(.horizontal, 8)
         .frame(height: 36)
         .animation(.easeOut(duration: 0.2), value: page.agent)
+        .animation(.easeOut(duration: 0.2), value: page.agentsStopped)
         .background(SD.chrome)
         .overlay(alignment: .bottom) { Rectangle().fill(SD.sep).frame(height: 1) }
+    }
+
+    /// What agents may do on the page, said in its bar, with the button that changes it (Stop, Allow).
+    private func agentCapsule(_ text: String, symbol: String, colour: Color, action: String, help: String,
+                              run: @escaping () -> Void) -> some View {
+        HStack(spacing: 6) {
+            Label(text, systemImage: symbol).lineLimit(1)
+            Button(action, action: run)
+                .buttonStyle(.plain).fontWeight(.semibold)
+                .help(help)
+                .accessibilityIdentifier("page.agent." + action.lowercased())
+        }
+        .font(.system(size: 11, weight: .medium)).foregroundStyle(colour)
+        .padding(.horizontal, 8).frame(height: 22)
+        .background(Capsule().fill(colour.opacity(0.14)))
+        .transition(.opacity)
+        .accessibilityElement(children: .contain)
     }
 
     private func button(_ symbol: String, _ label: String, enabled: Bool,

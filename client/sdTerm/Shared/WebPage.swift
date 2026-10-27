@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  A page of a host is loaded at the forward of its port here (`127.0.0.1:<local>`), which `WebPages` holds for it
 //  (ForwardsModel.hold) and follows: when the forward runs, the page loads; when its port here changes (the iPad
@@ -24,6 +24,11 @@
 //  start and posting to the `sdtermConsole` handler, for an agent to read (DESIGN.md §6.1.2, PageAgents.swift); `agent`
 //  names the agent using the page now, said in its bar. The handler holds the page weakly: the web view's configuration
 //  holds the handler for as long as the view lives.
+//
+//  A page an agent has used (`agentUsed`, for as long as it is open) asks before it saves a download (`askToSave`): the
+//  agent reads what the page says, and a page can tell it to fetch a file (DESIGN.md §6.1.2). Asking only while the
+//  agent is named in the bar would not do — a command can set a download off later. The user stops agents on the page
+//  from its bar (`agentsStopped`): their commands to it are refused until the user lets them back.
 //
 
 import CryptoKit
@@ -92,6 +97,13 @@ final class WebPage: NSObject {
     private(set) var console: [PageConsoleLine] = []
     /// The agent using the page now ("Claude Code"), said in its bar; empty: none.
     var agent = ""
+    /// An agent used the page since it opened: what it downloads is asked about before it is saved.
+    var agentUsed = false
+    /// The user stopped agents on the page, from its bar: their commands to it are refused until they are let back.
+    var agentsStopped = false
+    /// Asks whether to save the download named so, on a page an agent used; true: save. Nil asks the user over the page
+    /// (PageDialog); tests answer for them.
+    @ObservationIgnored var askToSave: ((String) async -> Bool)?
 
     @ObservationIgnored let webView: PageWebView
     /// The page took the keyboard (a click or tap in it).
@@ -354,10 +366,34 @@ extension WebPage: WKUIDelegate {
 extension WebPage: WKDownloadDelegate {
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
                   completionHandler: @escaping @MainActor @Sendable (URL?) -> Void) {
-        let url = Self.destination(for: suggestedFilename)
+        guard agentUsed else {
+            completionHandler(destination(of: download, named: suggestedFilename))
+            return
+        }
+        Task { @MainActor in
+            let save = if let askToSave { await askToSave(suggestedFilename) } else { await askUserToSave(suggestedFilename) }
+            guard save else {
+                downloaded = "\(suggestedFilename) was not saved"
+                completionHandler(nil)
+                return
+            }
+            completionHandler(destination(of: download, named: suggestedFilename))
+        }
+    }
+
+    /// Where `download` is saved, kept for its end, said in the bar.
+    private func destination(of download: WKDownload, named name: String) -> URL {
+        let url = Self.destination(for: name)
         downloads[ObjectIdentifier(download)] = url
         downloaded = "Downloading \(url.lastPathComponent)…"
-        completionHandler(url)
+        return url
+    }
+
+    /// Asks the user, over the page, whether to save a download of a page an agent used.
+    private func askUserToSave(_ name: String) async -> Bool {
+        let message = "Save “\(name)” to \(DeviceFiles.name)? An agent has used this page, so what it downloads is "
+            + "asked about first: the page, not you, may have asked for it."
+        return await PageDialog.ask(message, on: webView, buttons: ["Save", "Don't Save"]) == 0
     }
 
     func downloadDidFinish(_ download: WKDownload) {
@@ -366,8 +402,9 @@ extension WebPage: WKDownloadDelegate {
     }
 
     func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
-        let name = downloads.removeValue(forKey: ObjectIdentifier(download))?.lastPathComponent ?? "The download"
-        downloaded = "\(name) was not saved: \(error.localizedDescription)"
+        // One not saved because the user said so was said so already.
+        guard let url = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        downloaded = "\(url.lastPathComponent) was not saved: \(error.localizedDescription)"
     }
 }
 

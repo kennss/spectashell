@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  A command goes to the page of the port it names among the shell's tab's pages of its host, else the page the agent
 //  used last in that tab, else the page in use, else the tab's only one. A page an agent opens does not take the
@@ -20,7 +20,9 @@
 //  agent's machine: replies say the host's own (`http://localhost:<port>`) instead (`onHost`).
 //
 //  A host whose agents the user kept off this device's pages (ConnectModel.agentsUsePages) is answered so. The page's
-//  bar names the agent while it uses the page, and for `quietAfter` after.
+//  bar names the agent while it uses the page, and for `quietAfter` after, with Stop: a page the user stopped agents on
+//  (WebPage.agentsStopped) refuses their commands until the user lets them back. A page an agent used asks before it
+//  saves a download (WebPage.agentUsed).
 //
 
 import Foundation
@@ -114,13 +116,13 @@ final class PageAgents {
             return Done(text: list(pages(in: tab, hostKey: hostKey), in: tab))
         case "open":
             let page = try await open(args, beside: handle, window: window, tab: tab, hostKey: hostKey)
-            using(page, by: agent, in: tab)
+            try using(page, by: agent, in: tab)
             return Done(text: "Opened \(page.address) beside the shell" + titled(page), page: page)
         default:
             break
         }
         let page = try self.page(port: Int(command.port), in: tab, hostKey: hostKey)
-        using(page, by: agent, in: tab)
+        try using(page, by: agent, in: tab)
         switch command.command {
         case "goto":
             try await goto(args["url"] as? String ?? "", on: page)
@@ -205,9 +207,14 @@ final class PageAgents {
         }.joined(separator: "\n")
     }
 
-    /// The page names `agent` in its bar, until `quietAfter` after this.
-    private func using(_ page: WebPage, by agent: String, in tab: WindowTab) {
+    /// The page names `agent` in its bar, until `quietAfter` after this; refused when the user stopped agents on it.
+    private func using(_ page: WebPage, by agent: String, in tab: WindowTab) throws {
+        guard !page.agentsStopped else {
+            throw PageCommandError("The user stopped agents on \(page.address) in SpectaShell (its bar's Stop). Ask them "
+                                   + "to let agents back, there, before using it again.")
+        }
         lastUsed[tab.id] = page.id
+        page.agentUsed = true
         page.agent = agent
         quieting[page.id]?.cancel()
         quieting[page.id] = Task { @MainActor [weak page] in

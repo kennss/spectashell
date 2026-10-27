@@ -5,11 +5,12 @@
 //               page opened beside the shell without taking the keyboard, read as a snapshot, a todo filled in and
 //               added by a click and by Enter, JavaScript run, the console read, a picture taken, gone to another path
 //               and back; and what is refused — an element not there, an address not the machine's, a shell not here,
-//               a host whose agents were kept off.
+//               a host whose agents were kept off, a page the user stopped agents on; and a download on a page an
+//               agent used, asked about before it is saved.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  The core is not started: the commands go to PageAgents.answer as the core would send them. The page is served on
 //  this Mac's loopback only (FixtureServer), so it is a page of this device, as a dev server in a local shell is.
@@ -23,17 +24,20 @@ import Testing
 import WebKit
 @testable import sdTerm
 
-/// Serves `pages` by path on this Mac's loopback, at a port of the system's choosing.
+/// Serves `pages` by path on this Mac's loopback, at a port of the system's choosing, and `attachments` as files to
+/// download (Content-Disposition: attachment).
 private final class FixtureServer: @unchecked Sendable {
     private let listener: NWListener
     private let pages: [String: String]
+    private let attachments: [String: String]
     private let queue = DispatchQueue(label: "fixture-server")
 
-    init(pages: [String: String]) throws {
+    init(pages: [String: String], attachments: [String: String] = [:]) throws {
         let parameters = NWParameters.tcp
         parameters.requiredInterfaceType = .loopback
         listener = try NWListener(using: parameters, on: .any)
         self.pages = pages
+        self.attachments = attachments
     }
 
     /// Whether start has returned: its state handler runs on `queue` only.
@@ -63,13 +67,16 @@ private final class FixtureServer: @unchecked Sendable {
 
     private func serve(_ connection: NWConnection) {
         connection.start(queue: queue)
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [pages] data, _, _, _ in
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [pages, attachments] data, _, _, _ in
             let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
             let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
-            let body = pages[path] ?? "<title>Missing</title><p>Nothing at \(path)</p>"
-            let status = pages[path] == nil ? "404 Not Found" : "200 OK"
+            let file = attachments[path]
+            let body = file ?? pages[path] ?? "<title>Missing</title><p>Nothing at \(path)</p>"
+            let status = pages[path] == nil && file == nil ? "404 Not Found" : "200 OK"
             let bytes = Data(body.utf8)
-            let head = "HTTP/1.1 \(status)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(bytes.count)\r\n"
+            let type = file == nil ? "text/html; charset=utf-8"
+                : "text/csv\r\nContent-Disposition: attachment; filename=\"\((path as NSString).lastPathComponent)\""
+            let head = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(bytes.count)\r\n"
                 + "Connection: close\r\n\r\n"
             connection.send(content: Data(head.utf8) + bytes, completion: .contentProcessed { _ in connection.cancel() })
         }
@@ -234,6 +241,46 @@ struct PageAgentsTests {
         #expect(reply.error.contains("may not use pages") && reply.error.contains("Let Agents Use Pages"))
         setup.connect.setAgentsUsePages(true, Self.box)
         #expect(await setup.ask("pages", terminal: 2).text.hasPrefix("No page is open beside this shell"))
+    }
+
+    /// A page the user stopped agents on, from its bar, refuses their commands until the user lets them back.
+    @Test func aPageTheUserStoppedAgentsOnRefusesThem() async throws {
+        let server = try FixtureServer(pages: ["/": Self.next])
+        let port = try await server.start()
+        defer { server.stop() }
+        let setup = Setup()
+        #expect(await setup.ask("open", ["url": "http://localhost:\(port)/"]).error.isEmpty)
+        let page = try #require(setup.model.tabs.first?.tab.pages.values.first)
+        #expect(page.agentUsed && !page.agent.isEmpty)
+        page.agentsStopped = true
+        let refused = await setup.ask("snapshot")
+        #expect(refused.error.contains("stopped agents") && refused.text.isEmpty)
+        page.agentsStopped = false
+        #expect(await setup.ask("snapshot").error.isEmpty)
+    }
+
+    /// A download on a page an agent used is asked about before it is saved; one the user declines is not saved. A page
+    /// can tell the agent reading it to fetch a file (DESIGN.md §6.1.2).
+    @Test(.timeLimit(.minutes(1)))
+    func aDownloadOnAPageAnAgentUsedIsAskedAbout() async throws {
+        let server = try FixtureServer(pages: ["/": Self.next], attachments: ["/agent-report.csv": "a,b\n1,2\n"])
+        let port = try await server.start()
+        defer { server.stop() }
+        let setup = Setup()
+        #expect(await setup.ask("open", ["url": "http://localhost:\(port)/"]).error.isEmpty)
+        let page = try #require(setup.model.tabs.first?.tab.pages.values.first)
+        let asked: String = await withCheckedContinuation { done in
+            page.askToSave = { name in
+                done.resume(returning: name)
+                return false
+            }
+            Task { _ = await setup.ask("goto", ["url": "http://localhost:\(port)/agent-report.csv"]) }
+        }
+        #expect(asked == "agent-report.csv")
+        // Declined: nothing written where downloads go, and the bar says so.
+        while page.downloaded.isEmpty { await Task.yield() }
+        #expect(page.downloaded == "agent-report.csv was not saved")
+        #expect(!FileManager.default.fileExists(atPath: DeviceFiles.downloads.appendingPathComponent("agent-report.csv").path))
     }
 
     @Test func anAgentIsNamedByTheProgramInFront() {
