@@ -649,8 +649,15 @@ func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*kee
 	if v := start.GetAppVersion(); v != "" {
 		extra["TERM_PROGRAM_VERSION"] = v
 	}
-	// The shell's keeper, for a page command run in it (pages/shell.go).
+	// The shell's keeper, for a page command run in it (pages/shell.go), and the keepers' folder when
+	// the app put it elsewhere: the shell keeps nothing else of the app's environment
+	// (termhost.TerminalEnv).
 	extra[pages.KeeperVariable] = id
+	if name := start.GetKeepersOverride(); name != "" {
+		if dir := c.getenv(name); dir != "" {
+			extra[name] = dir
+		}
+	}
 	launch := termhost.Launch{Argv: o.GetArgv(), Dir: o.GetWorkingDirectory(),
 		Env: shellEnv(c.environment, start.GetPreferredLanguages()), TermProgram: start.GetAppName(), Extra: extra}
 	if o.GetShellIntegration() {

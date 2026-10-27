@@ -1,6 +1,6 @@
 // launch.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: what a terminal's program is, before a keeper starts it: the user's login shell or a
 // command, its folder, and its environment with the terminal's variables and, for a login shell,
@@ -17,6 +17,16 @@
 //   the terminal's own instead of following it — a LANG or TERM given there came after
 //   LANG=C.UTF-8 or TERM=xterm-256color and was never read (found by SiliconDesk on 2026-10-23).
 // - A login shell runs as "-<name>" (argv[0] with a dash), as login(1) starts it.
+// - The program starts from the user's login session, not from whatever started the process
+//   building it (`sessionVariable`): only the variables a login session has — who the user is,
+//   where home is, the path, the locale, the time zone, the temporary folder, the agent's socket,
+//   the display — are taken from the environment given; the shell's profile adds the user's own.
+//   Any other variable is another program's: a coding agent's marks on its child processes
+//   (Claude Code's CLAUDE_CODE_CHILD_SESSION, after which it saves no transcript), another
+//   terminal's names and session ids (iTerm's, cmux's, Apple Terminal's), a multiplexer's (TMUX,
+//   STY), an app's own process. A Mac app opened from a shell — `open` in a Claude Code session —
+//   has that shell's whole environment, and its shells had it too (2026-10-27); opened from the
+//   Dock it has launchd's. The shell now starts the same either way.
 
 //go:build unix
 
@@ -48,8 +58,8 @@ type Launch struct {
 	Argv []string
 	// Dir is its folder; empty is the user's home.
 	Dir string
-	// Env is the environment it starts from (the engine's user removes what must not leak, such
-	// as an app's own variables).
+	// Env is the environment it is started from: only its login session's variables are taken
+	// (TerminalEnv), whatever else the process starting it had.
 	Env []string
 	// TermProgram is TERM_PROGRAM's value: the application's name ("sdTerm").
 	TermProgram string
@@ -126,9 +136,9 @@ func lookupEnv(env []string, key string) string {
 	return ""
 }
 
-// TerminalEnv returns env with the terminal variables set: TERM, COLORTERM, TERM_PROGRAM (when
-// program is not empty), and LANG=C.UTF-8 when the character locale is not UTF-8; then extra, whose
-// values win. Each variable appears once: the C library's getenv returns the first of two, so a
+// TerminalEnv returns the login session's variables of env (sessionVariable) with the terminal
+// variables set: TERM, COLORTERM, TERM_PROGRAM (when program is not empty), and LANG=C.UTF-8 when
+// the character locale is not UTF-8; then extra, whose values win. Each variable appears once: the C library's getenv returns the first of two, so a
 // value appended after another of the same name is never read.
 //
 // The locale is judged with extra applied. When it is not UTF-8, the inherited LANG, LC_ALL and
@@ -139,11 +149,10 @@ func TerminalEnv(env []string, program string, extra map[string]string) []string
 	if program != "" {
 		own = append(own, "TERM_PROGRAM="+program)
 	}
-	drop := map[string]bool{"TERM": true, "COLORTERM": true, "TERM_PROGRAM": true, "TERM_PROGRAM_VERSION": true}
 	out := make([]string, 0, len(env)+len(own)+len(extra)+1)
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
-		if _, set := extra[k]; !drop[k] && !set {
+		if _, set := extra[k]; sessionVariable(k) && !set {
 			out = append(out, kv)
 		}
 	}
@@ -169,6 +178,28 @@ func TerminalEnv(env []string, program string, extra map[string]string) []string
 		}
 	}
 	return append(out, added...)
+}
+
+// sessionVariable says whether the variable named k is one a user's login session has, which a
+// terminal's program starts with (see the notes): any other is another program's.
+func sessionVariable(k string) bool {
+	switch k {
+	case "HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "TZ", "LANG", "LANGUAGE", "MAIL",
+		"SSH_AUTH_SOCK", "DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS",
+		// The Mac's: the text encoding CoreFoundation reads, which launchd sets for every session.
+		"__CF_USER_TEXT_ENCODING":
+		return true
+	}
+	return localeCategories[k] || strings.HasPrefix(k, "XDG_")
+}
+
+// localeCategories are the variables that choose a locale, POSIX's and glibc's, by name: other
+// LC_ names are not the locale's — iTerm2 calls its own LC_TERMINAL, so that ssh's usual
+// `SendEnv LC_*` carries it to hosts.
+var localeCategories = map[string]bool{
+	"LC_ALL": true, "LC_CTYPE": true, "LC_COLLATE": true, "LC_MESSAGES": true, "LC_MONETARY": true,
+	"LC_NUMERIC": true, "LC_TIME": true, "LC_ADDRESS": true, "LC_IDENTIFICATION": true,
+	"LC_MEASUREMENT": true, "LC_NAME": true, "LC_PAPER": true, "LC_TELEPHONE": true,
 }
 
 // namesLocale says whether extra sets one of the variables that choose the character locale.

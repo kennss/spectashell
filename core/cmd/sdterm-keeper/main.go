@@ -1,6 +1,6 @@
 // main.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: sdterm-keeper, the program that holds a shell (Docs/DESIGN.md §5.1, §5.3; the keeper
 // itself is the engine's, engine/keeper). The Mac app carries it for its local shells; the core
@@ -38,7 +38,8 @@
 //   whose scripts it writes beside this binary (shell-integration/), from the binary itself.
 // - start puts the new keeper's id in the shell's environment (SDTERM_KEEPER_ID), so a page
 //   command run in it, or in a program the shell started and its parents no longer lead to (a
-//   tmux server), finds its shell (pages/shell.go).
+//   tmux server), finds its shell (pages/shell.go); and the keepers' folder, when SDTERM_RUNTIME_DIR
+//   put it elsewhere, since the shell starts from its login session's variables only.
 // - boot is what changes when the host restarts (Linux's boot_id, the Mac's kern.boottime;
 //   core/internal/hostboot), so the app can tell keepers that ended with a restart from keepers
 //   that were closed (§5.3).
@@ -178,6 +179,11 @@ func start(in io.Reader) StartAnswer {
 		return StartAnswer{Error: err.Error()}
 	}
 	extra := map[string]string{pages.KeeperVariable: id}
+	// The keepers' folder, when it was put elsewhere: a page command in the shell looks for its keeper
+	// there. The shell keeps nothing else of this process's environment (termhost.TerminalEnv).
+	if dir := os.Getenv(place.Override); dir != "" {
+		extra[place.Override] = dir
+	}
 	for k, v := range req.Env {
 		extra[k] = v
 	}

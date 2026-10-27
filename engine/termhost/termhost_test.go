@@ -1,14 +1,16 @@
 // termhost_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: a terminal on a real keeper (this test binary re-run as `keep`): its frames show the
 // program's output and the replay after a reattach; a terminal whose keeper another client took
 // over is lost, not ended, and its program still runs; pacing holds at two frames the views have
 // not applied and goes on at each ack; a replay is drawn at the sizes its output was written at;
 // what Prepare makes of a login shell and a command; TerminalEnv, whose extra variables win and
-// which names each variable once; and a terminal that joined a keeper to watch, drawn at the
-// program's size, typing nothing, until it takes the keyboard (2026-10-26).
+// which names each variable once; a terminal that joined a keeper to watch, drawn at the
+// program's size, typing nothing, until it takes the keyboard (2026-10-26); and a resize reaching
+// the program in the keeper, a shell's terminal size and a full-screen program's redraw
+// (2026-10-27, Equalize Splits).
 
 //go:build unix
 
@@ -311,6 +313,40 @@ func TestAResizeIsSentWithoutOutput(t *testing.T) {
 	})
 }
 
+// A resize — a divider dragged, Equalize Splits — reaches the program in the keeper: its terminal
+// has the new size, as `stty size` there says. The views drawing it are not enough; the program
+// lays its output out by the terminal's size (a review of 2026-10-27).
+func TestAShellInAKeeperIsToldItsNewSize(t *testing.T) {
+	dir := shortDir(t)
+	conn := startKeeper(t, dir, "r1", []string{"/bin/sh", "-c", `printf '> '; while read x; do stty size; printf '> '; done`})
+	v := newViews()
+	term, p := attach(conn, v)
+	defer term.Close()
+	waitFor(t, "the prompt", func() bool { ackAll(v, p); return strings.HasPrefix(v.screen(), "> ") })
+	term.Resize(30, 8)
+	waitFor(t, "a frame of 30 × 8", func() bool { ackAll(v, p); c, r := v.lastSize(); return c == 30 && r == 8 })
+	term.Input(&pb.TerminalInput{Kind: &pb.TerminalInput_Text{Text: "\n"}})
+	waitFor(t, "the shell's size, 8 rows of 30", func() bool { ackAll(v, p); return strings.Contains(v.screen(), "8 30") })
+}
+
+// A full-screen program — vim, htop — on the alternate screen is signalled (SIGWINCH) when its
+// terminal is resized, and redraws at the new size, which the views get whole.
+func TestAFullScreenProgramRedrawsAtItsNewSize(t *testing.T) {
+	dir := shortDir(t)
+	program := `printf '\033[?1049h\033[Hfull'; trap 'printf "\033[H\033[2J"; stty size' WINCH; while :; do sleep 0.05; done`
+	conn := startKeeper(t, dir, "r2", []string{"/bin/sh", "-c", program})
+	v := newViews()
+	term, p := attach(conn, v)
+	defer term.Close()
+	waitFor(t, "the full-screen program", func() bool { ackAll(v, p); return strings.HasPrefix(v.screen(), "full") })
+	term.Resize(30, 8)
+	waitFor(t, "its redraw at 8 rows of 30", func() bool {
+		ackAll(v, p)
+		c, r := v.lastSize()
+		return c == 30 && r == 8 && strings.HasPrefix(v.screen(), "8 30")
+	})
+}
+
 // lastSize is the size of the last frame v was sent.
 func (v *views) lastSize() (cols, rows uint32) {
 	v.mu.Lock()
@@ -415,6 +451,22 @@ func TestTerminalEnvLetsExtraWinAndNamesEachVariableOnce(t *testing.T) {
 			map[string]string{"LC_ALL": "C", "LANG": ""}}, // LC_ALL decides every category; the inherited LANG goes
 		{"extra's TERM wins", []string{"TERM=dumb"}, map[string]string{"TERM": "xterm-direct"},
 			map[string]string{"TERM": "xterm-direct", "COLORTERM": "truecolor", "TERM_PROGRAM": "sdTerm"}},
+		// Only the login session's variables are taken: nothing of another program's session — an
+		// agent's, another terminal's, a multiplexer's — nor of an app's process (2026-10-27).
+		{"another program's session stays out", []string{"HOME=/Users/x", "USER=x", "LOGNAME=x", "SHELL=/bin/zsh",
+			"PATH=/usr/bin:/bin", "TMPDIR=/tmp/x/", "LC_ALL=en_US.UTF-8", "SSH_AUTH_SOCK=/tmp/agent",
+			"XDG_RUNTIME_DIR=/run/user/1000", "__CF_USER_TEXT_ENCODING=0x1F6:0x0:0x0",
+			"CLAUDE_CODE_CHILD_SESSION=1", "CLAUDECODE=1", "TERM_PROGRAM=iTerm.app", "TERM_PROGRAM_VERSION=3.5",
+			"ITERM_SESSION_ID=w0", "TERM_SESSION_ID=x", "LC_TERMINAL=iTerm2", "TMUX=/tmp/t,1,0", "TMUX_PANE=%1",
+			"STY=1.pts", "CMUX_WORKSPACE_ID=w", "XPC_SERVICE_NAME=0", "__CFBundleIdentifier=ai.calidalab.sdterm",
+			"DYLD_FRAMEWORK_PATH=/x", "SDTERM_TEST=1", "SSH_CONNECTION=1 2 3 4"}, nil,
+			map[string]string{"HOME": "/Users/x", "USER": "x", "LOGNAME": "x", "SHELL": "/bin/zsh",
+				"PATH": "/usr/bin:/bin", "TMPDIR": "/tmp/x/", "LC_ALL": "en_US.UTF-8", "SSH_AUTH_SOCK": "/tmp/agent",
+				"XDG_RUNTIME_DIR": "/run/user/1000", "__CF_USER_TEXT_ENCODING": "0x1F6:0x0:0x0",
+				"TERM_PROGRAM": "sdTerm", "TERM_PROGRAM_VERSION": "", "CLAUDE_CODE_CHILD_SESSION": "", "CLAUDECODE": "",
+				"ITERM_SESSION_ID": "", "TERM_SESSION_ID": "", "LC_TERMINAL": "", "TMUX": "", "TMUX_PANE": "",
+				"STY": "", "CMUX_WORKSPACE_ID": "", "XPC_SERVICE_NAME": "", "__CFBundleIdentifier": "",
+				"DYLD_FRAMEWORK_PATH": "", "SDTERM_TEST": "", "SSH_CONNECTION": ""}},
 	}
 	for _, c := range cases {
 		env := TerminalEnv(c.env, "sdTerm", c.extra)

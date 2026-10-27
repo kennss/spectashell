@@ -1,6 +1,6 @@
 // bus_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: SDCore's message layer driven as the app drives it, with real keepers (this test binary
 // re-run as `keep`): Start answers Ready; a local shell opens and its frames show what it prints;
@@ -322,8 +322,8 @@ func TestShellEnvironment(t *testing.T) {
 			t.Errorf("pickLocale(%q) = %s, want %s", c.preferred, got, c.want)
 		}
 	}
-	env := shellEnv([]string{"HOME=/Users/x", "XPC_SERVICE_NAME=0", "__CFBundleIdentifier=ai.calidalab.sdterm",
-		"DYLD_FRAMEWORK_PATH=/x", "SDTERM_TEST=1", "PATH=/usr/bin"}, []string{"ko-KR"})
+	// What the shell keeps of the rest is the engine's to say (termhost.TerminalEnv).
+	env := shellEnv([]string{"HOME=/Users/x", "PATH=/usr/bin"}, []string{"ko-KR"})
 	want := []string{"HOME=/Users/x", "PATH=/usr/bin", "LANG=ko_KR.UTF-8"}
 	if !slices.Equal(env, want) {
 		t.Fatalf("shellEnv = %q, want %q", env, want)
@@ -472,4 +472,29 @@ func TestARenamedDeviceIsTheHolderByItsNewName(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// A shell started by an app that was itself started inside another program's session — a coding
+// agent's (Claude Code marks its children with CLAUDE_CODE_CHILD_SESSION and stops saving their
+// transcripts), another terminal's, a multiplexer's — starts from the user's login session, not
+// from that program's: none of its variables reach the shell, which names sdTerm as its terminal
+// (2026-10-27: Claude Code in a SpectaShell shell said "inherited CLAUDE_CODE_CHILD_SESSION
+// marker", the app having been opened from a Claude Code session).
+func TestALocalShellInheritsNoOtherSessionsVariables(t *testing.T) {
+	for k, v := range map[string]string{"CLAUDE_CODE_CHILD_SESSION": "1", "CLAUDECODE": "1",
+		"CLAUDE_CODE_SESSION_ID": "s", "TERM_PROGRAM": "iTerm.app", "TERM_PROGRAM_VERSION": "3.5",
+		"ITERM_SESSION_ID": "w0t0p0", "TERM_SESSION_ID": "x", "TMUX": "/tmp/tmux-501/default,1,0",
+		"TMUX_PANE": "%1", "STY": "1.pts-0", "CMUX_WORKSPACE_ID": "w", "LC_TERMINAL": "iTerm2"} {
+		t.Setenv(k, v)
+	}
+	_, keepers := testKeepers(t)
+	a := newApp(t)
+	a.start(keepers, filepath.Join(t.TempDir(), "crash.log"))
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 1, Argv: []string{"/bin/sh"}, Columns: 120, Rows: 24}}})
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "echo \"[$CLAUDE_CODE_CHILD_SESSION$CLAUDECODE$CLAUDE_CODE_SESSION_ID" +
+			"$ITERM_SESSION_ID$TERM_SESSION_ID$TMUX$TMUX_PANE$STY$CMUX_WORKSPACE_ID$LC_TERMINAL] " +
+			"$TERM_PROGRAM $TERM_PROGRAM_VERSION home=${HOME:+set} path=${PATH:+set}\"\n"}}}})
+	a.waitScreen(1, "[] sdTerm 0.0-test home=set path=set")
 }

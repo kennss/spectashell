@@ -318,6 +318,20 @@ which no shell survives, the app asks and reopens (sdterm.md §2.3), with the Ma
   `shellinteg`). The environment adds `TERM=xterm-256color`, `COLORTERM=truecolor`,
   `TERM_PROGRAM=sdTerm` and a `LANG` from the Mac's language and region, which an app launched from
   the Finder lacks.
+- **A shell starts from the user's login session, not from whatever started the app or the keeper**
+  (2026-10-27, `termhost.TerminalEnv`). Only a login session's variables are taken — `HOME`, `USER`,
+  `LOGNAME`, `SHELL`, `PATH`, `TMPDIR`, `TZ`, the locale's (`LANG`, `LANGUAGE` and the `LC_`
+  categories by name), `MAIL`, `SSH_AUTH_SOCK`, `DISPLAY`, `WAYLAND_DISPLAY`,
+  `DBUS_SESSION_BUS_ADDRESS`, `XDG_*` and the Mac's `__CF_USER_TEXT_ENCODING` — then the terminal's
+  own (`TERM`, `COLORTERM`, `TERM_PROGRAM=sdTerm`, its version), the keeper's id and, when it was
+  put elsewhere, the keepers' folder; the login shell's profile adds the user's own. *Evidence:* the
+  Mac app opened with `open` from a Claude Code session had that session's whole environment, and so
+  did every shell it started: Claude Code in one said "inherited CLAUDE_CODE_CHILD_SESSION marker"
+  and saved no transcript; iTerm's, cmux's, tmux's and screen's variables came along the same way
+  (`TestALocalShellInheritsNoOtherSessionsVariables`). A keeper on a host takes the same rule, so
+  the SSH login's `SSH_CONNECTION`, stale once the keeper outlives it, stays out too. *Turned down:*
+  a list of variables to drop, which would miss the next program's; iTerm2's `LC_TERMINAL` shows why
+  the `LC_` names are taken one by one.
 - **What runs in it** — the program in front, the directory, the git branch, the ports it listens
   on (SiliconDesk PROTOCOL.md §7.8) — the keeper reads and reports (§5.3). SiliconDesk reads it from
   Linux's `/proc`; the Mac needs a `libproc` and `sysctl` reader of the same shape, which is new

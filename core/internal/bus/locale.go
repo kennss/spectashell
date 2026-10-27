@@ -1,25 +1,24 @@
 // locale.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
-// Purpose: the environment a local shell starts from: the app's own, without what describes the
-// app's process, and with a LANG, which an app started from the Finder lacks (Docs/DESIGN.md
-// §5.1).
+// Purpose: the environment a local shell starts from: the app's own, with a LANG, which an app
+// started from the Finder lacks (Docs/DESIGN.md §5.1). The engine keeps only its login session's
+// variables of it (termhost.TerminalEnv), so nothing of the app's process, nor of whatever started
+// the app, reaches the shell.
 //
 // Notes:
 // - LANG is the first of the user's preferred languages that the Mac has a UTF-8 locale for: the
 //   language with the user's region when that exists ("ko-KR" → ko_KR.UTF-8), else the language's
 //   own country ("en-KR" → en_US.UTF-8, since the Mac has no en_KR), else en_US.UTF-8. The language
 //   is what decides which messages programs print, so it outranks the region.
-// - Dropped: variables that describe the app's process rather than the user's session — launchd's
-//   XPC_*, the bundle id, Xcode's and the dynamic linker's when run from Xcode, and the app's own
-//   SDTERM_* settings.
 
 package bus
 
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -29,35 +28,14 @@ var localeDir = "/usr/share/locale"
 
 // shellEnv is the environment local shells start from.
 func shellEnv(environ []string, preferred []string) []string {
-	var out []string
-	hasLocale := false
+	out := slices.Clip(environ)
 	for _, kv := range environ {
 		k, _, _ := strings.Cut(kv, "=")
-		if dropped(k) {
-			continue
-		}
 		if k == "LANG" || k == "LC_ALL" || k == "LC_CTYPE" {
-			hasLocale = true
-		}
-		out = append(out, kv)
-	}
-	if !hasLocale {
-		out = append(out, "LANG="+pickLocale(preferred))
-	}
-	return out
-}
-
-func dropped(key string) bool {
-	for _, prefix := range []string{"XPC_", "DYLD_", "__XCODE", "OS_ACTIVITY_", "SDTERM_"} {
-		if strings.HasPrefix(key, prefix) {
-			return true
+			return out
 		}
 	}
-	switch key {
-	case "__CFBundleIdentifier", "NSUnbufferedIO", "MallocNanoZone", "CA_DEBUG_TRANSACTIONS", "CA_ASSERT_MAIN_THREAD_TRANSACTIONS":
-		return true
-	}
-	return false
+	return append(out, "LANG="+pickLocale(preferred))
 }
 
 // pickLocale returns the UTF-8 locale for the first preferred language the system has one for.
