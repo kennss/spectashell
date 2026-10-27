@@ -13,6 +13,7 @@ its keyboard.
 
 - The design, and the decisions behind it: [Docs/DESIGN.md](Docs/DESIGN.md)
 - The keeper protocol: [Docs/KEEPER.md](Docs/KEEPER.md)
+- How people use a terminal, and what SpectaShell does for each: [Docs/USERS.md](Docs/USERS.md)
 - Proposed, for review: a team's members on accounts of their own,
   [Docs/TEAM-ACCOUNTS.md](Docs/TEAM-ACCOUNTS.md)
 - Working on it — layout, building, testing, conventions: [AGENTS.md](AGENTS.md)

@@ -64,7 +64,7 @@ The design is [Docs/DESIGN.md](Docs/DESIGN.md); read the section for the part yo
 | `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, DESIGN.md §6.7), `Cloud` (a cloud's machines and their credentials, DESIGN.md §6.8) | Swift 6 |
 | `client/sdTerm/` | The app: Mac and iOS targets (XcodeGen, `client/project.yml`) | Swift 6 |
 | `scripts/` | Builds (`build-core.sh`, `build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
-| `Docs/` | The design (`DESIGN.md`), the keeper protocol (`KEEPER.md`), and proposals under review (`TEAM-ACCOUNTS.md`) | Markdown |
+| `Docs/` | The design (`DESIGN.md`), the keeper protocol (`KEEPER.md`), how people use a terminal (`USERS.md`), and proposals under review (`TEAM-ACCOUNTS.md`) | Markdown |
 
 ## Build and test
 
@@ -93,7 +93,8 @@ cd client && xcodegen generate && xcodebuild -project sdTerm.xcodeproj -scheme s
 # Face ID for the device key. A team's (§6.9), given what to look for in TEST_RUNNER_SDTERM_*:
 # IPadTeamSyncWalkthrough on the owner's other iPad, IPadMemberWalkthrough and IPadWatchWalkthrough
 # on a member's iPad of another Apple ID (Watch needs its Face ID), PhoneTeamWalkthrough on the
-# owner's iPhone. Their pictures are attachments:
+# owner's iPhone. Docs/USERS.md's patterns: UserPatternsWalkthrough on the M5, with
+# TEST_RUNNER_SDTERM_HOST (user@address) and someone at it for Face ID. Their pictures are attachments:
 # `xcrun xcresulttool export attachments --path <result> --output-path <folder>`
 cd client && TEST_RUNNER_SDTERM_WALKTHROUGH=1 xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-iOS \
   -destination 'id=<the iPad>' -allowProvisioningUpdates -resultBundlePath <result> test
