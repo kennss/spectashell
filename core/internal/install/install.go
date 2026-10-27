@@ -1,6 +1,6 @@
 // install.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: putting sdterm-keeper on a host (Docs/DESIGN.md §5.3), as SiliconDesk's SessionInstaller
 // puts its session there: `uname` for the system and machine, the matching binary from the app's
@@ -25,7 +25,8 @@
 //   (sshc.ListingCommand), since that line outlives any one build. It is a build's folder name,
 //   relative, made anew with `ln -sfn`; the folder it names is kept by removeOld, which keeps this
 //   build's.
-// - Systems: Linux x86_64 and aarch64, macOS arm64 and x86_64. Any other is an error that names it.
+// - Systems: Linux x86_64 and aarch64, macOS arm64 and x86_64. Any other is an error that names it,
+//   and names the app as its user knows it, SpectaShell (it said "sdTerm" until 2026-10-27).
 
 package install
 
@@ -118,7 +119,7 @@ func systemOf(kernel, machine string) (string, error) {
 		goarch = "arm64"
 	}
 	if goos == "" || goarch == "" {
-		return "", fmt.Errorf("sdTerm has no keeper for %s on %s", kernel, machine)
+		return "", fmt.Errorf("SpectaShell has no keeper for %s on %s", kernel, machine)
 	}
 	return goos + "-" + goarch, nil
 }

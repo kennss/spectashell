@@ -1,6 +1,6 @@
 // install_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: putting the keeper on a host (install.go), over SSH to the test server, which runs its
 // commands on this machine: the binary for this system lands in ~/.local/share/sdterm/<build>/,
@@ -186,7 +186,9 @@ func TestSystems(t *testing.T) {
 			t.Errorf("%v: %q %v", in, got, err)
 		}
 	}
-	if _, err := systemOf("FreeBSD", "amd64"); err == nil || !strings.Contains(err.Error(), "FreeBSD") {
+	// Named as the app's user knows it.
+	if _, err := systemOf("FreeBSD", "amd64"); err == nil || !strings.Contains(err.Error(), "FreeBSD") ||
+		!strings.HasPrefix(err.Error(), "SpectaShell has no keeper") {
 		t.Fatalf("FreeBSD: %v", err)
 	}
 	if _, err := Ensure(nil, "", "bad build; rm -rf ~"); err == nil {
