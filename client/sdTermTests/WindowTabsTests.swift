@@ -3,7 +3,8 @@
 //  @description A window's tabs, the Mac's and the iPad's (WindowModel, WindowTabStrip, Docs/DESIGN.md §6.1): a tab opened
 //               comes to the front, the next and previous tab go round the strip with the page first, closing tabs
 //               keeps one in front until the page is left, Close Ended Tabs closes those whose shells ended, another
-//               page starts with an empty search, a shell behind the page is not in view; and on
+//               page starts with an empty search, a shell behind the page is not in view, a shell is named after the
+//               host it was opened from, a new shell in a folder is named by it before it says anything; and on
 //               the Mac, a window opens with its sidebar open, its content starts at its top, under the transparent
 //               title bar, where the strip is (MacChrome.split's `underTitlebar`), and the strip's row is the title
 //               bar's, its clicks the strip's.
@@ -147,6 +148,16 @@ struct WindowTabsTests {
         #expect(model.hostName(of: watched) == "GPU Box TEST team")
         watched.origin = UUID().uuidString
         #expect(model.hostName(of: watched) == "GPU Box LAN", "a host of another user's own book")
+    }
+
+    /// A new local shell in a folder — a split beside a shell — is named by that folder from the start; it was the app's
+    /// name until its shell first said where it was (2026-10-27). The session is not started: nothing is opened.
+    @Test func aNewShellInAFolderIsNamedByItFromTheStart() {
+        let services = Services()
+        let shell = services.session.openLocal(directory: "/Users/kennt/Desktop/Developments/sdTerm")
+        #expect(TabModel.automaticTitle(shell, hostName: "") == "sdTerm")
+        #expect(TabModel.automaticTitle(services.session.openLocal(), hostName: "")
+                == (NSHomeDirectory() as NSString).lastPathComponent, "no folder given: the home it starts in")
     }
 
     @Test func aWindowWithNoTabStaysOnThePage() {

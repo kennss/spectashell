@@ -441,6 +441,10 @@ final class TerminalSession {
                     open.persist = true
                     open.shellIntegration = integration
                     if let directory { open.workingDirectory = directory }
+                    // Its folder from the start — the one given, else the home folder it starts in — which names its tab
+                    // until the shell says more: a split beside a shell in sdTerm's folder was "SpectaShell" for a
+                    // second or two (2026-10-27).
+                    handle.directory = directory ?? NSHomeDirectory()
                 }
             }
         })
