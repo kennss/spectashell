@@ -1641,6 +1641,16 @@ deletion followed.
   weighing each against the ledger is cheap, and a record saved or heard of while the read was under
   way is left out. Pushes are registered for (the Mac's delegate, iOS's `AppDelegate`) and fetched
   as they come.
+- **A team about to be acted on is read whole first: its page opened, Who May Log In… for one of
+  its hosts** (2026-10-27, `CloudSync.read`). A push can come minutes late: a teammate renamed a
+  team's host, the M5 iPad had it at once, and the running Mac 4 min 12 s later — APNs held
+  CloudKit's low-priority push for the Mac (apsd's log: the push's server time 11:23:17, received
+  at 11:27:29), and the app fetched within a second of it. That morning a member's new key reached
+  the running Mac only after a relaunch. The app cannot hurry a push, so where a team's latest
+  state matters — letting a member's key in, seeing who a team is shared with — that team's zone is
+  read from iCloud as the page opens, and what arrives shows in place. *Turned down:* reading every
+  zone on a timer while the app runs, which spends the network and battery for changes no one is
+  looking at.
 - **The trusted keys stay the core's file.** The core sends its list after Ready, after the user
   trusts a key, and as the answer to the app's TrustHostKeys and ForgetHostKey, each answer naming
   its request. A key from another device counts as trusted from the moment the app sends it until

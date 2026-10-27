@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  What is on the host is read from the host: every line the app puts there is tagged with its team, member, device and
 //  kind (GroupTeam.line, HostLine), and the core reads them back (Kennt's review, 2026-10-26). So a device replaced, or a
@@ -144,7 +144,11 @@ struct LetInSheet: View {
                 Text(failure).font(.system(size: 12.5)).foregroundStyle(SD.amber)
             }
         }
-        .onAppear(perform: read)
+        .onAppear {
+            // The members' keys as iCloud has them now: a teammate's new key can reach this device minutes late.
+            connect.lookedAtTeam(host.groupID)
+            read()
+        }
     }
 
     /// A member's device: its switch, its key's fingerprint, and what the host says of it.

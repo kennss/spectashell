@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  The trusted host keys are the core's (its known_hosts file); the app holds the list the core last sent. A key from
 //  another device is sent to the core and counted as trusted at once, until the core's answer to that request
@@ -88,6 +88,7 @@ final class AppSync: SyncSource {
         snippets.onChange = { [weak self] in self?.cloud?.localChanged() }
         triggers.onChange = { [weak self] in self?.cloud?.localChanged() }
         connect.onTeamEnded = { [weak self] group in self?.cloud?.endTeam(.team(group)) }
+        connect.onTeamLooked = { [weak self] group in self?.readTeam(group) }
         session.onTrustedHostKeys = { [weak self] keys, request in self?.coreSent(keys, answering: request) }
     }
 
@@ -163,6 +164,12 @@ final class AppSync: SyncSource {
     /// The zone of a team's group.
     static func zone(of group: UUID, _ team: GroupTeam) -> SyncZone {
         .team(group, owner: team.isMine ? CKCurrentUserDefaultName : team.owner)
+    }
+
+    /// Reads a team's zone whole from iCloud now: its members' keys or people are about to be acted on (CloudSync.read).
+    func readTeam(_ group: UUID) {
+        guard isSyncing, let team = connect.book.teams[group] else { return }
+        cloud?.read(Self.zone(of: group, team))
     }
 
     /// A team's owner as the book keeps it: "" for this user.

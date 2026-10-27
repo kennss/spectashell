@@ -28,6 +28,10 @@
 //      iPad sent never fetched on four launches. So at launch, at Sync Now, when the app comes forward after
 //      `catchUpInterval`, and after a share is accepted, every zone is read whole and weighed against its ledger
 //      (`catchUp`) — a few dozen small records each.
+//    - A push can come minutes late: the Mac heard of a teammate's change to a team's host 4 min 12 s after it was
+//      made — APNs held CloudKit's low-priority push for the Mac (apsd: the push's server time 11:23:17, received
+//      11:27:29), while the iPad had it at once (2026-10-27). So what is about to be acted on is read whole from iCloud
+//      first (`read`): a team's members' keys when its owner opens Who May Log In…, a team's page when it is opened.
 //    - Not being signed in to iCloud is the account's state, shown as such, not an error.
 //
 //  Teams (DESIGN.md §6.9). A zone is synced when the source names it (`syncedZones`) or its database holds it: the
@@ -128,6 +132,8 @@ public final class CloudSync {
     @ObservationIgnored private var sending = false
     @ObservationIgnored private var sendAgain = false
     @ObservationIgnored private var catchingUp = false
+    /// The zones being read whole on their own (`read`), so one asked for twice is read once.
+    @ObservationIgnored private var reading: Set<SyncZone> = []
     @ObservationIgnored private var lastCatchUp: Date?
     /// Something failed in the exchange under way: "last synced" stays where it was.
     @ObservationIgnored private var exchangeFailed = false
@@ -247,6 +253,18 @@ public final class CloudSync {
         detached { sync in
             await sync.catchUp()
             await sync.send()
+        }
+    }
+
+    /// Reads `zone` whole now, as iCloud has it, when it is synced: for what is about to be acted on, which a late push
+    /// would leave behind (see the header). Nothing while every zone is being read anyway.
+    public func read(_ zone: SyncZone) {
+        guard let container, !engines.isEmpty else { return }
+        detached { sync in
+            guard !sync.catchingUp, sync.reading.insert(zone).inserted else { return }
+            defer { sync.reading.remove(zone) }
+            let database = Scope(zone) == .private ? container.privateCloudDatabase : container.sharedCloudDatabase
+            _ = await sync.catchUp(zone, in: database)
         }
     }
 

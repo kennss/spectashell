@@ -71,6 +71,11 @@ struct TeamActions: View {
     @Environment(AppSync.self) private var sync: AppSync?
 
     var body: some View {
+        // The team as iCloud has it now, its page opened: who it is shared with, its hosts and keys (CloudSync.read).
+        Group { actions }.onAppear { connect.lookedAtTeam(group.id) }
+    }
+
+    @ViewBuilder private var actions: some View {
         let team = connect.book.teams[group.id]
         if let sync, sync.isSyncing, connect.book.cloud(ofGroup: group.id) == nil {
             if team?.isMine ?? true {

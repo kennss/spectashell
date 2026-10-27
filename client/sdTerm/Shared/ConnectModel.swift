@@ -70,6 +70,15 @@ final class ConnectModel {
     @ObservationIgnored var onHostsRemoved: (([UUID]) -> Void)?
     /// A group this user shared was deleted: its team ends (AppSync deletes its zone).
     @ObservationIgnored var onTeamEnded: ((UUID) -> Void)?
+    /// A team's group is about to be acted on — its page opened, Who May Log In… for one of its hosts: AppSync reads its
+    /// zone from iCloud now, since a push of a teammate's change can come minutes late (CloudSync.read).
+    @ObservationIgnored var onTeamLooked: ((UUID) -> Void)?
+
+    /// Asks for a team's group to be read from iCloud now, when `group` is a team's (`onTeamLooked`).
+    func lookedAtTeam(_ group: UUID?) {
+        guard let group, book.teams[group] != nil else { return }
+        onTeamLooked?(group)
+    }
     /// The devices' listing keys changed, here or on another device: every one, for the core.
     @ObservationIgnored var onListingKeys: (([String]) -> Void)?
     /// The hosts of teams someone else shares changed: every one, for the core (`shareTeamHosts`).

@@ -8,7 +8,8 @@
 //               whoever it is shared with to view only changes nothing; a group someone else shares is not theirs to
 //               delete; its line names the people invited who have not accepted by where they were invited; and its
 //               owner is warned while its link is open to anyone; its members' device keys are its zone's items; and the
-//               core is told the hosts of teams someone else shares, not whole until iCloud was read or nothing syncs.
+//               core is told the hosts of teams someone else shares, not whole until iCloud was read or nothing syncs;
+//               and a team's page or Who May Log In… asks for its zone to be read now, a group of no team's for nothing.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
@@ -83,6 +84,20 @@ struct TeamsSyncTests {
         #expect(personal.contains { $0.hasPrefix("forward-") } && personal.contains { $0.hasPrefix("snippet-") })
         // Another user's team with the same name is not this one.
         #expect(app.sync.syncedItems(in: .team(lab.id, owner: "_0a1b")).isEmpty)
+    }
+
+    /// A team about to be acted on is read from iCloud now: a teammate's change reached the running Mac 4 min 12 s late,
+    /// its push held by APNs (2026-10-27). A group that is no team's, or none, asks for nothing.
+    @Test func aTeamLookedAtIsAskedToBeReadNow() {
+        let (app, lab, _, _) = app()
+        var asked: [UUID] = []
+        app.connect.onTeamLooked = { asked.append($0) }
+        app.connect.lookedAtTeam(lab.id)
+        app.connect.lookedAtTeam(nil)
+        #expect(asked.isEmpty, "not a team's yet")
+        app.connect.shareGroup(lab.id)
+        app.connect.lookedAtTeam(lab.id)
+        #expect(asked == [lab.id])
     }
 
     @Test func aTeamSharedWithThisUserComesAndGoesWithItsZone() {
