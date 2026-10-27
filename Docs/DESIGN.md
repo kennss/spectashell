@@ -357,6 +357,15 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
   change alters, whatever the signing (found on SiliconScope, 2026-09-30); testing against the box's
   Tailscale address avoids the prompt. *To check in M1:* that shells kept by a previous build keep
   the permission after the app is updated.
+- **A first hop's "no route to host" that comes at once is tried again for a few seconds**
+  (2026-10-27, `sshc.dialAgain`). After an update the permission holds, but the system refuses the
+  new build's first connection to the network until it has learned its executable: nehelper logs
+  "Local network allowed by preference … but received prompt", clears its cache and lets the next
+  one through some 30 ms later. At the first launch of every new build, each restored pane on a
+  LAN host failed "no route to host" and waited for Reconnect. The core tries again after 0.25,
+  0.5, 1 and 2 seconds, each try in the connection's log; a "no route" that took longer is the
+  network's own (no host on the link, after the ARP wait) and is final, as is any other answer. A
+  later hop is reached by the one before it, on another machine, and is not tried again.
 - **Jumps.** `ProxyJump`, from `~/.ssh/config` or the host book: each next connection is made
   over the previous one's `direct-tcpip` channel. `ProxyCommand` runs a local program, so it works
   on the Mac only; iOS runs no programs.

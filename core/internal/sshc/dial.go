@@ -1,6 +1,6 @@
 // dial.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: one SSH connection along a route (Docs/DESIGN.md §5.2): each hop reached over the one
 // before it (a direct-tcpip channel, as ProxyJump does), the first over TCP or a ProxyCommand, each
@@ -20,6 +20,14 @@
 //   while logging in is closed with the connection.
 // - Each hop's steps are traced (trace.go): reaching it and how long that took, its key, its
 //   banner, and how it was logged in to.
+// - A first hop reached over TCP that answers "no route to host" at once is tried again, a few
+//   times over about four seconds (dialAgain): on macOS 15 and later, an app allowed on the local
+//   network is still refused its first connection to it after an update, until the system has
+//   learned the new build's executable (nehelper: "Local network allowed by preference … but
+//   received prompt"), some 30 ms later; every pane on a LAN host failed "no route to host" at the
+//   first launch of a new build (2026-10-27). The network's own answer — no host on the link —
+//   comes only after the ARP wait, seconds later, and is not tried again. A later hop is reached
+//   by the hop before it, where no such rule holds.
 
 package sshc
 
@@ -31,6 +39,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -41,6 +50,15 @@ const (
 	defaultConnectTimeout = 15 * time.Second
 	defaultAliveInterval  = 15 * time.Second
 	aliveMisses           = 3
+)
+
+var (
+	// noRouteWaits are the waits before each new try after a "no route to host" that came at once
+	// (dialAgain); a variable, so tests wait less.
+	noRouteWaits = []time.Duration{250 * time.Millisecond, 500 * time.Millisecond, time.Second, 2 * time.Second}
+	// atOnce is how soon a "no route to host" comes when the system refused the connection rather
+	// than the network finding no host: the network's comes after the ARP wait.
+	atOnce = time.Second
 )
 
 // Dialer makes connections.
@@ -107,7 +125,9 @@ func (d *Dialer) dial(ctx context.Context, hops []Hop, p Prompter, listing ssh.S
 			if timeout == 0 {
 				timeout = defaultConnectTimeout
 			}
-			conn, err = (&net.Dialer{Timeout: timeout}).DialContext(ctx, "tcp", hop.Address())
+			conn, err = dialAgain(ctx, p, hop.Address(), func(ctx context.Context) (net.Conn, error) {
+				return (&net.Dialer{Timeout: timeout}).DialContext(ctx, "tcp", hop.Address())
+			})
 		}
 		if err != nil {
 			return fail(fmt.Errorf("%s: %w", hop.Label(), err))
@@ -301,4 +321,26 @@ func (c *Client) forwardAgent() error {
 		c.forwardOK = agent.ForwardToAgent(c.Client, c.Agent)
 	})
 	return c.forwardOK
+}
+
+// dialAgain dials with dial, and again after each of noRouteWaits while the answer is a "no route
+// to host" that came at once (see the file's notes): the system refusing this app the local network
+// until it knows a new build. Any other answer, or one that took longer, is final.
+func dialAgain(ctx context.Context, p Prompter, address string, dial func(context.Context) (net.Conn, error)) (net.Conn, error) {
+	for attempt := 0; ; attempt++ {
+		began := time.Now()
+		conn, err := dial(ctx)
+		if err == nil || attempt == len(noRouteWaits) || !errors.Is(err, syscall.EHOSTUNREACH) ||
+			time.Since(began) > atOnce {
+			return conn, err
+		}
+		wait := noRouteWaits[attempt]
+		trace(p, StageReaching, "No route to %s yet; the system may still be letting this app onto the "+
+			"local network. Trying again in %s", address, millis(wait))
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(wait):
+		}
+	}
 }
