@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Was TerminalWindows, which kept a window per tab in the system's tab groups; since 2026-10-25 a window holds its
 //  tabs (MacWindowController, WindowModel), as the iPad's does.
@@ -177,9 +177,10 @@ final class MacWindows: WindowServices {
 
     /// The user is looking at the pane: the one in use of the tab in front of the key window, and sdTerm is active.
     func isInView(_ handle: TerminalHandle) -> Bool {
-        guard NSApp.isActive, let controller = controller(of: handle), controller.window?.isKeyWindow == true,
-              !controller.model.hostsInFront, let tab = controller.model.currentTab else { return false }
-        return tab.tab.focus == .terminal(handle.id) && tab.handles[handle.id] === handle
+        guard NSApp.isActive, let controller = controller(of: handle), controller.window?.isKeyWindow == true else {
+            return false
+        }
+        return controller.model.shows(handle)
     }
 
     /// The window and tab holding terminal `id`.
@@ -200,7 +201,7 @@ final class MacWindows: WindowServices {
     /// The pane in use of the key window, now seen.
     func keyPaneSeen(by attention: Attention) {
         guard let controller = controllers.first(where: { $0.window?.isKeyWindow == true }),
-              !controller.model.hostsInFront, let handle = controller.focused else { return }
+              let handle = controller.model.focusedInView else { return }
         attention.seen(handle)
     }
 

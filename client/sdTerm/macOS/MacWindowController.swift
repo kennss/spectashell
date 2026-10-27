@@ -309,7 +309,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
     func windowDidExitFullScreen(_ notification: Notification) { followTrafficLights() }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        if !model.hostsInFront, let focused { attention?.seen(focused) }
+        if let focused = model.focusedInView { attention?.seen(focused) }
         windows.becameKey(self)
         windows.changed()
     }

@@ -3,7 +3,7 @@
 //  @description A window's tabs, the Mac's and the iPad's (WindowModel, WindowTabStrip, Docs/DESIGN.md §6.1): a tab opened
 //               comes to the front, the next and previous tab go round the strip with the page first, closing tabs
 //               keeps one in front until the page is left, Close Ended Tabs closes those whose shells ended, another
-//               page starts with an empty search; and on
+//               page starts with an empty search, a shell behind the page is not in view; and on
 //               the Mac, a window opens with its sidebar open, its content starts at its top, under the transparent
 //               title bar, where the strip is (MacChrome.split's `underTitlebar`), and the strip's row is the title
 //               bar's, its clicks the strip's.
@@ -110,6 +110,23 @@ struct WindowTabsTests {
         model.search = "notes"
         model.page = .history
         #expect(model.search.isEmpty)
+    }
+
+    /// A shell is in view only while its tab is in front with no page over it: on the iPad a program's notice for a
+    /// shell left behind Hosts was never kept under the bell, as the shell counted as seen (2026-10-27, the M5 iPad).
+    @Test func aShellBehindThePageIsNotInView() throws {
+        let services = Services()
+        let model = window(tabs: 2, services: services)
+        let shell = try #require(model.focused)
+        #expect(model.shows(shell))
+        #expect(model.focusedInView === shell)
+        model.showsHosts = true
+        #expect(!model.shows(shell), "Hosts is in front of it")
+        #expect(model.focusedInView == nil)
+        model.selectTab(1)
+        #expect(model.shows(shell), "its tab chosen again")
+        model.selectTab(0)
+        #expect(!model.shows(shell), "another tab is in front")
     }
 
     @Test func aWindowWithNoTabStaysOnThePage() {

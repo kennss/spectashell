@@ -1532,6 +1532,14 @@ host would have one. Notices of one pane and kind within the burst interval, sti
 one, updated; looking at the pane reads its notices; a notice opens its pane, found by its keeper
 when the pane was reopened since. The last 100 are kept, while the app runs.
 
+**A pane is in view only while its window shows it and the window is in front** (2026-10-27,
+`WindowModel.shows`): its tab in front with the keyboard in it, no page (Hosts, Snippets, SFTP…)
+over it, and the window active — on the Mac the key window of the active app, on the iPad and
+iPhone a scene that is active. The Mac and the iPad share the window's part of the rule. Until
+then the iPad's asked only which pane its window had in focus: a program's notification for a shell
+left behind Hosts, or while the app was in the background, counted as seen, and was neither kept
+under the bell nor posted (Docs/USERS.md §2.4, played on the M5 iPad).
+
 ### 6.6 Coming back
 
 *Built in M1 (2026-10-23), on the Mac.* The layout is SiliconDesk's saved windows with each pane

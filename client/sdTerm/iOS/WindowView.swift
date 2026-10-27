@@ -62,8 +62,11 @@ struct WindowView: View {
         .onChange(of: phase) { _, phase in
             switch phase {
             case .active: app.becameActive(windowID)
-            case .background: app.wentAway()
-            default: break
+            case .inactive: app.becameInactive(windowID)
+            case .background:
+                app.becameInactive(windowID)
+                app.wentAway()
+            @unknown default: app.becameInactive(windowID)
             }
         }
     }

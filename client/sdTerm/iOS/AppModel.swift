@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  One core serves every window: a pane moved between windows, or two windows on one host, share its connections.
 //
@@ -67,6 +67,9 @@ final class AppModel: WindowServices {
     @ObservationIgnored private var scenes: [String: String] = [:]
     /// The window last brought to the front: what a question with no pane of its own is asked in.
     var activeWindow = ""
+    /// The windows whose scenes are active now: in front, taking touches and keys. A pane is in view only in one of
+    /// them, as on the Mac only in the key window of the active app (Attention).
+    @ObservationIgnored private var activeScenes: Set<String> = []
     @ObservationIgnored private let store: LayoutStore
     @ObservationIgnored private var saved: SavedLayout
     @ObservationIgnored private var pendingSave: DispatchWorkItem?
@@ -83,10 +86,12 @@ final class AppModel: WindowServices {
         connect.onHostsRemoved = { [snippets] ids in for id in ids { snippets.forgetHost(.saved(id)) } }
         store = LayoutStore(url: support.appendingPathComponent("layout.json"))
         saved = store.load()
+        // In view: in the window in front, while its scene is active, and shown there with no page over it. Neither
+        // was asked before 2026-10-27, so a program's notice for a shell behind Hosts, or while the app was in the
+        // background, was never kept or posted.
         attention.isInView = { [unowned self] handle in
-            guard let window = windows[activeWindow] else { return false }
-            return window.currentTab?.tab.focus == .terminal(handle.id)
-                && window.currentTab?.handles[handle.id] === handle
+            guard activeScenes.contains(activeWindow), let window = windows[activeWindow] else { return false }
+            return window.shows(handle)
         }
         attention.show = { [unowned self] handle in
             windows.values.first { $0.holds(handle) }?.show(handle)
@@ -178,10 +183,19 @@ final class AppModel: WindowServices {
 
     func becameActive(_ id: String) {
         activeWindow = id
+        activeScenes.insert(id)
         forwards.resume()
         session.checkConnections()
         sync.cameForward()
-        if let handle = windows[id]?.focused { attention.seen(handle) }
+        // A pane behind a page is not seen by the window coming forward; it is when its tab is chosen.
+        if let handle = windows[id]?.focusedInView { attention.seen(handle) }
+    }
+
+    /// The window's scene is no longer active: covered by the system (Face ID, Control Centre), switched away from, or
+    /// in the background. Another window still active is then the one in front.
+    func becameInactive(_ id: String) {
+        activeScenes.remove(id)
+        if activeWindow == id, let other = activeScenes.first { activeWindow = other }
     }
 
     // MARK: Saving

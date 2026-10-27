@@ -133,6 +133,18 @@ final class WindowModel {
     /// The pane in use of the tab in front.
     var focused: TerminalHandle? { currentTab?.focused }
 
+    /// The pane the window shows in use: the tab in front's, unless a page (Hosts, Snippets, SFTP…) is in front of it.
+    var focusedInView: TerminalHandle? { hostsInFront ? nil : focused }
+
+    /// Whether the window shows `handle` with the keyboard: its tab in front, no page over it, the pane in focus. This is
+    /// Attention's "in view" less the app's and the window's being active, which each platform adds. Without the page's
+    /// check, a notice for a shell left behind Hosts on the iPad was never kept (2026-10-27, Docs/USERS.md §2.4 on the
+    /// M5 iPad).
+    func shows(_ handle: TerminalHandle) -> Bool {
+        guard !hostsInFront, let tab = currentTab else { return false }
+        return tab.tab.focus == .terminal(handle.id) && tab.handles[handle.id] === handle
+    }
+
     var allHandles: [TerminalHandle] { tabs.flatMap { Array($0.handles.values) } }
 
     func holds(_ handle: TerminalHandle) -> Bool { tabs.contains { $0.handles[handle.id] === handle } }
