@@ -5,11 +5,12 @@
 //               203.0.113.10 — with the connection's own user and port before the alias'; and by a place as History
 //               wrote it ("calidalab", "root@203.0.113.10:2222"); by another address of the same machine, seen to be
 //               the machine the saved host is; a host saved with no user, which is this device's own user, getting the
-//               user its first login was as; and Known Hosts and Keys showing each thing once.
+//               user its first login was as; Known Hosts and Keys showing each thing once; and the Hosts search
+//               finding a host by the way it is written to connect to.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 
 import Foundation
@@ -33,6 +34,21 @@ struct SavedHostTests {
             $0.user = "root"
         }]
         return (connect, host)
+    }
+
+    /// The Hosts search finds a saved host by its user@address, as typed to connect to it; "kennt@192.168.1.120" found
+    /// none and offered to add the host again (2026-10-27).
+    @Test func theSearchFindsAHostByTheWayItIsWrittenToConnectTo() {
+        let (connect, host) = model()
+        let gpu = SavedHost(label: "GPU Box LAN", address: "192.168.1.120", user: "kennt", port: 2222)
+        connect.importHosts([gpu], into: nil)
+        #expect(connect.hosts(matching: "kennt@192.168.1.120").map(\.id) == [gpu.id])
+        #expect(connect.hosts(matching: "kennt@192.168").map(\.id) == [gpu.id], "as it is typed")
+        #expect(connect.hosts(matching: "kennt@192.168.1.120:2222").map(\.id) == [gpu.id])
+        #expect(connect.hosts(matching: " ROOT@203.0.113.10 ").map(\.id) == [host.id])
+        #expect(connect.hosts(matching: "gpu box").map(\.id) == [gpu.id])
+        #expect(connect.hosts(matching: "kennt@10.0.0.1").isEmpty)
+        #expect(connect.hosts(matching: "").count == 2)
     }
 
     @Test func anAliasOfTheSSHConfigIsTheSavedHostItGoesTo() {

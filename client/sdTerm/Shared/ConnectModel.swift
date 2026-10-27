@@ -570,6 +570,24 @@ final class ConnectModel {
         return savedHost(sameMachineAs: destination)
     }
 
+    /// The book's hosts that `text` finds, as the Hosts search shows them: its name, address or user holds it, or the
+    /// way it is written to connect to — "kennt@192.168.1.120", with ":2222" off port 22 — does. Typing a saved host's
+    /// user@address found none and offered to add it again (2026-10-27).
+    func hosts(matching text: String) -> [SavedHost] {
+        let text = text.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !text.isEmpty else { return book.hosts }
+        return book.hosts.filter { Self.host($0, matches: text) }
+    }
+
+    /// Whether `host` is found by `text`, lower-cased (`hosts(matching:)`).
+    nonisolated static func host(_ host: SavedHost, matches text: String) -> Bool {
+        let address = host.address.trimmingCharacters(in: .whitespaces)
+        let user = host.user.trimmingCharacters(in: .whitespaces)
+        var written = user.isEmpty ? address : user + "@" + address
+        if host.port != 0 && host.port != 22 { written += ":\(host.port)" }
+        return [host.title, address, user, written].contains { $0.lowercased().contains(text) }
+    }
+
     /// The saved host, with `destination`'s user, that is the machine `destination` was seen to be on this device.
     private func savedHost(sameMachineAs destination: SCDestination) -> SavedHost? {
         guard let machine = book.seen[Self.key(destination)]?.machine, !machine.isEmpty else { return nil }

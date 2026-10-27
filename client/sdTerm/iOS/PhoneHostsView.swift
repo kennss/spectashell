@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  The iPad's Hosts view (HostsView) laid out as a phone's lists: the same models, the same editors and dialogs, the
 //  same quick connection (a "user@host" typed in the search is offered as a row). A group opens as a page of its own.
@@ -249,14 +249,7 @@ struct PhoneHostsView: View {
 
     // MARK: Hosts
 
-    private var filteredHosts: [SavedHost] {
-        let text = search.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !text.isEmpty else { return connect.book.hosts }
-        return connect.book.hosts.filter {
-            $0.title.lowercased().contains(text) || $0.address.lowercased().contains(text)
-                || $0.user.lowercased().contains(text)
-        }
-    }
+    private var filteredHosts: [SavedHost] { connect.hosts(matching: search) }
 
     /// The search text as a host to connect to, when it names one that is not in the book.
     private var quickConnect: SCDestination? {

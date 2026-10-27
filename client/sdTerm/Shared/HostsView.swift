@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Running cards come two ways (RunningShells.swift): a shell open here is a tall card with its last lines; one kept
 //  elsewhere is a short card with what runs in it. Two short cards stack beside one tall card, so a mix fills rows
@@ -426,14 +426,7 @@ struct HostsView: View {
 
     // MARK: Hosts
 
-    private var filteredHosts: [SavedHost] {
-        let text = search.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !text.isEmpty else { return model.book.hosts }
-        return model.book.hosts.filter {
-            $0.title.lowercased().contains(text) || $0.address.lowercased().contains(text)
-                || $0.user.lowercased().contains(text)
-        }
-    }
+    private var filteredHosts: [SavedHost] { model.hosts(matching: search) }
 
     private var filteredConfigHosts: [SCConfigHost] {
         let text = search.trimmingCharacters(in: .whitespaces).lowercased()
