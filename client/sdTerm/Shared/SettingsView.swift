@@ -192,6 +192,7 @@ struct SettingsView<Leading: View>: View {
     private var shellSection: some View {
         Section {
             Toggle("Shell Integration", isOn: $store.shellIntegration)
+            Toggle("Open Web Links Beside the Shell", isOn: $store.webLinksBeside)
             Picker("Notify When a Command Ends", selection: $store.commandNotice) {
                 ForEach(CommandNotice.allCases) { Text($0.name).tag($0) }
             }

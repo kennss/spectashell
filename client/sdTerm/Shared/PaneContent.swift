@@ -9,11 +9,11 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  The settings are the device's (TerminalSettingsStore, from the environment). Links open on this device: a page on
 //  the shell's own machine (`http://localhost:8188`) in a pane beside it (DESIGN.md §6.1.1, `openPage`), other web
-//  pages in the browser; a local terminal's files with their app; a host's files as the SFTP page shows them — text in
+//  pages beside it too where the setting says so (`openWeb`, on the iPad by default), else in the browser; a local terminal's files with their app; a host's files as the SFTP page shows them — text in
 //  the text viewer, read from the host, with its line numbers, colours, Find, Follow and Edit; anything else downloaded
 //  and shown in Quick Look, which offers their app, Share and Save to Files (DESIGN.md §5.5). Until 2026-10-26 every one
 //  went to Quick Look, which the text viewer was never wired to (Kennt on the iPhone: "isn't the latest code here?"). A file dropped on a pane on a host is uploaded into the
@@ -60,6 +60,9 @@ struct PaneContent: View {
     /// Opens a page of the pane's machine, its port and path, in a pane beside it (DESIGN.md §6.1.1); nil: in the
     /// browser.
     var openPage: ((Int, String) -> Void)?
+    /// Opens a link of the web in a page beside the pane (the setting, TerminalSettingsStore.webLinksBeside); nil: in
+    /// the system's browser.
+    var openWeb: ((URL) -> Void)?
     /// The key row's { } menu (the snippets for the pane's host), made when it opens.
     var snippetMenu: @MainActor () -> [TerminalMenuItem] = { [] }
     /// The key row's { } opens this instead of the menu (the iPhone's snippets sheet); nil: the menu.
@@ -183,6 +186,8 @@ struct PaneContent: View {
                 case .web(let url):
                     if let page = LocalPage(url), let openPage {
                         openPage(page.port, page.path)
+                    } else if LocalPage(url) == nil, let openWeb, ["http", "https"].contains(url.scheme?.lowercased()) {
+                        openWeb(url)
                     } else {
                         open(url)
                     }

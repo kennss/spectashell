@@ -6,11 +6,17 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  A drag moves one divider: the two children beside it trade length, each kept at least `minimum` points, and the
-//  others stay put. The new shares go to `resize` (the split's path from the root, and its shares) as the drag moves;
+//  others stay put. A double-click (a double tap on the iPad) on a divider gives those two half of their length each
+//  (SplitShares.evened), through `resize` as a drag does; on the Mac it is the drag's own click, counted by AppKit
+//  (`drag(after:total:)`). The new shares go to `resize` (the split's path from the root, and its shares) as the drag moves;
 //  the tree is the caller's, so the view only proposes.
+//
+//  Each divider's handle lies over the panes, centred on its line (`handle` wide: 10 points on the Mac, 22 for a finger),
+//  not in the line's place, where the pane after it covered half of it; on the Mac its pointer is set as the pointer
+//  moves over it, so the terminal beneath, which sets the arrow as the pointer leaves it, does not take it away.
 //
 //  A pane whose place in the tree changes (a split made around it, its split dissolved) gets its terminal view built
 //  again; its model keeps the screen and the history, so nothing it shows is lost.
@@ -55,6 +61,12 @@ private struct SplitNode<Child: View>: View {
     /// The thickness of a divider, and the least length a child keeps when one is dragged.
     private let divider: CGFloat = 1
     private let minimum: CGFloat = 60
+    /// How wide a divider's handle is, across the line: what the pointer or a finger finds it by.
+    #if os(macOS)
+    private let handle: CGFloat = 10
+    #else
+    private let handle: CGFloat = 22
+    #endif
     /// The shares when the drag in progress began.
     @State private var dragStart: [Double]?
 
@@ -68,8 +80,22 @@ private struct SplitNode<Child: View>: View {
                         .frame(width: axis == .horizontal ? lengths[index] : nil,
                                height: axis == .vertical ? lengths[index] : nil)
                     if index < count - 1 {
-                        dividerView(after: index, total: total)
+                        Rectangle()
+                            .fill(Color.secondary.opacity(0.35))
+                            .frame(width: axis == .horizontal ? divider : nil,
+                                   height: axis == .vertical ? divider : nil)
                     }
+                }
+            }
+            // The handles lie over every pane, each centred on its line: laid in the line's place, the pane after it,
+            // drawn later, covered half of the handle, and the line could be taken on one side only (2026-10-27).
+            .overlay(alignment: .topLeading) {
+                ForEach(0..<max(count - 1, 0), id: \.self) { index in
+                    let at = lengths[0...index].reduce(0, +) + divider * CGFloat(index) + divider / 2 - handle / 2
+                    handleView(after: index, total: total)
+                        .frame(width: axis == .horizontal ? handle : geometry.size.width,
+                               height: axis == .vertical ? handle : geometry.size.height)
+                        .offset(x: axis == .horizontal ? at : 0, y: axis == .vertical ? at : 0)
                 }
             }
         }
@@ -87,32 +113,53 @@ private struct SplitNode<Child: View>: View {
         axis == .horizontal ? size.width : size.height
     }
 
-    private func dividerView(after index: Int, total: CGFloat) -> some View {
-        Rectangle()
-            .fill(Color.secondary.opacity(0.35))
-            .frame(width: axis == .horizontal ? divider : nil, height: axis == .vertical ? divider : nil)
-            // The handle is wider than the line, so it is easy to hit.
-            .overlay {
-                Color.clear
-                    .frame(width: axis == .horizontal ? 9 : nil, height: axis == .vertical ? 9 : nil)
-                    .contentShape(Rectangle())
-                    #if os(macOS)
-                    .onHover { inside in
-                        if inside {
-                            (axis == .horizontal ? NSCursor.columnResize : NSCursor.rowResize).push()
-                        } else {
-                            NSCursor.pop()
-                        }
-                    }
-                    #endif
-                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                        .onChanged { drag in
-                            let start = dragStart ?? fractions
-                            if dragStart == nil { dragStart = fractions }
-                            let moved = axis == .horizontal ? drag.translation.width : drag.translation.height
-                            resize(shares(from: start, moving: index, by: moved, total: total))
-                        }
-                        .onEnded { _ in dragStart = nil })
+    /// The handle of the divider after child `index`: wider than its line, so it is easy to hit.
+    private func handleView(after index: Int, total: CGFloat) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            #if os(macOS)
+            // The resize pointer, set again as the pointer moves over the handle: the terminal beneath sets the arrow
+            // once as the pointer leaves its uncovered part (TerminalNSView), and a pointer pushed on entering and
+            // popped on leaving lost to it now and then, so the pointer came and went (Kennt, 2026-10-27).
+            .onContinuousHover { phase in
+                switch phase {
+                case .active: (axis == .horizontal ? NSCursor.columnResize : NSCursor.rowResize).set()
+                case .ended: NSCursor.arrow.set()
+                }
+            }
+            #endif
+            .gesture(drag(after: index, total: total))
+            #if os(iOS)
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                resize(SplitShares.evened(fractions, at: index))
+            })
+            #endif
+    }
+
+    /// The divider's drag; on the Mac also its double-click, read from the click's own count — AppKit's, at the user's
+    /// double-click speed — as the drag ends where it began, so the two are one gesture and never compete for a click.
+    /// Checked on the Mac on 2026-10-27: the second click's mouse-up is the event in hand, its count 2.
+    private func drag(after index: Int, total: CGFloat) -> some Gesture {
+        #if os(macOS)
+        let least: CGFloat = 0
+        #else
+        let least: CGFloat = 1
+        #endif
+        return DragGesture(minimumDistance: least, coordinateSpace: .global)
+            .onChanged { drag in
+                let start = dragStart ?? fractions
+                if dragStart == nil { dragStart = fractions }
+                let moved = axis == .horizontal ? drag.translation.width : drag.translation.height
+                if abs(moved) >= 1 { resize(shares(from: start, moving: index, by: moved, total: total)) }
+            }
+            .onEnded { drag in
+                dragStart = nil
+                #if os(macOS)
+                let moved = axis == .horizontal ? drag.translation.width : drag.translation.height
+                if abs(moved) < 1, (NSApp.currentEvent?.clickCount ?? 0) >= 2 {
+                    resize(SplitShares.evened(fractions, at: index))
+                }
+                #endif
             }
     }
 

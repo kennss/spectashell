@@ -1,8 +1,8 @@
 //
 //  @file        WebPage.swift
-//  @description A page beside a shell (Docs/DESIGN.md §6.1.1): a port of a host, or of this device, shown in a pane of
-//               the shell's tab — the web view, where it is on its host, what keeps it from showing — and the app's
-//               pages (`WebPages`), which hold their forwards and keep each host's website data apart.
+//  @description A page beside a shell (Docs/DESIGN.md §6.1.1): a port of a host, or of this device, or the web at large,
+//               shown in a pane of the shell's tab — the web view, where it is, what keeps it from showing — and the
+//               app's pages (`WebPages`), which hold their forwards and keep each host's website data apart.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
@@ -13,10 +13,19 @@
 //  started it again after the app came back), the page loads again at the path it showed. A page of this device loads
 //  at `localhost:<port>`, as printed: a server on the Mac may listen on ::1 only.
 //
-//  The page stays on its host: a link in it to another address opens in the system's browser, and a window it opens
-//  (`target="_blank"`) opens in the same view. Alerts, confirmations and prompts are the platform's; on the Mac a file
-//  to upload is picked in an open panel (iOS's web view shows its own picker); downloads go where a file dropped on a
-//  pane goes (DeviceFiles.downloads).
+//  The pane is a browser (Kennt, 2026-10-27): a page goes wherever its links, redirects and the address typed take it —
+//  a login at another site that comes back to the dev server, the server deployed, its documents — and a window it
+//  opens (`target="_blank"`) opens in the same view (`route`). A loopback address means the host of the shell the page
+//  is beside, as a link printed by that shell does: its own port goes to its path over its forward, another port opens
+//  that host's port in the pane's place (`onLocal`). Until then a link to another address left for the system's
+//  browser, and on the iPad the shell and the page could not be used together. An address of another scheme
+//  (`mailto:`) goes to the system. Alerts, confirmations and prompts are the platform's; on the Mac a file to upload is
+//  picked in an open panel (iOS's web view shows its own picker); downloads go where a file dropped on a pane goes
+//  (DeviceFiles.downloads).
+//
+//  A page is of a port (`port`, its shell's host's or this device's) or of the web (`isWeb`, from an address typed or a
+//  link of the web): a web page keeps its website data in a store of the web's own, apart from every host's, and holds
+//  no forward. Its `destination` is the host of the shell it opened beside, which its loopback addresses mean.
 //
 //  `LocalPage` tells a link to a machine's own loopback (`http://localhost:8188/lab`) from the web's.
 //
@@ -75,11 +84,14 @@ final class WebPage: NSObject {
     let id: UInt64
     /// Names the pane in the saved layout (SavedPage.id).
     let savedID: String
-    /// The host whose port it shows (without a keeper); nil: this device's own.
+    /// A page of the web at large, not of a port: no forward, the web's own website data.
+    let isWeb: Bool
+    /// The host whose port it shows (without a keeper) — for a web page, the host of the shell it opened beside, which
+    /// its loopback addresses mean; nil: this device's own.
     let destination: SCDestination?
     /// The host as the user names it ("GPU Box"), or this device ("This Mac").
     let hostName: String
-    /// The port there.
+    /// The port there; 0 for a web page.
     let port: Int
     /// The path, query and fragment shown, as on the host.
     private(set) var path: String
@@ -101,6 +113,13 @@ final class WebPage: NSObject {
     var agentUsed = false
     /// The user stopped agents on the page, from its bar: their commands to it are refused until they are let back.
     var agentsStopped = false
+    /// The address the page is at now; nil before it loaded anything.
+    private(set) var url: URL?
+    /// The address field wants the keyboard (a new web page, Command-L), until the bar takes it.
+    var wantsAddress = false
+    /// A loopback address of another port the page went to: the window opens that port of the page's host in the
+    /// pane's place.
+    @ObservationIgnored var onLocal: (LocalPage) -> Void = { _ in }
     /// Asks whether to save the download named so, on a page an agent used; true: save. Nil asks the user over the page
     /// (PageDialog); tests answer for them.
     @ObservationIgnored var askToSave: ((String) async -> Bool)?
@@ -113,9 +132,10 @@ final class WebPage: NSObject {
     @ObservationIgnored private var downloads: [ObjectIdentifier: URL] = [:]
 
     init(id: UInt64, savedID: String, destination: SCDestination?, hostName: String, port: Int, path: String,
-         store: WKWebsiteDataStore) {
+         isWeb: Bool = false, store: WKWebsiteDataStore) {
         self.id = id
         self.savedID = savedID
+        self.isWeb = isWeb
         self.destination = destination
         self.hostName = hostName
         self.port = port
@@ -149,12 +169,26 @@ final class WebPage: NSObject {
     /// The loopback name the page is loaded at here.
     var here: String { destination == nil ? "localhost" : "127.0.0.1" }
 
-    /// "GPU Box :8188 /lab".
-    var address: String { "\(hostName) :\(port) \(path)" }
+    /// Whether the page is at its own port here, where a port page started: agents use it only there.
+    var isOnItsPort: Bool { !isWeb && (url.map(isHere) ?? true) }
+
+    /// "GPU Box :8188 /lab" on its port; else the address it is at ("https://accounts.google.com/…"), "" before any.
+    var address: String {
+        isOnItsPort ? "\(hostName) :\(port) \(path)" : url?.absoluteString ?? ""
+    }
+
+    /// The address as its field shows it: a port's as its host's shell prints it ("http://localhost:8188/lab").
+    var addressText: String {
+        isOnItsPort ? "http://localhost:\(port)\(path)" : url?.absoluteString ?? ""
+    }
+
+    /// The address to open in the system's browser: the port's here, else where the page is.
+    var urlOutside: URL? { isOnItsPort ? urlHere : url }
 
     /// The page as the layout saves it.
     var saved: SavedPage {
-        SavedPage(id: savedID, host: destination.map(SavedDestination.init), port: port, path: path)
+        SavedPage(id: savedID, host: destination.map(SavedDestination.init), port: port, path: path,
+                  web: isWeb ? url?.absoluteString ?? "" : nil)
     }
 
     /// The page at its path here, once its port here is known.
@@ -178,11 +212,70 @@ final class WebPage: NSObject {
         problem = why
     }
 
-    /// Loads the page at its path here again (Try Again).
+    /// Loads the page at its path here again (Try Again); a web page, the address it was at.
     func loadHere() {
-        guard let url = urlHere else { return }
+        guard let url = isWeb ? url : urlHere else { return }
         problem = ""
         webView.load(URLRequest(url: url))
+    }
+
+    /// Loads `url` of the web in the page.
+    func load(_ url: URL) {
+        problem = ""
+        self.url = url
+        webView.load(URLRequest(url: url))
+    }
+
+    /// The address typed in the field: a loopback one goes to the page's host (`route`), any other loads here.
+    func submit(_ text: String) {
+        guard let typed = Self.typedURL(text) else { return }
+        switch route(typed) {
+        case .stay: load(typed)
+        case .ownPort(let path): go(to: path)
+        case .otherPort(let local): onLocal(local)
+        case .outside: Self.openOutside(typed)
+        }
+    }
+
+    /// What the address field's `text` asks for: an address as typed when it has a scheme; a loopback one, or one that
+    /// looks like a name ("calidalab.ai", "nas.local:5000"), with http or https put before it; else a search.
+    static func typedURL(_ text: String) -> URL? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if text.contains("://"), let url = URL(string: text), url.scheme != nil { return url }
+        let host = text.split(separator: "/").first.map(String.init) ?? text
+        let name = host.split(separator: ":").first.map(String.init)?.lowercased() ?? host
+        if !text.contains(" ") {
+            if LocalPage.hosts.contains(name) || name.hasPrefix("[") { return URL(string: "http://" + text) }
+            if name.contains("."), let url = URL(string: "https://" + text) { return url }
+        }
+        var search = URLComponents(string: "https://www.google.com/search")!
+        search.queryItems = [URLQueryItem(name: "q", value: text)]
+        return search.url
+    }
+
+    /// Where a navigation of the page to `url` goes.
+    enum Route: Equatable {
+        /// It loads in the page.
+        case stay
+        /// The page's own port, at this path: over its forward.
+        case ownPort(String)
+        /// Another port of the page's host: opened in the pane's place.
+        case otherPort(LocalPage)
+        /// An address of another scheme, for the system.
+        case outside
+    }
+
+    /// Where `url` goes from this page (see the header): its own port here stays; a loopback address is the page's
+    /// host's; another address of the web stays in the pane.
+    func route(_ url: URL) -> Route {
+        guard let scheme = url.scheme?.lowercased() else { return .stay }
+        guard scheme == "http" || scheme == "https" else {
+            return ["about", "data", "blob", "javascript"].contains(scheme) ? .stay : .outside
+        }
+        if isHere(url) { return .stay }
+        guard let local = LocalPage(url) else { return .stay }
+        return !isWeb && local.port == port ? .ownPort(local.path) : .otherPort(local)
     }
 
     /// Opens `path` of the same port: a link the shell printed again.
@@ -207,9 +300,10 @@ final class WebPage: NSObject {
 
     func clearConsole() { console.removeAll() }
 
-    /// Whether `url` is this page's port here: what stays in the pane.
+    /// Whether `url` is this page's port here, where its forward is.
     func isHere(_ url: URL) -> Bool {
-        guard let host = url.host(percentEncoded: false)?.lowercased(), LocalPage.hosts.contains(host) else { return false }
+        guard !isWeb, let host = url.host(percentEncoded: false)?.lowercased(), LocalPage.hosts.contains(host)
+        else { return false }
         return url.port == localPort
     }
 
@@ -231,8 +325,9 @@ final class WebPage: NSObject {
             },
             webView.observe(\.url) { [weak self] view, _ in
                 MainActor.assumeIsolated {
-                    guard let self, let url = view.url, self.isHere(url) else { return }
-                    self.path = LocalPage.path(of: url)
+                    guard let self, let url = view.url else { return }
+                    self.url = url
+                    if self.isHere(url) { self.path = LocalPage.path(of: url) }
                 }
             },
         ]
@@ -269,15 +364,23 @@ extension WebPage: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async
         -> WKNavigationActionPolicy {
         if navigationAction.shouldPerformDownload { return .download }
-        guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https" else { return .allow }
-        // A link to another address leaves for the system's browser; the page stays on its host.
-        if navigationAction.navigationType == .linkActivated, navigationAction.targetFrame?.isMainFrame != false,
-           !isHere(url) {
+        // A frame inside the page loads what it loads; the page's own address is routed (see the header).
+        guard let url = navigationAction.request.url, navigationAction.targetFrame?.isMainFrame != false else {
+            return .allow
+        }
+        switch route(url) {
+        case .stay:
+            return .allow
+        case .ownPort(let path):
+            go(to: path)
+            return .cancel
+        case .otherPort(let local):
+            onLocal(local)
+            return .cancel
+        case .outside:
             Self.openOutside(url)
             return .cancel
         }
-        return .allow
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async
@@ -324,11 +427,16 @@ extension WebPage: WKNavigationDelegate {
 // MARK: - Windows, dialogs, uploads
 
 extension WebPage: WKUIDelegate {
-    /// A window the page opens: in this view when it is the page's own port, else in the system's browser.
+    /// A window the page opens: in this view, routed as a link is.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url {
-            if isHere(url) { webView.load(navigationAction.request) } else { Self.openOutside(url) }
+            switch route(url) {
+            case .stay: webView.load(navigationAction.request)
+            case .ownPort(let path): go(to: path)
+            case .otherPort(let local): onLocal(local)
+            case .outside: Self.openOutside(url)
+            }
         }
         return nil
     }
@@ -557,8 +665,8 @@ enum PageDialog {
     #endif
 }
 
-/// The app's pages beside shells: each holds the forward of its host's port and loads when it runs, and each host's
-/// pages keep their website data apart.
+/// The app's pages beside shells: each of a port holds the forward of its host's port and loads when it runs; each
+/// host's pages keep their website data apart, and the web's pages theirs.
 @MainActor
 final class WebPages {
     private let forwards: ForwardsModel
@@ -567,6 +675,9 @@ final class WebPages {
     private var nextID: UInt64 = 1
     /// The website data of the pages of a host by its name (`storeName`): the app's are kept on disk, a test's not.
     private let store: (String) -> WKWebsiteDataStore
+    /// A page went to a loopback address of another port (WebPage.onLocal): the app has the window holding it open
+    /// that port in its place.
+    var onLocal: (WebPage, LocalPage) -> Void = { _, _ in }
 
     init(forwards: ForwardsModel, connect: ConnectModel,
          store: @escaping (String) -> WKWebsiteDataStore = { WKWebsiteDataStore(forIdentifier: WebPages.storeID($0)) }) {
@@ -584,6 +695,9 @@ final class WebPages {
         let page = WebPage(id: nextID, savedID: savedID, destination: plain, hostName: name, port: port, path: path,
                            store: store(storeName(plain)))
         nextID += 1
+        page.onLocal = { [weak self, weak page] local in
+            if let self, let page { self.onLocal(page, local) }
+        }
         if let plain {
             forwards.hold(plain, remotePort: port, for: page.id)
             update(page)
@@ -594,21 +708,41 @@ final class WebPages {
         return page
     }
 
+    /// A page of the web beside a shell of `destination`'s host (nil: this device), at `url`, or blank for an address
+    /// to be typed: no forward, the web's own website data.
+    func openWeb(_ url: URL?, near destination: SCDestination?, savedID: String = UUID().uuidString) -> WebPage {
+        var plain = destination
+        plain?.keeper = false
+        let name = plain.map { connect.savedHost($0)?.title ?? ConnectModel.key($0) } ?? DeviceFiles.name
+        let page = WebPage(id: nextID, savedID: savedID, destination: plain, hostName: name, port: 0, path: "",
+                           isWeb: true, store: store(Self.webStore))
+        nextID += 1
+        page.onLocal = { [weak self, weak page] local in
+            if let self, let page { self.onLocal(page, local) }
+        }
+        if let url { page.load(url) } else { page.wantsAddress = true }
+        pages[page.id] = page
+        return page
+    }
+
     /// A saved page, opened again.
     func restore(_ saved: SavedPage) -> WebPage {
-        open(on: saved.host.map(SCDestination.init), port: saved.port, path: saved.path, savedID: saved.id)
+        if let web = saved.web {
+            return openWeb(URL(string: web), near: saved.host.map(SCDestination.init), savedID: saved.id)
+        }
+        return open(on: saved.host.map(SCDestination.init), port: saved.port, path: saved.path, savedID: saved.id)
     }
 
     /// The page's pane closed: its forward is let go.
     func close(_ page: WebPage) {
         guard pages.removeValue(forKey: page.id) != nil else { return }
         page.webView.stopLoading()
-        if page.destination != nil { forwards.release(page.id) }
+        if !page.isWeb && page.destination != nil { forwards.release(page.id) }
     }
 
     /// Try Again: the forward held again (a failed or stopped one starts anew), and the page loaded.
     func retry(_ page: WebPage) {
-        if let destination = page.destination {
+        if !page.isWeb, let destination = page.destination {
             forwards.hold(destination, remotePort: page.port, for: page.id)
             update(page)
         }
@@ -621,7 +755,7 @@ final class WebPages {
     }
 
     private func update(_ page: WebPage) {
-        guard page.destination != nil else { return }
+        guard !page.isWeb, page.destination != nil else { return }
         guard let forward = forwards.forward(heldBy: page.id) else {
             page.lost("The forward of port \(page.port) stopped.")
             return
@@ -632,6 +766,9 @@ final class WebPages {
         case .starting: page.problem = ""
         }
     }
+
+    /// The name of the web pages' website data: the web's own, apart from every host's.
+    static let webStore = "web"
 
     /// The name of a host's pages' website data (DESIGN.md §6.1.1): every forwarded page is 127.0.0.1 here, so one
     /// store would give one host's login to another's page at the same port. A saved host's is named after it, else

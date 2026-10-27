@@ -34,6 +34,14 @@
 //
 //  Waiting (amber) is known only for a pane here (Attention.swift); a shell elsewhere is never amber.
 //
+//  A shell that needs the user is red (a review of 2026-10-27): a pane here whose link to its keeper ended for good —
+//  not taken over by another device — which waits for Reconnect, and which Running left out until then, so a shell in
+//  trouble vanished; and a kept shell whose program a signal of a crash ended (`crashSignals`). An exit code says
+//  nothing: bash exits with its last command's status, and the GPU box's ended keepers held 0 and 130 from ordinary
+//  closes (2026-10-27). SIGHUP and SIGTERM are how a shell is closed; SIGKILL counts, since a keeper that kills its
+//  program on Stop ends with it and is listed no more — a kept shell killed is the system's doing, the OOM killer's.
+//  A pane reconnecting by itself is neither running nor in trouble: every pane passes through it as a Mac wakes.
+//
 
 import Foundation
 import Hosts
@@ -51,6 +59,33 @@ struct RunningShell: Identifiable {
         case heldElsewhere(String)
         case atPrompt(since: Date?)
         case ended(code: Int32, signal: String)
+        /// Open here, its link to its keeper lost and being made again by itself.
+        case reconnecting
+        /// Open here, reconnecting for over a minute (TerminalHandle.stillTrying): its host cannot be reached.
+        case stillTrying
+        /// Open here, its link to its keeper ended for good, why: its pane offers Reconnect.
+        case lost(String)
+    }
+
+    /// The signals a program crashes or is killed by, not those a shell is closed with.
+    static let crashSignals: Set<String> = ["SIGSEGV", "SIGBUS", "SIGILL", "SIGFPE", "SIGABRT", "SIGSYS", "SIGTRAP",
+                                            "SIGKILL"]
+
+    /// Whether it needs the user: its link ended for good, or a crash ended its program.
+    var isTrouble: Bool {
+        switch state {
+        case .lost, .stillTrying: true
+        case .ended(_, let signal): Self.crashSignals.contains(signal)
+        default: false
+        }
+    }
+
+    /// Whether its card offers Reconnect: a pane here whose link is lost, or whose host has not come back.
+    var canBeReconnected: Bool {
+        switch state {
+        case .lost, .stillTrying: isOpenHere
+        default: false
+        }
     }
 
     let id: String
@@ -81,7 +116,20 @@ struct RunningShell: Identifiable {
     /// it is none of the book's (this Mac, an alias of ~/.ssh/config, an address typed).
     var hostID = ""
 
+    /// Its number among shells that would read alike — on one host, running the same in the same folder — from the
+    /// second on; 0 when none is alike (`numbered`).
+    var number = 0
+    /// Its host's name as its card says it: with its number when another reads alike ("this Mac · 2").
+    var hostTitle: String { number > 1 ? "\(host) · \(number)" : host }
+
     var isOpenHere: Bool { handle != nil }
+    /// Whether it is known to run: not ended, and not waiting for its link.
+    var isRunning: Bool {
+        switch state {
+        case .ended, .reconnecting, .stillTrying, .lost: false
+        default: true
+        }
+    }
     /// Whether it can be watched from here: kept elsewhere and still running.
     var canBeWatched: Bool {
         if case .ended = state { return false }
@@ -172,22 +220,40 @@ final class RunningShells {
         }
     }
 
-    /// What the sidebar's Running dot says (Kennt, 2026-10-27): no shell runs (grey), some do (green), or one waits for
-    /// the user (amber, as a tab's mark and the bell say it). Which device holds a shell is the cards' to say: a shell
-    /// held elsewhere is how the app is used, not something to look at, and most run held by no one.
-    enum Mark: Equatable { case none, running, waiting }
+    /// What the sidebar's Running dot says (Kennt, 2026-10-27): no shell runs (grey), some do (green), one waits for
+    /// the user (amber, as a tab's mark and the bell say it), or one needs the user — its connection lost, or a crash
+    /// (red, a review that day). Which device holds a shell is the cards' to say: a shell held elsewhere is how the app
+    /// is used, not something to look at, and most run held by no one.
+    enum Mark: Equatable { case none, running, waiting, trouble }
 
     var mark: Mark { Self.mark(of: shells) }
 
-    /// The mark of `shells`: none ended or not, waiting when one waits (only a pane here can be known to), running when
-    /// one has not ended.
+    /// The mark of `shells`: trouble before waiting before running.
     nonisolated static func mark(of shells: [RunningShell]) -> Mark {
+        if shells.contains(where: \.isTrouble) { return .trouble }
         if shells.contains(where: { $0.state == .waiting }) { return .waiting }
-        let running = shells.contains { shell in
-            if case .ended = shell.state { return false }
-            return true
-        }
-        return running ? .running : .none
+        return shells.contains(where: \.isRunning) ? .running : .none
+    }
+
+    /// How many of `shells` wait for the user while the dot is red, which hides them: shown beside the count in amber,
+    /// so a shell waiting is not lost behind one in trouble (a review of 2026-10-27). 0 when the dot shows them itself.
+    nonisolated static func waitingBehind(_ shells: [RunningShell]) -> Int {
+        mark(of: shells) == .trouble ? shells.filter { $0.state == .waiting }.count : 0
+    }
+
+    /// The Running row's words for `shells`, for its tooltip and VoiceOver: "1 waiting for you, 2 running".
+    nonisolated static func summary(of shells: [RunningShell]) -> String {
+        let lost = shells.filter { if case .lost = $0.state { true } else { false } }.count
+        let unreached = shells.filter { $0.state == .stillTrying }.count
+        let crashed = shells.filter { $0.isTrouble }.count - lost - unreached
+        let waiting = shells.filter { $0.state == .waiting }.count
+        let running = shells.filter { $0.isRunning && $0.state != .waiting }.count
+        // The ones that need the user first.
+        let parts = [(lost, lost == 1 ? "connection lost" : "connections lost"), (unreached, "host not reached"),
+                     (crashed, "crashed or killed"),
+                     (waiting, "waiting for you"), (running, "running")]
+            .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
+        return parts.isEmpty ? "No shell running" : parts.joined(separator: ", ")
     }
 
     /// The shells a host's card continues: those of the host — saved as `hostID`, at `destination` — that have not
@@ -220,6 +286,17 @@ final class RunningShells {
     /// Why the last removal failed, for the view to say; nil when it did not.
     var removeFailure: String?
 
+    /// The shells of `shells` Remove takes away: ended, kept elsewhere only for their end to be seen.
+    nonisolated static func removable(_ shells: [RunningShell]) -> [RunningShell] {
+        shells.filter(\.canBeRemoved)
+    }
+
+    /// Removes every ended shell at once (Remove Ended): ended shells pile up — a keeper whose program ended waits a
+    /// day before it goes by itself (KEEPER.md) — and taking them one by one is a chore (a review of 2026-10-27).
+    func removeEnded() {
+        for shell in Self.removable(shells) { remove(shell) }
+    }
+
     /// Removes an ended shell elsewhere: its keeper ends, and the shell leaves every device's Running.
     func remove(_ shell: RunningShell) {
         guard case .ended = shell.state, let kept = shell.kept else { return }
@@ -242,13 +319,10 @@ final class RunningShells {
     var shells: [RunningShell] {
         var out: [RunningShell] = []
         var here: Set<String> = []
-        for handle in session.terminals.values where !handle.keeperID.isEmpty && handle.gone == nil {
-            switch handle.state {
-            case .running, .reconnecting, .opening: break
-            default: continue
-            }
+        for handle in session.terminals.values {
+            guard let state = Self.state(of: handle, started: startedOf(handle)) else { continue }
             here.insert(handle.keeperID)
-            out.append(openHere(handle))
+            out.append(openHere(handle, state))
         }
         let now = Date.now
         let listings = listed.map { key, entry in
@@ -260,11 +334,26 @@ final class RunningShells {
             guard let entry = listed[key] else { continue }
             out.append(elsewhere(kept, destination: entry.destination, boot: entry.boot, home: entry.home, now: now))
         }
-        return out.sorted { a, b in
+        return Self.numbered(out.sorted { a, b in
             if a.isOpenHere != b.isOpenHere { return a.isOpenHere }
             if (a.state == .waiting) != (b.state == .waiting) { return a.state == .waiting }
             return a.id < b.id
+        })
+    }
+
+    /// `shells`, those that would read alike — one host, the same program, the same folder — numbered from the second
+    /// on, by their ids, so a number stays with its shell: two cards both read "this Mac ~" (a review of 2026-10-27).
+    nonisolated static func numbered(_ shells: [RunningShell]) -> [RunningShell] {
+        var out = shells
+        let alike = Dictionary(grouping: out.indices) { [out] index in
+            "\(out[index].host)\n\(out[index].program ?? "")\n\(out[index].folder)"
         }
+        for (_, same) in alike where same.count > 1 {
+            for (order, index) in same.sorted(by: { out[$0].id < out[$1].id }).enumerated() {
+                out[index].number = order + 1
+            }
+        }
+        return out
     }
 
     /// A host's listing, or this Mac's (`here`): its key, whether it is a host of the book and which (its id), its boot,
@@ -315,11 +404,25 @@ final class RunningShells {
         return out
     }
 
-    private func openHere(_ handle: TerminalHandle) -> RunningShell {
-        let started = startedOf(handle)
+    /// The state Running shows a pane's shell in; nil for one it leaves out: not kept, its keeper ended, ended here,
+    /// or taken over by another device (which lists it as its own). A link lost for good stays, in red, until Reconnect:
+    /// it was left out, and a shell in trouble vanished (a review of 2026-10-27). `started`: when its keeper says it
+    /// started.
+    static func state(of handle: TerminalHandle, started: Date?) -> RunningShell.State? {
+        guard !handle.keeperID.isEmpty, handle.gone == nil else { return nil }
         let program = handle.info.program.isEmpty ? handle.title : handle.info.program
-        let state: RunningShell.State = handle.attention.waiting ? .waiting
-            : Self.shells.contains(program) ? .atPrompt(since: started) : .running(since: started)
+        switch handle.state {
+        case .lost(takenOver: false, let reason): return .lost(reason)
+        case .reconnecting: return handle.stillTrying ? .stillTrying : .reconnecting
+        case .running, .opening:
+            return handle.attention.waiting ? .waiting
+                : shells.contains(program) ? .atPrompt(since: started) : .running(since: started)
+        default: return nil
+        }
+    }
+
+    private func openHere(_ handle: TerminalHandle, _ state: RunningShell.State) -> RunningShell {
+        let program = handle.info.program.isEmpty ? handle.title : handle.info.program
         let (name, look) = place(handle.destination, seen: handle.seen, origin: handle.origin)
         let folder = handle.info.directory.isEmpty ? handle.directory : handle.info.directory
         return RunningShell(id: handle.keeperID, name: program.isEmpty ? "shell" : program, host: name,

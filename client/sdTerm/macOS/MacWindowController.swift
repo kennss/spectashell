@@ -222,6 +222,10 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func splitTopAndBottom(_ sender: Any?) { model.split(along: .vertical) }
 
+    @objc func equalizeSplits(_ sender: Any?) { model.equalizeSplits() }
+
+    @objc func openLocation(_ sender: Any?) { model.openLocation() }
+
     /// Command-W: the pane in use; on the page, the window when it holds no tab.
     @objc func closePaneInUse(_ sender: Any?) {
         if !model.hostsInFront {
@@ -260,6 +264,10 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
             !model.hostsInFront
         case #selector(showNextTab(_:)), #selector(showPreviousTab(_:)):
             !model.tabs.isEmpty
+        case #selector(equalizeSplits(_:)):
+            model.canEqualize
+        case #selector(openLocation(_:)):
+            model.canOpenWeb
         default:
             true
         }
@@ -371,7 +379,8 @@ private struct MacPage: View {
         default:
             HostsView(model: context.connect, running: context.running, session: context.session,
                       actions: HostsActions(connect: { context.connectTo($0, window) },
-                                            openRunning: { context.openRunning($0, window) }),
+                                            openRunning: { context.openRunning($0, window) },
+                                            reconnect: { context.reconnectRunning($0) }),
                       search: $model.search)
         }
     }
@@ -398,7 +407,9 @@ private struct MacPanes: View {
                                 reopen: { model.reopen(id) },
                                 hostName: model.hostName(of: handle),
                                 forwardPort: { port in context.forwardPort(port, of: handle, window: controller.window) },
-                                openPage: { port, path in model.openPage(port: port, path: path, beside: handle, in: tab) })
+                                openPage: { port, path in model.openPage(port: port, path: path, beside: handle, in: tab) },
+                                openWeb: context.settings.webLinksBeside
+                                    ? { url in model.openWeb(url, beside: handle, in: tab) } : nil)
                 }
             case .page(let id):
                 if let page = tab.tab.pages[id] {

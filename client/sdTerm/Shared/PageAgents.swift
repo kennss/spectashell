@@ -24,6 +24,11 @@
 //  (WebPage.agentsStopped) refuses their commands until the user lets them back. A page an agent used asks before it
 //  saves a download (WebPage.agentUsed).
 //
+//  Agents use the pages of their host's ports only, and only while a page is at its port (2026-10-27, the pane a
+//  browser): a page of the web is not among a tab's pages here, and a port page gone to another site — a login, a
+//  link — refuses their commands until it is back. The web at large says what it likes to an agent that reads it, a
+//  far wider door for instructions not the user's than a server of the user's own (DESIGN.md §6.1.2).
+//
 
 import Foundation
 import SDCoreBridge
@@ -174,7 +179,8 @@ final class PageAgents {
 
     /// The tab's pages of the shell's host, in the order they opened.
     private func pages(in tab: WindowTab, hostKey: String) -> [WebPage] {
-        tab.tab.pages.values.filter { ($0.destination.map(ConnectModel.key) ?? "") == hostKey }.sorted { $0.id < $1.id }
+        tab.tab.pages.values.filter { !$0.isWeb && ($0.destination.map(ConnectModel.key) ?? "") == hostKey }
+            .sorted { $0.id < $1.id }
     }
 
     /// The page a command goes to (see the header).
@@ -212,6 +218,11 @@ final class PageAgents {
         guard !page.agentsStopped else {
             throw PageCommandError("The user stopped agents on \(page.address) in SpectaShell (its bar's Stop). Ask them "
                                    + "to let agents back, there, before using it again.")
+        }
+        guard page.isOnItsPort else {
+            throw PageCommandError("The page of port \(page.port) is at another site now (\(page.address)): agents use "
+                                   + "the pages of their host's ports only. Ask the user to go back to "
+                                   + "http://localhost:\(page.port)/ there.")
         }
         lastUsed[tab.id] = page.id
         page.agentUsed = true

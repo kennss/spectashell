@@ -16,8 +16,10 @@
 //  it (Kennt, 2026-10-25: level with the others it read as a page of its own).
 //
 //  The Running row's dot says what the shells do (Kennt, 2026-10-27): grey with none running, green with some, amber
-//  while one waits for the user — the colours the tabs' marks and the bell use. It was green always, with nothing
-//  running too. Which device holds a shell is the Running cards' to say.
+//  while one waits for the user — the colours the tabs' marks and the bell use — and red with a mark of its own while
+//  one needs the user: its connection ended for good, or a crash ended it (a review that day). It was green always,
+//  with nothing running too. Its tooltip and VoiceOver say it in words (RunningShells.summary): a review read the green
+//  dots as "the host can be reached". Which device holds a shell is the Running cards' to say.
 //
 
 import SwiftUI
@@ -123,9 +125,11 @@ struct AppSidebar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     heading("Connections")
                     row(.hosts, symbol: "server.rack", title: "Hosts", count: hostCount)
-                    row(.running, symbol: "circle.fill", title: "Running", count: running.shells.count,
-                        dot: Self.colour(of: running.mark), indented: true)
-                        .accessibilityValue(Self.spoken(running.mark))
+                    row(.running, symbol: Self.symbol(of: running.mark), title: "Running", count: running.shells.count,
+                        dot: Self.colour(of: running.mark), indented: true,
+                        waiting: RunningShells.waitingBehind(running.shells))
+                        .accessibilityValue(RunningShells.summary(of: running.shells))
+                        .help("Running: " + RunningShells.summary(of: running.shells))
                     row(.files, symbol: "arrow.up.arrow.down", title: "SFTP", count: 0)
                     row(.forwarding, symbol: "arrow.left.arrow.right", title: "Port Forwarding", count: forwardCount)
                     heading("Library")
@@ -161,36 +165,40 @@ struct AppSidebar: View {
             .padding(.top, 12).padding(.bottom, 5).padding(.horizontal, 8)
     }
 
-    /// The Running dot's colour: grey with no shell running, green with some, amber while one waits for the user.
+    /// The Running dot's colour: grey with no shell running, green with some, amber while one waits for the user, red
+    /// while one needs the user (its connection lost, or a crash).
     static func colour(of mark: RunningShells.Mark) -> Color {
         switch mark {
         case .none: SD.faint
         case .running: SD.tint
         case .waiting: SD.amber
+        case .trouble: SD.red
         }
     }
 
-    static func spoken(_ mark: RunningShells.Mark) -> String {
-        switch mark {
-        case .none: "none running"
-        case .running: "running"
-        case .waiting: "one waits for you"
-        }
+    /// The dot's shape: trouble's has a mark of its own, not its colour alone.
+    static func symbol(of mark: RunningShells.Mark) -> String {
+        mark == .trouble ? "exclamationmark.circle.fill" : "circle.fill"
     }
 
     /// A row; `dot`, a small dot of that colour in place of the symbol's own; `indented`, a part of the row above, set in
-    /// by that row's symbol and its gap, so its own symbol stands under the title above.
+    /// by that row's symbol and its gap, so its own symbol stands under the title above; `waiting`, how many shells wait
+    /// behind a red dot, said in amber before the count.
     private func row(_ destination: SidebarDestination, symbol: String, title: String, count: Int,
-                     dot: Color? = nil, indented: Bool = false) -> some View {
+                     dot: Color? = nil, indented: Bool = false, waiting: Int = 0) -> some View {
         let selected = selection == destination
         return Button { open(destination) } label: {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
-                    .font(.system(size: dot == nil ? metrics.text - 1 : 8))
+                    .font(.system(size: dot == nil ? metrics.text - 1 : symbol == "circle.fill" ? 8 : 11))
                     .foregroundStyle(dot ?? (selected ? SD.tint : SD.sub))
                     .frame(width: 18)
                 Text(title).font(.system(size: metrics.text)).foregroundStyle(SD.text).lineLimit(1)
                 Spacer(minLength: 0)
+                // Shells waiting behind a red dot, in amber, before the count of all.
+                if waiting > 0 {
+                    Text("\(waiting)").font(.system(size: metrics.count, weight: .semibold)).foregroundStyle(SD.amber)
+                }
                 if count > 0 { Text("\(count)").font(.system(size: metrics.count)).foregroundStyle(SD.faint) }
             }
             .padding(.horizontal, 8)

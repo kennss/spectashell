@@ -75,6 +75,11 @@ final class TerminalHandle: Identifiable {
     var title = ""
     var directory = ""
     var state = State.opening
+    /// Reconnecting for longer than a wake or a change of network takes (TerminalSession.stillTryingAfter): the host
+    /// cannot be reached, and the core still tries. Red in Running, as a link lost for good is (a review of 2026-10-27).
+    var stillTrying = false
+    /// When the link was lost and reconnecting began; nil when not reconnecting.
+    var reconnectingSince: Date?
     /// Whether the pane wants the user (Attention.swift).
     var attention = PaneAttention()
     /// What runs in the shell, as its keeper last read it.
@@ -97,6 +102,14 @@ final class TerminalHandle: Identifiable {
     var hostOS = ""
     /// What the host was seen to be, for its kind and logo.
     var seen: SeenSystem { SeenSystem(system: hostSystem, platform: hostPlatform, os: hostOS, machine: hostMachine) }
+
+    /// The link has been reconnecting since `reconnectingSince` for as long as a host may take to come back: it is
+    /// marked still trying; a link that came back, or was lost again since, is left alone. `now` for the tests.
+    func noteStillTrying(now: Date = .now) {
+        guard state == .reconnecting, let since = reconnectingSince,
+              now.timeIntervalSince(since) >= TerminalSession.stillTryingAfter - 1 else { return }
+        stillTrying = true
+    }
     /// The machine the host is, the same by any address (Opened.host_machine); empty: not read.
     var hostMachine = ""
     /// The user the shell's connection logged in as (Opened.login_user); empty: not told.
@@ -311,6 +324,10 @@ final class TerminalSession {
             }
         }
     }
+
+    /// How long a link may take to come back before its host counts as not reached (TerminalHandle.stillTrying): a
+    /// Mac waking or a network changing brings it back within seconds, so red does not light at every wake.
+    static let stillTryingAfter: TimeInterval = 60
 
     /// Starts the core.
     func start() {
@@ -1173,7 +1190,10 @@ final class TerminalSession {
             }
             onOpened?(handle)
             switch handle.state {
-            case .reconnecting, .lost: handle.state = .running // back on a new link
+            case .reconnecting, .lost:
+                handle.state = .running // back on a new link
+                handle.reconnectingSince = nil
+                handle.stillTrying = false
             default: break
             }
         case .frame(let frame):
@@ -1197,6 +1217,13 @@ final class TerminalSession {
         case .lost(let lost):
             guard let handle = terminals[lost.terminalID] else { return }
             handle.state = lost.reconnecting ? .reconnecting : .lost(takenOver: lost.takenOver, reason: lost.reason)
+            handle.stillTrying = false
+            handle.reconnectingSince = lost.reconnecting ? .now : nil
+            if lost.reconnecting {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.stillTryingAfter) { [weak handle] in
+                    MainActor.assumeIsolated { handle?.noteStillTrying() }
+                }
+            }
             // One that comes back by itself, or that another device took, needs no one; one that ended for good does.
             if handle.isRemote && !lost.reconnecting && !lost.takenOver {
                 attention?.connectionEnded(handle, reason: lost.reason.isEmpty ? "the host closed it" : lost.reason,

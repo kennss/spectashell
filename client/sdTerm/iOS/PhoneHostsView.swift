@@ -76,6 +76,13 @@ struct PhoneHostsView: View {
             .scrollContentBackground(.hidden)
             .background(SD.bg)
             .navigationTitle("Running")
+            .toolbar {
+                let ended = RunningShells.removable(running.shells).count
+                if ended >= 2 {
+                    Button("Remove Ended (\(ended))") { running.removeEnded() }
+                        .accessibilityIdentifier("running.removeEnded")
+                }
+            }
         }
         .onAppear {
             running.shown()
@@ -189,7 +196,7 @@ struct PhoneHostsView: View {
             HStack(spacing: 11) {
                 RunningTile(shell: shell, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(shell.host).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    Text(shell.hostTitle).font(.system(size: 16, weight: .semibold)).lineLimit(1)
                     ViewThatFits(in: .horizontal) {
                         ForEach(Array(shell.detailLines.enumerated()), id: \.offset) { _, line in
                             Text(line).lineLimit(1)
@@ -211,9 +218,13 @@ struct PhoneHostsView: View {
             if shell.canBeRemoved {
                 Button("Remove", systemImage: "trash", role: .destructive) { running.remove(shell) }
             }
+            if shell.canBeReconnected {
+                Button("Reconnect", systemImage: "arrow.clockwise") { actions.reconnect(shell) }.tint(SD.tint)
+            }
         }
         .contextMenu {
             if shell.canBeWatched { Button("Watch", systemImage: "eye") { actions.openRunning(shell.toWatch()) } }
+            if shell.canBeReconnected { Button("Reconnect", systemImage: "arrow.clockwise") { actions.reconnect(shell) } }
             if shell.canBeRemoved { Button("Remove", systemImage: "trash", role: .destructive) { running.remove(shell) } }
         }
         .accessibilityIdentifier("running.\(shell.name)")

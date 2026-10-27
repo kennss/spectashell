@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  The menu bar holds the keys, not the views (TerminalKit's TerminalActions.swift): a key equivalent is answered by
 //  the menu first, so every shortcut lives here. Shell's keys are sdterm's (sdterm.md §2.3): Command-W closes the pane
@@ -75,6 +75,11 @@ enum MainMenu {
         menu.addItem(item("Split Left and Right", #selector(MacWindowController.splitLeftAndRight(_:)), "d"))
         menu.addItem(item("Split Top and Bottom", #selector(MacWindowController.splitTopAndBottom(_:)), "d",
                           [.command, .shift]))
+        // Ghostty's key for it (equalize_splits).
+        menu.addItem(item("Equalize Splits", #selector(MacWindowController.equalizeSplits(_:)), "=",
+                          [.command, .control]))
+        // The address of the page in use, else a page of the web beside the pane in use (DESIGN.md §6.1.1).
+        menu.addItem(item("Open Location…", #selector(MacWindowController.openLocation(_:)), "l"))
         menu.addItem(item("Rename Tab…", #selector(MacWindowController.renameTab(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(item("Close Pane", #selector(MacWindowController.closePaneInUse(_:)), "w"))

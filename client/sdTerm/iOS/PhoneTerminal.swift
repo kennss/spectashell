@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  A tab split on the iPad keeps its panes here (DESIGN.md §6.1): the pane in use is shown, the others wait in the
 //  strip, and choosing one makes it the pane in use, so the iPad finds the same one in use. The panes are the iPad's
@@ -177,9 +177,9 @@ struct PhoneTerminal<Menu: View>: View {
         }
     }
 
-    /// A page's chip: its port there ("2  :8188").
+    /// A page's chip: its port there ("2  :8188"), or the site of a page of the web.
     private func chip(_ number: Int, _ page: WebPage) -> some View {
-        chip(number, .page(page.id), ":\(page.port)") {
+        chip(number, .page(page.id), page.isWeb ? page.url?.host() ?? "web" : ":\(page.port)") {
             Image(systemName: "globe").font(.system(size: 10))
         }
     }

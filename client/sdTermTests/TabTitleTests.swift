@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  Three "MacBook pro" tabs on the iPad and two "GPU Box" ones could not be told apart (Kennt, 2026-10-24).
 //
@@ -49,6 +49,19 @@ struct TabTitleTests {
         let titles = TabModel.titles([tab(1, folder: "/home/stan/app"), tab(2, folder: "/home/stan/web"),
                                       tab(3, program: "claude")])
         #expect(titles == ["GPU Box · bash · app", "GPU Box · bash · web", "GPU Box · claude"])
+    }
+
+    /// Two shells of this device in one folder were both named after it (a review of 2026-10-27): they are told apart
+    /// as a host's are, without saying the folder twice.
+    @Test func localTabsAlikeAreToldApartWithoutSayingAWordTwice() {
+        func local(_ id: UInt64) -> (tab: TabModel, focused: TerminalHandle?, hostName: String) {
+            let handle = TerminalHandle(id: id)
+            handle.directory = "/tmp/work"
+            handle.info.program = "zsh"
+            handle.info.directory = "/tmp/work"
+            return (TabModel(tree: .leaf(.terminal(id)), focus: .terminal(id)), handle, "")
+        }
+        #expect(TabModel.titles([local(1), local(2)]) == ["work · zsh", "work · zsh 2"])
     }
 
     @Test func aNameTheUserGaveStaysAsGiven() {

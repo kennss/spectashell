@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Taken out of the iPad's WindowView on 2026-10-25, when the Mac's tabs became the iPad's (Kennt: the system's window
 //  tabs, a title row over a row of full-width tabs, were cluttered beside Termius's one row). `TabStripMetrics` sizes it: the
@@ -89,6 +89,22 @@ struct WindowTabStrip<Menu: View>: View {
                 button("rectangle.split.1x2", "Split Top and Bottom", tint: false) { model.split(along: .vertical) }
                     .disabled(!model.canSplit)
                     .accessibilityIdentifier("tab.splitDown")
+                // A page beside the pane in use: a port the shell listens on, or the web (Kennt, 2026-10-27: on the
+                // iPad the shell and the browser could not be used together).
+                SwiftUI.Menu { pageMenu } label: {
+                    Image(systemName: "globe").font(.system(size: metrics.text + 1, weight: .medium))
+                        .foregroundStyle(SD.sub)
+                        .frame(width: metrics.button + 4, height: metrics.button)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .disabled(!model.canOpenWeb)
+                .help("Open a Page Beside")
+                .accessibilityLabel("Open a Page Beside")
+                .accessibilityIdentifier("tab.openPage")
                 SwiftUI.Menu { menu() } label: {
                     Image(systemName: "ellipsis").font(.system(size: metrics.text + 2, weight: .semibold))
                         .foregroundStyle(SD.sub)
@@ -172,6 +188,20 @@ struct WindowTabStrip<Menu: View>: View {
             .background(RoundedRectangle(cornerRadius: metrics.pillHeight * 0.28, style: .continuous)
                 .fill(selected ? SD.sel : .clear))
             .contentShape(Rectangle())
+    }
+
+    /// The globe's menu: the ports the shell in use listens on, each its page beside it; then a page of the web.
+    @ViewBuilder private var pageMenu: some View {
+        if let handle = model.focused, let tab = model.currentTab, !handle.info.ports.isEmpty {
+            Section("Ports of This Shell") {
+                ForEach(handle.info.ports, id: \.port) { port in
+                    Button(port.process.isEmpty ? ":\(port.port)" : ":\(port.port) · \(port.process)") {
+                        model.openPage(port: Int(port.port), path: "/", beside: handle, in: tab)
+                    }
+                }
+            }
+        }
+        Button("Web Page", systemImage: "globe") { model.openWeb() }
     }
 
     private func button(_ symbol: String, _ label: String, tint: Bool, action: @escaping () -> Void) -> some View {

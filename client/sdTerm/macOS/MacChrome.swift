@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  A window holds its tabs, in a strip of the app's own in its title bar's row (`tabbedWindow`, MacWindowController,
 //  DESIGN.md §6.1; until 2026-10-25 they were the system's window tabs, each a window with its own sidebar and
@@ -43,6 +43,8 @@ final class MacContext {
     var connectTo: (SCDestination, NSWindow?) -> Void = { _, _ in }
     /// Shows a running shell: its pane here, or takes it from its host into a new tab beside `window`.
     var openRunning: (RunningShell, NSWindow?) -> Void = { _, _ in }
+    /// Connects a running shell open here whose link is lost again, in its pane.
+    var reconnectRunning: (RunningShell) -> Void = { _ in }
     /// Shows a sidebar page (Hosts, Running, Snippets) in the Hosts tab beside `window`.
     var show: (SidebarDestination, NSWindow?) -> Void = { _, _ in }
     var openSettings: () -> Void = {}

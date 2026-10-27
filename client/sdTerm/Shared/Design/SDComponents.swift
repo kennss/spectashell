@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  Sizes are the design's points. A host tile is a rounded square with the kind's icon (HostIcons.xcassets, drawn by
 //  scripts/make-host-icons.py) on the host's colour — the kind's letter it had said nothing anyone could read (Kennt,
@@ -97,14 +97,22 @@ struct HostTile: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if keeps {
+                    // The keeper badge (the handoff's README): green as a running shell's dot on a Running card, in
+                    // the same place, so it says in words which it is — a review of 2026-10-27 read it as "the host
+                    // can be reached".
                     Circle()
                         .fill(SD.tint)
                         .frame(width: 11, height: 11)
                         .overlay(Circle().stroke(SD.card, lineWidth: 2.5))
                         .offset(x: 3, y: 3)
+                        .help(Self.keepsHelp)
+                        .accessibilityLabel(Self.keepsHelp)
                 }
             }
     }
+
+    /// What the keeper badge means.
+    static let keepsHelp = "Keeps shells: they go on running on this host when you leave"
 
     @ViewBuilder private func face(_ fg: Color) -> some View {
         switch look.face {

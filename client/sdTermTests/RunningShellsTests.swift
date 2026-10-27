@@ -1,6 +1,7 @@
 //
 //  @file        RunningShellsTests.swift
-//  @description The Running section's shells (RunningShells.swift): a host kept under two names — the book's and
+//  @description The Running section's shells (RunningShells.swift), and its dot — red for a shell in trouble, a link
+//               lost or a crash, and said in words: a host kept under two names — the book's and
 //               ~/.ssh/config's — lists each of its shells once, under the book's name; a shell open here is left to its
 //               pane; two machines' keepers stay apart; this Mac's own shells, which a host of the book that is this
 //               Mac lists too, are this Mac's; a device of this one's name, another by its id, holds its shells.
@@ -141,6 +142,96 @@ struct ContinueTests {
         #expect(RunningShells.mark(of: [shell("h", on: "nas", .heldElsewhere("MacBook Pro"))]) == .running)
         #expect(RunningShells.mark(of: [shell("p", on: "gpu", .atPrompt(since: nil)),
                                         shell("w", on: "gpu", .waiting)]) == .waiting)
+    }
+
+    /// A shell that needs the user is red, before any waiting one (a review of 2026-10-27): its link ended for good, or
+    /// a crash signal ended it. An exit code is no crash — bash exits with its last command's status, and the GPU box's
+    /// keepers ended 0 and 130 from ordinary closes — nor are the signals a shell is closed with. A pane reconnecting
+    /// by itself is neither running nor in trouble.
+    @Test func aShellInTroubleIsRedAndAnExitCodeIsNoCrash() {
+        #expect(RunningShells.mark(of: [shell("w", on: "gpu", .waiting), shell("l", on: "gpu", .lost("the host closed it"))])
+                == .trouble)
+        #expect(RunningShells.mark(of: [shell("k", on: "gpu", .ended(code: -1, signal: "SIGKILL"))]) == .trouble)
+        #expect(RunningShells.mark(of: [shell("s", on: "gpu", .ended(code: -1, signal: "SIGSEGV"))]) == .trouble)
+        for ordinary in [RunningShell.State.ended(code: 130, signal: ""), .ended(code: 1, signal: ""),
+                         .ended(code: -1, signal: "SIGHUP"), .ended(code: -1, signal: "SIGTERM")] {
+            #expect(RunningShells.mark(of: [shell("e", on: "gpu", ordinary)]) == .none)
+        }
+        #expect(RunningShells.mark(of: [shell("r", on: "gpu", .reconnecting)]) == .none)
+        #expect(RunningShells.mark(of: [shell("r", on: "gpu", .reconnecting), shell("p", on: "gpu", .atPrompt(since: nil))])
+                == .running)
+    }
+
+    /// The Running row's words, for its tooltip and VoiceOver: what needs the user first.
+    @Test func theRunningRowSaysInWordsWhatItsDotMeans() {
+        #expect(RunningShells.summary(of: []) == "No shell running")
+        let shells = [shell("p", on: "gpu", .atPrompt(since: nil)), shell("q", on: "gpu", .running(since: nil)),
+                      shell("w", on: "gpu", .waiting), shell("l", on: "nas", .lost("")),
+                      shell("k", on: "nas", .ended(code: -1, signal: "SIGKILL")), shell("e", on: "nas", .ended(code: 0, signal: ""))]
+        #expect(RunningShells.summary(of: shells) == "1 connection lost, 1 crashed or killed, 1 waiting for you, 2 running")
+    }
+
+    /// A link that has not come back for a minute is red, its host not reached — a wake or a change of network brings
+    /// one back within seconds, so red does not light at each — and its pane and card offer Reconnect (a review of
+    /// 2026-10-27).
+    @MainActor @Test func aLinkNotBackAfterAMinuteIsRedWithReconnect() throws {
+        let handle = TerminalHandle(id: 1, destination: SCDestination.with { $0.host = "gpu" })
+        handle.keeperID = "k1"
+        handle.state = .reconnecting
+        let lost = Date(timeIntervalSince1970: 1_800_000_000)
+        handle.reconnectingSince = lost
+        handle.noteStillTrying(now: lost + 20)
+        #expect(!handle.stillTrying && RunningShells.state(of: handle, started: nil) == .reconnecting)
+        handle.noteStillTrying(now: lost + TerminalSession.stillTryingAfter)
+        #expect(handle.stillTrying && RunningShells.state(of: handle, started: nil) == .stillTrying)
+        let pane = try #require(PaneState.of(handle, hostName: "GPU Box"))
+        #expect(pane.actions.contains(.reconnect) && pane.title.contains("cannot be reached"))
+
+        let here = RunningShell(id: "k1", name: "zsh", host: "GPU Box", folder: "~", state: .stillTrying, preview: [],
+                                handle: handle, destination: handle.destination, kept: nil, hostBoot: "",
+                                look: .kind(.linux, .hue(242)))
+        #expect(here.isTrouble && here.canBeReconnected)
+        #expect(RunningShells.summary(of: [here]) == "1 host not reached")
+        #expect(!shell("e", on: "gpu", .lost("")).canBeReconnected, "a shell not open here has no pane to reconnect")
+
+        handle.state = .running   // came back; a later lost link starts again
+        handle.noteStillTrying(now: lost + 120)
+        #expect(RunningShells.state(of: handle, started: nil) != .stillTrying)
+    }
+
+    /// Shells that would read alike — one host, the same program, the same folder — are numbered from the second on, by
+    /// their ids: two cards both read "this Mac ~" (a review of 2026-10-27).
+    @Test func shellsThatReadAlikeAreNumbered() {
+        let shells = RunningShells.numbered([shell("b", on: "this Mac", .atPrompt(since: nil)),
+                                             shell("a", on: "this Mac", .atPrompt(since: nil)),
+                                             shell("c", on: "gpu", .atPrompt(since: nil))])
+        #expect(shells.map(\.hostTitle) == ["this Mac · 2", "this Mac", "gpu"])
+    }
+
+    /// A shell waiting behind a red dot is counted in amber beside the row's count, so it is not lost behind one in
+    /// trouble; ended shells can all be removed at once.
+    @Test func aShellWaitingBehindARedDotIsCountedAndEndedOnesGoTogether() {
+        let shells = [shell("l", on: "gpu", .lost("")), shell("w", on: "gpu", .waiting), shell("x", on: "gpu", .waiting),
+                      shell("e", on: "nas", .ended(code: 0, signal: "")), shell("f", on: "nas", .ended(code: 1, signal: ""))]
+        #expect(RunningShells.waitingBehind(shells) == 2)
+        #expect(RunningShells.waitingBehind(Array(shells.dropFirst())) == 0, "an amber dot says it itself")
+        #expect(RunningShells.removable(shells).map(\.id) == ["e", "f"])
+    }
+
+    /// A pane whose link to its keeper ended for good stays in Running, lost, until Reconnect — it was left out, and a
+    /// shell in trouble vanished; one another device took over, or whose keeper ended, is left out.
+    @MainActor @Test func aPaneWhoseLinkEndedStaysInRunningAsLost() {
+        let handle = TerminalHandle(id: 1, destination: SCDestination.with { $0.host = "gpu" })
+        handle.keeperID = "k1"
+        handle.state = .lost(takenOver: false, reason: "the host closed it")
+        #expect(RunningShells.state(of: handle, started: nil) == .lost("the host closed it"))
+        handle.state = .reconnecting
+        #expect(RunningShells.state(of: handle, started: nil) == .reconnecting)
+        handle.state = .lost(takenOver: true, reason: "")
+        #expect(RunningShells.state(of: handle, started: nil) == nil)
+        handle.state = .running
+        handle.gone = .ended(nil)
+        #expect(RunningShells.state(of: handle, started: nil) == nil)
     }
 
     /// A shell of one machine saved twice, found by its LAN address, is continued from the card of the host it was

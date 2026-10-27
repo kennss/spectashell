@@ -259,6 +259,19 @@ struct PageAgentsTests {
         #expect(await setup.ask("snapshot").error.isEmpty)
     }
 
+    /// A page of the web beside the shell is not the agent's (DESIGN.md §6.1.2): agents use the pages of their host's
+    /// ports only — the web at large says what it likes to an agent that reads it.
+    @Test func aPageOfTheWebIsNotAnAgents() async throws {
+        let setup = Setup()
+        let tab = try #require(setup.model.tab(holding: 1))
+        let web = setup.model.openWeb(URL(string: "https://example.invalid/")!, beside: setup.local, in: tab)
+        #expect(tab.tab.pages[web.id] != nil)
+        let listed = await setup.ask("pages")
+        #expect(listed.text.contains("No page is open beside this shell"), "\(listed.text)")
+        let refused = await setup.ask("snapshot")
+        #expect(refused.error.contains("No page is open beside this shell"), "\(refused.error)")
+    }
+
     /// A download on a page an agent used is asked about before it is saved; one the user declines is not saved. A page
     /// can tell the agent reading it to fetch a file (DESIGN.md §6.1.2).
     @Test(.timeLimit(.minutes(1)))

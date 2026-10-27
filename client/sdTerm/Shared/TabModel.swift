@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  Moved out of the Mac's TerminalWindowController.swift on 2026-10-23, so the iPad's windows hold their tabs alike.
 //
@@ -21,7 +21,9 @@
 //  Tabs on one host share its name, so where several do, each says what runs in it ("GPU Box · claude"), and where that
 //  is the same too, its folder ("GPU Box · bash · app"), and where even that is, its number among them, from the second
 //  on ("GPU Box · zsh · ~ 2": three shells at the same prompt) (`titles`; Kennt, 2026-10-24): on the iPad among a
-//  window's tabs, on the Mac among the app's, as a tab can be dragged to any window.
+//  window's tabs, on the Mac among the app's, as a tab can be dragged to any window. Local tabs alike are told apart the
+//  same way: two shells in the home folder were both "kennt" (a review of 2026-10-27). A word the title says already is
+//  not said again ("kennt · zsh · ~", not "kennt · zsh · kennt").
 //
 
 import Foundation
@@ -96,7 +98,7 @@ final class TabModel {
 
     /// The page of this tab showing `port` of the host at `key` (ConnectModel.key; empty: this device).
     func page(port: Int, hostKey: String) -> WebPage? {
-        pages.values.first { $0.port == port && ($0.destination.map(ConnectModel.key) ?? "") == hostKey }
+        pages.values.first { !$0.isWeb && $0.port == port && ($0.destination.map(ConnectModel.key) ?? "") == hostKey }
     }
 
     /// The tab's title, with `focused` its pane in use and `hostName` its host's name: the user's name for the tab,
@@ -117,8 +119,9 @@ final class TabModel {
         return title.isEmpty ? AppName.shown : title
     }
 
-    /// The titles of `tabs`, in order, automatic ones on a host shared by several made unique: by what runs in each,
-    /// then by its folder's last name, then by its number among those still alike. A name the user gave stays as given.
+    /// The titles of `tabs`, in order, automatic ones alike — on one host, or this device's — made unique: by what runs
+    /// in each, then by its folder's last name, then by its number among those still alike; a word a title says already
+    /// is not added. A name the user gave stays as given.
     static func titles(_ tabs: [(tab: TabModel, focused: TerminalHandle?, hostName: String)]) -> [String] {
         var titles = tabs.map { $0.tab.title(focused: $0.focused, hostName: $0.hostName) }
         let extras: [(TerminalHandle) -> String] = [
@@ -129,16 +132,18 @@ final class TabModel {
             },
         ]
         for extra in extras {
-            let named = titles.indices.filter { tabs[$0].tab.name.isEmpty && tabs[$0].focused?.isRemote == true }
+            let named = titles.indices.filter { tabs[$0].tab.name.isEmpty && tabs[$0].focused != nil }
             for (_, same) in Dictionary(grouping: named, by: { titles[$0] }) where same.count > 1 {
                 for index in same {
                     guard let handle = tabs[index].focused else { continue }
                     let more = extra(handle)
-                    if !more.isEmpty { titles[index] += " · " + more }
+                    if !more.isEmpty && !titles[index].components(separatedBy: " · ").contains(more) {
+                        titles[index] += " · " + more
+                    }
                 }
             }
         }
-        let named = titles.indices.filter { tabs[$0].tab.name.isEmpty && tabs[$0].focused?.isRemote == true }
+        let named = titles.indices.filter { tabs[$0].tab.name.isEmpty && tabs[$0].focused != nil }
         for (_, same) in Dictionary(grouping: named, by: { titles[$0] }) where same.count > 1 {
             for (number, index) in same.sorted().enumerated() where number > 0 {
                 titles[index] += " \(number + 1)"

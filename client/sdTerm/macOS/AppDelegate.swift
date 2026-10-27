@@ -280,6 +280,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 windows.adoptLocal(kept, join: shell.joins, besides: window)
             }
         }
+        // A page that went to another port of its host: that port in its place, in the window holding it.
+        context.pages.onLocal = { [unowned self] page, local in windows.openPort(local, inPlaceOf: page) }
+        context.reconnectRunning = { [unowned self] shell in
+            if let handle = shell.handle { windows.reconnect(handle) }
+        }
         context.show = { [unowned self] page, window in windows.show(page, besides: window) }
         context.openSettings = { [unowned self] in showSettings(nil) }
         context.paneInUse = { [unowned self] in windows.paneInUse }

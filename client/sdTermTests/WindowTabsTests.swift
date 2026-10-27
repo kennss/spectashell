@@ -1,13 +1,13 @@
 //
 //  @file        WindowTabsTests.swift
-//  @description A window's tabs, the Mac's and the iPad's (WindowModel, WindowTabStrip, Docs/DESIGN.md §6.1): a tab opened
-//               comes to the front, the next and previous tab go round the strip with the page first, closing tabs
-//               keeps one in front until the page is left, Close Ended Tabs closes those whose shells ended, another
-//               page starts with an empty search, a shell behind the page is not in view, a shell is named after the
-//               host it was opened from, a new shell in a folder is named by it before it says anything; and on
-//               the Mac, a window opens with its sidebar open, its content starts at its top, under the transparent
-//               title bar, where the strip is (MacChrome.split's `underTitlebar`), and the strip's row is the title
-//               bar's, its clicks the strip's.
+//  @description A window's tabs, the Mac's and the iPad's (WindowModel, WindowTabStrip, Docs/DESIGN.md §6.1): a tab
+//               opened comes to the front, the next and previous tab go round the strip with the page first, closing
+//               tabs keeps one in front until the page is left, Close Ended Tabs closes those whose shells ended,
+//               another page starts with an empty search, Equalize Splits evens the tab in front, a shell behind the
+//               page is not in view, a shell is named after the host it was opened from, a new shell in a folder is
+//               named by it before it says anything; and on the Mac, a window opens with its sidebar open, its content
+//               starts at its top, under the transparent title bar, where the strip is (MacChrome.split's
+//               `underTitlebar`), and the strip's row is the title bar's, its clicks the strip's.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
@@ -97,6 +97,27 @@ struct WindowTabsTests {
         #expect(back == ["2", "1", "page", "3"])
         // The tab come to by the keyboard is looked at.
         #expect(services.seen.suffix(3) == [2, 1, 3])
+    }
+
+    /// Equalize Splits gives every split of the tab in front equal shares, level by level, and the layout is saved
+    /// (the window tells the app it changed); with the page in front, or one pane, there is nothing to do.
+    @Test func equalizeSplitsEvensTheTabInFront() {
+        let services = Services()
+        let model = window(tabs: 1, services: services)
+        let tab = model.tabs[0]
+        tab.handles[2] = TerminalHandle(id: 2, destination: Self.box)
+        #expect(!model.canEqualize, "one pane")
+        tab.tab.tree = .split(axis: .horizontal, children: [.leaf(.terminal(1)), .leaf(.terminal(2))], fractions: [0.8, 0.2])
+        #expect(model.canEqualize)
+        let before = services.changes
+        model.equalizeSplits()
+        #expect(tab.tab.tree == .split(axis: .horizontal, children: [.leaf(.terminal(1)), .leaf(.terminal(2))],
+                                       fractions: [0.5, 0.5]))
+        #expect(services.changes == before + 1)
+        model.equalizeSplits()
+        #expect(services.changes == before + 1, "already even: nothing to save")
+        model.showsHosts = true
+        #expect(!model.canEqualize)
     }
 
     /// Another page starts with an empty search: the address typed in Hosts filtered SFTP's folder to nothing on the

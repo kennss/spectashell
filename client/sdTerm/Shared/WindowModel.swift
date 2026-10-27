@@ -345,6 +345,66 @@ final class WindowModel {
         return page
     }
 
+    /// Whether a page of the web can be opened: a tab is in front.
+    var canOpenWeb: Bool { !hostsInFront && currentTab != nil }
+
+    /// A page of the web beside the pane in use of the tab in front, at `url`, or blank with its address field ready
+    /// (DESIGN.md §6.1.1): the pane is a browser, so on the iPad the shell and the web are used side by side.
+    @discardableResult
+    func openWeb(_ url: URL? = nil) -> WebPage? {
+        guard canOpenWeb, let tab = currentTab else { return nil }
+        return openWeb(url, beside: tab.tab.focus, of: tab.focused, in: tab)
+    }
+
+    /// A page of the web beside terminal `handle` of `tab`: a link of the web it printed.
+    @discardableResult
+    func openWeb(_ url: URL, beside handle: TerminalHandle, in tab: WindowTab) -> WebPage {
+        openWeb(url, beside: .terminal(handle.id), of: handle, in: tab)
+    }
+
+    /// A page of the web beside `pane`, its loopback addresses meaning `shell`'s host.
+    private func openWeb(_ url: URL?, beside pane: PaneID, of shell: TerminalHandle?, in tab: WindowTab) -> WebPage {
+        let page = app.pages.openWeb(url, near: shell?.destination)
+        tab.tab.pages[page.id] = page
+        tab.tab.tree = tab.tab.tree.splitting(pane, with: .page(page.id), along: .horizontal)
+        tab.tab.requestFocus(.page(page.id))
+        app.changed()
+        return page
+    }
+
+    /// Open Location (Command-L): the address field of the page in use, else a page of the web beside the pane in use.
+    func openLocation() {
+        guard canOpenWeb, let tab = currentTab else { return }
+        if case .page(let id) = tab.tab.focus, let page = tab.tab.pages[id] {
+            page.wantsAddress = true
+        } else {
+            openWeb()
+        }
+    }
+
+    /// Whether the window holds `page`.
+    func holds(_ page: WebPage) -> Bool { tabs.contains { $0.tab.pages[page.id] === page } }
+
+    /// Opens `local` — a port of `page`'s host, at a path — in `page`'s place: a loopback address the page went to
+    /// (WebPage.onLocal). The tab's page of that port, when there is one, goes to the path instead.
+    func openPort(_ local: LocalPage, inPlaceOf page: WebPage) {
+        guard let tab = tabs.first(where: { $0.tab.pages[page.id] === page }) else { return }
+        let hostKey = page.destination.map(ConnectModel.key) ?? ""
+        if let open = tab.tab.page(port: local.port, hostKey: hostKey), open !== page {
+            open.go(to: local.path)
+            tab.tab.requestFocus(.page(open.id))
+            app.changed()
+            return
+        }
+        let new = app.pages.open(on: page.destination, port: local.port, path: local.path)
+        tab.tab.pages[new.id] = new
+        tab.tab.tree = tab.tab.tree.replacing(.page(page.id), with: .page(new.id))
+        tab.tab.pages[page.id] = nil
+        app.pages.close(page)
+        tab.tab.requestFocus(.page(new.id))
+        app.changed()
+    }
+
     /// The tab holding terminal `id`.
     func tab(holding id: UInt64) -> WindowTab? { tabs.first { $0.handles[id] != nil } }
 
@@ -440,6 +500,23 @@ final class WindowModel {
 
     func resize(_ tab: WindowTab, at path: [Int], to fractions: [Double]) {
         tab.tab.tree = tab.tab.tree.resizing(at: path, to: fractions)
+        app.changed()
+    }
+
+    /// Whether Equalize Splits has something to do: a tab in front with its panes split.
+    var canEqualize: Bool {
+        guard !hostsInFront, let tab = currentTab else { return false }
+        return tab.tab.tree.hasSplit
+    }
+
+    /// Equalize Splits: every split of the tab in front gives its children equal shares, level by level (DESIGN.md
+    /// §6.1). Each pane is then drawn at its new size, which goes to its program as a drag's does; the layout is saved
+    /// with the tab.
+    func equalizeSplits() {
+        guard canEqualize, let tab = currentTab else { return }
+        let even = tab.tab.tree.equalized
+        guard even != tab.tab.tree else { return }
+        tab.tab.tree = even
         app.changed()
     }
 

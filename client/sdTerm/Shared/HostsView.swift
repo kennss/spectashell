@@ -32,6 +32,8 @@ struct HostsActions {
     var connect: (SCDestination) -> Void
     /// Show a shell open here, or take one kept elsewhere into a new tab — joined to watch, when the shell `joins`.
     var openRunning: (RunningShell) -> Void
+    /// Connect a shell open here whose link is lost again, in its pane, as the pane's Reconnect does.
+    var reconnect: (RunningShell) -> Void
 }
 
 struct HostsView: View {
@@ -232,7 +234,17 @@ struct HostsView: View {
     private func runningSection(columns: Int) -> some View {
         let shells = running.shells
         return VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(title: "Running", note: shells.isEmpty ? "" : "the last lines of each, wherever it is open")
+            SectionHeading(title: "Running", note: shells.isEmpty ? "" : "the last lines of each, wherever it is open") {
+                let ended = RunningShells.removable(shells).count
+                // Ended shells stay to be seen until removed, or a day after they end; several go at once.
+                if ended >= 2 {
+                    Button("Remove Ended (\(ended))") { running.removeEnded() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(SD.tint)
+                        .accessibilityIdentifier("running.removeEnded")
+                }
+            }
             if shells.isEmpty {
                 VStack(spacing: 6) {
                     HostTile(glyph: "$_", colour: .hue(160), size: 40, radius: 11)
@@ -270,7 +282,8 @@ struct HostsView: View {
                 VStack(spacing: gap) {
                     ForEach(cell) { shell in
                         RunningCard(shell: shell, height: shell.showsScreen ? rowHeight * 2 + gap : rowHeight,
-                                    remove: { running.remove(shell) }, watch: { actions.openRunning(shell.toWatch()) }) {
+                                    remove: { running.remove(shell) }, watch: { actions.openRunning(shell.toWatch()) },
+                                    reconnect: { actions.reconnect(shell) }) {
                             actions.openRunning(shell)
                         }
                     }
@@ -690,11 +703,26 @@ struct HostCard<Menu: View>: View {
 /// short, for a keeper from before 2026-10-25.
 struct RunningCard: View {
     let shell: RunningShell
+
+    /// The card's action, beside its host: Reconnect for a lost link, Remove for an ended shell; nil for none.
+    private var actionTitle: String? {
+        shell.canBeReconnected ? "Reconnect" : shell.canBeRemoved ? "Remove" : nil
+    }
+
+    /// The detail lines, with the state first when the action takes its place on the right: "connection lost" beside
+    /// both left the host "t…" (2026-10-27).
+    private var detailLines: [String] {
+        guard actionTitle != nil else { return shell.detailLines }
+        let state = shell.stateText
+        return shell.detailLines.map { $0.isEmpty ? state : state + " · " + $0 } + [state]
+    }
     let height: CGFloat
     /// Removes an ended shell (its keeper ends).
     var remove: () -> Void = {}
     /// Opens a shell kept elsewhere to watch it, taking it from no one (DESIGN.md §6.9).
     var watch: () -> Void = {}
+    /// Connects a pane here whose link is lost again, as its pane's Reconnect does.
+    var reconnect: () -> Void = {}
     let open: () -> Void
 
     var body: some View {
@@ -730,11 +758,11 @@ struct RunningCard: View {
                 HStack(spacing: 10) {
                     RunningTile(shell: shell, size: 30)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(shell.host).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(shell.hostTitle).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                         // The host and the time stay whole; a folder that does not fit gives way to its last
                         // name, then goes. Cut short in place, it showed only "…" (2026-10-23).
                         ViewThatFits(in: .horizontal) {
-                            ForEach(Array(shell.detailLines.enumerated()), id: \.offset) { _, line in
+                            ForEach(Array(detailLines.enumerated()), id: \.offset) { _, line in
                                 Text(line).lineLimit(1)
                             }
                         }
@@ -744,15 +772,14 @@ struct RunningCard: View {
                     // "3 h 50 m" short beside empty space (2026-10-23).
                     .layoutPriority(1)
                     Spacer(minLength: 0)
-                    Text(shell.stateText).font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(waiting ? SD.amber : SD.sub)
-                        .lineLimit(1).fixedSize()
-                    if shell.canBeRemoved {
-                        Button("Remove", action: remove)
-                            .buttonStyle(.plain)
-                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(SD.tint)
-                            .fixedSize()
-                            .accessibilityIdentifier("running.remove")
+                    if let action = actionTitle {
+                        // Room for the action, laid over the card, not inside it: inside the card's button it was no
+                        // button of its own to VoiceOver, and pressing it pressed the card (2026-10-27).
+                        Text(action).font(.system(size: 12, weight: .semibold)).fixedSize().hidden()
+                    } else {
+                        Text(shell.stateText).font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(waiting ? SD.amber : SD.sub)
+                            .lineLimit(1).fixedSize()
                     }
                 }
                 .padding(.horizontal, 12)
@@ -763,8 +790,22 @@ struct RunningCard: View {
             .sdCard(radius: 14, waiting: waiting)
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .bottomTrailing) {
+            if let action = actionTitle {
+                // What the user wants first of a lost link is it back; of an ended shell, it gone (a review of
+                // 2026-10-27).
+                Button(action, action: shell.canBeReconnected ? reconnect : remove)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(SD.tint)
+                    .fixedSize()
+                    .frame(height: 52)
+                    .padding(.trailing, 12)
+                    .accessibilityIdentifier(shell.canBeReconnected ? "running.reconnect" : "running.remove")
+            }
+        }
         .contextMenu {
             if shell.canBeWatched { Button("Watch", systemImage: "eye", action: watch) }
+            if shell.canBeReconnected { Button("Reconnect", systemImage: "arrow.clockwise", action: reconnect) }
             if shell.canBeRemoved { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
         }
     }
@@ -778,9 +819,16 @@ struct RunningTile: View {
     var body: some View {
         HostTile(look: shell.look, size: size, radius: size * 0.27)
             .overlay(alignment: .bottomTrailing) {
-                Circle().fill(shell.dotColour).frame(width: 10, height: 10)
+                // Trouble has its own shape, not red alone: red and green are the pair most often told apart badly.
+                Circle().fill(shell.dotColour).frame(width: shell.isTrouble ? 13 : 10, height: shell.isTrouble ? 13 : 10)
+                    .overlay {
+                        if shell.isTrouble {
+                            Text("!").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white)
+                        }
+                    }
                     .overlay(Circle().stroke(SD.card, lineWidth: 2))
                     .offset(x: 3, y: 3)
+                    .help(shell.dotHelp)
             }
     }
 }
@@ -788,10 +836,29 @@ struct RunningTile: View {
 /// How a running shell is described, on a Running card and in the iPhone's Running list.
 extension RunningShell {
     var dotColour: Color {
+        if isTrouble { return SD.red }
         switch state {
-        case .waiting: SD.amber
-        case .ended: SD.faint
-        default: SD.tint
+        case .waiting: return SD.amber
+        case .ended, .reconnecting: return SD.faint
+        default: return SD.tint
+        }
+    }
+
+    /// What the dot means, for its tooltip: the dot is the shell's, not whether its host can be reached (a review of
+    /// 2026-10-27 read it so).
+    var dotHelp: String {
+        switch state {
+        case .waiting: "This shell waits for you"
+        case .running, .atPrompt: "This shell is running"
+        case .heldElsewhere(let device): "This shell is running, held by \(device)"
+        case .reconnecting: "Reconnecting to this shell's keeper"
+        case .stillTrying: "This shell's host has not been reached for over a minute. Still trying"
+        case .lost(let reason):
+            "The connection to this shell ended\(reason.isEmpty ? "" : ": \(Sentence.of(reason).dropLast())"). "
+                + "Reconnect in its pane"
+        case .ended(let code, let signal):
+            isTrouble ? "This shell's program ended by \(signal): it crashed or was killed"
+                : signal.isEmpty ? "This shell ended, exit \(code)" : "This shell ended by \(signal)"
         }
     }
 
@@ -827,7 +894,8 @@ extension RunningShell {
         return !isOpenHere && kept != nil
     }
 
-    /// The state on the right: "Waiting", how long it has run here, "on Mac", "at prompt", "ended · exit 0".
+    /// The state on the right: "Waiting", how long it has run here, "on Mac", "at prompt", "ended · exit 0",
+    /// "reconnecting…", "connection lost".
     var stateText: String {
         switch state {
         case .waiting: return "Waiting"
@@ -835,6 +903,9 @@ extension RunningShell {
         case .heldElsewhere(let device): return "on \(device)"
         case .atPrompt: return "at prompt"
         case .ended(let code, let signal): return signal.isEmpty ? "ended · exit \(code)" : "ended · \(signal)"
+        case .reconnecting: return "reconnecting…"
+        case .stillTrying: return "host not reached"
+        case .lost: return "connection lost"
         }
     }
 }
@@ -898,7 +969,7 @@ enum PreviewHosts {
     let model = PreviewHosts.model()
     let session = TerminalSession()
     HostsView(model: model, running: RunningShells(session: session, connect: model), session: session,
-              actions: HostsActions(connect: { _ in }, openRunning: { _ in }), search: $search)
+              actions: HostsActions(connect: { _ in }, openRunning: { _ in }, reconnect: { _ in }), search: $search)
 }
 #endif
 

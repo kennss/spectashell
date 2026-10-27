@@ -978,6 +978,43 @@ day, against the handoff's round 2:
   amber for shells all held by other devices — the app's amber means "wants you", a shell held
   elsewhere is how the app is used, and most run held by no device at all. Waiting is known only
   for a pane here (§6.5), so amber is this device's.
+- **A shell that needs the user is red, with a mark of its own, and every dot says in words what it
+  means** (a review of 2026-10-27). Red, before amber: a pane whose link to its keeper ended for
+  good, not taken over by another device — Running left it out until then, so a shell in trouble
+  vanished from it; a pane reconnecting for over a minute, its host not reached
+  (`TerminalSession.stillTryingAfter`, `TerminalHandle.stillTrying`) — a remote link is tried again
+  for good, every 30 seconds at most, so it never ended and a host down for an hour stayed grey; and
+  a kept shell whose program a crash signal ended (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGSYS,
+  SIGTRAP, SIGKILL). A pane reconnecting for less than a minute is grey, "reconnecting…": every pane
+  passes through it as a Mac wakes or the network changes, and comes back within seconds, so red
+  would light at each and soon be ignored. A lost or unreached shell's card has Reconnect, as its
+  pane does: getting it back is what the user wants first. A card's action (Reconnect, Remove) lies
+  over the card, not inside its button, where it was no button of its own to VoiceOver and pressing
+  it pressed the card; the card's state then goes to its second line, so the host's name stays whole
+  ("this Mac" was cut to "t…"). The red dot carries "!" (the sidebar's is
+  `exclamationmark.circle.fill`), since red and green are the pair most often told apart badly. The
+  sidebar's Running row has a tooltip and VoiceOver value saying it ("1 connection lost, 1 waiting
+  for you, 2 running", `RunningShells.summary`), each Running card's dot a tooltip of its own, and a
+  host card's keeper badge one saying it keeps shells. While the dot is red, the shells waiting
+  behind it are counted in amber before the row's count (`RunningShells.waitingBehind`), so one
+  waiting is not lost behind one in trouble. *Why words:* the green dot is two things on one page —
+  a host card's keeper badge (the handoff's README: the host keeps shells) and a Running card's
+  running shell, the same green in the same place — and the review read them as "the host can be
+  reached" and "the shell is well". *An exit code is no crash:* bash exits with its last command's
+  status, and the GPU box's 16 ended keepers held 0 and one 130, all from ordinary closes
+  (2026-10-27); SIGHUP and SIGTERM are how a shell is closed. SIGKILL counts: a keeper whose Stop
+  kills its program ends with it and is listed no more, so a kept shell killed is the system's doing
+  — the OOM killer's. Checked on the Mac that day: a local keeper killed turned the row red, "1
+  connection lost", its card stayed with Reconnect; `kill -SEGV $$` made a red "ended · SIGSEGV".
+- **Shells alike are told apart, and ended ones go together** (a review of 2026-10-27: two cards
+  read "this Mac ~", two tabs "kennt"). Running cards that would read alike — one host, the same
+  program, the same folder — are numbered from the second on by their ids, "this Mac · 2"
+  (`RunningShells.numbered`), so a number stays with its shell. Tabs of this device alike are told
+  apart as a host's are (§6.1, A tab can be named), by what runs, then the folder, then a number,
+  and a word a title says already is not said again. Ended shells stay to be seen until removed, or
+  until their keeper goes by itself a day after (KEEPER.md); Running's heading offers Remove Ended
+  (n) when two or more are there. *Turned down:* the last command in a title, which changes at every
+  command and is on the card already.
 - **A wider window gets more cards in a row, not wider cards** (Kennt, 2026-10-25: on a wide Mac the
   three columns of the handoff's README §4 grew without end). A card of the Hosts page's grids is
   255 to 360 points wide, the columns as few as keep it at most that; the handoff's window still
@@ -1347,9 +1384,30 @@ quit. The model is the app's, in Swift, since the platform's windows and tabs ho
   launch, so each window saves the scene it lives in. Before this, a closed scene's window stayed
   in memory with its connections until the app quit, and in the saved layout for good.
 - **Panes** are laid out by one SwiftUI split view on both platforms, the terminal views inside it
-  as representables, as in SiliconDesk; dividers drag. Each split keeps its children's shares of
-  its length, saved with the layout, so a divider dragged stays where it was put across launches —
-  SiliconDesk gave every child an equal share (`client/sdTermKit/Sources/Layout`).
+  as representables, as in SiliconDesk; dividers drag. Each split keeps its children's shares of its
+  length, saved with the layout, so a divider dragged stays where it was put across launches —
+  SiliconDesk gave every child an equal share (`client/sdTermKit/Sources/Layout`). A divider's
+  handle lies over the panes, centred on its line — 10 points wide on the Mac, 22 for a finger — and
+  its resize pointer is set again as the pointer moves over it (Kennt, 2026-10-27: the pointer came
+  and went): laid in the line's place, the pane after it covered half of it, and the terminal
+  beneath, which sets the arrow as the pointer leaves it, now and then took the pointer from one
+  pushed on entering.
+- **Equalize Splits gives every split of the tab in front equal shares, level by level; a divider
+  double-clicked evens the two panes beside it** (a review of 2026-10-27; `PaneTree.equalized`,
+  `SplitShares.evened`). Shell ▸ Equalize Splits, Control-Command-= (Ghostty's key for it), on the
+  Mac and in the iPad's Shell menu, and in the ⋯ menu of both. Level by level, as each split is a
+  layout of its own: a pane beside a split of two keeps half, the two share the other half — not a
+  third each, which would make every pane equal by moving dividers the user did not ask about. Both
+  go through the tab's tree as a drag does: each pane is drawn at its new size, which goes to its
+  program (the keeper's terminal is resized, the program signalled; a full-screen one redraws at the
+  new size, `TestAShellInAKeeperIsToldItsNewSize`, `TestAFullScreenProgramRedrawsAtItsNewSize`), and
+  the shares are saved with the layout and restored at the next launch. They stay on the device, as
+  windows and tabs do (§6.7): another device lays its own window out at its own size. On the Mac a
+  divider's double-click is its drag's own click, counted by AppKit at the user's double-click speed
+  (`NSEvent.clickCount`), so the two never compete for a click; on the iPad a double tap. Checked on
+  the Mac that day, five local shells with `top` in one: Equalize Splits from the Shell menu and the
+  ⋯ menu evened them, `top` redrew at its new width, a divider double-clicked evened its two panes
+  only, and the layout came back as it was after a relaunch.
 - **The iPhone shows one pane at a time.** A tab with splits shows the pane in use, with a control
   to move to the others; tabs are chosen from a switcher. A split made on the iPad and opened on
   the iPhone keeps its panes.
@@ -1387,20 +1445,21 @@ quit. The model is the app's, in Swift, since the platform's windows and tabs ho
   device that was away while another device closed the shells, and nothing brings them back.
   Shells taken over by another device or with a dropped connection are not ended.
 - **A tab can be named** (Rename Tab…, Shift-Command-R; on the iPad also the tab's and the title's
-  menus), as cmux names its tabs (Kennt, 2026-10-23). A tab is named after its pane in use — a
-  pane on a host by the host's name, a local shell by the title its program set, else its folder —
-  until the user names it; the name then stays whatever runs in it, until it is cleared. **What a
-  program on a host calls itself is said beside the name, not as it** (Kennt, 2026-10-24): bash's
+  menus), as cmux names its tabs (Kennt, 2026-10-23). A tab is named after its pane in use — a pane
+  on a host by the host's name, a local shell by the title its program set, else its folder — until
+  the user names it; the name then stays whatever runs in it, until it is cleared. **What a program
+  on a host calls itself is said beside the name, not as it** (Kennt, 2026-10-24): bash's
   "kennt@kennt-Ubuntu: ~" cut to fit the iPhone's header said little and named no host, so the
-  header reads "GPU Box" over "kennt@kennt-Ubuntu: ~", and Claude Code's tab "GPU Box" over
-  "Claude Code · ~". **Tabs that share a host say what runs in each** ("GPU Box · claude"), and
-  where that is the same too, their folder ("GPU Box · bash · app"), and where even that is, their
-  number from the second on ("MacBook pro · zsh · ~ 2") (Kennt, 2026-10-24: three "MacBook pro"
-  tabs could not be told apart): among a window's tabs on the iPad, among all the
-  app's on the Mac, where a tab can be dragged to any window (`TabModel.titles`). It is the tab's, saved with the layout
-  (`SavedTab.name`), and stays on the device: a shell taken over on another device is named there
-  by what runs in it. The Mac's system tabs offer no rename of their own, so it is a menu command.
-
+  header reads "GPU Box" over "kennt@kennt-Ubuntu: ~", and Claude Code's tab "GPU Box" over "Claude
+  Code · ~". **Tabs that share a host say what runs in each** ("GPU Box · claude"), and where that
+  is the same too, their folder ("GPU Box · bash · app"), and where even that is, their number from
+  the second on ("MacBook pro · zsh · ~ 2") (Kennt, 2026-10-24: three "MacBook pro" tabs could not
+  be told apart): among a window's tabs on the iPad, among all the app's on the Mac, where a tab can
+  be dragged to any window (`TabModel.titles`). This device's own tabs alike are told apart the same
+  way since 2026-10-27, when two shells in the home folder were both "kennt"; a word the title says
+  already is not said again. It is the tab's, saved with the layout (`SavedTab.name`), and stays on
+  the device: a shell taken over on another device is named there by what runs in it. The Mac's
+  system tabs offer no rename of their own, so it is a menu command.
 #### 6.1.1 Pages beside a shell
 
 **A page a shell serves opens in a pane beside it** (Kennt, 2026-10-25, after cmux's browser pane):
@@ -1410,14 +1469,27 @@ Safari inside the app (§5.7) covered the whole window, so the shell and its pag
 together, and a link a shell on a host printed (`http://localhost:8188`) opened this device's own
 localhost, where nothing listens.
 
+**The pane is a browser** (Kennt, 2026-10-27): a page goes wherever its links, its redirects and the
+address typed in its bar take it, and a page of the web at large can be opened beside a shell.
+*Why:* developing a service from a shell on the iPad meant the page, the code and the shell side by
+side, and the page left for Safari at its first link to another address — a login at Google or
+GitHub that comes back to the dev server, the server deployed, its documents — so the iPad went back
+and forth between apps, and a login that comes back to `localhost` broke. The Mac's browser is a
+window beside; the iPad's is another app. *Turned down:* keeping the pane to its host's port, as
+decided on 2026-10-25, for the reason above.
+
 - **A page pane is a leaf of the tab's tree beside its terminals** (`PaneID.page`): it splits,
   resizes, takes the keyboard and is saved with the layout as a terminal is. It is the shell's
   companion, not a browser: a tab closes with its last shell, its pages with it, and a tab is named
   after its terminal last in use, so a page in use leaves the tab named after the shell beside it.
-- **What opens one:** an `http` link to `localhost`, `127.0.0.1`, `0.0.0.0` or `[::1]`, in a
-  pane's output (`LocalPage`); and Open Page Beside in the menu of a port in the status line. A page of a host
-  opens over a forward of its port (§5.7); a page of this Mac at the address printed. Any other
-  link opens in the system's browser, as before: the web at large is Safari's.
+- **What opens one:** an `http` link to `localhost`, `127.0.0.1`, `0.0.0.0` or `[::1]`, in a pane's
+  output (`LocalPage`); Open Page Beside in the menu of a port in the status line; the tab strip's
+  globe, whose menu lists the ports the shell in use listens on and Web Page, a blank page of the
+  web with its address field ready; and Open Location (Command-L): the address field of the page in
+  use, else a page of the web beside the pane in use. A page of a host opens over a forward of its
+  port (§5.7); a page of this Mac at the address printed. A link of the web a shell prints opens
+  beside it where Settings ▸ Shell ▸ Open Web Links Beside the Shell says so — on by default on the
+  iPad and iPhone, off on the Mac — else in the system's browser.
 - **A page holds its forward.** It uses the forward of its host's port when one runs, else starts
   one; a forward a page started stops when the last page holding it closes, and one started
   otherwise (the Port Forwarding page, a saved forward) runs on. On the iPad and iPhone the forward
@@ -1426,21 +1498,32 @@ localhost, where nothing listens.
 - **Each host's pages keep their own website data** (cookies, storage), in a store named after the
   host (`WKWebsiteDataStore(forIdentifier:)`): every forwarded page is `127.0.0.1:<port>` here, so
   one store would hand a login to GPU box A's 8888 to whatever host's 8888 is forwarded there next.
-- **The page stays on its host.** A link in it to another address opens in the system's browser;
-  a page that opens a window of its own (`target="_blank"`) opens in the same pane. Its alerts,
-  confirmations and prompts are asked as the platform asks them; a file to upload is picked with
-  the platform's picker; a download is saved where a file dropped on a pane goes (the Mac's
-  Downloads, the app's Documents on the iPad and iPhone, `DeviceFiles.downloads`), said in the
-  pane's bar.
-- **The pane's bar** says the host, the port there and the path ("GPU Box :8188 /lab"), not the
-  forward's address here, with Back, Forward, Reload, Open in Browser and Close.
+  Pages of the web keep theirs in a store of the web's own, apart from every host's; a port page
+  that goes to another site keeps that site's data with its host's, so a login that comes back to
+  the server finds what it left.
+- **Where a navigation goes** (`WebPage.route`): an address of the web stays in the pane, and a
+  window the page opens (`target="_blank"`) opens in the same pane. A loopback address means the
+  host of the shell the page is beside, as a link that shell prints does: a port page's own port
+  goes to its path over its forward — a login sends the browser back to
+  `http://localhost:3000/callback`, which on the iPad is the forward's port here — and another port
+  of the host opens in the page's place, over a forward of its own. An address of another scheme
+  (`mailto:`) goes to the system. Its alerts, confirmations and prompts are asked as the platform
+  asks them; a file to upload is picked with the platform's picker; a download is saved where a file
+  dropped on a pane goes (the Mac's Downloads, the app's Documents on the iPad and iPhone,
+  `DeviceFiles.downloads`), said in the pane's bar.
+- **The pane's bar** holds Back, Forward, Reload, the address field, Open in Browser and Close. The
+  field shows a port page's host before the address as its shell prints it
+  (`http://localhost:8188/lab`), not the forward's address here, and takes an address or words to
+  search for (`WebPage.typedURL`): one with a scheme as typed, a loopback one or a name with http or
+  https put before it, else a Google search. The page's title is its tooltip.
 - **It is WKWebView.** §5.7 kept Safari inside the app for Open in Browser because a web view of
   the app's own would have to build downloads and uploads again; Safari inside the app cannot be
   laid out in a pane (it is presented over the window), so the pane builds them, and the Port
   Forwarding page keeps Safari.
 - **The iPhone shows a page as it shows a pane**: one at a time, with a chip in the pane strip;
   the sideways swipe stays the terminal's, as a page scrolls sideways itself.
-- *Not done:* tabs, bookmarks, history or passwords of a browser.
+- *Not done:* tabs, bookmarks, a history to search, passwords, or clearing a store's data from
+  Settings.
 
 #### 6.1.2 Pages an agent uses
 
@@ -1453,6 +1536,12 @@ the browser; Wave's `wsh web open` opens a page from a host but cannot drive it;
 at all. No terminal found lets an agent on a host, or on an iPad's host, drive the page the user
 sees.
 
+- **Agents use the pages of their host's ports only, and only while a page is at its port**
+  (2026-10-27, the pane a browser). A page of the web is not among a tab's pages to an agent, and a
+  port page gone to another site — a login, a link — refuses an agent's commands until it is back
+  (`WebPage.isOnItsPort`). The web at large says what it likes to an agent that reads it: a far
+  wider door for instructions not the user's than a server of the user's own
+  (`PageAgentsTests.aPageOfTheWebIsNotAnAgents`).
 - **The agent's command is the keeper program**, which is on every host whose shells are kept
   (§5.3) and in the Mac app: `sdterm-keeper page <command>` for any agent that runs commands, and
   `sdterm-keeper mcp`, an MCP server on standard input and output, for agents that take tools

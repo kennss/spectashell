@@ -27,8 +27,9 @@
 //  A pane that watched its shell, held by another client (Docs/DESIGN.md §6.9), is saved as watching (`watching`): the
 //  next launch joins the shell again to watch, rather than taking it from whoever holds it.
 //
-//  A page beside a shell (Docs/DESIGN.md §6.1.1) is saved as its host, its port there and its path (`SavedPage`); it
-//  comes back with its tab, which comes back only with a shell: a page alone keeps no tab.
+//  A page beside a shell (Docs/DESIGN.md §6.1.1) is saved as its host, its port there and its path (`SavedPage`), or, a
+//  page of the web, as the address it was at; it comes back with its tab, which comes back only with a shell: a page
+//  alone keeps no tab. A layout saved before pages of the web reads with none (`web` absent).
 //
 //  A window here is what the system draws as one window with tabs: on the Mac a tab group, on the iPad a scene. An
 //  iPad window keeps the scene session it lives in (`scene`), so the window is forgotten when the system says that
@@ -69,17 +70,20 @@ public struct SavedDestination: Codable, Hashable, Sendable {
 public struct SavedPage: Codable, Hashable, Sendable {
     /// Names the pane in its tab (`SavedTab.focus`), as a keeper id names a shell's.
     public var id: String
-    /// The host whose port it shows; nil: this device's own.
+    /// The host whose port it shows — for a page of the web, the host of the shell it is beside; nil: this device.
     public var host: SavedDestination?
     /// The port on that host (or here), and the path, query and fragment shown ("/lab?token=…").
     public var port: Int
     public var path: String
+    /// A page of the web (2026-10-27): the address it was at, "" when none was loaded yet; nil for a page of a port.
+    public var web: String?
 
-    public init(id: String, host: SavedDestination?, port: Int, path: String) {
+    public init(id: String, host: SavedDestination?, port: Int, path: String, web: String? = nil) {
         self.id = id
         self.host = host
         self.port = port
         self.path = path
+        self.web = web
     }
 }
 

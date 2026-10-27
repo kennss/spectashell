@@ -192,4 +192,30 @@ struct SavedLayoutTests {
         try Data("not json".utf8).write(to: url)
         #expect(store.load() == SavedLayout())
     }
+
+    /// Equalize Splits gives every split's children equal shares, level by level: a pane beside a split of two keeps
+    /// half, the two share the other half (a review of 2026-10-27).
+    @Test func equalizingGivesEachSplitsChildrenEqualShares() {
+        let tree: PaneTree<Int> = .split(axis: .horizontal, children: [
+            .leaf(1),
+            .split(axis: .vertical, children: [.leaf(2), .leaf(3), .leaf(4)], fractions: [0.6, 0.3, 0.1]),
+        ], fractions: [0.8, 0.2])
+        let even = tree.equalized
+        let third = 1.0 / 3
+        let inner: PaneTree<Int> = .split(axis: .vertical, children: [.leaf(2), .leaf(3), .leaf(4)],
+                                          fractions: [third, third, third])
+        let expected: PaneTree<Int> = .split(axis: .horizontal, children: [.leaf(1), inner], fractions: [0.5, 0.5])
+        #expect(even == expected)
+        #expect(even.leaves == tree.leaves, "no pane moves")
+        #expect(even.equalized == even)
+        #expect(tree.hasSplit && !PaneTree<Int>.leaf(1).hasSplit)
+        #expect(PaneTree<Int>.leaf(1).equalized == .leaf(1))
+    }
+
+    /// A divider double-clicked gives the two panes beside it half of their length each; the others stay.
+    @Test func aDividerDoubleClickedEvensTheTwoBesideIt() {
+        #expect(SplitShares.evened([0.2, 0.5, 0.3], at: 1) == [0.2, 0.4, 0.4])
+        #expect(SplitShares.evened([0.7, 0.3], at: 0) == [0.5, 0.5])
+        #expect(SplitShares.evened([0.7, 0.3], at: 1) == [0.7, 0.3], "no divider after the last")
+    }
 }

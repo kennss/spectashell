@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  The window is the iPad's (WindowModel), shown another way: WindowView keeps the dialogs, the pickers, connecting and
 //  everything the panes ask, and hands this layout what it needs (PhoneWindowActions). The terminal is drawn over the
@@ -30,6 +30,8 @@ struct PhoneWindowActions {
     let connect: (SCDestination) -> Void
     /// Show a shell open here, or take one kept elsewhere into a new tab.
     let openRunning: (RunningShell) -> Void
+    /// Connect a shell open here whose link is lost again, in its pane.
+    let reconnect: (RunningShell) -> Void
     /// A new tab on the host of the pane in use, else Hosts.
     let newTab: () -> Void
     /// The pane for a terminal of a tab, wired as the iPad wires it.
@@ -75,7 +77,8 @@ struct PhoneWindow<Menu: View>: View {
             Tab(PhoneTab.hosts.title, systemImage: "server.rack", value: PhoneTab.hosts) {
                 NavigationStack {
                     PhoneHostsView(connect: app.connect, running: app.running, session: app.session,
-                                   actions: HostsActions(connect: actions.connect, openRunning: actions.openRunning))
+                                   actions: HostsActions(connect: actions.connect, openRunning: actions.openRunning,
+                                                                         reconnect: actions.reconnect))
                 }
             }
             // The panes waiting for the user (README §6's mark on Hosts, as the tab bar's own badge).

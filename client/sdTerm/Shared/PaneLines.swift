@@ -77,6 +77,11 @@ struct PaneState {
             let via = destination.jump.isEmpty ? "" : " · via \(destination.jump)"
             return PaneState(tone: .neutral, icon: "◌", title: "Connecting to \(host)…",
                              detail: ConnectModel.key(destination) + via, actions: [], dim: 1)
+        case .reconnecting where handle.stillTrying:
+            return PaneState(tone: .warning, icon: "↻", title: "\(host) cannot be reached. Still trying…",
+                             detail: "The connection dropped over a minute ago. The shell keeps running there and comes "
+                                + "back with its screen once the host can be reached.",
+                             actions: [.reconnect], dim: 0.6)
         case .reconnecting:
             return PaneState(tone: .neutral, icon: "↻", title: "Reconnecting to \(host)…",
                              detail: "The connection dropped. The shell keeps running there and comes back with its screen.",

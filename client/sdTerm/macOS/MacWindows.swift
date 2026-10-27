@@ -198,6 +198,20 @@ final class MacWindows: WindowServices {
         front(controller)
     }
 
+    /// Opens `local`, another port of `page`'s host, in `page`'s place, in the window holding it (WebPage.onLocal).
+    func openPort(_ local: LocalPage, inPlaceOf page: WebPage) {
+        controllers.first { $0.model.holds(page) }?.model.openPort(local, inPlaceOf: page)
+    }
+
+    /// Connects `handle`'s pane again, whose link is lost, as its Reconnect does, and shows it.
+    func reconnect(_ handle: TerminalHandle) {
+        guard let controller = controller(of: handle) else { return }
+        // Its tab first: Reconnect puts a new pane in the old one's place.
+        controller.model.show(handle)
+        controller.model.takeBack(handle.id)
+        front(controller)
+    }
+
     /// The pane in use of the key window, now seen.
     func keyPaneSeen(by attention: Attention) {
         guard let controller = controllers.first(where: { $0.window?.isKeyWindow == true }),

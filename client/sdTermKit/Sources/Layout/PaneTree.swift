@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-27
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/layout.go (pane, split, without, neighbour), whose rules it
 //  keeps: splitting a pane puts the new one after it, inside its split when the axis is the same, else in a new split in
@@ -16,7 +16,9 @@
 //  gave every child an equal share.
 //
 //  A new child of a split takes half of the pane it was split from; a child that leaves gives its share to its
-//  neighbours in proportion.
+//  neighbours in proportion. Equalize Splits gives every split's children equal shares, level by level (`equalized`):
+//  a pane beside a split of two keeps half, as each split is its own layout. A divider double-clicked gives the two
+//  children beside it half of their length each (`SplitShares.evened`), and leaves the others.
 //
 //  Terminals are named by a value of the user's choice (`Leaf`): the app's terminal ids while running, keeper ids when
 //  saved.
@@ -153,10 +155,39 @@ public indirect enum PaneTree<Leaf: Hashable & Sendable>: Equatable, Sendable {
         return .split(axis: axis, children: children, fractions: own)
     }
 
+    /// The tree with every split giving its children equal shares, at each level of nesting (Equalize Splits).
+    public var equalized: PaneTree {
+        switch self {
+        case .leaf: self
+        case .split(let axis, let children, _):
+            .split(axis: axis, children: children.map(\.equalized),
+                   fractions: Array(repeating: 1 / Double(children.count), count: children.count))
+        }
+    }
+
+    /// Whether it holds a split: Equalize Splits has something to do.
+    public var hasSplit: Bool {
+        if case .split = self { true } else { false }
+    }
+
     /// Shares scaled to sum to 1; equal shares when they sum to nothing.
     static func normalized(_ shares: [Double]) -> [Double] {
         let total = shares.reduce(0, +)
         guard total > 0 else { return shares.map { _ in 1 / Double(shares.count) } }
         return shares.map { $0 / total }
+    }
+}
+
+/// A split's shares of its length.
+public enum SplitShares {
+    /// `fractions` with the two children beside divider `index` — after child `index` — given half of their length
+    /// each, the others left as they are (a divider double-clicked); unchanged for a divider not there.
+    public static func evened(_ fractions: [Double], at index: Int) -> [Double] {
+        guard fractions.indices.contains(index), fractions.indices.contains(index + 1) else { return fractions }
+        var out = fractions
+        let half = (fractions[index] + fractions[index + 1]) / 2
+        out[index] = half
+        out[index + 1] = half
+        return out
     }
 }

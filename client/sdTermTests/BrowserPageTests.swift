@@ -1,0 +1,136 @@
+//
+//  @file        BrowserPageTests.swift
+//  @description The page pane as a browser (Docs/DESIGN.md §6.1.1, Kennt 2026-10-27): what the address field makes of
+//               what is typed, where a page's navigations go — the web stays in the pane, a loopback address is the
+//               page's host's, its own port over its forward (a login coming back to the dev server) — a page of the
+//               web opened beside the pane in use and saved and restored as one, Open Location, and another port of
+//               the host opened in the page's place.
+//  @author      Kennt Kim
+//  @company     Calida Lab
+//  @created     2026-10-27
+//  @lastUpdated 2026-10-27
+//
+//  The core is not started: a forward's state is given to ForwardsModel as the core would say it.
+//
+
+import Foundation
+import Hosts
+import Layout
+import SDCoreBridge
+import Testing
+import WebKit
+@testable import sdTerm
+
+@MainActor
+struct BrowserPageTests {
+    private static let box = SCDestination.with { $0.host = "100.88.12.4"; $0.user = "stan" }
+
+    /// What a window needs of the app, with nothing started.
+    private final class Services: WindowServices {
+        let session = TerminalSession()
+        let connect: ConnectModel
+        let pages: WebPages
+        let forwards: ForwardsModel
+        private let store: URL
+
+        init() {
+            store = FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json")
+            connect = ConnectModel(store: HostBookStore(url: store))
+            forwards = ForwardsModel(session: session, connect: connect)
+            pages = WebPages(forwards: forwards, connect: connect) { _ in .nonPersistent() }
+        }
+
+        deinit { try? FileManager.default.removeItem(at: store) }
+
+        func paneSeen(_ handle: TerminalHandle) {}
+        func changed() {}
+
+        /// The forward held for `page` runs at `port` here.
+        func forwardRuns(for page: sdTerm.WebPage, at port: Int) throws {
+            let forward = try #require(forwards.forward(heldBy: page.id))
+            session.onForward?(SCForward.with {
+                $0.forwardID = forward.id
+                $0.state = .running
+                $0.localPort = UInt32(port)
+            })
+        }
+    }
+
+    @Test func theAddressFieldTakesAnAddressOrWordsToSearchFor() {
+        #expect(WebPage.typedURL("https://github.com/kennss")?.absoluteString == "https://github.com/kennss")
+        #expect(WebPage.typedURL("  calidalab.ai/specta ")?.absoluteString == "https://calidalab.ai/specta")
+        #expect(WebPage.typedURL("nas.local:5000")?.absoluteString == "https://nas.local:5000")
+        #expect(WebPage.typedURL("localhost:3000/login")?.absoluteString == "http://localhost:3000/login")
+        #expect(WebPage.typedURL("127.0.0.1:8188")?.absoluteString == "http://127.0.0.1:8188")
+        let search = WebPage.typedURL("swiftui focus state")
+        #expect(search?.host() == "www.google.com" && search?.query()?.contains("swiftui") == true)
+        #expect(WebPage.typedURL("   ") == nil)
+    }
+
+    /// A page of a port stays in the pane wherever it goes — a login at another site included — and a loopback address
+    /// is its host's: its own port, as the login sends it back (`http://localhost:3000/callback`), loads over its
+    /// forward; another port opens in its place. Before 2026-10-27 every other address left for the system's browser.
+    @Test func aPortPagesNavigationsStayAndItsLoopbackIsItsHosts() throws {
+        let services = Services()
+        let page = services.pages.open(on: Self.box, port: 3000, path: "/")
+        try services.forwardRuns(for: page, at: 3001)
+        #expect(page.route(URL(string: "http://127.0.0.1:3001/app")!) == .stay)
+        #expect(page.route(URL(string: "https://accounts.google.com/o/oauth2/auth?client=x")!) == .stay)
+        #expect(page.route(URL(string: "http://localhost:3000/callback?code=1")!) == .ownPort("/callback?code=1"))
+        #expect(page.route(URL(string: "http://localhost:9000/")!) == .otherPort(LocalPage(URL(string: "http://localhost:9000/")!)!))
+        #expect(page.route(URL(string: "mailto:kennt@example.com")!) == .outside)
+        #expect(page.route(URL(string: "about:blank")!) == .stay)
+        #expect(page.isOnItsPort && page.addressText == "http://localhost:3000/")
+    }
+
+    /// A page of the web holds no forward, keeps the web's website data, and its loopback addresses are the host of the
+    /// shell it opened beside; it is saved as the address it was at, and comes back as one.
+    @Test func aPageOfTheWebIsNoPortsAndComesBackAsItWas() throws {
+        let services = Services()
+        let page = services.pages.openWeb(URL(string: "https://example.invalid/docs")!, near: Self.box)
+        #expect(page.isWeb && !page.isOnItsPort && services.forwards.forwards.isEmpty)
+        #expect(page.addressText == "https://example.invalid/docs")
+        #expect(page.route(URL(string: "https://example.invalid/more")!) == .stay)
+        #expect(page.route(URL(string: "http://localhost:3000/")!) == .otherPort(LocalPage(URL(string: "http://localhost:3000/")!)!))
+        let saved = page.saved
+        #expect(saved.web == "https://example.invalid/docs" && saved.host?.host == Self.box.host)
+
+        let back = services.pages.restore(try JSONDecoder().decode(SavedPage.self, from: JSONEncoder().encode(saved)))
+        #expect(back.isWeb && back.url?.absoluteString == "https://example.invalid/docs" && back.destination?.host == Self.box.host)
+        // A layout saved before pages of the web reads as a page of a port.
+        let old = try JSONDecoder().decode(SavedPage.self, from: Data(#"{"id":"p","port":8188,"path":"/lab"}"#.utf8))
+        #expect(old.web == nil && !services.pages.restore(old).isWeb)
+    }
+
+    /// The globe's Web Page, and Open Location with a shell in use, open a blank page of the web beside the pane in
+    /// use, its address field ready; Open Location on a page takes its address field.
+    @Test func aPageOfTheWebOpensBesideThePaneInUse() throws {
+        let services = Services()
+        let model = WindowModel(id: "test", services: services)
+        model.add(WindowTab(shell: TerminalHandle(id: 1, destination: Self.box)))
+        let tab = try #require(model.currentTab)
+        let page = try #require(model.openWeb())
+        #expect(tab.tab.tree.leaves == [.terminal(1), .page(page.id)] && tab.tab.focus == .page(page.id))
+        #expect(page.isWeb && page.wantsAddress && page.destination?.host == Self.box.host)
+        page.wantsAddress = false
+        model.openLocation()
+        #expect(page.wantsAddress && tab.tab.pages.count == 1)
+        model.showsHosts = true
+        #expect(!model.canOpenWeb && model.openWeb() == nil)
+    }
+
+    /// A loopback address of another port, typed or followed in a page, opens that port of the page's host in the
+    /// page's place, the page let go.
+    @Test func anotherPortOpensInThePagesPlace() throws {
+        let services = Services()
+        let model = WindowModel(id: "test", services: services)
+        model.add(WindowTab(shell: TerminalHandle(id: 1, destination: Self.box)))
+        let tab = try #require(model.currentTab)
+        let web = try #require(model.openWeb())
+        model.openPort(LocalPage(URL(string: "http://localhost:8188/lab")!)!, inPlaceOf: web)
+        let port = try #require(tab.tab.page(port: 8188, hostKey: ConnectModel.key(Self.box)))
+        #expect(tab.tab.tree.leaves == [.terminal(1), .page(port.id)] && tab.tab.pages[web.id] == nil)
+        #expect(!port.isWeb && port.path == "/lab" && tab.tab.focus == .page(port.id))
+        #expect(services.forwards.forward(heldBy: port.id) != nil)
+    }
+}

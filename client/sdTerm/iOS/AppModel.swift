@@ -97,6 +97,10 @@ final class AppModel: WindowServices {
             windows.values.first { $0.holds(handle) }?.show(handle)
         }
         attention.handles = { [unowned self] in windows.values.flatMap(\.allHandles) }
+        // A page that went to another port of its host: that port in its place, in the window holding it.
+        pages.onLocal = { [unowned self] page, local in
+            windows.values.first { $0.holds(page) }?.openPort(local, inPlaceOf: page)
+        }
         pageAgents.place = { [unowned self] id in
             for window in windows.values {
                 if let tab = window.tab(holding: id) { return (window, tab) }

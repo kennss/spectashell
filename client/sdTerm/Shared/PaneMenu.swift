@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  Taken out of the iPad's WindowView on 2026-10-25, when the Mac's strip took the menu too (Kennt: the iPad had it and
 //  the Mac did not). The splits left it then for buttons of their own in the strip, beside it (WindowTabStrip), as
@@ -39,6 +39,8 @@ struct PaneMenu: View {
             }
             .disabled(model.focused?.destination == nil)
             Button("Find…", systemImage: "magnifyingglass", action: find)
+            Button("Equalize Splits", systemImage: "square.split.2x2") { model.equalizeSplits() }
+                .disabled(!model.canEqualize)
             Divider()
             Button("Close Pane", systemImage: "xmark", role: .destructive) { model.closePaneInUse() }
         }

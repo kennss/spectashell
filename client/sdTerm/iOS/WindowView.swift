@@ -127,7 +127,8 @@ private struct WindowContent: View {
         Group {
             if usesPhoneLayout {
                 PhoneWindow(model: model, actions: PhoneWindowActions(connect: connect, openRunning: openRunning,
-                                                                      newTab: newTab, pane: pane, page: page),
+                                                                      reconnect: reconnect, newTab: newTab,
+                                                                      pane: pane, page: page),
                             menu: { terminalMenu })
             } else {
                 NavigationSplitView(columnVisibility: $columns) {
@@ -246,7 +247,8 @@ private struct WindowContent: View {
                     }
                 default:
                     HostsView(model: app.connect, running: app.running, session: app.session,
-                              actions: HostsActions(connect: connect, openRunning: openRunning), search: $model.search)
+                              actions: HostsActions(connect: connect, openRunning: openRunning, reconnect: reconnect),
+                              search: $model.search)
                 }
             } else if let tab = model.currentTab {
                 HStack(spacing: 0) {
@@ -314,6 +316,7 @@ private struct WindowContent: View {
                            hostName: model.hostName(of: handle),
                            forwardPort: { port in forward(port, of: handle) },
                            openPage: { port, path in model.openPage(port: port, path: path, beside: handle, in: tab) },
+                           openWeb: app.settings.webLinksBeside ? { url in model.openWeb(url, beside: handle, in: tab) } : nil,
                            snippetMenu: { snippetMenu(for: handle) })
     }
 
@@ -373,6 +376,14 @@ private struct WindowContent: View {
             destination.keeper = true
             model.adopt(destination, kept, hostBoot: shell.hostBoot, join: shell.joins)
         }
+    }
+
+    /// A running shell open here whose link is lost, connected again in its pane, in whichever window holds it.
+    private func reconnect(_ shell: RunningShell) {
+        guard let handle = shell.handle, let window = app.windows.values.first(where: { $0.holds(handle) }) else { return }
+        // Its tab first: Reconnect puts a new pane in the old one's place.
+        window.show(handle)
+        window.takeBack(handle.id)
     }
 
     /// "+": a new tab on the host of the pane in use, else Hosts.

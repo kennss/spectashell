@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  AppDelegate is the app's UIKit delegate for what SwiftUI does not pass on: remote notifications, by which CloudKit
 //  says another device changed what syncs (AppSync) — a SwiftUI app receives none without a delegate (SpectaBooks
@@ -66,6 +66,12 @@ private struct TerminalCommands: Commands {
                 .keyboardShortcut("d")
             Button("Split Top and Bottom") { window?.split(along: .vertical) }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
+            Button("Equalize Splits") { window?.equalizeSplits() }
+                .keyboardShortcut("=", modifiers: [.command, .control])
+                .disabled(!(window?.canEqualize ?? false))
+            Button("Open Location…") { window?.openLocation() }
+                .keyboardShortcut("l")
+                .disabled(!(window?.canOpenWeb ?? false))
             Button("Rename Tab…") { window?.renaming = window?.currentTab }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
             Divider()

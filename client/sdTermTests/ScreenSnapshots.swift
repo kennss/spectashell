@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  Runs only when SDTERM_SNAPSHOT_DIR names a folder; each screen is drawn in an off-screen window, as AppKit draws it,
 //  and written there as a PNG. The app is these tests' host, which opens nothing of the user's (AppDelegate.isTestHost).
@@ -280,7 +280,7 @@ struct ScreenSnapshots {
             let running = RunningShells(session: session, connect: model)
             try snapshot("hosts", size: NSSize(width: 1060, height: 720), dark: dark) {
                 HostsView(model: model, running: running, session: session,
-                          actions: HostsActions(connect: { _ in }, openRunning: { _ in }), search: .constant(""))
+                          actions: HostsActions(connect: { _ in }, openRunning: { _ in }, reconnect: { _ in }), search: .constant(""))
             }
             try snapshot("sidebar", size: NSSize(width: 220, height: 500), dark: dark) {
                 AppSidebar(hostCount: 6, running: running, snippetCount: 5, knownHostCount: 9, forwardCount: 2,
