@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  The work is FilesModel's; this draws it and asks what must be asked (a name taken, deleting for good). The
 //  collections are the platform's own tables (FilesTable: AppKit's on the Mac, UIKit's on the iPad) and the icon view
@@ -869,6 +869,10 @@ private struct FilesHostPicker: View {
             .padding(24)
             .frame(maxWidth: 900, alignment: .leading)
         }
+        // Laid out as the other library pages are (Known Hosts, Snippets): from the leading edge, on the page's
+        // colour. Without it the column was centred in the window, on the window's colour (Kennt, 2026-10-27).
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(SD.bg)
     }
 
     private var deviceLine: String {
