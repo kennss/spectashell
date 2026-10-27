@@ -1614,8 +1614,9 @@ Split Top and Bottom (Shift-Command-D), Connect to ▸ the host book, New Remote
 Pane (Command-W), Close Tab; **Edit** — Copy, Paste, Paste from History… (Shift-Command-H), Select
 All, Find…, Previous and Next Prompt (Shift-Command-Up and Down), Select Output (Shift-Command-A),
 Copy Output; **View** — Bigger and Smaller Text, Actual Size, Show Status Line, Ports, Go to Next
-Waiting (Shift-Command-U); **Snippets**. The view actions SiliconDesk routes as `desk*` selectors
-through its own command layer are wired to these menus through the responder chain.
+Waiting (Shift-Command-U); **Snippets**; **Help** — SpectaShell Help (Command-?, §6.10). The view
+actions SiliconDesk routes as `desk*` selectors through its own command layer are wired to these
+menus through the responder chain.
 
 ### 6.3 Settings
 
@@ -2203,6 +2204,42 @@ more. A team whose members have accounts of their own needs the keeper to let ot
 is a design of its own — a socket shared with a Unix group of the team, checked as strictly as the
 folder is now — made when such a team asks, and never a socket open to every user of the host.
 
+### 6.10 Help
+
+**The user help is Markdown in `Docs/help`, shown in the app as SiliconDesk's Help Viewer shows its
+documents** (Kennt, 2026-10-27: "SD 의 help처럼"). The page beside the documents has a search field
+over the list of documents in their groups — Using SpectaShell, the start page; Guides; Reference —
+and the document drawn from its Markdown, with Back and Forward above it. `Docs/help/contents.md`
+is the list: each `##` heading a group, each link under it a document. The folder is bundled as the
+app's `help` (`client/project.yml`), so the documents read in the app are the ones GitHub shows,
+and a document's third line, the repository's author line, is shown as "Calida Lab · Last updated:
+<date>", as sdhelp shows its user help (SiliconDesk `Docs/apps/sdhelp.md`). It is reached from the
+sidebar's foot on the Mac and the iPad, from Settings on the iPhone, and from the Help menu — the
+Mac's SpectaShell Help and the iPad's, Command-? on both. The window keeps its place in it
+(`WindowModel.help`), with the heading as well as the document for Back and Forward.
+
+- **Links are the viewer's.** `#anchor` scrolls to a heading (GitHub's anchors); a link to another
+  document of the help opens it at its heading; a Markdown file the help does not hold (a design
+  document) is said so in an alert, never shown empty; anything with a scheme goes to the system.
+- **Search by words, through the whole text**, as sdhelp's: the documents whose title or text holds
+  every word typed, in their order — the answer to "where is the listing key" is usually in a
+  paragraph.
+- **The keys the help writes are the menu bar's, checked both ways.** Keyboard shortcuts lists, menu
+  by menu, every item that has a key, as the menu has it, and any item a document names in bold
+  with its keys — **New Tab** (Command-T) — has those keys (`HelpTests`). The help is written as
+  SiliconDesk's is, with the keys in its sentences, and a test keeps it true when a key moves.
+- **The documents keep the repository's form, checked.** Every document of the folder is listed and
+  every one listed is there, each has its title and author line, every link leads to a document and
+  heading that exist, prose is wrapped at 100 columns and no code span is broken
+  (`client/sdTermKit/Tests/HelpBookTests`).
+- **The renderer is SiliconDesk's** (`HelpBook/MarkdownDocument.swift`, the app's
+  `HelpMarkdown.swift`): swift-markdown's blocks, the text drawn by the platform's text view so it
+  selects and its links act as links, in sdTerm's colours.
+
+*Turned down:* the first build's topics written as Swift strings, with the shortcuts read from the
+menu bar as the page was drawn (2026-10-27): a page of cards, not documents a reader can follow,
+link between and find a paragraph in, and help that only the app could show.
+
 ## 7. What comes from SiliconDesk
 
 Counted 2026-10-23 at SiliconDesk `28a42e2`. *Copy*: taken as it is (names and branding changed).
@@ -2347,6 +2384,8 @@ Checked on 2026-10-23, for what §3 to §7 name:
 | `github.com/pkg/sftp` and its `github.com/kr/fs` | BSD-2-Clause, BSD-3-Clause |
 | `github.com/BurntSushi/toml` (only if sdterm's TOML files are imported) | MIT |
 | `apple/swift-protobuf` | Apache 2.0 |
+| `swiftlang/swift-markdown` (Help's Markdown, §6.10) | Apache 2.0 |
+| `swiftlang/swift-cmark`, swift-markdown's parser | BSD-2-Clause and MIT, both in its COPYING; the CommonMark spec in its tests, not built into the app, is CC-BY-SA 4.0 |
 | Sparkle 2 (Mac updates) | MIT; inside it bsdiff (BSD-2-Clause), sais-lite (MIT), orlp/ed25519 (zlib) |
 | D2Coding | SIL OFL 1.1 (font) |
 | Simple Icons 13.21.0, the systems' logos (`client/Icon/OS/`, 2026-10-25) and the clouds' (`client/Icon/Providers/`) | CC0 1.0 (public domain); the marks drawn stay their owners' trademarks |

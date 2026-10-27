@@ -2,7 +2,7 @@
 //  @file        sdTermApp.swift
 //  @description The iPad and iPhone app (Docs/DESIGN.md §6.4): windows as scenes, each a WindowView, sharing one
 //               AppModel; and the commands a hardware keyboard reaches — New Tab, New Connection, the splits, closing a
-//               pane or a tab, moving between tabs, Go to Next Waiting.
+//               pane or a tab, moving between tabs, Go to Next Waiting, Help.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -103,6 +103,11 @@ private struct TerminalCommands: Commands {
             Button("Edit Snippets…") {
                 window?.showPage(.snippets)
             }
+        }
+        // The Help page in the window in front (DESIGN.md §6.10), with the Mac's key.
+        CommandGroup(replacing: .help) {
+            Button("\(AppName.shown) Help") { window?.showPage(.help) }
+                .keyboardShortcut("?")
         }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") {

@@ -4,7 +4,7 @@
 # @author      Kennt Kim
 # @company     Calida Lab
 # @created     2026-10-23
-# @lastUpdated 2026-10-26
+# @lastUpdated 2026-10-27
 #
 # The apps are shown as SpectaShell, of the Specta family (Kennt, 2026-10-23): CFBundleName, CFBundleDisplayName and
 # PRODUCT_NAME, so the Mac's app is SpectaShell.app. sdTerm stays the name of everything the user does not see and
@@ -75,6 +75,10 @@ targets:
     sources:
       - path: sdTerm/Shared
       - path: sdTerm/macOS
+      # The user help (Docs/help), read by the Help page as the bundle's `help` folder (DESIGN.md §6.10).
+      - path: ../Docs/help
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: SDCore
         link: false
@@ -95,6 +99,8 @@ targets:
         product: Sync
       - package: sdTermKit
         product: Cloud
+      - package: sdTermKit
+        product: HelpBook
     info:
       path: sdTerm/macOS/Info.plist
       properties:
@@ -176,6 +182,10 @@ targets:
     sources:
       - path: sdTerm/Shared
       - path: sdTerm/iOS
+      # The user help (Docs/help), read by the Help page as the bundle's `help` folder (DESIGN.md §6.10).
+      - path: ../Docs/help
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: SDCore
         link: false
@@ -196,6 +206,8 @@ targets:
         product: Sync
       - package: sdTermKit
         product: Cloud
+      - package: sdTermKit
+        product: HelpBook
     info:
       path: sdTerm/iOS/Info.plist
       properties:

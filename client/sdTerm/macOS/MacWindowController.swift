@@ -376,6 +376,8 @@ private struct MacPage: View {
                 context.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
                 context.showPane(pane)
             }
+        case .help:
+            HelpView(navigation: model.help, search: $model.search)
         default:
             HostsView(model: context.connect, running: context.running, session: context.session,
                       actions: HostsActions(connect: { context.connectTo($0, window) },

@@ -245,6 +245,8 @@ private struct WindowContent: View {
                         app.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
                         model.show(pane)
                     }
+                case .help:
+                    HelpView(navigation: model.help, search: $model.search)
                 default:
                     HostsView(model: app.connect, running: app.running, session: app.session,
                               actions: HostsActions(connect: connect, openRunning: openRunning, reconnect: reconnect),

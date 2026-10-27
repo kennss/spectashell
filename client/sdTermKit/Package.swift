@@ -5,17 +5,18 @@
 //               links SDCore (the Go core, SDCore.xcframework) and speaks its messages; Layout, the windows' tabs and
 //               panes and how they are saved; Identity, this device's SSH key; Hosts, the hosts the app keeps;
 //               Snippets, the user's saved commands; Triggers, the patterns looked for in what shells print; Sync,
-//               which syncs the hosts, snippets, triggers and trusted host keys through iCloud (DESIGN.md §6.7); and
+//               which syncs the hosts, snippets, triggers and trusted host keys through iCloud (DESIGN.md §6.7);
 //               Cloud, which lists a cloud's machines (DigitalOcean, AWS) with credentials kept in the Keychain
-//               (DESIGN.md §6.8).
+//               (DESIGN.md §6.8); and HelpBook, the user help of Docs/help as the Help page reads it (§6.10).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  The app layer depends on the engine (TerminalKit), never the reverse. SDCore.xcframework is built by
 //  scripts/build-core.sh into Frameworks/ (not committed); the app's build runs it first. swift-protobuf is pinned
-//  exactly, to the protoc-gen-swift the generated code was made with (scripts/protoc-gen-swift.sh).
+//  exactly, to the protoc-gen-swift the generated code was made with (scripts/protoc-gen-swift.sh). swift-markdown is
+//  pre-1.0, so it is held to its minor version, as SiliconDesk holds it.
 //
 
 import PackageDescription
@@ -32,10 +33,12 @@ let package = Package(
         .library(name: "Triggers", targets: ["Triggers"]),
         .library(name: "Sync", targets: ["Sync"]),
         .library(name: "Cloud", targets: ["Cloud"]),
+        .library(name: "HelpBook", targets: ["HelpBook"]),
     ],
     dependencies: [
         .package(path: "../TerminalKit"),
         .package(url: "https://github.com/apple/swift-protobuf.git", exact: "1.39.0"),
+        .package(url: "https://github.com/swiftlang/swift-markdown.git", .upToNextMinor(from: "0.9.0")),
     ],
     targets: [
         .binaryTarget(name: "SDCore", path: "Frameworks/SDCore.xcframework"),
@@ -67,6 +70,8 @@ let package = Package(
         .testTarget(name: "SyncTests", dependencies: ["Sync", "Hosts", "Snippets", "Triggers"]),
         .target(name: "Cloud", dependencies: ["Hosts"]),
         .testTarget(name: "CloudTests", dependencies: ["Cloud", "Hosts"]),
+        .target(name: "HelpBook", dependencies: [.product(name: "Markdown", package: "swift-markdown")]),
+        .testTarget(name: "HelpBookTests", dependencies: ["HelpBook"]),
         .testTarget(
             name: "SDCoreBridgeTests",
             dependencies: ["SDCoreBridge", .product(name: "TerminalKit", package: "TerminalKit")]

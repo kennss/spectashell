@@ -1,7 +1,7 @@
 //
 //  @file        AppSidebar.swift
 //  @description The window's sidebar (design README §1, ROUND3.md §1.3): Connections and Library rows with their
-//               counts, and at its foot this device with its iCloud state, which opens Settings.
+//               counts, and at its foot Help (HelpView) over this device with its iCloud state, which opens Settings.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -27,7 +27,7 @@ import Sync
 
 /// What the sidebar opens.
 enum SidebarDestination: Hashable {
-    case hosts, running, files, forwarding, snippets, keys, knownHosts, history
+    case hosts, running, files, forwarding, snippets, keys, knownHosts, history, help
 
     /// The page showing it: Running is a section of Hosts.
     var page: SidebarDestination { self == .running ? .hosts : self }
@@ -42,6 +42,7 @@ enum SidebarDestination: Hashable {
         case .keys: "Keys"
         case .knownHosts: "Known Hosts"
         case .history: "History"
+        case .help: "Help"
         }
     }
 
@@ -55,6 +56,7 @@ enum SidebarDestination: Hashable {
         case .keys: "key"
         case .knownHosts: "checkmark.shield"
         case .history: "clock.arrow.circlepath"
+        case .help: "questionmark.circle"
         }
     }
 }
@@ -145,6 +147,9 @@ struct AppSidebar: View {
                 .padding(.horizontal, 10)
             }
             Spacer(minLength: 0)
+            // Help, at the foot over this device (Kennt, 2026-10-27).
+            row(.help, symbol: SidebarDestination.help.symbol, title: SidebarDestination.help.title, count: 0)
+                .padding(.horizontal, 10)
             deviceRow
         }
         .padding(.bottom, 12)

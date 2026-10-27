@@ -2,7 +2,7 @@
 //  @file        PhoneWindow.swift
 //  @description The iPhone's window (Docs/DESIGN.md §6.1, §6.4; design README §6, ROUND3.md §9, §11): a tab bar of
 //               Hosts, Snippets and Settings — Settings with its Connections (Keys, Known Hosts, Port Forwarding,
-//               History) — and over it the terminal, one pane at a time (PhoneTerminal), and the tab switcher
+//               History) and Help — and over it the terminal, one pane at a time (PhoneTerminal), and the tab switcher
 //               (PhoneSwitcher).
 //  @author      Kennt Kim
 //  @company     Calida Lab
@@ -50,6 +50,7 @@ struct PhoneWindow<Menu: View>: View {
     @State private var snippetSearch = ""
     @State private var knownSearch = ""
     @State private var historySearch = ""
+    @State private var helpSearch = ""
     @State private var filesSearch = ""
 
     var body: some View {
@@ -120,6 +121,8 @@ struct PhoneWindow<Menu: View>: View {
             connectionRow(.knownHosts, detail: app.connect.trustedKeys.isEmpty ? "" : String(app.connect.trustedKeys.count))
             connectionRow(.forwarding, detail: app.forwards.runningCount == 0 ? "" : "\(app.forwards.runningCount) running")
             connectionRow(.history, detail: "")
+            // Help, which the iPad's sidebar has at its foot (2026-10-27).
+            connectionRow(.help, detail: "")
         }
     }
 
@@ -152,6 +155,8 @@ struct PhoneWindow<Menu: View>: View {
                 app.session.send(Snippet(text: command, pressReturn: true), to: pane, run: true)
                 model.show(pane)
             }
+        case .help:
+            HelpView(navigation: model.help, search: $helpSearch)
         case .hosts, .running, .files, .snippets:
             // Tabs of their own, never pushed here.
             EmptyView()
@@ -170,7 +175,7 @@ enum PhoneTab: Hashable {
         case .hosts, .running: self = .hosts
         case .files: self = .files
         case .snippets: self = .snippets
-        case .forwarding, .keys, .knownHosts, .history: self = .settings
+        case .forwarding, .keys, .knownHosts, .history, .help: self = .settings
         }
     }
 

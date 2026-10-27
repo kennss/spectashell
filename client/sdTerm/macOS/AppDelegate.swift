@@ -252,6 +252,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
+    /// SpectaShell Help (⌘?): the Help page, in the window in front (DESIGN.md §6.10).
+    @objc func showHelp(_ sender: Any?) {
+        windows.show(.help, besides: NSApp.keyWindow)
+    }
+
     /// New Connection (⇧⌘K): Hosts, in the window in front.
     @objc func newConnection(_ sender: Any?) {
         windows.show(.hosts, besides: NSApp.keyWindow)

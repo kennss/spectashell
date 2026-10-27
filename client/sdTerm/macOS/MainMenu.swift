@@ -1,7 +1,7 @@
 //
 //  @file        MainMenu.swift
-//  @description The Mac's menu bar (Docs/DESIGN.md §6.2): sdTerm, Shell, Edit, Snippets (SnippetsMenu), View and
-//               Window. The terminal's own
+//  @description The Mac's menu bar (Docs/DESIGN.md §6.2): sdTerm, Shell, Edit, Snippets (SnippetsMenu), View, Window
+//               and Help. The terminal's own
 //               commands — Find, prompts, a command's output, Paste from History — come from TerminalKit's
 //               TerminalAction and go through the responder chain to the terminal view in use.
 //  @author      Kennt Kim
@@ -32,6 +32,10 @@ enum MainMenu {
         let window = windowMenu()
         bar.addItem(submenu(window))
         NSApp.windowsMenu = window
+        // The system adds its search of the menus to the menu it is told is Help.
+        let help = helpMenu()
+        bar.addItem(submenu(help))
+        NSApp.helpMenu = help
         return bar
     }
 
@@ -134,6 +138,12 @@ enum MainMenu {
         menu.addItem(item("Select Next Tab", #selector(MacWindowController.showNextTab(_:)), "]", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))))
+        return menu
+    }
+
+    private static func helpMenu() -> NSMenu {
+        let menu = NSMenu(title: "Help")
+        menu.addItem(item("\(AppName.shown) Help", #selector(AppDelegate.showHelp(_:)), "?"))
         return menu
     }
 

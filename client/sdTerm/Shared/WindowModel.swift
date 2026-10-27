@@ -91,8 +91,10 @@ final class WindowModel {
     var page = SidebarDestination.hosts {
         didSet { if page != oldValue { search = "" } }
     }
-    /// The page's search: the Hosts, Snippets, SFTP, Known Hosts and History pages' field.
+    /// The page's search: the Hosts, Snippets, SFTP, Known Hosts, History and Help pages' field.
     var search = ""
+    /// Where the Help page is (DESIGN.md §6.10): kept with the window, so it is where it was left.
+    let help = HelpNavigation()
     /// The terminal's right-hand panel is open (the iPad in landscape, the Mac), and its segment.
     var panelOpen = false
     var panelSegment = SidePanelSegment.snippets
