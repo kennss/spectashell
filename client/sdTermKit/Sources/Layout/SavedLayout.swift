@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/layout.go (savedPane, savedTab, savedWindow, restore,
 //  loadLayouts, storeLayouts). A pane is named by its shell's keeper id, which a local shell keeps across launches, so
@@ -20,6 +20,9 @@
 //  A pane on a host is saved with its host and its keeper there, and the host's boot (Docs/DESIGN.md §5.3): the next
 //  launch attaches to it again, and a keeper that is gone is said so in its pane. A host's shells do not end with the
 //  Mac, so a window holding one is never one a restart of the Mac took. A pane on a host without a keeper is not saved.
+//
+//  A pane on a host is saved with the saved host its shell was opened from (`origin`, the keeper's own; 2026-10-27),
+//  so the next launch names it as every device does before it is reached again, whichever address it reaches it by.
 //
 //  A pane that watched its shell, held by another client (Docs/DESIGN.md §6.9), is saved as watching (`watching`): the
 //  next launch joins the shell again to watch, rather than taking it from whoever holds it.
@@ -90,6 +93,9 @@ public struct SavedPane: Codable, Hashable, Sendable {
     /// The login's home folder on the host, for writing its folders from ~ before it is reached again; empty when not
     /// known.
     public var hostHome: String
+    /// The saved host the shell was opened from, by its id, as its keeper keeps it (TerminalOpen.origin); empty when
+    /// not known.
+    public var origin: String
     /// The pane's folder, and the command that resumes what ran in it (after a restart).
     public var directory: String
     public var resume: String
@@ -102,12 +108,13 @@ public struct SavedPane: Codable, Hashable, Sendable {
     public var watching: Bool
 
     public init(keeper: String = "", host: SavedDestination? = nil, hostBoot: String = "", hostHome: String = "",
-                directory: String = "", resume: String = "", axis: SplitAxis? = nil, children: [SavedPane] = [],
+                origin: String = "", directory: String = "", resume: String = "", axis: SplitAxis? = nil, children: [SavedPane] = [],
                 fractions: [Double] = [], page: SavedPage? = nil, watching: Bool = false) {
         self.keeper = keeper
         self.host = host
         self.hostBoot = hostBoot
         self.hostHome = hostHome
+        self.origin = origin
         self.directory = directory
         self.resume = resume
         self.axis = axis
@@ -121,7 +128,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
     public var name: String { page?.id ?? keeper }
 
     private enum CodingKeys: String, CodingKey {
-        case keeper, host, hostBoot, hostHome, directory, resume, axis, children, fractions, page, watching
+        case keeper, host, hostBoot, hostHome, origin, directory, resume, axis, children, fractions, page, watching
     }
 
     public init(from decoder: Decoder) throws {
@@ -130,6 +137,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
         host = try c.decodeIfPresent(SavedDestination.self, forKey: .host)
         hostBoot = try c.decodeIfPresent(String.self, forKey: .hostBoot) ?? ""
         hostHome = try c.decodeIfPresent(String.self, forKey: .hostHome) ?? ""
+        origin = try c.decodeIfPresent(String.self, forKey: .origin) ?? ""
         directory = try c.decodeIfPresent(String.self, forKey: .directory) ?? ""
         resume = try c.decodeIfPresent(String.self, forKey: .resume) ?? ""
         axis = try c.decodeIfPresent(SplitAxis.self, forKey: .axis)
@@ -145,6 +153,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
         try c.encodeIfPresent(host, forKey: .host)
         if !hostBoot.isEmpty { try c.encode(hostBoot, forKey: .hostBoot) }
         if !hostHome.isEmpty { try c.encode(hostHome, forKey: .hostHome) }
+        if !origin.isEmpty { try c.encode(origin, forKey: .origin) }
         if !directory.isEmpty { try c.encode(directory, forKey: .directory) }
         if !resume.isEmpty { try c.encode(resume, forKey: .resume) }
         try c.encodeIfPresent(axis, forKey: .axis)

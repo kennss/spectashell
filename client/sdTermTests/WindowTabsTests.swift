@@ -129,6 +129,26 @@ struct WindowTabsTests {
         #expect(!model.shows(shell), "another tab is in front")
     }
 
+    /// A shell is named after the saved host it was opened from, whichever address reaches it: one machine saved twice,
+    /// by its LAN address and its Tailscale one, named the Mac's "GPU Box TEST team" shell "GPU Box LAN" on a teammate's
+    /// iPad, which watched it by its LAN address (2026-10-27).
+    @Test func aShellIsNamedAfterTheHostItWasOpenedFrom() {
+        let services = Services()
+        let lan = SavedHost(label: "GPU Box LAN", address: "192.168.1.120", user: "kennt")
+        let tailnet = SavedHost(label: "GPU Box TEST team", address: "100.64.0.20", user: "kennt")
+        services.connect.save(lan)
+        services.connect.save(tailnet)
+        let model = WindowModel(id: "test", services: services)
+        let watched = TerminalHandle(id: 1, destination: SCDestination.with {
+            $0.host = "192.168.1.120"; $0.user = "kennt"; $0.keeper = true
+        })
+        #expect(model.hostName(of: watched) == "GPU Box LAN", "opened from no host it knows: its address's")
+        watched.origin = tailnet.id.uuidString
+        #expect(model.hostName(of: watched) == "GPU Box TEST team")
+        watched.origin = UUID().uuidString
+        #expect(model.hostName(of: watched) == "GPU Box LAN", "a host of another user's own book")
+    }
+
     @Test func aWindowWithNoTabStaysOnThePage() {
         let services = Services()
         let model = WindowModel(id: "test", services: services)

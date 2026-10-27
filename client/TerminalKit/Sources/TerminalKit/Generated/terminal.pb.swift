@@ -10,7 +10,7 @@
 
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-26
+// Created: 2026-10-14 · Last updated: 2026-10-27
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/DESIGN.md §3.1, §3.2). They are the
@@ -645,6 +645,11 @@ public nonisolated struct TKTerminalOpen: Sendable {
   /// joining cannot be joined, and the open fails without taking it over.
   public var join: Bool = false
 
+  /// With persist: the app's own name for where it opened the terminal from (sdTerm: the saved host
+  /// it reached the keeper through), kept with it as given (Docs/KEEPER.md §3, `origin`) and handed
+  /// back in KeptTerminal.origin. Ignored when adopting: whoever attaches later never changes it.
+  public var origin: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -709,63 +714,119 @@ public nonisolated struct TKTerminalTriggered: Sendable {
 
 /// A persistent terminal of this app that outlived the previous session (session -> app, in
 /// AppWelcome), waiting to be adopted with TerminalOpen.adopt.
-public nonisolated struct TKKeptTerminal: Sendable {
+public nonisolated struct TKKeptTerminal: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var keeperID: String = String()
+  public var keeperID: String {
+    get {_storage._keeperID}
+    set {_uniqueStorage()._keeperID = newValue}
+  }
 
-  public var title: String = String()
+  public var title: String {
+    get {_storage._title}
+    set {_uniqueStorage()._title = newValue}
+  }
 
-  public var workingDirectory: String = String()
+  public var workingDirectory: String {
+    get {_storage._workingDirectory}
+    set {_uniqueStorage()._workingDirectory = newValue}
+  }
 
   /// The program has ended meanwhile; adopting shows its last screen and its exit.
-  public var exited: Bool = false
+  public var exited: Bool {
+    get {_storage._exited}
+    set {_uniqueStorage()._exited = newValue}
+  }
 
   /// TerminalOpen.restoration_id of the terminal (empty when it had none).
-  public var restorationID: String = String()
+  public var restorationID: String {
+    get {_storage._restorationID}
+    set {_uniqueStorage()._restorationID = newValue}
+  }
 
   /// The program in front of the terminal when it was listed, as its command line ("btop"); the
   /// shell's name at its prompt. Empty when it ended, could not be read, or the lister does not
   /// read it (an older keeper program on a host).
-  public var program: String = String()
+  public var program: String {
+    get {_storage._program}
+    set {_uniqueStorage()._program = newValue}
+  }
 
   /// When its program started (Unix seconds).
-  public var started: Int64 = 0
+  public var started: Int64 {
+    get {_storage._started}
+    set {_uniqueStorage()._started = newValue}
+  }
 
   /// The device that attached last (its name, Meta.client), and whether a client is attached now;
   /// empty and false from a keeper before 2026-10-23.
-  public var heldBy: String = String()
+  public var heldBy: String {
+    get {_storage._heldBy}
+    set {_uniqueStorage()._heldBy = newValue}
+  }
 
-  public var attached: Bool = false
+  public var attached: Bool {
+    get {_storage._attached}
+    set {_uniqueStorage()._attached = newValue}
+  }
 
   /// How the program ended, once exited: its code (-1 for a signal) and the signal's name.
-  public var exitCode: Int32 = 0
+  public var exitCode: Int32 {
+    get {_storage._exitCode}
+    set {_uniqueStorage()._exitCode = newValue}
+  }
 
-  public var exitSignal: String = String()
+  public var exitSignal: String {
+    get {_storage._exitSignal}
+    set {_uniqueStorage()._exitSignal = newValue}
+  }
 
   /// The last lines of its screen, as its keeper draws them (KEEPER.md §4, `preview`); empty from a
   /// keeper before 2026-10-25.
-  public var preview: [String] = []
+  public var preview: [String] {
+    get {_storage._preview}
+    set {_uniqueStorage()._preview = newValue}
+  }
 
   /// Which device holds it (held_by names it), told apart from others of the same name; empty from
   /// a client before 2026-10-25.
-  public var heldByID: String = String()
+  public var heldByID: String {
+    get {_storage._heldByID}
+    set {_uniqueStorage()._heldByID = newValue}
+  }
 
   /// Its program draws its whole screen (the alternate screen), so preview is a piece of that
   /// interface, and the title the program set (KEEPER.md §4, `full_screen`, `screen_title`); false
   /// and empty from a keeper before 2026-10-25.
-  public var fullScreen: Bool = false
+  public var fullScreen: Bool {
+    get {_storage._fullScreen}
+    set {_uniqueStorage()._fullScreen = newValue}
+  }
 
-  public var screenTitle: String = String()
+  public var screenTitle: String {
+    get {_storage._screenTitle}
+    set {_uniqueStorage()._screenTitle = newValue}
+  }
 
   /// The clients watching it (KEEPER.md §2.1); empty from a keeper before 2026-10-26.
-  public var watchers: [TKTerminalPeer] = []
+  public var watchers: [TKTerminalPeer] {
+    get {_storage._watchers}
+    set {_uniqueStorage()._watchers = newValue}
+  }
+
+  /// TerminalOpen.origin of the terminal; empty when it had none, or from a keeper before 2026-10-27.
+  public var origin: String {
+    get {_storage._origin}
+    set {_uniqueStorage()._origin = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// A client of a kept terminal, as it named itself to the keeper (KEEPER.md §2.1).
@@ -1801,7 +1862,7 @@ nonisolated extension TKTerminalMouseButton: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension TKTerminalOpen: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TerminalOpen"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{1}argv\0\u{3}working_directory\0\u{1}environment\0\u{1}columns\0\u{1}rows\0\u{1}persist\0\u{1}adopt\0\u{3}restoration_id\0\u{3}shell_integration\0\u{1}triggers\0\u{1}join\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{1}argv\0\u{3}working_directory\0\u{1}environment\0\u{1}columns\0\u{1}rows\0\u{1}persist\0\u{1}adopt\0\u{3}restoration_id\0\u{3}shell_integration\0\u{1}triggers\0\u{1}join\0\u{1}origin\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1821,6 +1882,7 @@ nonisolated extension TKTerminalOpen: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 10: try { try decoder.decodeSingularBoolField(value: &self.shellIntegration) }()
       case 11: try { try decoder.decodeRepeatedMessageField(value: &self.triggers) }()
       case 12: try { try decoder.decodeSingularBoolField(value: &self.join) }()
+      case 13: try { try decoder.decodeSingularStringField(value: &self.origin) }()
       default: break
       }
     }
@@ -1863,6 +1925,9 @@ nonisolated extension TKTerminalOpen: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if self.join != false {
       try visitor.visitSingularBoolField(value: self.join, fieldNumber: 12)
     }
+    if !self.origin.isEmpty {
+      try visitor.visitSingularStringField(value: self.origin, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1879,6 +1944,7 @@ nonisolated extension TKTerminalOpen: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.shellIntegration != rhs.shellIntegration {return false}
     if lhs.triggers != rhs.triggers {return false}
     if lhs.join != rhs.join {return false}
+    if lhs.origin != rhs.origin {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2001,104 +2067,177 @@ nonisolated extension TKTerminalTriggered: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".KeptTerminal"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0\u{1}preview\0\u{3}held_by_id\0\u{3}full_screen\0\u{3}screen_title\0\u{1}watchers\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0\u{1}preview\0\u{3}held_by_id\0\u{3}full_screen\0\u{3}screen_title\0\u{1}watchers\0\u{1}origin\0")
+
+  fileprivate class _StorageClass {
+    var _keeperID: String = String()
+    var _title: String = String()
+    var _workingDirectory: String = String()
+    var _exited: Bool = false
+    var _restorationID: String = String()
+    var _program: String = String()
+    var _started: Int64 = 0
+    var _heldBy: String = String()
+    var _attached: Bool = false
+    var _exitCode: Int32 = 0
+    var _exitSignal: String = String()
+    var _preview: [String] = []
+    var _heldByID: String = String()
+    var _fullScreen: Bool = false
+    var _screenTitle: String = String()
+    var _watchers: [TKTerminalPeer] = []
+    var _origin: String = String()
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _keeperID = source._keeperID
+      _title = source._title
+      _workingDirectory = source._workingDirectory
+      _exited = source._exited
+      _restorationID = source._restorationID
+      _program = source._program
+      _started = source._started
+      _heldBy = source._heldBy
+      _attached = source._attached
+      _exitCode = source._exitCode
+      _exitSignal = source._exitSignal
+      _preview = source._preview
+      _heldByID = source._heldByID
+      _fullScreen = source._fullScreen
+      _screenTitle = source._screenTitle
+      _watchers = source._watchers
+      _origin = source._origin
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.keeperID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.title) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.workingDirectory) }()
-      case 4: try { try decoder.decodeSingularBoolField(value: &self.exited) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.restorationID) }()
-      case 6: try { try decoder.decodeSingularStringField(value: &self.program) }()
-      case 7: try { try decoder.decodeSingularInt64Field(value: &self.started) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self.heldBy) }()
-      case 9: try { try decoder.decodeSingularBoolField(value: &self.attached) }()
-      case 10: try { try decoder.decodeSingularInt32Field(value: &self.exitCode) }()
-      case 11: try { try decoder.decodeSingularStringField(value: &self.exitSignal) }()
-      case 12: try { try decoder.decodeRepeatedStringField(value: &self.preview) }()
-      case 13: try { try decoder.decodeSingularStringField(value: &self.heldByID) }()
-      case 14: try { try decoder.decodeSingularBoolField(value: &self.fullScreen) }()
-      case 15: try { try decoder.decodeSingularStringField(value: &self.screenTitle) }()
-      case 16: try { try decoder.decodeRepeatedMessageField(value: &self.watchers) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._keeperID) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._title) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._workingDirectory) }()
+        case 4: try { try decoder.decodeSingularBoolField(value: &_storage._exited) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._restorationID) }()
+        case 6: try { try decoder.decodeSingularStringField(value: &_storage._program) }()
+        case 7: try { try decoder.decodeSingularInt64Field(value: &_storage._started) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._heldBy) }()
+        case 9: try { try decoder.decodeSingularBoolField(value: &_storage._attached) }()
+        case 10: try { try decoder.decodeSingularInt32Field(value: &_storage._exitCode) }()
+        case 11: try { try decoder.decodeSingularStringField(value: &_storage._exitSignal) }()
+        case 12: try { try decoder.decodeRepeatedStringField(value: &_storage._preview) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._heldByID) }()
+        case 14: try { try decoder.decodeSingularBoolField(value: &_storage._fullScreen) }()
+        case 15: try { try decoder.decodeSingularStringField(value: &_storage._screenTitle) }()
+        case 16: try { try decoder.decodeRepeatedMessageField(value: &_storage._watchers) }()
+        case 17: try { try decoder.decodeSingularStringField(value: &_storage._origin) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    if !self.keeperID.isEmpty {
-      try visitor.visitSingularStringField(value: self.keeperID, fieldNumber: 1)
-    }
-    if !self.title.isEmpty {
-      try visitor.visitSingularStringField(value: self.title, fieldNumber: 2)
-    }
-    if !self.workingDirectory.isEmpty {
-      try visitor.visitSingularStringField(value: self.workingDirectory, fieldNumber: 3)
-    }
-    if self.exited != false {
-      try visitor.visitSingularBoolField(value: self.exited, fieldNumber: 4)
-    }
-    if !self.restorationID.isEmpty {
-      try visitor.visitSingularStringField(value: self.restorationID, fieldNumber: 5)
-    }
-    if !self.program.isEmpty {
-      try visitor.visitSingularStringField(value: self.program, fieldNumber: 6)
-    }
-    if self.started != 0 {
-      try visitor.visitSingularInt64Field(value: self.started, fieldNumber: 7)
-    }
-    if !self.heldBy.isEmpty {
-      try visitor.visitSingularStringField(value: self.heldBy, fieldNumber: 8)
-    }
-    if self.attached != false {
-      try visitor.visitSingularBoolField(value: self.attached, fieldNumber: 9)
-    }
-    if self.exitCode != 0 {
-      try visitor.visitSingularInt32Field(value: self.exitCode, fieldNumber: 10)
-    }
-    if !self.exitSignal.isEmpty {
-      try visitor.visitSingularStringField(value: self.exitSignal, fieldNumber: 11)
-    }
-    if !self.preview.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.preview, fieldNumber: 12)
-    }
-    if !self.heldByID.isEmpty {
-      try visitor.visitSingularStringField(value: self.heldByID, fieldNumber: 13)
-    }
-    if self.fullScreen != false {
-      try visitor.visitSingularBoolField(value: self.fullScreen, fieldNumber: 14)
-    }
-    if !self.screenTitle.isEmpty {
-      try visitor.visitSingularStringField(value: self.screenTitle, fieldNumber: 15)
-    }
-    if !self.watchers.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.watchers, fieldNumber: 16)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      if !_storage._keeperID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._keeperID, fieldNumber: 1)
+      }
+      if !_storage._title.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._title, fieldNumber: 2)
+      }
+      if !_storage._workingDirectory.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._workingDirectory, fieldNumber: 3)
+      }
+      if _storage._exited != false {
+        try visitor.visitSingularBoolField(value: _storage._exited, fieldNumber: 4)
+      }
+      if !_storage._restorationID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._restorationID, fieldNumber: 5)
+      }
+      if !_storage._program.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._program, fieldNumber: 6)
+      }
+      if _storage._started != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._started, fieldNumber: 7)
+      }
+      if !_storage._heldBy.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._heldBy, fieldNumber: 8)
+      }
+      if _storage._attached != false {
+        try visitor.visitSingularBoolField(value: _storage._attached, fieldNumber: 9)
+      }
+      if _storage._exitCode != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._exitCode, fieldNumber: 10)
+      }
+      if !_storage._exitSignal.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._exitSignal, fieldNumber: 11)
+      }
+      if !_storage._preview.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._preview, fieldNumber: 12)
+      }
+      if !_storage._heldByID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._heldByID, fieldNumber: 13)
+      }
+      if _storage._fullScreen != false {
+        try visitor.visitSingularBoolField(value: _storage._fullScreen, fieldNumber: 14)
+      }
+      if !_storage._screenTitle.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._screenTitle, fieldNumber: 15)
+      }
+      if !_storage._watchers.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._watchers, fieldNumber: 16)
+      }
+      if !_storage._origin.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._origin, fieldNumber: 17)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: TKKeptTerminal, rhs: TKKeptTerminal) -> Bool {
-    if lhs.keeperID != rhs.keeperID {return false}
-    if lhs.title != rhs.title {return false}
-    if lhs.workingDirectory != rhs.workingDirectory {return false}
-    if lhs.exited != rhs.exited {return false}
-    if lhs.restorationID != rhs.restorationID {return false}
-    if lhs.program != rhs.program {return false}
-    if lhs.started != rhs.started {return false}
-    if lhs.heldBy != rhs.heldBy {return false}
-    if lhs.attached != rhs.attached {return false}
-    if lhs.exitCode != rhs.exitCode {return false}
-    if lhs.exitSignal != rhs.exitSignal {return false}
-    if lhs.preview != rhs.preview {return false}
-    if lhs.heldByID != rhs.heldByID {return false}
-    if lhs.fullScreen != rhs.fullScreen {return false}
-    if lhs.screenTitle != rhs.screenTitle {return false}
-    if lhs.watchers != rhs.watchers {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._keeperID != rhs_storage._keeperID {return false}
+        if _storage._title != rhs_storage._title {return false}
+        if _storage._workingDirectory != rhs_storage._workingDirectory {return false}
+        if _storage._exited != rhs_storage._exited {return false}
+        if _storage._restorationID != rhs_storage._restorationID {return false}
+        if _storage._program != rhs_storage._program {return false}
+        if _storage._started != rhs_storage._started {return false}
+        if _storage._heldBy != rhs_storage._heldBy {return false}
+        if _storage._attached != rhs_storage._attached {return false}
+        if _storage._exitCode != rhs_storage._exitCode {return false}
+        if _storage._exitSignal != rhs_storage._exitSignal {return false}
+        if _storage._preview != rhs_storage._preview {return false}
+        if _storage._heldByID != rhs_storage._heldByID {return false}
+        if _storage._fullScreen != rhs_storage._fullScreen {return false}
+        if _storage._screenTitle != rhs_storage._screenTitle {return false}
+        if _storage._watchers != rhs_storage._watchers {return false}
+        if _storage._origin != rhs_storage._origin {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

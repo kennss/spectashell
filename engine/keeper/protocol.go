@@ -1,6 +1,6 @@
 // protocol.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-26
+// Created: 2026-10-14 · Last updated: 2026-10-27
 //
 // Purpose: the keeper protocol (Docs/KEEPER.md) — how a client talks to the keeper process that
 // holds a terminal program. It is version 1 forever: any later build must be able to talk to a
@@ -21,8 +21,8 @@
 //   of kept output, the terminal's size it was written at; the last one is the size now. A client
 //   from before Size skips it and draws the whole replay at one size, as it always did.
 // - Session -> keeper: Input (bytes), Resize (2 + 2 bytes, columns and rows), Meta (JSON, what the
-//   keeper remembers for the next session: owner, persist, title, directory, restoration id, and
-//   for a web app's server its port and token), Hangup, and Stop (added 2026-10-19 for web apps'
+//   keeper remembers for the next session: owner, persist, title, directory, restoration id, the
+//   origin its starting client gave it, and for a web app's server its port and token), Hangup, and Stop (added 2026-10-19 for web apps'
 //   servers: SIGTERM, SIGKILL after stopGrace, then the keeper ends). Hangup carries the client
 //   that hangs up (Who, JSON, sdTerm, 2026-10-26); a keeper from before reads none, and one hung
 //   up by an earlier client gets an empty payload and names no one.
@@ -116,6 +116,11 @@ type Meta struct {
 	// two iPads both say "iPad", since iPadOS gives an app no other name for its device, and each
 	// took a shell the other held for its own.
 	ClientID string `json:"client_id,omitempty"`
+	// Origin is the starting client's own name for where it started the program from (sdTerm:
+	// the saved host it reached the keeper through; added 2026-10-27), kept as it was given:
+	// whoever attaches later, by whatever address, never changes it, so every client names the
+	// terminal alike — two saved hosts of one machine each listed its keepers under its own name.
+	Origin string `json:"origin,omitempty"`
 }
 
 // Server is what a keeper remembers of the web app's server it holds.

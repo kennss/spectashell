@@ -1,6 +1,6 @@
 // hosts.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: terminals on hosts (Docs/DESIGN.md §5.2): OpenHost connects over SSH (core/internal/sshc)
 // and runs the host's shell as the terminal's link; what the connection needs from the user — a
@@ -314,7 +314,8 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		req := hostkeeper.StartRequest{Dir: open.GetWorkingDirectory(), TermProgram: rm.start.GetAppName(),
 			ShellIntegration: open.GetShellIntegration(),
 			Columns:          int(open.GetColumns()), Rows: int(open.GetRows()), Env: remoteEnv(rm.start),
-			Meta: keeper.Meta{Owner: rm.start.GetAppName(), Persist: true, RestorationID: open.GetRestorationId()}}
+			Meta: keeper.Meta{Owner: rm.start.GetAppName(), Persist: true, RestorationID: open.GetRestorationId(),
+				Origin: open.GetOrigin()}}
 		delete(req.Env, "TERM_PROGRAM") // the keeper sets it from TermProgram
 		delete(req.Env, "COLORTERM")
 		if dir := open.GetWorkingDirectory(); dir != "" {

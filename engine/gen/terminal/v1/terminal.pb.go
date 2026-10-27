@@ -1,6 +1,6 @@
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-26
+// Created: 2026-10-14 · Last updated: 2026-10-27
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/DESIGN.md §3.1, §3.2). They are the
@@ -645,7 +645,11 @@ type TerminalOpen struct {
 	// With adopt: join the kept terminal to watch, without taking it over from whoever holds it
 	// (Docs/KEEPER.md §2.1); TerminalTake takes the keyboard later. A keeper from a build before
 	// joining cannot be joined, and the open fails without taking it over.
-	Join          bool `protobuf:"varint,12,opt,name=join,proto3" json:"join,omitempty"`
+	Join bool `protobuf:"varint,12,opt,name=join,proto3" json:"join,omitempty"`
+	// With persist: the app's own name for where it opened the terminal from (sdTerm: the saved host
+	// it reached the keeper through), kept with it as given (Docs/KEEPER.md §3, `origin`) and handed
+	// back in KeptTerminal.origin. Ignored when adopting: whoever attaches later never changes it.
+	Origin        string `protobuf:"bytes,13,opt,name=origin,proto3" json:"origin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -762,6 +766,13 @@ func (x *TerminalOpen) GetJoin() bool {
 		return x.Join
 	}
 	return false
+}
+
+func (x *TerminalOpen) GetOrigin() string {
+	if x != nil {
+		return x.Origin
+	}
+	return ""
 }
 
 // A pattern the session looks for in each line a program finishes on the main screen
@@ -983,7 +994,9 @@ type KeptTerminal struct {
 	FullScreen  bool   `protobuf:"varint,14,opt,name=full_screen,json=fullScreen,proto3" json:"full_screen,omitempty"`
 	ScreenTitle string `protobuf:"bytes,15,opt,name=screen_title,json=screenTitle,proto3" json:"screen_title,omitempty"`
 	// The clients watching it (KEEPER.md §2.1); empty from a keeper before 2026-10-26.
-	Watchers      []*TerminalPeer `protobuf:"bytes,16,rep,name=watchers,proto3" json:"watchers,omitempty"`
+	Watchers []*TerminalPeer `protobuf:"bytes,16,rep,name=watchers,proto3" json:"watchers,omitempty"`
+	// TerminalOpen.origin of the terminal; empty when it had none, or from a keeper before 2026-10-27.
+	Origin        string `protobuf:"bytes,17,opt,name=origin,proto3" json:"origin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1128,6 +1141,13 @@ func (x *KeptTerminal) GetWatchers() []*TerminalPeer {
 		return x.Watchers
 	}
 	return nil
+}
+
+func (x *KeptTerminal) GetOrigin() string {
+	if x != nil {
+		return x.Origin
+	}
+	return ""
 }
 
 // A client of a kept terminal, as it named itself to the keeper (KEEPER.md §2.1).
@@ -3485,7 +3505,7 @@ var File_terminal_v1_terminal_proto protoreflect.FileDescriptor
 
 const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\n" +
-	"\x1aterminal/v1/terminal.proto\x12\vterminal.v1\"\xfe\x03\n" +
+	"\x1aterminal/v1/terminal.proto\x12\vterminal.v1\"\x96\x04\n" +
 	"\fTerminalOpen\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x12\n" +
@@ -3500,7 +3520,8 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\x11shell_integration\x18\n" +
 	" \x01(\bR\x10shellIntegration\x128\n" +
 	"\btriggers\x18\v \x03(\v2\x1c.terminal.v1.TerminalTriggerR\btriggers\x12\x12\n" +
-	"\x04join\x18\f \x01(\bR\x04join\x1a>\n" +
+	"\x04join\x18\f \x01(\bR\x04join\x12\x16\n" +
+	"\x06origin\x18\r \x01(\tR\x06origin\x1a>\n" +
 	"\x10EnvironmentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"q\n" +
@@ -3515,7 +3536,7 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\btriggers\x18\x02 \x03(\v2\x1c.terminal.v1.TerminalTriggerR\btriggers\"7\n" +
 	"\x11TerminalTriggered\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04line\x18\x02 \x01(\tR\x04line\"\x87\x04\n" +
+	"\x04line\x18\x02 \x01(\tR\x04line\"\x9f\x04\n" +
 	"\fKeptTerminal\x12\x1b\n" +
 	"\tkeeper_id\x18\x01 \x01(\tR\bkeeperId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12+\n" +
@@ -3536,7 +3557,8 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\vfull_screen\x18\x0e \x01(\bR\n" +
 	"fullScreen\x12!\n" +
 	"\fscreen_title\x18\x0f \x01(\tR\vscreenTitle\x125\n" +
-	"\bwatchers\x18\x10 \x03(\v2\x19.terminal.v1.TerminalPeerR\bwatchers\"C\n" +
+	"\bwatchers\x18\x10 \x03(\v2\x19.terminal.v1.TerminalPeerR\bwatchers\x12\x16\n" +
+	"\x06origin\x18\x11 \x01(\tR\x06origin\"C\n" +
 	"\fTerminalPeer\x12\x16\n" +
 	"\x06client\x18\x01 \x01(\tR\x06client\x12\x1b\n" +
 	"\tclient_id\x18\x02 \x01(\tR\bclientId\"/\n" +

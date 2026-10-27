@@ -133,7 +133,8 @@ final class AppModel: WindowServices {
                                  hostID: handle?.destination.flatMap { connect.savedHost($0)?.id })
         }
         session.onCommandFinished = { [unowned self] command, handle in
-            let saved = handle.destination.flatMap { connect.savedHost($0) }
+            // Named as its pane is: after the host it was opened from (WindowModel.hostName).
+            let saved = connect.savedHost(handle.destination, origin: handle.origin)
             history.add(command, in: handle, host: saved?.title ?? handle.hostLabel, hostID: saved?.id)
         }
         AppDelegate.onPush = { [unowned self] userInfo in sync.receivedPush(userInfo) }

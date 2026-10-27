@@ -1,6 +1,6 @@
 // bus.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: SDCore's message layer (Docs/DESIGN.md §4.2): it reads the app's messages (AppToCore),
 // runs the terminals they ask for on the engine, and sends back their frames and events
@@ -501,7 +501,7 @@ func keptTerminal(d keeper.Description, program string) *pb.KeptTerminal {
 	k := &pb.KeptTerminal{KeeperId: d.KeeperID, Title: d.Meta.Title, WorkingDirectory: d.Meta.Directory,
 		Exited: d.Exited, RestorationId: d.Meta.RestorationID, Program: program, Started: d.Started,
 		HeldBy: d.Meta.Client, HeldById: d.Meta.ClientID, Attached: d.Attached, Preview: d.Preview,
-		FullScreen: d.FullScreen, ScreenTitle: d.ScreenTitle, Watchers: peersOf(d.Watchers)}
+		FullScreen: d.FullScreen, ScreenTitle: d.ScreenTitle, Watchers: peersOf(d.Watchers), Origin: d.Meta.Origin}
 	if d.Exit != nil {
 		k.ExitCode, k.ExitSignal = int32(d.Exit.Code), d.Exit.Signal
 	}
@@ -636,7 +636,8 @@ func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*kee
 		Socket: keeper.SocketPath(dir, id), KeeperID: id,
 		Path: prog.Path, Argv: prog.Argv, Dir: prog.Dir, Env: prog.Env,
 		Columns: int(o.GetColumns()), Rows: int(o.GetRows()),
-		Meta:  keeper.Meta{Owner: start.GetAppName(), Persist: o.GetPersist(), RestorationID: o.GetRestorationId()},
+		Meta: keeper.Meta{Owner: start.GetAppName(), Persist: o.GetPersist(), RestorationID: o.GetRestorationId(),
+			Origin: o.GetOrigin()},
 		Build: start.GetBuild(),
 	}, keeperStartup)
 }
@@ -778,7 +779,7 @@ func (c *Core) attach(id uint64, a attachment) {
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Opened{Opened: &cpb.Opened{TerminalId: id, KeeperId: keeperID,
 		HostBoot: a.hostBoot, HostSystem: a.host.system, HostHome: a.host.home,
 		HostPlatform: a.host.platform, HostOs: a.host.os, HostMachine: a.host.machine,
-		LoginUser: a.host.user}}})
+		LoginUser: a.host.user, KeeperOrigin: info.Meta.Origin}}})
 	p := termhost.NewPacer(t.host, id, func(f *pb.TerminalFrame) {
 		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Frame{Frame: f}})
 	})

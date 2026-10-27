@@ -6,11 +6,11 @@
 //               its place; a saved layout comes back without the shells that are gone, its splits and tabs folding
 //               away, a tab with the name the user gave it, and survives the file; a window of a scene the system
 //               closed for good is forgotten; a pane that watched its shell is saved so, and one saved before reads as
-//               holding it.
+//               holding it; a pane on a host keeps the saved host it was opened from.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  The splitting and closing cases follow SiliconDesk's host/internal/apps/terminal/layout_test.go.
 //
@@ -110,19 +110,21 @@ struct SavedLayoutTests {
 
     @Test func aPaneOnAHostIsSavedWithItsHostAndKeepsItsWindowFromARestart() throws {
         let remote = SavedPane(keeper: "0123456789abcdef", host: SavedDestination(host: "box", port: 2222, jump: "gate"),
-                               hostBoot: "boot-a", directory: "/home/me")
+                               hostBoot: "boot-a", origin: "5CF6D74D-F57A-456C-B898-5CAC083998F9", directory: "/home/me")
         let window = SavedWindow(tabs: [SavedTab(root: remote, focus: remote.keeper)], selected: 0, boot: "mac-1")
         // This Mac restarted, but the host's shell does not end with it.
         #expect(!window.takenByRestart(current: "mac-2", alive: []))
         let data = try JSONEncoder().encode(window)
         let back = try JSONDecoder().decode(SavedWindow.self, from: data)
         #expect(back == window && back.panes.first?.host?.jump == "gate" && back.panes.first?.hostBoot == "boot-a")
+        // With the saved host it was opened from, which names it before it is reached again (2026-10-27).
+        #expect(back.panes.first?.origin == "5CF6D74D-F57A-456C-B898-5CAC083998F9")
         // A tab saved before tabs had names reads with none.
         let unnamed = try JSONDecoder().decode(SavedTab.self, from: Data(#"{"root":{"keeper":"k"},"focus":"k"}"#.utf8))
         #expect(unnamed.name.isEmpty)
         // A pane saved before hosts existed reads as this Mac's.
         let old = try JSONDecoder().decode(SavedPane.self, from: Data(#"{"keeper":"k"}"#.utf8))
-        #expect(old.host == nil && old.hostBoot.isEmpty)
+        #expect(old.host == nil && old.hostBoot.isEmpty && old.origin.isEmpty)
     }
 
     /// A page beside a shell (DESIGN.md §6.1.1) is saved with its host, port and path, and comes back with its tab,

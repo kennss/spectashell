@@ -122,7 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                                  hostID: handle?.destination.flatMap { connectModel.savedHost($0)?.id })
         }
         session.onCommandFinished = { [unowned self] command, handle in
-            let saved = handle.destination.flatMap { connectModel.savedHost($0) }
+            // Named as its pane is: after the host it was opened from (WindowModel.hostName).
+            let saved = connectModel.savedHost(handle.destination, origin: handle.origin)
             let host = handle.destination == nil ? "this Mac" : saved?.title ?? handle.hostLabel
             history.add(command, in: handle, host: host, hostID: saved?.id)
         }

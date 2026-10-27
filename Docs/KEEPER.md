@@ -1,6 +1,6 @@
 # The keeper protocol
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-26
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-27
 >
 > Status: **version 1, forever.** It only grows: any later build must talk to a keeper an earlier
 > build started. Code: `engine/keeper/protocol.go` (the format), `keeper.go` (the keeper),
@@ -123,6 +123,7 @@ What a keeper remembers for the next client, and describes itself with:
 | `server` | SiliconDesk's: the port and token of a web app's server the keeper holds instead of a terminal |
 | `client` | *(sdTerm, 2026-10-23)* The device that attached last, by its name ("Kennt's MacBook Pro"), as that client tells it on attaching |
 | `client_id` | *(sdTerm, 2026-10-25)* That device's own id, which tells it apart from another of the same name (every iPad is "iPad" to an app) |
+| `origin` | *(sdTerm, 2026-10-27)* The starting client's own name for where it started the program from — sdTerm's saved host it reached the keeper through — kept as given: a client attaching later never changes it, so every client names the terminal alike whatever address it reaches the host by |
 
 ## 4. Descriptions
 
@@ -210,3 +211,4 @@ A reader removes ends older than 30 days, and files named `.end` that are not on
 | 2026-10-23 | sdTerm: TakenOver, descriptions, `build`, the folders' times refreshed, Info, Size; `client` in Meta, `attached` and `exit` in descriptions |
 | 2026-10-25 | sdTerm: `client_id` in Meta; `preview`, `full_screen` and `screen_title` in descriptions; a socket or description removed is made again |
 | 2026-10-26 | sdTerm: Hangup names its client; a keeper's end (`<id>.end`); joining — the second socket (`<id>.join`), Who, Take, Present, Size to watchers, `watchers` in descriptions |
+| 2026-10-27 | sdTerm: `origin` in Meta |

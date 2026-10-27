@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Shared by the Mac's windows (MacWindows) and the iPad's (WindowModel). Layout knows nothing of SDCore's
 //  messages (sdTermKit's targets stay apart); the app joins the two here.
@@ -52,7 +52,8 @@ extension SavedPane {
         }
         guard destination.keeper else { return nil }
         self.init(keeper: handle.keeperID, host: SavedDestination(destination), hostBoot: handle.hostBoot,
-                  hostHome: handle.hostHome, directory: directory, resume: resume, watching: handle.watching)
+                  hostHome: handle.hostHome, origin: handle.origin, directory: directory, resume: resume,
+                  watching: handle.watching)
     }
 }
 
@@ -81,7 +82,8 @@ extension TerminalSession {
     /// keeping what it needs to be opened anew if the host restarted.
     func reopen(_ pane: SavedPane) -> TerminalHandle? {
         guard let host = pane.host else { return nil }
-        let handle = openHost(SCDestination(host), adopt: pane.keeper, hostBoot: pane.hostBoot, join: pane.watching)
+        let handle = openHost(SCDestination(host), adopt: pane.keeper, hostBoot: pane.hostBoot, join: pane.watching,
+                              origin: pane.origin)
         handle.hostHome = pane.hostHome
         handle.savedDirectory = pane.directory
         handle.savedResume = pane.resume

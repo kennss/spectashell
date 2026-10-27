@@ -1,6 +1,6 @@
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md
@@ -7840,7 +7840,10 @@ type Opened struct {
 	// For a terminal on a host: the user it logged in as — the destination's, ~/.ssh/config's, or, for
 	// none, this device's own name for its user — for the app to write into a host saved without one
 	// (DESIGN.md §6): an empty user is each device's own, and an iPad's is not the Mac's.
-	LoginUser     string `protobuf:"bytes,9,opt,name=login_user,json=loginUser,proto3" json:"login_user,omitempty"`
+	LoginUser string `protobuf:"bytes,9,opt,name=login_user,json=loginUser,proto3" json:"login_user,omitempty"`
+	// For a terminal in a keeper: where the app that started it opened it from (TerminalOpen.origin,
+	// the saved host's id), whichever address this device reached it by; empty when it was given none.
+	KeeperOrigin  string `protobuf:"bytes,10,opt,name=keeper_origin,json=keeperOrigin,proto3" json:"keeper_origin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7934,6 +7937,13 @@ func (x *Opened) GetHostMachine() string {
 func (x *Opened) GetLoginUser() string {
 	if x != nil {
 		return x.LoginUser
+	}
+	return ""
+}
+
+func (x *Opened) GetKeeperOrigin() string {
+	if x != nil {
+		return x.KeeperOrigin
 	}
 	return ""
 }
@@ -8839,7 +8849,7 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x14\n" +
 	"\x05title\x18\x03 \x01(\tR\x05title\x12\x12\n" +
-	"\x04host\x18\x04 \x01(\tR\x04host\"\xa1\x02\n" +
+	"\x04host\x18\x04 \x01(\tR\x04host\"\xc6\x02\n" +
 	"\x06Opened\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x1b\n" +
@@ -8852,7 +8862,9 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\ahost_os\x18\a \x01(\tR\x06hostOs\x12!\n" +
 	"\fhost_machine\x18\b \x01(\tR\vhostMachine\x12\x1d\n" +
 	"\n" +
-	"login_user\x18\t \x01(\tR\tloginUser\"\x8a\x01\n" +
+	"login_user\x18\t \x01(\tR\tloginUser\x12#\n" +
+	"\rkeeper_origin\x18\n" +
+	" \x01(\tR\fkeeperOrigin\"\x8a\x01\n" +
 	"\x05Ready\x12-\n" +
 	"\x04kept\x18\x01 \x03(\v2\x19.terminal.v1.KeptTerminalR\x04kept\x12+\n" +
 	"\x11local_unavailable\x18\x02 \x01(\tR\x10localUnavailable\x12%\n" +

@@ -1,12 +1,13 @@
 // keepers_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: terminals in keepers on hosts (hosts.go, Docs/DESIGN.md §5.3), driven as the app drives
 // them against the test SSH server, whose commands run on this machine: the keeper is put on the
 // host and a shell started in it; the network drops and the terminal connects again by itself,
 // its screen back from the keeper; the host's kept shells are listed, and another terminal adopting
-// one takes it over from the first, as another device does; Close hangs the keeper up; and a keeper
+// one takes it over from the first, as another device does, the host it was opened from kept
+// whoever adopts it; Close hangs the keeper up; and a keeper
 // to adopt that is gone is reported, with the host's restart; an ended shell is removed; the
 // listing key lists a host with no one asked; and listing keys that arrive later go on a host
 // connected to; and the keeper program gone from the host after the connection put it there is
@@ -107,14 +108,14 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 
 	open := &cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
-		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20, RestorationId: "pane-1"},
+		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20, RestorationId: "pane-1", Origin: "host-a"},
 		Destination: &cpb.Destination{Host: "box", Keeper: true}}}}
 	a.send(open)
 	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
 	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
 	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
 	opened := a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
-	if !keeper.ValidID(opened.GetKeeperId()) || opened.GetHostBoot() == "" {
+	if !keeper.ValidID(opened.GetKeeperId()) || opened.GetHostBoot() == "" || opened.GetKeeperOrigin() != "host-a" {
 		t.Fatalf("Opened = %v", opened)
 	}
 	// With the user it logged in as: ~/.ssh/config's for box, where the destination named none.
@@ -130,7 +131,7 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 		"Asking for", "Logged in", "Looking for sdterm-keeper test-build", "Put sdterm-keeper test-build",
 		"Starting a shell in a new keeper", "Started keeper", "Attaching to keeper", "Attached")
 	if list := keeper.List(runtimeDir); len(list) != 1 || list[0].KeeperID != opened.GetKeeperId() ||
-		list[0].Build != "test-build" || list[0].Meta.RestorationID != "pane-1" {
+		list[0].Build != "test-build" || list[0].Meta.RestorationID != "pane-1" || list[0].Meta.Origin != "host-a" {
 		t.Fatalf("the host's keepers: %+v", list)
 	}
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
@@ -181,7 +182,8 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 		Destination: &cpb.Destination{Host: "box"}}}})
 	kept := a.find("KeptOnHost", func(m *cpb.CoreToApp) bool { return m.GetKeptOnHost().GetRequestId() == 9 }).GetKeptOnHost()
 	if kept.GetError() != "" || len(kept.GetKept()) != 1 || kept.GetKept()[0].GetKeeperId() != opened.GetKeeperId() ||
-		kept.GetKept()[0].GetRestorationId() != "pane-1" || kept.GetHostBoot() != opened.GetHostBoot() {
+		kept.GetKept()[0].GetRestorationId() != "pane-1" || kept.GetKept()[0].GetOrigin() != "host-a" ||
+		kept.GetHostBoot() != opened.GetHostBoot() {
 		t.Fatalf("KeptOnHost = %v", kept)
 	}
 	// With the host's home, for the app to write its folders from ~ (an iPad's own home is not it).
@@ -193,15 +195,23 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 		k.GetStarted() == 0 {
 		t.Fatalf("held by %q, attached %v, started %d", k.GetHeldBy(), k.GetAttached(), k.GetStarted())
 	}
-	// Another device adopts it: the first terminal is taken over, the shell carries on in the second.
+	// Another device adopts it, through a host of its own: the first terminal is taken over, the shell carries
+	// on in the second, and it is still the host it was opened from that the keeper names — two saved hosts of
+	// one machine named one shell each after itself (2026-10-27).
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
-		Terminal:    &pb.TerminalOpen{TerminalId: 5, Adopt: opened.GetKeeperId()},
+		Terminal:    &pb.TerminalOpen{TerminalId: 5, Adopt: opened.GetKeeperId(), Origin: "host-b"},
 		Destination: &cpb.Destination{Host: "box", Keeper: true}, HostBoot: opened.GetHostBoot()}}})
-	a.find("Opened 5", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 5 })
+	opened5 := a.find("Opened 5", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 5 }).GetOpened()
+	if opened5.GetKeeperOrigin() != "host-a" {
+		t.Fatalf("adopted, the keeper's origin is %q", opened5.GetKeeperOrigin())
+	}
 	a.find("terminal 1 taken over", func(m *cpb.CoreToApp) bool {
 		return m.GetLost().GetTerminalId() == 1 && m.GetLost().GetTakenOver() && !m.GetLost().GetReconnecting()
 	})
 	a.waitScreen(5, "after-9")
+	if list := keeper.List(runtimeDir); len(list) != 1 || list[0].Meta.Origin != "host-a" {
+		t.Fatalf("adopted, the host's keepers: %+v", list)
+	}
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Close{Close: &pb.TerminalClose{TerminalId: 1}}})
 	a.find("Closed 1", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == 1 })
 

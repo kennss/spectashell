@@ -4,11 +4,12 @@
 //               ~/.ssh/config's — lists each of its shells once, under the book's name; a shell open here is left to its
 //               pane; two machines' keepers stay apart; this Mac's own shells, which a host of the book that is this
 //               Mac lists too, are this Mac's; a device of this one's name, another by its id, holds its shells.
-//               Remove is offered for an ended shell only; a host's card continues its shells that run.
+//               Remove is offered for an ended shell only; a host's card continues its shells that run. One machine
+//               saved twice shows, opens and continues a shell under the host it was opened from.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 
 import Foundation
@@ -31,6 +32,29 @@ struct RunningShellsTests {
         #expect(out.map(\.kept.keeperID) == ["a1", "b2", "a1"])
         #expect(out.map(\.key) == ["kennt@100.64.0.9", "kennt@100.64.0.9", "nas"],
                 "the book's name first; another machine's keeper of the same id is its own")
+    }
+
+    /// One machine saved twice — the GPU box by its Tailscale address and by its LAN one, both in a team's group — lists
+    /// each shell under both: it is shown under the host it was opened from, whose listing has it; by address when it
+    /// came from neither; and under the other when only that one reached it. A teammate's iPad named the Mac's "GPU Box
+    /// TEST team" shell "GPU Box LAN" (2026-10-27).
+    @Test func aMachineSavedTwiceShowsAShellUnderTheHostItWasOpenedFrom() {
+        let tailnet = "5CF6D74D-F57A-456C-B898-5CAC083998F9", lan = "CBFC9FD7-B7E4-436E-B98D-3FE30CAAB87D"
+        func shell(_ id: String, from origin: String) -> TKKeptTerminal {
+            TKKeptTerminal.with { $0.keeperID = id; $0.origin = origin }
+        }
+        let shells = [shell("t1", from: tailnet), shell("l1", from: lan), kept("o1")]
+        let both = [
+            RunningShells.Listing(key: "kennt@100.64.0.20", saved: true, hostID: tailnet, boot: "boot-gpu", kept: shells),
+            RunningShells.Listing(key: "kennt@192.168.1.120", saved: true, hostID: lan, boot: "boot-gpu", kept: shells),
+        ]
+        let out = RunningShells.distinct(both, here: [])
+        #expect(out.map(\.kept.keeperID) == ["t1", "l1", "o1"])
+        #expect(out.map(\.key) == ["kennt@100.64.0.20", "kennt@192.168.1.120", "kennt@100.64.0.20"],
+                "each under the host it was opened from; one from neither by address")
+        #expect(out.first { $0.kept.keeperID == "l1" }?.kept.origin == lan)
+        // Only the LAN address reached: every shell is shown there, to be opened through it.
+        #expect(RunningShells.distinct([both[1]], here: []).map(\.key) == Array(repeating: "kennt@192.168.1.120", count: 3))
     }
 
     @Test func thisMacsShellsAreThisMacsThoughAHostOfTheBookListsThem() {
@@ -107,5 +131,16 @@ struct ContinueTests {
         let nas = SCDestination.with { $0.host = "nas"; $0.user = "kennt" }
         #expect(RunningShells.continuable(shells, on: nas).map(\.id) == ["a"])
         #expect(RunningShells.continuable(shells, on: SCDestination.with { $0.host = "box" }).isEmpty)
+    }
+
+    /// A shell of one machine saved twice, found by its LAN address, is continued from the card of the host it was
+    /// opened from — its Tailscale one — not the LAN host's (2026-10-27).
+    @Test func aShellIsContinuedFromTheCardOfTheHostItWasOpenedFrom() {
+        var found = shell("t", on: "192.168.1.120", .atPrompt(since: nil))
+        found.hostID = "TAILNET"
+        let lan = SCDestination.with { $0.host = "192.168.1.120"; $0.user = "kennt" }
+        let tailnet = SCDestination.with { $0.host = "100.64.0.20"; $0.user = "kennt" }
+        #expect(RunningShells.continuable([found], on: tailnet, hostID: "TAILNET").map(\.id) == ["t"])
+        #expect(RunningShells.continuable([found], on: lan, hostID: "LAN").isEmpty)
     }
 }

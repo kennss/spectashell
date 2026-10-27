@@ -121,7 +121,8 @@ final class WindowModel {
     func openFolder(of handle: TerminalHandle) {
         guard let destination = handle.destination else { return }
         let folder = handle.info.directory.isEmpty ? handle.directory : handle.info.directory
-        files.open(destination, hostName: hostName(of: handle), hostID: app.connect.savedHost(destination)?.id,
+        files.open(destination, hostName: hostName(of: handle),
+                   hostID: app.connect.savedHost(destination, origin: handle.origin)?.id,
                    path: folder.isEmpty ? "~" : folder)
         showPage(.files)
     }
@@ -162,10 +163,11 @@ final class WindowModel {
         TabModel.titles(tabs.map { ($0.tab, $0.focused, hostName(of: $0.focused)) })
     }
 
-    /// The host of a pane as the user names it: a saved host's name, else as it was connected to.
+    /// The host of a pane as the user names it: the saved host its shell was opened from, on every device alike, else
+    /// the one its address is, else as it was connected to.
     func hostName(of handle: TerminalHandle?) -> String {
         guard let handle else { return "" }
-        return handle.destination.flatMap { app.connect.savedHost($0)?.title } ?? handle.hostLabel
+        return app.connect.savedHost(handle.destination, origin: handle.origin)?.title ?? handle.hostLabel
     }
 
     /// A tab's host tile: its pane in use's saved host, else the kind its system tells; this Mac's for a local shell.
@@ -176,7 +178,7 @@ final class WindowModel {
 
     /// A pane's host tile: its book entry's, or what its host was seen to be.
     func look(of handle: TerminalHandle) -> TileLook {
-        app.connect.look(of: handle.destination, seen: handle.seen)
+        app.connect.look(of: handle.destination, seen: handle.seen, origin: handle.origin)
     }
 
     /// A tab's marks: waiting, progress, working (TabMarks).
@@ -211,23 +213,33 @@ final class WindowModel {
 
     // MARK: Opening and closing
 
-    /// A new tab with a shell on `destination`, in front.
-    func open(_ destination: SCDestination) {
-        add(WindowTab(shell: session.openHost(destination)))
+    /// A new tab with a shell on `destination`, in front, opened from the saved host `origin` names — by default the one
+    /// `destination` is.
+    func open(_ destination: SCDestination, origin: String? = nil) {
+        add(WindowTab(shell: session.openHost(destination, origin: origin ?? app.connect.origin(of: destination))))
     }
 
     /// A new tab attached to a shell kept on a host, taking it over from whoever holds it — or, with `join`, watching it
-    /// (DESIGN.md §6.9).
+    /// (DESIGN.md §6.9). It is named after the host it was opened from (KeptTerminal.origin), whichever address
+    /// `destination` reaches it by.
     func adopt(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String, join: Bool = false) {
-        let handle = session.openHost(destination, adopt: kept.keeperID, hostBoot: hostBoot, join: join)
+        let origin = kept.origin.isEmpty ? app.connect.origin(of: destination) : kept.origin
+        let handle = session.openHost(destination, adopt: kept.keeperID, hostBoot: hostBoot, join: join, origin: origin)
         handle.savedDirectory = kept.workingDirectory
         add(WindowTab(shell: handle))
+    }
+
+    /// The origin of a new shell beside `handle`, on its host: the saved host `handle`'s was opened from, so both are
+    /// named alike; nil when it has none.
+    private func originBeside(_ handle: TerminalHandle?) -> String? {
+        guard let origin = handle?.origin, !origin.isEmpty else { return nil }
+        return origin
     }
 
     /// New Tab on the host of the pane in use; false when there is none (then the window asks where to connect).
     func newTabOnSameHost() -> Bool {
         guard let destination = focused?.destination else { return false }
-        open(destination)
+        open(destination, origin: originBeside(focused))
         return true
     }
 
@@ -280,7 +292,7 @@ final class WindowModel {
     func split(along axis: SplitAxis) {
         guard let tab = currentTab, let focused = tab.focused else { return }
         let new = if let destination = focused.destination {
-            session.openHost(destination)
+            session.openHost(destination, origin: originBeside(focused) ?? app.connect.origin(of: destination))
         } else {
             session.openLocal(directory: focused.directory.isEmpty ? nil : focused.directory)
         }
@@ -449,7 +461,8 @@ final class WindowModel {
         replace(id) { old in
             guard let destination = old.destination else { return nil }
             let directory = old.savedDirectory.isEmpty ? old.directory : old.savedDirectory
-            let fresh = session.openHost(destination, directory: directory.isEmpty ? nil : directory)
+            let fresh = session.openHost(destination, directory: directory.isEmpty ? nil : directory,
+                                         origin: originBeside(old) ?? app.connect.origin(of: destination))
             session.typeAtFirstPrompt(fresh, old.savedResume)
             session.close(old)
             return fresh

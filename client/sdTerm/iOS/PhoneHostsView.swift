@@ -259,8 +259,8 @@ struct PhoneHostsView: View {
     }
 
     /// Opens a host as HostsView's card does: its shell continued, a choice among several, or a new one.
-    private func open(_ destination: SCDestination) {
-        let shells = running.continuable(on: destination)
+    private func open(_ destination: SCDestination, hostID: String = "") {
+        let shells = running.continuable(on: destination, hostID: hostID)
         switch shells.count {
         case 0: actions.connect(destination)
         case 1: actions.openRunning(shells[0])
@@ -273,8 +273,8 @@ struct PhoneHostsView: View {
     private func hostRow(_ host: SavedHost) -> some View {
         let destination = connect.destination(host)
         let keeps = connect.keepsShells(destination) == true
-        let shells = running.shells.filter { $0.destination.map(ConnectModel.key) == ConnectModel.key(destination) }.count
-        return Button { open(destination) } label: {
+        let shells = running.shells(on: destination, hostID: host.id.uuidString).count
+        return Button { open(destination, hostID: host.id.uuidString) } label: {
             HStack(spacing: 12) {
                 HostTile(host: host, keeps: keeps)
                 VStack(alignment: .leading, spacing: 2) {

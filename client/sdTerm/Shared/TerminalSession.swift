@@ -81,6 +81,10 @@ final class TerminalHandle: Identifiable {
     var info = TKTerminalInfo()
     /// Where a shell on a host connects; nil for a local shell.
     let destination: SCDestination?
+    /// The saved host the shell was opened from, by its id (TerminalOpen.origin), as its keeper keeps it whatever
+    /// address this device reaches it by: what the pane is named after (WindowModel.hostName). Empty when not known — a
+    /// local shell, one on a host not in the book, or a keeper started before 2026-10-27.
+    var origin = ""
     /// The host presented a key other than the one trusted for it (the connection was refused).
     var hostKeyChanged: SCHostKeyChanged?
     /// The host's boot when its keeper was last reached (Opened.host_boot), saved with the layout.
@@ -445,14 +449,16 @@ final class TerminalSession {
 
     /// Opens a terminal on a host: its shell over SSH (DESIGN.md §5.2) — with `destination.keeper`, in a keeper there,
     /// a new one in `directory` or the one `adopt` names, last seen in the host's boot `hostBoot` (§5.3) — joined to
-    /// watch, with `join` (§6.9).
+    /// watch, with `join` (§6.9). `origin` is the saved host it is opened from: a new keeper keeps it, and an adopted
+    /// one's own replaces it once attached (Opened.keeper_origin).
     func openHost(_ destination: SCDestination, adopt: String = "", hostBoot: String = "",
-                  directory: String? = nil, join: Bool = false) -> TerminalHandle {
+                  directory: String? = nil, join: Bool = false, origin: String = "") -> TerminalHandle {
         let handle = TerminalHandle(id: nextID, destination: destination)
         nextID += 1
         terminals[handle.id] = handle
         handle.keeperID = adopt
         handle.hostBoot = hostBoot
+        handle.origin = origin
         handle.joined = join && !adopt.isEmpty
         let integration = shellIntegration
         core.send(SCAppToCore.with {
@@ -463,6 +469,7 @@ final class TerminalSession {
                     $0.adopt = adopt
                     $0.join = join && !adopt.isEmpty
                     $0.shellIntegration = integration
+                    $0.origin = origin
                     if let directory { $0.workingDirectory = directory }
                 }
                 open.destination = destination
@@ -925,11 +932,12 @@ final class TerminalSession {
                 // Detached, not closed: the keeper keeps the shell for the new terminal.
                 core.send(SCAppToCore.with { $0.detach = SCDetach.with { $0.terminalID = handle.id } })
                 forget(handle)
-                return openHost(destination, adopt: handle.keeperID, hostBoot: handle.hostBoot, join: join)
+                return openHost(destination, adopt: handle.keeperID, hostBoot: handle.hostBoot, join: join,
+                                origin: handle.origin)
             }
             close(handle)
             forget(handle)
-            return openHost(destination)
+            return openHost(destination, origin: handle.origin)
         }
         guard !handle.keeperID.isEmpty else { return nil }
         forget(handle)
@@ -1105,6 +1113,8 @@ final class TerminalSession {
         case .opened(let opened):
             guard let handle = terminals[opened.terminalID] else { return }
             handle.keeperID = opened.keeperID
+            // The keeper's own origin names the pane, as on every device; one started before keeps the pane's.
+            if !opened.keeperOrigin.isEmpty { handle.origin = opened.keeperOrigin }
             if !opened.hostBoot.isEmpty { handle.hostBoot = opened.hostBoot }
             if !opened.hostHome.isEmpty { handle.hostHome = opened.hostHome }
             if !opened.loginUser.isEmpty { handle.loginUser = opened.loginUser }

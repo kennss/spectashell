@@ -1234,6 +1234,20 @@ Settled while building it:
   `~/.ssh/known_hosts` for its public address and its ECDSA key in sdTerm's for the Tailscale one,
   and the iPad had trusted none for the public address. *Cost:* an address is known as its host
   only once each has been connected to after this build, on some device for the saved host.
+- **A shell kept on a host is named after the saved host it was opened from, on every device**
+  (2026-10-27, played on the Mac, the M5 iPad and a teammate's iPad: the GPU box saved twice, by
+  its LAN address and its Tailscale one, both in a team's group, and the Mac's "GPU Box TEST team"
+  shell was "GPU Box LAN" on the teammate's iPad). Each device lists a machine's keepers by each of
+  its addresses and named a shell after whichever listing it showed first, by address order, so
+  the name followed which addresses that device reached. The app now gives a new keeper its saved
+  host's id (`TerminalOpen.origin`), which the keeper keeps as given whoever attaches later
+  (KEEPER.md §3, `origin`) and hands back in its listing and on attaching
+  (`KeptTerminal.origin`, `Opened.keeper_origin`); the pane, its tab, its Running card and its
+  History are named after that host when the device's book has it (its own, or a team's group,
+  whose hosts keep their ids), and a saved layout keeps it. Running shows the shell under that
+  host's listing when it reached it, so Watch goes through it; else under the address that did,
+  still named after its origin, and a host's card counts and continues the shells named after it.
+  A keeper started before, or from a host not in the book, is named by its address as before.
 - **A host saved with no user gets the user its first login was as** (Kennt, 2026-10-25: the iPad
   named MacbookPro's two shells, opened on the Mac as `kennt@100.64.0.30`, by their address).
   No user is each device's own — the core logs in as `$USER`, the Mac's login name, an iPad's

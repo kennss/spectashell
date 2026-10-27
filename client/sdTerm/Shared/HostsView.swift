@@ -283,8 +283,8 @@ struct HostsView: View {
 
     /// Opens a host as its card's tap does: its shell continued — here, or taken over from the device that holds it —
     /// rather than a second one started beside it; a choice when it keeps several; a new shell when it keeps none.
-    private func open(_ destination: SCDestination) {
-        let shells = running.continuable(on: destination)
+    private func open(_ destination: SCDestination, hostID: String = "") {
+        let shells = running.continuable(on: destination, hostID: hostID)
         switch shells.count {
         case 0: actions.connect(destination)
         case 1: actions.openRunning(shells[0])
@@ -473,10 +473,10 @@ struct HostsView: View {
     private func hostCard(_ host: SavedHost) -> some View {
         let destination = model.destination(host)
         let keeps = model.keepsShells(destination) == true
-        let shells = running.shells.filter { $0.destination.map(ConnectModel.key) == ConnectModel.key(destination) }.count
+        let shells = running.shells(on: destination, hostID: host.id.uuidString).count
         return HostCard(tile: HostTile(host: host, keeps: keeps), title: host.title,
                         subtitle: hostSubtitle(host), kept: shells, notKept: model.keepsShells(destination) == false,
-                        connect: { open(destination) }) {
+                        connect: { open(destination, hostID: host.id.uuidString) }) {
             Button("New Shell") { actions.connect(destination) }
             if keeps { Button("Running Shells…") { listing = destination } }
             KeepShellsButton(keeps: keeps) { model.setKeepsShells($0, destination) }

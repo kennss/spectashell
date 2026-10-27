@@ -588,6 +588,25 @@ final class ConnectModel {
         return [host.title, address, user, written].contains { $0.lowercased().contains(text) }
     }
 
+    /// The saved host a shell was opened from, by its id (TerminalHandle.origin, KeptTerminal.origin); nil when the id is
+    /// empty or names no host of this book — a host another user keeps for themselves, or one removed since.
+    func savedHost(origin: String) -> SavedHost? {
+        guard let id = UUID(uuidString: origin) else { return nil }
+        return book.hosts.first { $0.id == id }
+    }
+
+    /// The saved host a shell on `destination` is named after: the one it was opened from, whichever address reaches it
+    /// here, else the one `destination` is. Two saved hosts of one machine — the GPU box by its LAN address and by its
+    /// Tailscale one, in a team's group — each named the same shell after itself, on whichever device listed it by its
+    /// address (2026-10-27).
+    func savedHost(_ destination: SCDestination?, origin: String) -> SavedHost? {
+        savedHost(origin: origin) ?? destination.flatMap { savedHost($0) }
+    }
+
+    /// The origin of a new shell on `destination` (TerminalOpen.origin): the saved host it is, by its id; empty when it
+    /// is none.
+    func origin(of destination: SCDestination) -> String { savedHost(destination)?.id.uuidString ?? "" }
+
     /// The saved host, with `destination`'s user, that is the machine `destination` was seen to be on this device.
     private func savedHost(sameMachineAs destination: SCDestination) -> SavedHost? {
         guard let machine = book.seen[Self.key(destination)]?.machine, !machine.isEmpty else { return nil }
@@ -655,7 +674,8 @@ final class ConnectModel {
 
     /// A host's tile: a saved host's kind and colour; another's as it was last seen (`seen`, a pane's, first), else
     /// Other; this Mac's for no host. With the host's operating system, for its logo, when it is known.
-    func look(of destination: SCDestination?, seen: SeenSystem? = nil) -> TileLook {
+    func look(of destination: SCDestination?, seen: SeenSystem? = nil, origin: String = "") -> TileLook {
+        if let host = savedHost(origin: origin) { return .of(host) }
         guard let destination else { return TileLook(face: .kind(.macOS), colour: HostKind.macOS.colour, os: "macos") }
         if let host = savedHost(destination) { return .of(host) }
         let known = seen.flatMap { $0.os.isEmpty ? nil : $0 } ?? book.seen[Self.key(destination)]
