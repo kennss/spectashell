@@ -949,6 +949,12 @@ day, against the handoff's round 2:
   they are the iPad's strip now.
 - **Running is set in under Hosts in the sidebar** (Kennt, 2026-10-25): it is a section of the Hosts
   page, and level with the other rows it read as a page of its own, so it was tapped as one.
+- **Running's dot says whether a shell runs or waits** (Kennt, 2026-10-27: green with nothing
+  running): grey with none, green with some, amber while one waits for the user — the colours of a
+  tab's marks and the bell (§6.5). Which device holds a shell is its card's to say. *Turned down:*
+  amber for shells all held by other devices — the app's amber means "wants you", a shell held
+  elsewhere is how the app is used, and most run held by no device at all. Waiting is known only
+  for a pane here (§6.5), so amber is this device's.
 - **A wider window gets more cards in a row, not wider cards** (Kennt, 2026-10-25: on a wide Mac the
   three columns of the handoff's README §4 grew without end). A card of the Hosts page's grids is
   255 to 360 points wide, the columns as few as keep it at most that; the handoff's window still

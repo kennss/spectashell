@@ -172,6 +172,24 @@ final class RunningShells {
         }
     }
 
+    /// What the sidebar's Running dot says (Kennt, 2026-10-27): no shell runs (grey), some do (green), or one waits for
+    /// the user (amber, as a tab's mark and the bell say it). Which device holds a shell is the cards' to say: a shell
+    /// held elsewhere is how the app is used, not something to look at, and most run held by no one.
+    enum Mark: Equatable { case none, running, waiting }
+
+    var mark: Mark { Self.mark(of: shells) }
+
+    /// The mark of `shells`: none ended or not, waiting when one waits (only a pane here can be known to), running when
+    /// one has not ended.
+    nonisolated static func mark(of shells: [RunningShell]) -> Mark {
+        if shells.contains(where: { $0.state == .waiting }) { return .waiting }
+        let running = shells.contains { shell in
+            if case .ended = shell.state { return false }
+            return true
+        }
+        return running ? .running : .none
+    }
+
     /// The shells a host's card continues: those of the host — saved as `hostID`, at `destination` — that have not
     /// ended, open here first.
     func continuable(on destination: SCDestination, hostID: String = "") -> [RunningShell] {

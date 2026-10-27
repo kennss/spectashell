@@ -133,6 +133,16 @@ struct ContinueTests {
         #expect(RunningShells.continuable(shells, on: SCDestination.with { $0.host = "box" }).isEmpty)
     }
 
+    /// The sidebar's Running dot: grey with no shell running — it was green with none (2026-10-27) — green with some,
+    /// wherever they are held, amber while one waits; an ended shell runs no more.
+    @Test func theRunningDotSaysWhetherAShellRunsOrWaits() {
+        #expect(RunningShells.mark(of: []) == .none)
+        #expect(RunningShells.mark(of: [shell("e", on: "nas", .ended(code: 0, signal: ""))]) == .none)
+        #expect(RunningShells.mark(of: [shell("h", on: "nas", .heldElsewhere("MacBook Pro"))]) == .running)
+        #expect(RunningShells.mark(of: [shell("p", on: "gpu", .atPrompt(since: nil)),
+                                        shell("w", on: "gpu", .waiting)]) == .waiting)
+    }
+
     /// A shell of one machine saved twice, found by its LAN address, is continued from the card of the host it was
     /// opened from — its Tailscale one — not the LAN host's (2026-10-27).
     @Test func aShellIsContinuedFromTheCardOfTheHostItWasOpenedFrom() {

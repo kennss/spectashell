@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  A row is shown only once its screen exists (DESIGN.md §6): Hosts, Running, SFTP (the file manager, M7), Port
 //  Forwarding, Snippets, Keys, Known Hosts and History. The trial card waits for the purchase (§8.3) and is never on
@@ -14,6 +14,10 @@
 //  design's `side` on every device, its edge a line of the cards' border colour, as a terminal's colour scheme may be
 //  near the sidebar's. Running is a section of Hosts, so its row is set in under Hosts' title, as a part of
 //  it (Kennt, 2026-10-25: level with the others it read as a page of its own).
+//
+//  The Running row's dot says what the shells do (Kennt, 2026-10-27): grey with none running, green with some, amber
+//  while one waits for the user — the colours the tabs' marks and the bell use. It was green always, with nothing
+//  running too. Which device holds a shell is the Running cards' to say.
 //
 
 import SwiftUI
@@ -119,8 +123,9 @@ struct AppSidebar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     heading("Connections")
                     row(.hosts, symbol: "server.rack", title: "Hosts", count: hostCount)
-                    row(.running, symbol: "circle.fill", title: "Running", count: running.shells.count, alwaysTint: true,
-                        indented: true)
+                    row(.running, symbol: "circle.fill", title: "Running", count: running.shells.count,
+                        dot: Self.colour(of: running.mark), indented: true)
+                        .accessibilityValue(Self.spoken(running.mark))
                     row(.files, symbol: "arrow.up.arrow.down", title: "SFTP", count: 0)
                     row(.forwarding, symbol: "arrow.left.arrow.right", title: "Port Forwarding", count: forwardCount)
                     heading("Library")
@@ -156,16 +161,33 @@ struct AppSidebar: View {
             .padding(.top, 12).padding(.bottom, 5).padding(.horizontal, 8)
     }
 
-    /// A row; `indented`, a part of the row above, set in by that row's symbol and its gap, so its own symbol stands
-    /// under the title above.
+    /// The Running dot's colour: grey with no shell running, green with some, amber while one waits for the user.
+    static func colour(of mark: RunningShells.Mark) -> Color {
+        switch mark {
+        case .none: SD.faint
+        case .running: SD.tint
+        case .waiting: SD.amber
+        }
+    }
+
+    static func spoken(_ mark: RunningShells.Mark) -> String {
+        switch mark {
+        case .none: "none running"
+        case .running: "running"
+        case .waiting: "one waits for you"
+        }
+    }
+
+    /// A row; `dot`, a small dot of that colour in place of the symbol's own; `indented`, a part of the row above, set in
+    /// by that row's symbol and its gap, so its own symbol stands under the title above.
     private func row(_ destination: SidebarDestination, symbol: String, title: String, count: Int,
-                     alwaysTint: Bool = false, indented: Bool = false) -> some View {
+                     dot: Color? = nil, indented: Bool = false) -> some View {
         let selected = selection == destination
         return Button { open(destination) } label: {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
-                    .font(.system(size: alwaysTint ? 8 : metrics.text - 1))
-                    .foregroundStyle(alwaysTint || selected ? SD.tint : SD.sub)
+                    .font(.system(size: dot == nil ? metrics.text - 1 : 8))
+                    .foregroundStyle(dot ?? (selected ? SD.tint : SD.sub))
                     .frame(width: 18)
                 Text(title).font(.system(size: metrics.text)).foregroundStyle(SD.text).lineLimit(1)
                 Spacer(minLength: 0)
