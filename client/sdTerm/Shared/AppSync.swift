@@ -1,7 +1,7 @@
 //
 //  @file        AppSync.swift
 //  @description What the app syncs through iCloud and how (Docs/DESIGN.md §6.7): the host book (ConnectModel) with the
-//               devices' listing keys and the clouds (not their credentials, which iCloud Keychain syncs), the
+//               devices' public keys, their approvals and revoked keys, and the clouds (not their credentials, which iCloud Keychain syncs), the
 //               snippets (SnippetsModel), the triggers (TriggersModel) and the core's trusted host keys with when and
 //               where each was trusted, handed to Sync's CloudSync as its source; another device's changes put back
 //               into them; the switch in Settings; and whether this build may reach iCloud at all.
@@ -251,7 +251,9 @@ final class AppSync: SyncSource {
             + triggers.book.triggers.map { .trigger($0) }
             + connect.book.forwards.map { .forward($0) }
             + connect.book.favourites.map { .favourite($0) }
-            + connect.book.listingKeys.map { .listingKey($0) }
+            + connect.book.devices.map { .device($0) }
+            + connect.book.approvals.map { .approval($0) }
+            + connect.book.revokedKeys.map { .revokedKey($0) }
             + connect.book.clouds.map { .cloud($0) }
     }
 
@@ -270,6 +272,7 @@ final class AppSync: SyncSource {
 
     func everythingRead() {
         connect.teamsKnown()
+        connect.devicesRead()
     }
 
     func shareChanged(_ share: TeamShare, in zone: SyncZone) {
@@ -336,8 +339,10 @@ final class AppSync: SyncSource {
         var removedForwards: [UUID] = []
         var favourites: [SavedFavourite] = []
         var removedFavourites: [UUID] = []
-        var listingKeys: [DeviceListingKey] = []
-        var removedListingKeys: [String] = []
+        var devices: [UserDevice] = []
+        var removedDevices: [String] = []
+        var approvals: [DeviceApproval] = [], removedApprovals: [DeviceApproval] = []
+        var revoked: [RevokedKey] = [], removedRevoked: [RevokedKey] = []
         var clouds: [CloudInventory] = []
         var removedClouds: [UUID] = []
         for item in changed {
@@ -352,7 +357,9 @@ final class AppSync: SyncSource {
             case .trigger(let trigger): changedTriggers.append(trigger)
             case .forward(let forward): forwards.append(forward)
             case .favourite(let favourite): favourites.append(favourite)
-            case .listingKey(let key): listingKeys.append(key)
+            case .device(let device): devices.append(device)
+            case .approval(let approval): approvals.append(approval)
+            case .revokedKey(let key): revoked.append(key)
             case .cloud(let cloud): clouds.append(cloud)
             case .memberKey: break   // a team's, never in the user's own zone
             }
@@ -367,7 +374,9 @@ final class AppSync: SyncSource {
             case .trigger(let trigger): removedTriggers.append(trigger.id)
             case .forward(let forward): removedForwards.append(forward.id)
             case .favourite(let favourite): removedFavourites.append(favourite.id)
-            case .listingKey(let key): removedListingKeys.append(key.deviceID)
+            case .device(let device): removedDevices.append(device.deviceID)
+            case .approval(let approval): removedApprovals.append(approval)
+            case .revokedKey(let key): removedRevoked.append(key)
             case .cloud(let cloud): removedClouds.append(cloud.id)
             case .memberKey: break
             }
@@ -391,8 +400,10 @@ final class AppSync: SyncSource {
         if !clouds.isEmpty || !removedClouds.isEmpty {
             connect.receive(clouds: clouds, removing: removedClouds)
         }
-        if !listingKeys.isEmpty || !removedListingKeys.isEmpty {
-            connect.receive(listingKeys: listingKeys, removing: removedListingKeys)
+        if !devices.isEmpty || !removedDevices.isEmpty || !approvals.isEmpty || !removedApprovals.isEmpty
+            || !revoked.isEmpty || !removedRevoked.isEmpty {
+            connect.receive(devices: devices, removing: removedDevices, approvals: approvals,
+                            removingApprovals: removedApprovals, revoked: revoked, removingRevoked: removedRevoked)
         }
         if !toTrust.isEmpty {
             let id = takeRequest(trust: toTrust, forget: [])

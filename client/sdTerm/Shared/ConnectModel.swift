@@ -18,9 +18,11 @@
 //  Whether a host's shells are kept running there (a keeper, §5.3) is asked the first time the host is connected to
 //  (keepShells) and kept in the book; the host's menu and editor change it.
 //
-//  The book also holds the listing key of each of the user's devices (§5.3), synced like the rest: this device puts its
-//  own there (`shareListingKeys`), and the session hands the core all of them, which it puts on a host whenever a key
-//  logs in there — so a shell started on the Mac is listed on the iPad with no Face ID (Kennt, 2026-10-25).
+//  The book also holds each of the user's devices as its public keys (§5.3, §6.7), synced like the rest: this device puts
+//  its own there (`shareDeviceKeys`), and the session hands the core every device's listing key, which it puts on a host
+//  whenever a key logs in there — so a shell started on the Mac is listed on the iPad with no Face ID (Kennt, 2026-10-25).
+//  A lost device is taken off the hosts from another (DeviceRemoval): its record says so, and its listing key goes on no
+//  host after.
 //
 //  A host saved without a user is reached as each device's own user — the Mac's login name, an iPad's "mobile", which is
 //  no one's on a host — so its first connection writes in the user it logged in as (`noteLogin`), and every device
@@ -81,6 +83,9 @@ final class ConnectModel {
     }
     /// The devices' listing keys changed, here or on another device: every one, for the core.
     @ObservationIgnored var onListingKeys: (([String]) -> Void)?
+    /// The revoked keys changed: every one, for the core (`shareDeviceKeys`), and the list last sent.
+    @ObservationIgnored var onRevokedKeys: (([String]) -> Void)?
+    @ObservationIgnored private var sentRevoked: [String]?
     /// The hosts of teams someone else shares changed: every one, for the core (`shareTeamHosts`).
     @ObservationIgnored private var onTeamHosts: (([SCDestination], Bool) -> Void)?
     /// The hosts of teams someone else shares, and whether the list was whole, as the core was last told.
@@ -88,8 +93,8 @@ final class ConnectModel {
     /// Every team this user is in is in the book: iCloud was read in this run, or nothing syncs (`teamsKnown`). Until
     /// then the core leaves every host's keys alone.
     private(set) var teamHostsKnown = false
-    /// This device's listing key as an authorized_keys line, once shared.
-    @ObservationIgnored private var ownListingKey: String?
+    /// This device's listing and login keys as authorized_keys lines, and when the login key was made, once shared.
+    @ObservationIgnored private var ownKeys: (listing: String, login: String, made: Date?)?
     @ObservationIgnored private let store: HostBookStore
     @ObservationIgnored private let cloudStore: any CloudCredentialStore
     @ObservationIgnored private let transport: any HTTPTransport
@@ -336,21 +341,110 @@ final class ConnectModel {
         persist()
     }
 
-    // MARK: Listing keys
+    // MARK: Devices
 
-    /// The listing keys of the user's devices, this one's among them, as authorized_keys lines.
-    var listingKeyLines: [String] { book.listingKeys.map(\.key) }
+    /// The listing keys hosts get, as authorized_keys lines: the approved devices' (DESIGN.md §6.7).
+    var listingKeyLines: [String] { book.listingKeyLines }
 
-    /// Puts this device's listing key in the book for the other devices, under the device's name as it changes, and
-    /// hands `session` every device's, now and at each change.
-    func shareListingKeys(_ session: TerminalSession) {
-        if let line = session.listingIdentity?.authorizedKeysLine {
-            ownListingKey = line
-            setOwnListingKey(name: TerminalSession.deviceName)
-            DeviceName.shared.observe { [weak self] name in self?.setOwnListingKey(name: name) }
-        }
+    /// This device, as the book holds it.
+    var thisDevice: UserDevice? { book.devices.first { $0.deviceID == TerminalSession.deviceID } }
+
+    /// The user's other devices, by name.
+    var otherDevices: [UserDevice] {
+        book.devices.filter { $0.deviceID != TerminalSession.deviceID }
+            .sorted { $0.deviceName.localizedStandardCompare($1.deviceName) == .orderedAscending }
+    }
+
+    func standing(of device: UserDevice) -> DeviceStanding {
+        book.standing(of: device)
+    }
+
+    /// Where this device stands; nil before its keys are in the book, and while no device was ever approved and none of
+    /// its keys is revoked — iCloud not read yet, or nothing syncs — when nothing waits for anything.
+    var thisStanding: DeviceStanding? {
+        guard let thisDevice, book.hasApprovals || book.revocation(of: thisDevice) != nil else { return nil }
+        return book.standing(of: thisDevice)
+    }
+
+    /// Whether this device may approve another or take one off the hosts: only an approved device may, so a device
+    /// signed in to the user's iCloud by someone else gets nothing by itself (DESIGN.md §6.7).
+    var mayApprove: Bool {
+        if case .approved = thisStanding { true } else { false }
+    }
+
+    /// Puts this device's public keys in the book for the other devices, under the device's name as it changes, and
+    /// hands `session` the approved devices' listing keys and the revoked keys, now and at each change.
+    func shareDeviceKeys(_ session: TerminalSession) {
         onListingKeys = { [weak session] keys in session?.setListingKeys(keys) }
+        onRevokedKeys = { [weak session] blobs in session?.setRevokedKeys(blobs) }
+        if keysChanged(session) {
+            DeviceName.shared.observe { [weak self] name in self?.setOwnDevice(name: name) }
+        }
         session.setListingKeys(listingKeyLines)
+        sentRevoked = book.revokedBlobs
+        session.setRevokedKeys(book.revokedBlobs)
+    }
+
+    /// This device's keys as `session` holds them now — at start, and after it made new ones (makeNewKeys) — published
+    /// in its record; whether it has them.
+    @discardableResult
+    func keysChanged(_ session: TerminalSession) -> Bool {
+        guard let listing = session.listingIdentity?.authorizedKeysLine else { return false }
+        ownKeys = (listing, session.identity?.authorizedKeysLine ?? "", session.identity?.made)
+        setOwnDevice(name: TerminalSession.deviceName)
+        return true
+    }
+
+    /// iCloud was read whole in this run (AppSync.everythingRead): in a book where no device was ever approved, this
+    /// device is the first of all, and approves itself and the devices before it (HostBook.approveAsFirst).
+    func devicesRead() {
+        guard book.approveAsFirst(TerminalSession.deviceID, named: TerminalSession.deviceName) else { return }
+        devicesChanged()
+    }
+
+    /// Approves `device`, waiting, from this approved device: the others put its listing key on hosts from now on.
+    /// Whether it was approved.
+    @discardableResult
+    func approve(_ device: UserDevice) -> Bool {
+        guard mayApprove, device.deviceID != TerminalSession.deviceID,
+              book.approve(device.deviceID, by: TerminalSession.deviceID, named: TerminalSession.deviceName)
+        else { return false }
+        devicesChanged()
+        return true
+    }
+
+    /// Revokes `device`'s keys from this approved device: no device puts its listing key on a host from now on, and every
+    /// login of any device takes its keys off the host (DeviceRemoval takes them off each host of the book at once).
+    /// Whether this device may; asked again for a device already revoked, nothing changes.
+    @discardableResult
+    func revoke(_ device: UserDevice) -> Bool {
+        guard mayApprove, device.deviceID != TerminalSession.deviceID else { return false }
+        if book.revoke(device.deviceID, by: TerminalSession.deviceID, named: TerminalSession.deviceName) {
+            devicesChanged()
+        }
+        return true
+    }
+
+    /// Starts over from this device, waiting for an approval no approved device can give — the user has none at hand:
+    /// every other device's keys are revoked, and this one is approved (HostBook.startOver). Whether it did.
+    @discardableResult
+    func startOver() -> Bool {
+        guard thisStanding == .waiting,
+              book.startOver(TerminalSession.deviceID, named: TerminalSession.deviceName) else { return false }
+        devicesChanged()
+        return true
+    }
+
+    /// The devices, approvals or revoked keys changed here or on another device: kept, and the core told.
+    private func devicesChanged() {
+        persist()
+        onChange?()
+        onListingKeys?(listingKeyLines)
+        let revoked = book.revokedBlobs
+        if revoked != sentRevoked {
+            sentRevoked = revoked
+            onRevokedKeys?(revoked)
+        }
     }
 
     // MARK: Teams' hosts
@@ -389,24 +483,28 @@ final class ConnectModel {
         onTeamHosts(now.hosts, now.known)
     }
 
-    /// Listing keys another device added, changed or removed. This device's own, removed elsewhere, is put back: the
-    /// device is still here, and its shells would go unlisted on the others.
-    func receive(listingKeys: [DeviceListingKey], removing removedDevices: [String]) {
-        for key in listingKeys { book.receive(key) }
-        for device in removedDevices { book.removeListingKey(device) }
-        persist()
+    /// Devices, approvals and revoked keys another device added, changed or removed. This device's own record, deleted
+    /// elsewhere, is put back: the device is still here, and its shells would go unlisted on the others.
+    func receive(devices: [UserDevice], removing removedDevices: [String], approvals: [DeviceApproval] = [],
+                 removingApprovals removedApprovals: [DeviceApproval] = [], revoked: [RevokedKey] = [],
+                 removingRevoked removedRevoked: [RevokedKey] = []) {
+        for device in devices { book.receive(device) }
+        for device in removedDevices { book.removeDevice(device) }
+        for approval in approvals { book.receive(approval) }
+        for approval in removedApprovals { book.removeApproval(approval) }
+        for key in revoked { book.receive(key) }
+        for key in removedRevoked { book.removeRevoked(key) }
         if removedDevices.contains(TerminalSession.deviceID) {
-            setOwnListingKey(name: TerminalSession.deviceName)
+            setOwnDevice(name: TerminalSession.deviceName)
         }
-        onListingKeys?(listingKeyLines)
+        devicesChanged()
     }
 
-    private func setOwnListingKey(name: String) {
-        guard let ownListingKey,
-              book.setListingKey(deviceID: TerminalSession.deviceID, deviceName: name, key: ownListingKey) else { return }
-        persist()
-        onChange?()
-        onListingKeys?(listingKeyLines)
+    private func setOwnDevice(name: String) {
+        guard let ownKeys,
+              book.setOwnDevice(deviceID: TerminalSession.deviceID, deviceName: name, listingKey: ownKeys.listing,
+                                loginKey: ownKeys.login, loginKeyMade: ownKeys.made) else { return }
+        devicesChanged()
     }
 
     /// The user's choice of keeping shells running on the host `destination` goes to, nil when not made yet.

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-21
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskSSH/HostBook.swift on 2026-10-23. Changed: the
 //  fields a terminal's connection needs (jump, forward agent) in place of SiliconDesk's desktop ones (resume, last
@@ -358,28 +358,6 @@ public struct SavedFavourite: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// One of the user's devices' listing key (DESIGN.md §5.3), as an authorized_keys line: synced, so a device logging in to
-/// a host puts every device's on it, and a shell started on the Mac is listed on the iPad (Kennt, 2026-10-25). A public
-/// key, restricted on the host to listing the keepers: nothing secret leaves the device.
-public struct DeviceListingKey: Codable, Hashable, Identifiable, Sendable {
-    /// The device's own id (TerminalSession.deviceID).
-    public let deviceID: String
-    /// Its name, for the user reading authorized_keys or the book.
-    public var deviceName: String
-    /// "ecdsa-sha2-nistp256 AAAA… SpectaShell listing on iPad-Pro-11-inch-(M5)".
-    public var key: String
-    public var modified: Date
-
-    public var id: String { deviceID }
-
-    public init(deviceID: String, deviceName: String, key: String, modified: Date = .now) {
-        self.deviceID = deviceID
-        self.deviceName = deviceName
-        self.key = key
-        self.modified = modified
-    }
-}
-
 /// The user's choice of keeping shells running on a host, and when it was made.
 public struct KeepChoice: Codable, Hashable, Sendable {
     public var keep: Bool
@@ -418,8 +396,12 @@ public struct HostBook: Codable, Equatable, Sendable {
     public private(set) var favourites: [SavedFavourite]
     /// What hosts not in the book were seen to be, by host as the app connects to it; this device's only.
     public private(set) var seen: [String: SeenSystem]
-    /// The listing keys of the user's devices, this one's among them, by device.
-    public private(set) var listingKeys: [DeviceListingKey]
+    /// The user's devices, this one among them, as their public keys, by device id (Devices.swift).
+    public internal(set) var devices: [UserDevice]
+    /// Which devices' listing keys the others put on hosts, as approved devices approved them (Devices.swift).
+    public internal(set) var approvals: [DeviceApproval]
+    /// The keys of devices taken off the user's hosts, by key (Devices.swift).
+    public internal(set) var revokedKeys: [RevokedKey]
     /// The clouds whose machines are hosts here (CloudInventory.swift), in the order they were added.
     public internal(set) var clouds: [CloudInventory]
     /// The groups shared with a team, by group (Teams.swift); this device's knowledge, never synced as a record.
@@ -427,20 +409,29 @@ public struct HostBook: Codable, Equatable, Sendable {
 
     public init(hosts: [SavedHost] = [], keepShells: [String: KeepChoice] = [:], groups: [HostGroup] = [],
                 forwards: [SavedForward] = [], favourites: [SavedFavourite] = [], seen: [String: SeenSystem] = [:],
-                listingKeys: [DeviceListingKey] = [], clouds: [CloudInventory] = [], teams: [UUID: GroupTeam] = [:]) {
+                devices: [UserDevice] = [], approvals: [DeviceApproval] = [], revokedKeys: [RevokedKey] = [],
+                clouds: [CloudInventory] = [], teams: [UUID: GroupTeam] = [:]) {
         self.hosts = hosts
         self.keepShells = keepShells
         self.groups = groups
         self.forwards = forwards
         self.favourites = favourites
         self.seen = seen
-        self.listingKeys = listingKeys
+        self.devices = devices
+        self.approvals = approvals
+        self.revokedKeys = revokedKeys
         self.clouds = clouds
         self.teams = teams
     }
 
     private enum CodingKeys: String, CodingKey {
-        case hosts, keepShells, groups, forwards, favourites, seen, listingKeys, clouds, teams
+        case hosts, keepShells, groups, forwards, favourites, seen, devices, approvals, revokedKeys, clouds, teams
+    }
+
+    /// Names of a book saved before.
+    private enum LegacyKeys: String, CodingKey {
+        /// The devices, as DeviceListingKey's list was named until 2026-10-27.
+        case listingKeys
     }
 
     public init(from decoder: Decoder) throws {
@@ -451,35 +442,12 @@ public struct HostBook: Codable, Equatable, Sendable {
         forwards = try c.decodeIfPresent([SavedForward].self, forKey: .forwards) ?? []
         favourites = try c.decodeIfPresent([SavedFavourite].self, forKey: .favourites) ?? []
         seen = try c.decodeIfPresent([String: SeenSystem].self, forKey: .seen) ?? [:]
-        listingKeys = try c.decodeIfPresent([DeviceListingKey].self, forKey: .listingKeys) ?? []
+        devices = try c.decodeIfPresent([UserDevice].self, forKey: .devices)
+            ?? decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent([UserDevice].self, forKey: .listingKeys) ?? []
+        approvals = try c.decodeIfPresent([DeviceApproval].self, forKey: .approvals) ?? []
+        revokedKeys = try c.decodeIfPresent([RevokedKey].self, forKey: .revokedKeys) ?? []
         clouds = try c.decodeIfPresent([CloudInventory].self, forKey: .clouds) ?? []
         teams = try c.decodeIfPresent([UUID: GroupTeam].self, forKey: .teams) ?? [:]
-    }
-
-    // MARK: Listing keys
-
-    /// This device's listing key, changed now when it differs from the one kept; whether it changed.
-    @discardableResult
-    public mutating func setListingKey(deviceID: String, deviceName: String, key: String) -> Bool {
-        if let kept = listingKeys.first(where: { $0.deviceID == deviceID }), kept.key == key, kept.deviceName == deviceName {
-            return false
-        }
-        receive(DeviceListingKey(deviceID: deviceID, deviceName: deviceName, key: key))
-        return true
-    }
-
-    /// Another device's listing key, as synced: the later of two wins.
-    public mutating func receive(_ listingKey: DeviceListingKey) {
-        if let kept = listingKeys.first(where: { $0.deviceID == listingKey.deviceID }), kept.modified > listingKey.modified {
-            return
-        }
-        listingKeys.removeAll { $0.deviceID == listingKey.deviceID }
-        listingKeys.append(listingKey)
-        listingKeys.sort { $0.deviceID < $1.deviceID }
-    }
-
-    public mutating func removeListingKey(_ deviceID: String) {
-        listingKeys.removeAll { $0.deviceID == deviceID }
     }
 
     // MARK: Forwards

@@ -3,12 +3,14 @@
 //  @description Keys (design ROUND3.md §4.1): this device's key — its type, fingerprint, when it was made and the hosts
 //               sdTerm put it on — with Copy and Share Public Key; the device's earlier keys, kept for reference, with
 //               when each was replaced and how many of its hosts it was taken out of; its listing key, which hosts take
-//               only to list their shells for Running; and on the Mac the user's own keys in ~/.ssh and the SSH agent,
-//               which sdTerm uses and never changes.
+//               only to list their shells for Running; the user's other devices, each with Approve… for one waiting
+//               and Remove from Every Host… for one lost or sold (DeviceRemovalViews.swift), and this device's own
+//               standing when it waits or was taken off, with Start Over… and Make New Keys…; and on
+//               the Mac the user's own keys in ~/.ssh and the SSH agent, which sdTerm uses and never changes.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  There is no import and no vault (ROUND3.md §4.1): the device key is made on the device and never leaves it, and the
 //  user's own keys stay where they are. The hosts a key is on are those sdTerm put it on since it began recording
@@ -32,6 +34,14 @@ struct KeysView: View {
     let connect: ConnectModel
     @State private var folder: SCSSHFolder?
     @State private var copied = false
+    /// What is asked before a device is approved or taken off the hosts, and a removal's run once asked
+    /// (DeviceRemoval).
+    @State private var asking: DialogContent?
+    @State private var removal: DeviceRemoval?
+    /// This device's key as made here just now (Make New Keys…), until the page is shown again with the session's.
+    @State private var made: DeviceIdentity?
+    /// Why the last thing asked for could not be done.
+    @State private var failure: String?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -42,6 +52,104 @@ struct KeysView: View {
 
     var body: some View {
         page.task { session.readSSHFolder { folder = $0 } }
+            .dialogSheet(item: $asking)
+            .sheet(item: $removal) { removal in
+                DeviceRemovalSheet(removal: removal) { self.removal = nil }
+            }
+    }
+
+    /// The device key shown: the one made here just now, else the session's.
+    private var shownIdentity: DeviceIdentity? { made ?? identity }
+
+    /// Asks about taking `device` off every host, checks with the owner, then does it.
+    private func askToRemove(_ device: UserDevice) {
+        let hosts = connect.book.hosts
+        asking = DeviceRemovalText.askToRemove(device, hosts: hosts.count) {
+            owner("take \(device.deviceName) off your hosts") {
+                guard connect.revoke(device) else { return }
+                let run = DeviceRemoval(device: device, hosts: hosts.map {
+                    DeviceRemoval.Host(id: $0.id, name: $0.title, destination: connect.destination($0))
+                }) { [session] blobs, destination in
+                    await withCheckedContinuation { done in
+                        session.removeKeys(blobs, on: destination) { done.resume(returning: $0) }
+                    }
+                }
+                removal = run
+                Task { await run.run() }
+            }
+        }
+    }
+
+    /// Asks about approving `device`, checks with the owner, then approves it.
+    private func askToApprove(_ device: UserDevice) {
+        asking = DeviceRemovalText.askToApprove(device) {
+            owner("approve \(device.deviceName) for your hosts") { connect.approve(device) }
+        }
+    }
+
+    private func askToStartOver() {
+        asking = DeviceRemovalText.askToStartOver {
+            owner("start over from this device") { connect.startOver() }
+        }
+    }
+
+    /// Makes this device new keys, its old ones revoked, once the owner says so; it waits for approval then.
+    private func askForNewKeys() {
+        asking = DeviceRemovalText.askForNewKeys {
+            owner("make new keys for this device") {
+                do {
+                    try session.makeNewKeys()
+                    made = session.identity
+                    connect.keysChanged(session)
+                } catch {
+                    failure = "New keys could not be made: \(error)"
+                }
+            }
+        }
+    }
+
+    /// Does `action` once the device's owner says so (DeviceOwner): Face ID, Touch ID or the device's password.
+    private func owner(_ reason: String, _ action: @escaping @MainActor () -> Void) {
+        Task {
+            // nil: the device has no passcode, and cannot ask; a cancelled check throws.
+            do { _ = try await DeviceOwner.ask(reason: reason) } catch { return }
+            action()
+        }
+    }
+
+    /// This device's standing when it is not approved: waiting, or taken off the hosts.
+    private var unapproved: DeviceStanding? {
+        guard let standing = connect.thisStanding else { return nil }
+        if case .approved = standing { return nil }
+        return standing
+    }
+
+    @ViewBuilder private var thisDeviceStanding: some View {
+        if let standing = unapproved {
+            ThisDeviceStandingCard(standing: standing, startOver: askToStartOver, makeNewKeys: askForNewKeys)
+        }
+        if let failure {
+            Text(failure).font(.system(size: 12.5)).foregroundStyle(SD.red)
+        }
+    }
+
+    private func row(_ device: UserDevice) -> OtherDeviceRow {
+        OtherDeviceRow(device: device, standing: connect.standing(of: device), mayApprove: connect.mayApprove,
+                       approve: { askToApprove(device) }, remove: { askToRemove(device) })
+    }
+
+    @ViewBuilder private var otherDevices: some View {
+        if !connect.otherDevices.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeading(title: DeviceRemovalText.heading)
+                Text(DeviceRemovalText.note).font(.system(size: 12)).foregroundStyle(SD.faint)
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(connect.otherDevices) { device in row(device) }
+                }
+                .padding(.horizontal, 18).padding(.vertical, 16)
+                .sdCard(radius: 14)
+            }
+        }
     }
 
     @ViewBuilder private var page: some View {
@@ -56,10 +164,12 @@ struct KeysView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 PageHeading(title: "Keys", subtitle: Self.subtitle)
-                if let identity {
+                thisDeviceStanding
+                if let identity = shownIdentity {
                     deviceCard(identity)
                     if let listing = session.listingIdentity { listingCard(listing) }
                     earlier(identity)
+                    otherDevices
                 } else {
                     Text("This device's key could not be loaded.").font(.system(size: 13.5)).foregroundStyle(SD.red)
                 }
@@ -225,7 +335,10 @@ struct KeysView: View {
     #if os(iOS)
     private var compact: some View {
         List {
-            if let identity {
+            if unapproved != nil || failure != nil {
+                Section { thisDeviceStanding }.listRowBackground(SD.bg)
+            }
+            if let identity = shownIdentity {
                 Section {
                     deviceHeader(identity).padding(.vertical, 4).listRowBackground(SD.card)
                     compactDetail("Fingerprint", identity.fingerprint, mono: true)
@@ -252,6 +365,15 @@ struct KeysView: View {
                     }
                 }
                 compactEarlier(identity)
+                if !connect.otherDevices.isEmpty {
+                    Section {
+                        ForEach(connect.otherDevices) { device in row(device).listRowBackground(SD.card) }
+                    } header: {
+                        Text(DeviceRemovalText.heading).textCase(nil)
+                    } footer: {
+                        Text(DeviceRemovalText.note).font(.system(size: 12.5)).foregroundStyle(SD.faint)
+                    }
+                }
             } else {
                 Section {
                     Text("This device's key could not be loaded.").font(.system(size: 15)).foregroundStyle(SD.red)

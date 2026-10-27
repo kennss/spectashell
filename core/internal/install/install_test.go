@@ -23,7 +23,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/crypto/ssh"
 
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
@@ -55,7 +54,7 @@ func keepers(t *testing.T, build string) string {
 
 type trustAll struct{}
 
-func (trustAll) TrustHostKey(context.Context, string, ssh.PublicKey) (bool, error) { return true, nil }
+func (trustAll) TrustHostKey(context.Context, sshc.KeyQuestion) (bool, error) { return true, nil }
 func (trustAll) Secret(context.Context, string, sshc.Secret) (string, error)       { return "pw", nil }
 func (trustAll) SignWithDeviceKey(context.Context, string, []byte) ([]byte, error) {
 	return nil, sshc.ErrCancelled

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  The keep-shells question names no system or size: it is asked before connecting (DESIGN.md §6, decided 2026-10-23).
 //  A secret is never stored; the dialogs say so.
@@ -43,12 +43,18 @@ enum Dialogs {
         let cancel = { answer(q.id) { $0.cancel = true } }
         switch q.kind {
         case .hostKey(let key):
+            // A key trusted already for another name is most likely the machine by another address: said so, the
+            // warning of a key no one has seen keeps its weight (a review of 2026-10-27).
+            let known = key.knownAs.joined(separator: ", ")
             return DialogContent(
-                icon: .glyph("?", .neutral),
+                icon: .glyph(known.isEmpty ? "?" : "✓", .neutral),
                 title: "Trust \(q.host)?",
-                kicker: "First connection",
-                paragraphs: ["\(AppName.shown) has not connected to \(q.host) before. If you can, check this key against the one "
-                             + "\(q.host) shows for itself (ssh-keygen -lf on its /etc/ssh/ssh_host_*_key.pub)."],
+                kicker: known.isEmpty ? "First connection" : "Already known key",
+                paragraphs: known.isEmpty
+                    ? ["\(AppName.shown) has not connected to \(q.host) before. If you can, check this key against the one "
+                       + "\(q.host) shows for itself (ssh-keygen -lf on its /etc/ssh/ssh_host_*_key.pub)."]
+                    : ["This key is already trusted for \(known): most likely the same machine, reached by another "
+                       + "address. Trust it for \(q.host) too if that is what you expect."],
                 details: [.init(key: "Key type", value: KeyText.algorithm(key.algorithm)),
                           .init(key: "Fingerprint", value: key.fingerprint)],
                 actions: [.init(title: "Cancel") { _ in cancel() },

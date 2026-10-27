@@ -2,14 +2,14 @@
 //  @file        SyncedItem.swift
 //  @description What syncs through iCloud (Docs/DESIGN.md §6.7) — the app's hosts and their groups, the choices of
 //               keeping shells on a host, the trusted host keys with when and where each was trusted, the snippets,
-//               triggers, saved port forwards, the file manager's favourite folders, the devices' listing keys, the
-//               cloud inventories and a team's members' device keys — one CloudKit record each, and how each is
+//               triggers, saved port forwards, the file manager's favourite folders, the user's devices' public keys,
+//               their approvals and the keys taken off the hosts, the cloud inventories and a team's members' device keys — one CloudKit record each, and how each is
 //               written to its record and read back.
 //               A cloud's credentials are never one: they sync through iCloud Keychain (DESIGN.md §6.8).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Records live in the user's own zone of the private database (SyncZone.personal), so CKSyncEngine follows its
 //  changes — or, for a group shared with a team and its hosts, in the team's zone (SyncZone.team, DESIGN.md §6.9),
@@ -21,7 +21,8 @@
 //  A host key is never changed, only added or forgotten: its record's name is made from its host and key together,
 //  so the same key trusted on two devices is one record. It records when and on which device it was first trusted
 //  (KeyTrust; DESIGN.md §6, round 3), which a known_hosts line has no room for; a key trusted before that carries
-//  neither. Hosts, groups, choices and snippets carry `modified`, and of two devices' changes the later wins
+//  neither. A device's approval and a revoked key are the same: added, never changed ("approval-", "revoked-" and a
+//  SHA-256 of the device and key, or of the key). Hosts, groups, choices and snippets carry `modified`, and of two devices' changes the later wins
 //  (SyncLedger).
 //
 //  A list field is left out when the list is empty: CloudKit cannot make a new field from an empty list ("cannot use an
@@ -78,8 +79,14 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     case forward(SavedForward)
     /// A favourite folder of the file manager, with its host's id.
     case favourite(SavedFavourite)
-    /// One of the user's devices' listing key (a public key, restricted on hosts to listing their keepers).
-    case listingKey(DeviceListingKey)
+    /// One of the user's devices, as its public keys: its listing key, restricted on hosts to listing their keepers, and
+    /// its login key, so a lost device can be taken off every host from another (DESIGN.md §6.7). Its record was a
+    /// "ListingKey" until 2026-10-27 — before CloudKit's production schema was deployed, so the name could be put right.
+    case device(UserDevice)
+    /// A device's listing key approved by an approved device (Devices.swift): never changed, only added.
+    case approval(DeviceApproval)
+    /// A key of a device taken off the user's hosts (Devices.swift): never changed, only added.
+    case revokedKey(RevokedKey)
     /// A cloud whose machines are hosts (DESIGN.md §6.8), without its credentials.
     case cloud(CloudInventory)
     /// A team member's device key, in the team's zone (DESIGN.md §6.9); who published it is read from the record's
@@ -88,8 +95,14 @@ public enum SyncedItem: Codable, Hashable, Sendable {
 
     /// The fields this build reads, as a number: raised whenever a record gains a field, so a record an earlier build
     /// read without it is read again (SyncLedger.catchUp). 1: up to 2026-10-24; 2: a host's platform, os and cloud
-    /// machine, listing keys and clouds (2026-10-25).
-    public static let schema = 2
+    /// machine, listing keys and clouds (2026-10-25); 3: devices, with their login keys (2026-10-27). A kind of record
+    /// added needs no raise: an earlier build keeps no record of a kind it does not know, so a later one takes it as new.
+    public static let schema = 3
+
+    /// The kinds of record taken out, by their record type and the name the ledger kept their items under: deleted
+    /// from iCloud wherever they are found (SyncLedger.retired). Only these: a record of a kind this build does not know
+    /// may be a later build's, and is left alone.
+    public static let retiredKinds: [(recordType: String, ledgerName: String)] = [("ListingKey", "listingKey")]
 
     /// Its record's name.
     public var name: String {
@@ -102,7 +115,9 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .trigger(let trigger): "trigger-" + trigger.id
         case .forward(let forward): "forward-" + forward.id.uuidString
         case .favourite(let favourite): "favourite-" + favourite.id.uuidString
-        case .listingKey(let key): "listing-" + Self.digest(key.deviceID)
+        case .device(let device): "device-" + Self.digest(device.deviceID)
+        case .approval(let approval): "approval-" + Self.digest(approval.deviceID + "\n" + approval.listingKey)
+        case .revokedKey(let revoked): "revoked-" + Self.digest(revoked.key)
         case .cloud(let cloud): "cloud-" + cloud.id.uuidString
         case .memberKey(let key): "member-" + Self.digest(key.deviceID)
         }
@@ -122,7 +137,9 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .trigger(let trigger): trigger.modified
         case .forward(let forward): forward.modified
         case .favourite(let favourite): favourite.modified
-        case .listingKey(let key): key.modified
+        case .device(let device): device.modified
+        case .approval(let approval): approval.approved
+        case .revokedKey(let revoked): revoked.revoked
         case .cloud(let cloud): cloud.modified
         case .memberKey(let key): key.modified
         }
@@ -136,8 +153,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
 
     private enum Kind: String {
         case host = "Host", group = "HostGroup", keepShells = "KeepShells", hostKey = "HostKey", snippet = "Snippet",
-             trigger = "Trigger", forward = "Forward", favourite = "Favourite", listingKey = "ListingKey",
-             cloud = "CloudInventory", memberKey = "MemberKey"
+             trigger = "Trigger", forward = "Forward", favourite = "Favourite", device = "Device",
+             cloud = "CloudInventory", memberKey = "MemberKey", approval = "DeviceApproval", revokedKey = "RevokedKey"
     }
 
     /// Its record in `zone`, written on `base` — the server's copy, rebuilt from its system fields — or new.
@@ -209,11 +226,26 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["path"] = favourite.path
             record["created"] = favourite.created
             record["modified"] = favourite.modified
-        case .listingKey(let key):
-            record["device"] = key.deviceID
-            record["deviceName"] = key.deviceName
-            record["key"] = key.key
-            record["modified"] = key.modified
+        case .device(let device):
+            record["device"] = device.deviceID
+            record["deviceName"] = device.deviceName
+            record["listingKey"] = device.listingKey.isEmpty ? nil : device.listingKey
+            record["loginKey"] = device.loginKey.isEmpty ? nil : device.loginKey
+            record["loginKeyMade"] = device.loginKeyMade
+            record["modified"] = device.modified
+        case .approval(let approval):
+            record["device"] = approval.deviceID
+            record["listingKey"] = approval.listingKey
+            record["approvedBy"] = approval.approvedBy
+            record["approver"] = approval.approverID
+            record["approved"] = approval.approved
+        case .revokedKey(let revoked):
+            record["key"] = revoked.key
+            record["device"] = revoked.deviceID
+            record["deviceName"] = revoked.deviceName
+            record["revokedBy"] = revoked.revokedBy
+            record["revoker"] = revoked.revokerID
+            record["revoked"] = revoked.revoked
         case .cloud(let cloud):
             record["provider"] = cloud.provider.rawValue
             record["name"] = cloud.name
@@ -246,7 +278,9 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .trigger: .trigger
         case .forward: .forward
         case .favourite: .favourite
-        case .listingKey: .listingKey
+        case .device: .device
+        case .approval: .approval
+        case .revokedKey: .revokedKey
         case .cloud: .cloud
         case .memberKey: .memberKey
         }
@@ -335,12 +369,31 @@ public enum SyncedItem: Codable, Hashable, Sendable {
                   let created = record["created"] as? Date, let modified = record["modified"] as? Date
             else { return nil }
             self = .favourite(SavedFavourite(id: id, hostID: host, path: path, created: created, modified: modified))
-        case .listingKey:
-            guard let device = record["device"] as? String, !device.isEmpty,
-                  let key = record["key"] as? String, !key.isEmpty, let modified = record["modified"] as? Date
+        case .device:
+            guard let device = record["device"] as? String, !device.isEmpty, let modified = record["modified"] as? Date
             else { return nil }
-            self = .listingKey(DeviceListingKey(deviceID: device, deviceName: record["deviceName"] as? String ?? "",
-                                                key: key, modified: modified))
+            // A key is a type and a key, and a comment: anything else is no key, and goes on no host.
+            func key(_ field: String) -> String {
+                let line = record[field] as? String ?? ""
+                return line.split(separator: " ").count >= 2 ? line : ""
+            }
+            self = .device(UserDevice(deviceID: device, deviceName: record["deviceName"] as? String ?? "",
+                                      listingKey: key("listingKey"), loginKey: key("loginKey"),
+                                      loginKeyMade: record["loginKeyMade"] as? Date, modified: modified))
+        case .approval:
+            guard let device = record["device"] as? String, !device.isEmpty,
+                  let listing = record["listingKey"] as? String, !listing.isEmpty,
+                  let approved = record["approved"] as? Date else { return nil }
+            self = .approval(DeviceApproval(deviceID: device, listingKey: listing,
+                                            approvedBy: record["approvedBy"] as? String ?? "",
+                                            approverID: record["approver"] as? String ?? "", approved: approved))
+        case .revokedKey:
+            guard let key = record["key"] as? String, !key.isEmpty, let revoked = record["revoked"] as? Date
+            else { return nil }
+            self = .revokedKey(RevokedKey(key: key, deviceID: record["device"] as? String ?? "",
+                                          deviceName: record["deviceName"] as? String ?? "",
+                                          revokedBy: record["revokedBy"] as? String ?? "",
+                                          revokerID: record["revoker"] as? String ?? "", revoked: revoked))
         case .cloud:
             let prefix = "cloud-"
             guard record.recordID.recordName.hasPrefix(prefix),

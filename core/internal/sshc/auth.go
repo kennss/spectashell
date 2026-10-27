@@ -1,6 +1,6 @@
 // auth.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: logging in to a host (Docs/DESIGN.md §5.2), in OpenSSH's order: what the host allows
 // with "none" (Tailscale SSH), the agent's keys, the key files, this device's key, then
@@ -71,8 +71,8 @@ type Secret struct {
 // Hop.Label shows it. Each returns ErrCancelled when the user turned the question down, or the
 // context's error when the connection stopped meanwhile.
 type Prompter interface {
-	// TrustHostKey asks whether to trust a key never seen for host.
-	TrustHostKey(ctx context.Context, host string, key ssh.PublicKey) (bool, error)
+	// TrustHostKey asks whether to trust a key never seen for the host q names.
+	TrustHostKey(ctx context.Context, q KeyQuestion) (bool, error)
 	Secret(ctx context.Context, host string, q Secret) (string, error)
 	// SignWithDeviceKey signs data with the device key (DESIGN.md §4.3).
 	SignWithDeviceKey(ctx context.Context, host string, data []byte) ([]byte, error)

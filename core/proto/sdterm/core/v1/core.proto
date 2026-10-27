@@ -133,6 +133,14 @@ message AppToCore {
     // no keys on by itself: no device key offered at a login there, no listing key put on. Replaces
     // the last; sent before any terminal opens, and again when they change or become whole.
     SetTeamHosts set_team_hosts = 43;
+    // Take a lost device's keys off a host (DESIGN.md §6.7): every line holding one, whatever its
+    // comment, tags or options; answered with KeysRemoved. Connects as HostKeys does.
+    RemoveKeys remove_keys = 44;
+    // The keys taken off the user's hosts (DESIGN.md §6.7), at launch and at each change: a login by
+    // any device takes them off the host it logs in to, and none goes on a host again.
+    SetRevokedKeys set_revoked_keys = 45;
+    // This device's new keys, made after its old ones were taken off the hosts: they replace Start's.
+    SetDeviceKeys set_device_keys = 46;
   }
 }
 
@@ -610,6 +618,10 @@ message CoreToApp {
     PageCommand page_command = 34;
     // The answer to HostKeys.
     HostKeysDone host_keys_done = 35;
+    // The answer to RemoveKeys.
+    KeysRemoved keys_removed = 36;
+    // Revoked keys taken off a host at a login (SetRevokedKeys).
+    RevokedTakenOff revoked_taken_off = 37;
   }
 }
 
@@ -647,6 +659,47 @@ message HostKeysDone {
   repeated string present = 3;
   // The lines on the host tagged with HostKeys.team, after the changes, in the file's order.
   repeated TaggedKey tagged = 4;
+}
+
+// The keys of the user's devices taken off their hosts (DESIGN.md §6.7), as base64 blobs. A login
+// to a host takes off every line holding one, on a team's host someone else shares too: taking a
+// key off grants no one anything. While one of this device's own keys is among them, the core puts
+// no key on any host: the device was taken off, and the user must make it new keys first.
+message SetRevokedKeys {
+  repeated string blobs = 1;
+}
+
+// This device's keys made anew (Start.device_key, retired_device_keys, listing_key), after the old
+// ones were revoked; the next logins use them.
+message SetDeviceKeys {
+  string device_key = 1;
+  repeated string retired_device_keys = 2;
+  string listing_key = 3;
+}
+
+// Revoked keys found on a host at a login and taken off it.
+message RevokedTakenOff {
+  string host = 1;
+  // How many lines were taken out.
+  uint32 removed = 2;
+}
+
+// A lost device's keys taken off a host (DESIGN.md §6.7).
+message RemoveKeys {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  // The device's keys (base64 blobs): its login key and its listing key. This device's own keys are
+  // never taken off, whatever is asked: it logs in with them.
+  repeated string blobs = 3;
+}
+
+message KeysRemoved {
+  uint64 request_id = 1;
+  // Why the keys may still be there: the host could not be reached or logged in to, or a line
+  // could not be taken out. Empty: none of them is on the host now.
+  string error = 2;
+  // How many lines were taken out; 0 with no error: the device's keys were not there.
+  uint32 removed = 3;
 }
 
 // A line of a host's authorized_keys tagged as a team member's.
@@ -1026,6 +1079,10 @@ message HostKeyQuestion {
   string algorithm = 1;
   // OpenSSH's form: "SHA256:" and the unpadded base64 of the key's SHA-256.
   string fingerprint = 2;
+  // The names the same key is trusted for already, as known_hosts writes them ("203.0.113.10",
+  // "[nas]:2222") — sdTerm's file's, then the user's: most likely the machine by another address.
+  // Empty: none, which says nothing of the machine (one machine holds several keys).
+  repeated string known_as = 3;
 }
 
 // Something to type, never stored: a password, a key's passphrase, or what a host's

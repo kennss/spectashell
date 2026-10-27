@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Why a ledger, not a list of changes to send: whatever changed the device's items — an edit while sync was off, the
 //  core trusting a key, a crash before a send — the difference from the ledger is what has to go, so nothing is lost
@@ -27,6 +27,13 @@
 //
 //  A ledger is one zone's (SyncZone, Docs/DESIGN.md §6.9): the user's own, whose file is sync.plist and keeps the
 //  private database's engine state too, or a team's, in a file of its own that names its zone (`zone`).
+//
+//  A kind of record taken out — the devices' "ListingKey", which became "Device" on 2026-10-27 — is deleted from iCloud
+//  wherever it is found: an entry this ledger kept of it, or a record of it fetched or read with the zone. It is kept by
+//  its name alone (`retired`) and deleted as an item removed here is. Only the kinds named in SyncedItem.retiredKinds:
+//  any other entry or record this build cannot read may be a later build's — a device run on an earlier build again —
+//  and is left alone in iCloud, the entry dropped from the ledger. Read with the rest, such an entry once made the whole
+//  file unreadable: the device lost its engine state and sent everything again.
 //
 //  Its file holds hosts and accounts, as hosts.json does: mode 0600.
 //
@@ -54,13 +61,66 @@ public struct SyncLedger: Codable, Sendable {
     public var engineState: Data?
     /// The zone it is of; nil: the user's own (a ledger kept before teams names none).
     public var zone: SyncZone?
+    /// Records of a kind taken out (SyncedItem.retiredKinds), by name: deleted from iCloud, and forgotten once the server
+    /// has none.
+    public private(set) var retired: Set<String> = []
 
     public init(zone: SyncZone? = nil) {
         self.zone = zone
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case entries, engineState, zone, retired
+    }
+
+    /// An entry as kept: nil when its item is of a kind this build does not read, and whether that kind was taken out.
+    private struct Kept: Decodable {
+        let entry: Entry?
+        let retired: Bool
+
+        private enum Keys: String, CodingKey { case item }
+
+        /// The name an item's kind is kept under.
+        private struct Kind: CodingKey {
+            let stringValue: String
+            var intValue: Int? { nil }
+            init?(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
+
+        init(from decoder: Decoder) throws {
+            if let entry = try? Entry(from: decoder) {
+                self.entry = entry
+                retired = false
+                return
+            }
+            entry = nil
+            let kinds = (try? decoder.container(keyedBy: Keys.self).nestedContainer(keyedBy: Kind.self, forKey: .item))?
+                .allKeys.map(\.stringValue) ?? []
+            retired = kinds.contains { kind in SyncedItem.retiredKinds.contains { $0.ledgerName == kind } }
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let kept = try container.decodeIfPresent([String: Kept].self, forKey: .entries) ?? [:]
+        entries = kept.compactMapValues(\.entry)
+        retired = (try container.decodeIfPresent(Set<String>.self, forKey: .retired) ?? [])
+            .union(kept.filter(\.value.retired).keys)
+        engineState = try container.decodeIfPresent(Data.self, forKey: .engineState)
+        zone = try container.decodeIfPresent(SyncZone.self, forKey: .zone)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(entries, forKey: .entries)
+        try container.encodeIfPresent(engineState, forKey: .engineState)
+        try container.encodeIfPresent(zone, forKey: .zone)
+        if !retired.isEmpty { try container.encode(retired, forKey: .retired) }
+    }
+
     /// What iCloud holds that this device does not hold the same: saves (new or changed here) and deletions (removed
-    /// here), by record name.
+    /// here, or of a kind taken out), by record name.
     public func outgoing(_ current: [SyncedItem]) -> (saves: Set<String>, deletes: Set<String>) {
         var saves: Set<String> = []
         var names: Set<String> = []
@@ -68,7 +128,7 @@ public struct SyncLedger: Codable, Sendable {
             names.insert(item.name)
             if entries[item.name]?.item != item { saves.insert(item.name) }
         }
-        return (saves, Set(entries.keys).subtracting(names))
+        return (saves, Set(entries.keys).union(retired).subtracting(names))
     }
 
     /// The system fields to build `name`'s record on; nil: a new record.
@@ -89,6 +149,10 @@ public struct SyncLedger: Codable, Sendable {
     /// A record from iCloud — fetched, or the server's copy when a save met a newer one — against `current`, this
     /// device's item of that name. The ledger takes the record as what iCloud now has.
     public mutating func receive(_ record: CKRecord, current: SyncedItem?) -> Incoming {
+        if SyncedItem.retiredKinds.contains(where: { $0.recordType == record.recordType }) {
+            retired.insert(record.recordID.recordName)
+            return .nothing
+        }
         guard let remote = SyncedItem(record) else { return .nothing }
         let name = record.recordID.recordName
         let synced = entries[name]?.item
@@ -113,6 +177,7 @@ public struct SyncLedger: Codable, Sendable {
 
     /// A record deleted in iCloud, against `current`, this device's item of that name.
     public mutating func receiveDeletion(_ name: String, current: SyncedItem?) -> Deletion {
+        retired.remove(name)
         let synced = entries.removeValue(forKey: name)?.item
         guard let current else { return .nothing }
         if synced != nil && current != synced { return .keepLocal }
@@ -133,12 +198,20 @@ public struct SyncLedger: Codable, Sendable {
     /// The server deleted `name`, or never had it.
     public mutating func deleted(_ name: String) {
         entries[name] = nil
+        retired.remove(name)
+    }
+
+    /// The server would not let this device delete `name`, of a kind taken out (a team's record,
+    /// another's to change): it is left in iCloud and not asked about again.
+    public mutating func leave(_ name: String) {
+        retired.remove(name)
     }
 
     /// The server does not have `name`, though its change tag was kept (its copy was deleted, or the device moved
     /// between the development and production environments): it is sent again as new.
     public mutating func forgetServerCopy(_ name: String) {
         entries[name] = nil
+        retired.remove(name)
     }
 
     /// iCloud's copy is gone, or the account changed: everything here is sent again. The engine's state is the

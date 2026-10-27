@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskSSH/DeviceIdentity.swift on 2026-10-23. Changed:
 //  no swift-nio-ssh — the OpenSSH public key format (RFC 4253 §6.6, RFC 5656 §3.1) is written here, and a signature is
@@ -39,6 +39,10 @@
 //  `listing-key` (KeychainIdentityStore.listing), made without user presence: it signs with no one asked, and a host
 //  takes it only to list its keepers (its authorized_keys line is restricted to that command, sshc/listing.go). It is
 //  never replaced for a passcode turned on or off: it does not ask either way.
+//
+//  A device taken off the user's hosts from another (DESIGN.md §6.7) has its keys revoked for good, and makes new ones
+//  when the user says so (`replace`): the old key's record is written over, which is the end of a Secure Enclave key —
+//  its wrapped blob was the only way to it — and its public half joins `retired`, as a key replaced for a passcode does.
 //
 //  For the Keys screen (design ROUND3.md §4.1) the record keeps when the key was made (`made`) and when each retired key
 //  was replaced (`replaced`). A record from before they were kept takes its Keychain item's creation date as `made`,
@@ -229,6 +233,18 @@ public struct KeychainIdentityStore: Sendable {
             try write(try JSONEncoder().encode(record))
         }
         return try Self.identity(record, comment: comment, context: authenticationContext)
+    }
+
+    /// Replaces the key with a new one, for a device whose keys were revoked (DESIGN.md §6.7): the old one's private half
+    /// is written over, and its public half joins `retired`, so putting the new key on a host takes the old one out.
+    public func replace() throws -> DeviceIdentity {
+        guard let (data, _) = try read() else { return try loadOrCreate() }
+        let record = try JSONDecoder().decode(Record.self, from: data)
+        let old = try Self.identity(record, comment: "", context: nil).keyBlob
+        var made = try Self.makeRecord(retired: (record.retired ?? []) + [old], asks: asks)
+        made.replaced = (record.replaced ?? [:]).merging([old: .now]) { _, now in now }
+        try update(try JSONEncoder().encode(made))
+        return try Self.identity(made, comment: comment, context: nil)
     }
 
     /// Whether the owner can be asked on this device: it has a passcode (or a Mac its login password).

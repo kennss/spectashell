@@ -113,13 +113,18 @@ type Core struct {
 	listingRefused map[string]bool
 	// The listing keys of the user's other devices (SetListingKeys), put beside this device's own.
 	listingKeys []string
+	// The keys taken off the user's hosts (SetRevokedKeys, hosts.go's takeOffRevoked), and by host
+	// the set taken off there in this run, its blobs joined.
+	revoked     []string
+	revokedDone map[string]string
 	// The hosts of teams someone else shares (SetTeamHosts), whose keys are left alone (leavesKeys);
 	// teamHostsKnown is false until the app has said them whole (SetTeamHosts.complete), and every
 	// host's keys are left alone until then.
 	teamHosts      []*cpb.Destination
 	teamHostsKnown bool
-	// The listing keys being put in the background (goPutListingKey): Stop waits for them, which end
-	// once the pool's connections close, and none starts once stopping is set.
+	// The keys being put on or taken off hosts in the background (goPutListingKey, goTakeOffRevoked):
+	// Stop waits for them, which end once the pool's connections close, and none starts once
+	// stopping is set.
 	listingPuts sync.WaitGroup
 	stopping    bool
 	// Agents' page commands (pages.go): the Mac's own socket, and the commands the app has yet to
@@ -162,6 +167,7 @@ func New(out func([]byte)) *Core {
 		remotes: map[uint64]*remote{}, hostKeepers: map[*sshc.Client]*hostKeeper{},
 		hostOf: map[uint64]*cpb.Destination{}, fileHosts: map[*sshc.Client]*fileHost{},
 		hostNames: map[*sshc.Client]*hostFactsRead{}, listingPut: map[string]string{}, listingRefused: map[string]bool{},
+		revokedDone: map[string]string{},
 		transfers: map[uint64]context.CancelFunc{}, forwards: map[uint64]*forward{},
 		fileOps: map[uint64]context.CancelFunc{}, nameTaken: map[uint64]chan *cpb.AnswerNameTaken{},
 		thumbnailSlots: make(chan struct{}, thumbnailsAtOnce), pageWaits: map[uint64]chan *cpb.PageReply{}}
@@ -283,6 +289,8 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		}
 	case *cpb.AppToCore_HostKeys:
 		go c.onHostKeys(k.HostKeys)
+	case *cpb.AppToCore_RemoveKeys:
+		go c.onRemoveKeys(k.RemoveKeys)
 	case *cpb.AppToCore_Take:
 		if t := c.terminal(k.Take.GetTerminalId()); t != nil {
 			t.host.Take()
@@ -342,6 +350,26 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		// The listing keys held back from a login made before the app said its teams' hosts whole,
 		// judged by the list now.
 		c.putListingKeysOnOpen(start)
+	case *cpb.AppToCore_SetRevokedKeys:
+		c.mu.Lock()
+		c.revoked = append([]string(nil), k.SetRevokedKeys.GetBlobs()...)
+		start := c.start
+		c.mu.Unlock()
+		// A key revoked now comes off the hosts a login is open to, not at their next login.
+		c.takeOffRevokedOnOpen(start)
+	case *cpb.AppToCore_SetDeviceKeys:
+		c.mu.Lock()
+		if c.start != nil {
+			start := proto.CloneOf(c.start)
+			start.DeviceKey = k.SetDeviceKeys.GetDeviceKey()
+			start.RetiredDeviceKeys = k.SetDeviceKeys.GetRetiredDeviceKeys()
+			start.ListingKey = k.SetDeviceKeys.GetListingKey()
+			c.start = start
+		}
+		// The new listing key is on no host yet, and no host has turned it down.
+		c.listingPut = map[string]string{}
+		c.listingRefused = map[string]bool{}
+		c.mu.Unlock()
 	case *cpb.AppToCore_SetDeviceName:
 		c.mu.Lock()
 		if c.start != nil {

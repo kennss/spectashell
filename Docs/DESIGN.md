@@ -342,6 +342,14 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
 - **Host keys** are trusted on first use and a changed key is refused, as in SiliconDesk
   (`KnownHosts.swift`'s rules, OpenSSH's file format). On the Mac, `~/.ssh/known_hosts` is read too,
   so a host the user already trusts is not asked about again; sdTerm writes only its own file.
+- **A key never seen for an address but trusted for another is asked about as known** (2026-10-27,
+  a review: CalidaLab's Tailscale address asked about the key its public one was trusted with). The
+  core looks the key up in the files it checks — sdTerm's, then the user's, hashed names left out —
+  and the question names where it is trusted (`HostKeyQuestion.known_as`): "Already known key …
+  most likely the same machine, reached by another address". A key trusted nowhere keeps the first
+  connection's warning, which keeps its weight by being the rarer. Not finding the key says nothing
+  of the machine: one holds several keys and shows each address the type trusted for it, and its
+  machine id is read only after the login, too late for the question (§6, the machine id).
 - **Agent forwarding is off** unless the user turned it on for that host — `ForwardAgent yes` in
   `~/.ssh/config`, or the host book's switch, which says what it allows — as in OpenSSH. A
   forwarded agent lets that host's root log in anywhere with the user's keys while the connection
@@ -568,16 +576,17 @@ connection dropped on sleep asks again), and the devices sharing what they liste
 (the shells' last lines would leave the device). Someone with the device unlocked can read the
 shells' names and last lines with the key, which the app shows them anyway.
 
-**Every device's listing key goes on a host whenever any of them logs in there with a key**
-(Kennt, 2026-10-25). The listing keys' public halves sync through iCloud in the host book, one per
-device, and a login with the device key or one of the user's own (`~/.ssh/id_ed25519`, `id_rsa`)
-puts every one on the host that is not there yet, each restricted as above; keys that arrive
-while such a login is open go on over it at once, since iCloud brings them to the Mac minutes after
-launch and its connections outlive that (calidalab, 2026-10-25). So a shell started on the Mac is
-listed on the iPad, which has never logged in there with a key of its own. A device's
-own key, removed on another, is put back: the device is still there. *Evidence:* the M5 iPad listed
-no shell on the NAS (2026-10-25): its device key was not on the NAS, so neither was its listing
-key, and every other device logged in there with keys the iPad does not have. *Turned down:*
+**Every device's listing key goes on a host whenever any of them logs in there with a key** (Kennt,
+2026-10-25). The listing keys' public halves sync through iCloud in each device's record (`Device`,
+§6.7), and a login with the device key or one of the user's own (`~/.ssh/id_ed25519`, `id_rsa`) puts
+every approved device's (§6.7) on the host that is not there yet, each restricted as above; keys
+that arrive while such a login is open go on over it at once, since iCloud brings them to the Mac
+minutes after launch and its connections outlive that (calidalab, 2026-10-25). So a shell started on
+the Mac is listed on the iPad, which has never logged in there with a key of its own. A device's own
+key, removed on another, is put back: the device is still there. A device not approved yet, or taken
+off the user's hosts, gets its listing key put on by no other device (§6.7). *Evidence:* the M5 iPad
+listed no shell on the NAS (2026-10-25): its device key was not on the NAS, so neither was its
+listing key, and every other device logged in there with keys the iPad does not have. *Turned down:*
 listing keys put on only by the device that made them, which leaves a device without a key login to
 a host unable to list it. A listing key is found on a host by its key, not its line's second field
 (`sshc/installkey.go`): every listing line starts with the same options, so the second device's key
@@ -1615,6 +1624,7 @@ did — it would ask for Face ID tab by tab, and leave the background tabs' mark
 | Snippets and triggers; saved port forwards; the file manager's favourite folders (§5.6) | The Mac's `~/.ssh/config` and `~/.ssh` keys: the Mac's files, read there, never uploaded |
 | Cloud inventories (§6.8): provider, name, group, login user, regions, machines removed; their machines as hosts | Cloud credentials: in the Keychain, synced by iCloud Keychain, never in CloudKit |
 | Trusted host keys (public; once one device has checked a host, the others need not ask), with when and where each was trusted | Settings (fonts and sizes differ by device), windows and tabs |
+| Each device's public keys, its login key and listing key; which devices are approved; the keys taken off the hosts | |
 | | History (a command line can hold a token), refused keys, where the device key was put |
 
 - **CloudKit's private database through `CKSyncEngine`**, one record per host, snippet, trigger and
@@ -1627,9 +1637,72 @@ did — it would ask for Face ID tab by tab, and leave the background tabs' mark
   device had trusted it, and a host presenting a different one is refused as before (§5.2); the
   user forgets the old key on purpose, and that forgetting syncs too.
 - **Each device logs in with its own key.** A host learns a new device's key by one password login
-  from that device (§5.2). Later, a device already trusted by a host could install the other
-  devices' public keys on it — each device would publish its public key in the synced store; noted,
-  not designed.
+  from that device (§5.2).
+- **A lost or sold device is taken off every host from another: Keys, Your Other Devices, Remove
+  from Every Host…** (Kennt, 2026-10-27, after two reviews that day). Each device publishes its
+  public keys in a record of its own (`Device`, `device-` and a SHA-256 of the device's id), written
+  by it alone: its login key, whose private half stays in its Secure Enclave, and its listing key
+  (§5.3). The other devices list it on Keys with both keys' fingerprints and where it stands. Remove
+  from Every Host… is asked first — the question says to erase the device in Find My and remove it
+  from the Apple Account, which the app cannot do — then checked with Face ID, Touch ID or the
+  device's password. Each of the device's keys becomes a `RevokedKey` record (`revoked-` and a
+  SHA-256 of the key), so no device puts its listing key on a host from then on, and the device logs
+  in to each host of the book one after another and takes off every authorized_keys line holding
+  either key (the core's RemoveKeys, `sshc/removekeys.go`, which keeps this device's own two keys
+  and reads the file back to check). Hosts go one at a time because each may ask for Face ID or a
+  password, and a dozen questions at once would be answered unread. Each host's outcome stays on the
+  sheet — taken off, not there, or why not — and Try Again goes to the hosts it could not be done
+  on. A team's hosts are tried too: the lines there are the user's own devices', in an account the
+  user logs in to. *Why every host:* where a device put its key stays on that device (the table
+  above), so no other device knows where the lost one's key went; trying a host the key is not on
+  costs one login, and the host says so. *Turned down:* syncing where each device put its key, which
+  would tell every device which hosts each one reaches and still miss a key put on by hand.
+  *Evidence:* until then no device could tell which line on a host was another's, and Keys showed
+  this device alone (the review of 2026-10-27).
+- **Every login takes the revoked keys off the host it logs in to, on every device** (a review of
+  2026-10-27). The core is told the revoked keys (`SetRevokedKeys`) at launch and at each change,
+  and at each login — with a key or a password — takes off every line holding one (`takeOffRevoked`,
+  each set once per host in a run), and over the logins already open when the list changes. A host
+  that was off or failed when the device was taken off, or added since, loses its keys at the next
+  login of any of the user's devices. A team's host someone else shares is the one place the core
+  changes a teammate's account by itself (§6.9): taking a key off lets no one in. A revoked key goes
+  on no host, whoever's list still holds it, and while one of this device's own keys is revoked the
+  core puts no key on any host, its own or another's. A line is found by its key alone, never by its
+  comment (`TestARevokedKeyComesOffAHostAtALoginATeamsToo`, `TestARevokedListingKeyGoesOnNoHost`).
+  *Turned down:* finding lines by their comment too (the review asked for it): every iPad is "iPad"
+  to an app, and two of them once took each other's shells for their own (2026-10-25), so a line
+  found by its comment may be another device's, and taking it off locks that device out.
+- **A device taken off cannot give itself back: it makes new keys, and an approved device approves
+  them** (Kennt, 2026-10-27). What is revoked is keys, not a device: a revoked key never goes on a
+  host again, under whatever device id it comes back — the id lives in the app's defaults, and the
+  app installed again keeps its Keychain keys but makes a new id. The device taken off says so on
+  its Keys page, with who took it off and when; Make New Keys… (Face ID) writes over its old keys in
+  the Keychain, which is the end of a Secure Enclave key, whose wrapped blob was the only way to it
+  (`KeychainIdentityStore.replace`), tells the core the new ones (`SetDeviceKeys`), and the device
+  waits for approval; each host learns the new device key at its next password login. *Evidence:*
+  the first build had the device give itself back (Use This Device Again), so whoever held it
+  unlocked, or its iCloud account, could undo the removal; and the removal was a field of the
+  device's own record, which a rename on the device written after it put back to not taken off — the
+  later record won. Approvals and revoked keys are records of their own now, never changed, only
+  added.
+- **A device's listing key goes on hosts only once an approved device approves it** (Kennt,
+  2026-10-27). A new device waits; an approved device's Keys page shows it with Approve…, asked and
+  checked with Face ID, which writes a `DeviceApproval` (`approval-` and a SHA-256 of the device and
+  its listing key) for the listing key it publishes, so keys made anew wait again. Only an approved
+  device approves another or takes one off the hosts. The first device of all — no device was ever
+  approved, and iCloud was read whole in the run — approves itself and every device already in the
+  book, whose listing keys went on hosts before approvals were kept, so nothing changes for them;
+  two devices reading an empty zone at once both do, harmlessly. A waiting device with no approved
+  device at hand — the one that could approve it was the one lost — may Start Over… (Face ID): every
+  other device's keys are revoked, and it is approved. Someone signed in to the user's Apple Account
+  gains nothing by it: the user's devices, revoked, put no key anywhere, so no one puts the
+  stranger's key on a host, and each of them says on its Keys page that it was taken off and from
+  which device. *Why:* until then a device signed in to the user's iCloud by anyone had its listing
+  key put on every host by the user's own devices, and read the shells' names and last lines there.
+  *The records hold what the app wrote:* records in sdTerm's container are written only by apps
+  signed with its team's profile, and no CloudKit web services token is ever made for it, so a rule
+  the app keeps is a rule of the records. *Cost:* a new device needs one approval from another,
+  once.
 - **The Mac, distributed directly, needs a Developer ID provisioning profile** for CloudKit, which
   Apple's capability table lists for Developer ID apps; the same profile lets the Mac use the
   data-protection keychain, which SiliconDesk's Mac app could not without one
@@ -1665,8 +1738,23 @@ deletion followed.
 - **A new record type or field reaches the production environment by hand.** Development builds make
   them as they are first saved; the App Store and TestFlight builds use the production schema, which
   only CloudKit Console's Deploy Schema Changes fills. Before a TestFlight build after 2026-10-25
-  that means the `ListingKey` and `CloudInventory` record types and the Host record's `platform`,
-  `os` and `cloud…` fields.
+  that means the `Device`, `DeviceApproval`, `RevokedKey` and `CloudInventory` record types and the
+  Host record's `platform`, `os` and `cloud…` fields. `Device` was `ListingKey` in development
+  builds until 2026-10-27, renamed when it gained the login key, before anything was deployed.
+- **Only a kind of record named as taken out is deleted from iCloud; any other this build cannot
+  read is left alone** (2026-10-27). A ledger an earlier build kept still holds the `ListingKey`
+  records, and its items are read as one: a single kind this build did not know made the whole file
+  unreadable, so the device lost its engine state, sent everything again, and the old records stayed
+  in iCloud with no build left to delete them. The kinds taken out are named
+  (`SyncedItem.retiredKinds`: `ListingKey`); one is deleted wherever it is found — an entry of the
+  ledger, a record fetched or read with the zone — kept by its name until the server has none
+  (`SyncLedger.retired`), and a team's record the server will not let this device delete is left
+  there. Any other entry or record this build cannot read may be a later build's, on a device run on
+  an earlier build again: the entry is dropped from the ledger and the record left in iCloud
+  (`SyncTests.anEntryOfAKindThisBuildDoesNotKnowIsLeftInICloud`,
+  `aRecordOfAKindThisBuildDoesNotKnowIsLeftAloneAndOneTakenOutIsDeleted`). *Evidence:* the first fix
+  deleted every entry it could not read, which would have deleted a later build's records on every
+  device (the review of 2026-10-27).
 - **Of two devices' changes to one host, the later wins** (`modified`, set where the user made the
   change). A deletion here wins over a change there; a deletion there wins unless this device
   changed the host since it last synced. Two hosts added at once on two devices are both kept, in
@@ -1902,24 +1990,25 @@ on by hand, or as someone else's) is left as it is: adding would change nothing,
 is not the sheet's to do.
 
 **A team's host someone else shares gets no key by itself** (the same review). On the account of a
-host of a team someone else shares, the core offers no device key after a password login and puts
-on no listing key, at a login or when more arrive: who may log in there is the owner's to say, in
-Who May Log In…. The app tells the core those hosts (`SetTeamHosts`) at launch, before any terminal
-opens, and when they change; the core knows them by route (`sshc.RouteKey`), as it logs in, so the
-same account reached by another name — an alias of ~/.ssh/config, a saved host of the user's own —
-is left alone too. Until the app has said them whole, every host's keys are left alone (fail
-closed): a pane restored at launch that connects first, or a device that has not yet read its teams
-from iCloud — new to a team, or started offline — must not write to a teammate's account for not
-knowing it is one. The list is whole once iCloud has been read in the run (`catchUp` finished;
-`SetTeamHosts.complete`), or at once when nothing syncs (sync off, no iCloud account). While keys
-wait, the sidebar's device row says "Keys wait for iCloud" and Settings' iCloud section "Keys on
-Hosts: Waiting for iCloud". A device key not offered then is offered at the next login; listing keys
-held back are judged by the list when it comes, over the open connections, and judged again as each
-starts to go on, so a list that comes meanwhile still keeps one off a teammate's account
+host of a team someone else shares, the core offers no device key after a password login and puts on
+no listing key, at a login or when more arrive: who may log in there is the owner's to say, in Who
+May Log In…. Only the user's own revoked keys come off there by themselves (§6.7). The app tells the
+core those hosts (`SetTeamHosts`) at launch, before any terminal opens, and when they change; the
+core knows them by route (`sshc.RouteKey`), as it logs in, so the same account reached by another
+name — an alias of ~/.ssh/config, a saved host of the user's own — is left alone too. Until the app
+has said them whole, every host's keys are left alone (fail closed): a pane restored at launch that
+connects first, or a device that has not yet read its teams from iCloud — new to a team, or started
+offline — must not write to a teammate's account for not knowing it is one. The list is whole once
+iCloud has been read in the run (`catchUp` finished; `SetTeamHosts.complete`), or at once when
+nothing syncs (sync off, no iCloud account). While keys wait, the sidebar's device row says "Keys
+wait for iCloud" and Settings' iCloud section "Keys on Hosts: Waiting for iCloud". A device key not
+offered then is offered at the next login; listing keys held back are judged by the list when it
+comes, over the open connections, and judged again as each starts to go on, so a list that comes
+meanwhile still keeps one off a teammate's account
 (`TestAPaneRestoredBeforeTheTeamsHostsAreKnownPutsNoKey`,
 `TestListingKeysHeldBackAreJudgedByTheTeamsHostsWhenTheyCome`). *Turned down:* a flag on each
-Destination, which every place that makes one would have to set — a restored pane, the file
-manager, Running's listing — and one missed would write to a teammate's account.
+Destination, which every place that makes one would have to set — a restored pane, the file manager,
+Running's listing — and one missed would write to a teammate's account.
 
 **This release trusts a member let in on a host with its whole account** (Kennt, 2026-10-26, after
 a review). A member let in logs in as the host's account, so they can do anything it may: read its

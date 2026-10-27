@@ -1,6 +1,6 @@
 // hostkeys.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: the host keys this device trusts (Docs/DESIGN.md §5.2), as OpenSSH trusts them: a key
 // never seen is shown to the user (its fingerprint) and saved once trusted; a key other than the
@@ -20,6 +20,10 @@
 //   adds what another device trusted, Forget takes one key or all of a host's, and OnChange says
 //   when the user trusted a key on a connection — the one change the caller did not ask for. The
 //   user's own files never sync.
+// - A key never seen for the host is asked about with the names it is trusted for already, in
+//   sdTerm's file and the user's (KeyQuestion.KnownAs): the machine by another address, which the
+//   question then says, so the first connection's warning is kept for keys no one has seen
+//   (2026-10-27).
 
 package sshc
 
@@ -88,6 +92,49 @@ func Fingerprint(key ssh.PublicKey) string {
 	return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
 }
 
+// KeyQuestion is a host key never seen for the host it is asked about.
+type KeyQuestion struct {
+	// Host is the hop, as its label names it ("kennt@nas").
+	Host string
+	Key  ssh.PublicKey
+	// KnownAs are the names the same key is trusted for already in the files checked — sdTerm's
+	// own, then the user's — most likely the machine by another address ("203.0.113.10" asked
+	// as "100.64.0.10"); empty: none. A hashed name cannot be told and is left out. A key not
+	// known says nothing of the machine: one machine shows each address the type of key trusted
+	// for it, and holds several.
+	KnownAs []string
+}
+
+// knownAs are the names key is trusted for in files, each once, in the files' order (KeyQuestion).
+func knownAs(files []string, key ssh.PublicKey) []string {
+	want := key.Marshal()
+	var names []string
+	seen := map[string]bool{}
+	for _, f := range files {
+		rest, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		for len(rest) > 0 {
+			marker, hosts, known, _, next, err := ssh.ParseKnownHosts(rest)
+			if err != nil {
+				break
+			}
+			rest = next
+			if marker != "" || !bytes.Equal(known.Marshal(), want) {
+				continue
+			}
+			for _, h := range hosts {
+				if !strings.HasPrefix(h, "|") && !seen[h] {
+					seen[h] = true
+					names = append(names, h)
+				}
+			}
+		}
+	}
+	return names
+}
+
 // files are the hop's known_hosts files that exist, sdTerm's first.
 func (k *KnownHosts) files(hop Hop) []string {
 	var out []string
@@ -128,8 +175,14 @@ func (k *KnownHosts) callback(ctx context.Context, hop Hop, p Prompter) ssh.Host
 					TrustedFile: keyErr.Want[0].Filename}
 			}
 		}
-		trace(p, StageHostKey, "No key is trusted for %s yet: asking whether to trust this one", hop.KnownHostsName)
-		ok, err := p.TrustHostKey(ctx, hop.Label(), key)
+		q := KeyQuestion{Host: hop.Label(), Key: key, KnownAs: knownAs(files, key)}
+		if len(q.KnownAs) > 0 {
+			trace(p, StageHostKey, "No key is trusted for %s yet; this one is for %s: asking whether to trust it here too",
+				hop.KnownHostsName, strings.Join(q.KnownAs, ", "))
+		} else {
+			trace(p, StageHostKey, "No key is trusted for %s yet: asking whether to trust this one", hop.KnownHostsName)
+		}
+		ok, err := p.TrustHostKey(ctx, q)
 		if err != nil {
 			return err
 		}

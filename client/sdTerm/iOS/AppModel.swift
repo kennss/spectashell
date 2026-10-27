@@ -144,7 +144,7 @@ final class AppModel: WindowServices {
         session.start()
         // Whole at once when nothing syncs; else once iCloud is read (AppSync.everythingRead).
         connect.shareTeamHosts(session, known: !sync.isSyncing)
-        connect.shareListingKeys(session)
+        connect.shareDeviceKeys(session)
         network.pathUpdateHandler = { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.session.checkConnections() } }
         }

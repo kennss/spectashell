@@ -819,6 +819,9 @@ public final class CloudSync {
             case .unknownItem:
                 update(SyncZone(id.zoneID)) { $0.deleted(id.recordName) }
                 touched.insert(SyncZone(id.zoneID))
+            case .permissionFailure where ledger(SyncZone(id.zoneID)).retired.contains(id.recordName):
+                update(SyncZone(id.zoneID)) { $0.leave(id.recordName) }
+                touched.insert(SyncZone(id.zoneID))
             case .permissionFailure: refused[SyncZone(id.zoneID), default: []].append(id.recordName)
             case .zoneNotFound, .userDeletedZone: if SyncZone(id.zoneID).isShared { gone(SyncZone(id.zoneID)) }
             default: failed("deleting \(id.recordName)", error)

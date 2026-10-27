@@ -17,6 +17,9 @@
 // - After a login by password or code alone, with a device key, the user is asked whether to put
 //   the device key on the host; yes adds it (sshc.InstallKey), a failure is logged and told, and
 //   the terminal opens either way.
+// - Every login takes the revoked keys of the user's devices off the host (SetRevokedKeys,
+//   takeOffRevoked), and while this device's own keys are among them it puts no key anywhere
+//   (DESIGN.md §6.7).
 // - Nothing typed is kept: an answer goes to the goroutine that asked and is dropped.
 // - Keepers on hosts (Destination.keeper, DESIGN.md §5.3): the connection's first terminal puts
 //   this build's sdterm-keeper on the host when it is not there (install.Ensure) and reads the
@@ -52,12 +55,14 @@ package bus
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -676,7 +681,7 @@ func (c *Core) hangUpLater(rm *remote) {
 // silent answers no question: a connection made without the user, which fails if it needs one.
 type silent struct{}
 
-func (silent) TrustHostKey(context.Context, string, ssh.PublicKey) (bool, error) { return false, nil }
+func (silent) TrustHostKey(context.Context, sshc.KeyQuestion) (bool, error) { return false, nil }
 func (silent) Secret(context.Context, string, sshc.Secret) (string, error) {
 	return "", sshc.ErrCancelled
 }
@@ -814,10 +819,13 @@ func (c *Core) cancelConnect(id uint64) {
 // offerDeviceKey asks to put the device key on a host logged in to by password or code alone, and
 // puts the listing keys on a host logged in to with a key — neither on the account of a team's host
 // someone else shares (SetTeamHosts), whose authorized_keys only its owner changes, in Who May Log
-// In… (DESIGN.md §6.9). route is the connection's (sshc.RouteKey).
+// In… (DESIGN.md §6.9), nor anywhere while this device's own keys are revoked. Revoked keys come off
+// at every login first, a team's host's too (takeOffRevoked). route is the connection's
+// (sshc.RouteKey).
 func (c *Core) offerDeviceKey(ctx context.Context, a *asker, client *sshc.Client, start *cpb.Start, route string) {
+	c.goTakeOffRevoked(client, start)
 	key := deviceKey(start)
-	if key == nil || c.leavesKeys(route, start) {
+	if key == nil || c.ownRevoked(start) || c.leavesKeys(route, start) {
 		return
 	}
 	if client.Login.SignedWithKey() {
@@ -904,18 +912,20 @@ func (c *Core) goPutListingKey(client *sshc.Client, route string, start *cpb.Sta
 func (c *Core) putListingKey(client *sshc.Client, route string, start *cpb.Start) {
 	// Judged again as it starts, by the teams' hosts as the app last said them: a list that came
 	// after this was set off (SetTeamHosts) still keeps it off a teammate's account.
-	if c.leavesKeys(route, start) {
+	if c.leavesKeys(route, start) || c.ownRevoked(start) {
 		return
 	}
 	c.mu.Lock()
 	lines := append([]string{start.GetListingKey()}, c.listingKeys...)
+	revoked := c.revoked
 	c.mu.Unlock()
 	var keys []string
 	seen := map[string]bool{}
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
 		fields := strings.Fields(line)
-		if len(fields) < 2 || seen[fields[1]] {
+		// A revoked key goes on no host, whoever's list still holds it.
+		if len(fields) < 2 || seen[fields[1]] || slices.Contains(revoked, fields[1]) {
 			continue
 		}
 		if _, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line)); err != nil {
@@ -948,6 +958,74 @@ func (c *Core) putListingKey(client *sshc.Client, route string, start *cpb.Start
 	c.mu.Lock()
 	delete(c.listingRefused, host)
 	c.mu.Unlock()
+}
+
+// ownRevoked says whether one of this device's own keys, its device key or its listing key, is
+// revoked (SetRevokedKeys): the device was taken off the user's hosts, and puts no key on any.
+func (c *Core) ownRevoked(start *cpb.Start) bool {
+	c.mu.Lock()
+	revoked := c.revoked
+	c.mu.Unlock()
+	for _, key := range []ssh.PublicKey{deviceKey(start), listingKey(start)} {
+		if key != nil && slices.Contains(revoked, base64.StdEncoding.EncodeToString(key.Marshal())) {
+			return true
+		}
+	}
+	return false
+}
+
+// takeOffRevoked takes the revoked keys (SetRevokedKeys) off client's host: every line of the
+// login's authorized_keys holding one, whatever its comment (sshc.RemoveKeys). A lost device's keys
+// thus come off the hosts that were off or failed when the user took it off them, and the hosts
+// added since, at the next login of any of the user's devices (a review of 2026-10-27). On a team's
+// host someone else shares too, unlike the keys put on (leavesKeys): taking a key off lets no one
+// in. Each set once per host in a run; trouble is logged and tried again at the next login.
+func (c *Core) takeOffRevoked(client *sshc.Client) {
+	host := client.Hop.Label()
+	c.mu.Lock()
+	revoked := c.revoked
+	set := strings.Join(revoked, "\n")
+	done := len(revoked) == 0 || c.revokedDone[host] == set
+	c.revokedDone[host] = set
+	c.mu.Unlock()
+	if done {
+		return
+	}
+	n, err := sshc.RemoveKeys(client, revoked, nil)
+	if err != nil {
+		c.mu.Lock()
+		delete(c.revokedDone, host)
+		c.mu.Unlock()
+		c.log(cpb.Log_LEVEL_ERROR, "taking revoked keys off "+host+": "+err.Error())
+		return
+	}
+	if n > 0 {
+		c.log(cpb.Log_LEVEL_INFO, fmt.Sprintf("took %d line(s) of revoked keys off %s", n, host))
+		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_RevokedTakenOff{RevokedTakenOff: &cpb.RevokedTakenOff{
+			Host: host, Removed: uint32(n)}}})
+	}
+}
+
+// goTakeOffRevoked takes the revoked keys off client's host (takeOffRevoked) in the background,
+// counted in listingPuts; not once the core is stopping, nor before it started.
+func (c *Core) goTakeOffRevoked(client *sshc.Client, start *cpb.Start) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stopping || start == nil || len(c.revoked) == 0 {
+		return
+	}
+	c.listingPuts.Add(1)
+	go func() {
+		defer c.listingPuts.Done()
+		c.takeOffRevoked(client)
+	}()
+}
+
+// takeOffRevokedOnOpen takes the revoked keys off every host a login is open to, a team's too.
+func (c *Core) takeOffRevokedOnOpen(start *cpb.Start) {
+	for _, client := range c.pool.Routes() {
+		c.goTakeOffRevoked(client, start)
+	}
 }
 
 // listingKey is Start's listing key, or nil.
@@ -1271,9 +1349,9 @@ func (a *asker) ask(ctx context.Context, host string, q *cpb.Question) (*cpb.Ans
 	}
 }
 
-func (a *asker) TrustHostKey(ctx context.Context, host string, key ssh.PublicKey) (bool, error) {
-	answer, err := a.ask(ctx, host, &cpb.Question{Kind: &cpb.Question_HostKey{HostKey: &cpb.HostKeyQuestion{
-		Algorithm: key.Type(), Fingerprint: sshc.Fingerprint(key)}}})
+func (a *asker) TrustHostKey(ctx context.Context, q sshc.KeyQuestion) (bool, error) {
+	answer, err := a.ask(ctx, q.Host, &cpb.Question{Kind: &cpb.Question_HostKey{HostKey: &cpb.HostKeyQuestion{
+		Algorithm: q.Key.Type(), Fingerprint: sshc.Fingerprint(q.Key), KnownAs: q.KnownAs}}})
 	if err != nil {
 		return false, err
 	}

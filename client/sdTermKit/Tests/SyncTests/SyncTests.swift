@@ -5,13 +5,14 @@
 //               name on every device; what is sent; a
 //               record from another device taken, or this device's later change kept; deletions both ways; a read of
 //               the whole zone catching up on a missed change and a deletion while leaving alone what changed during
-//               it; and the ledger surviving its file, private to the user. Teams' zones (SyncZone, DESIGN.md §6.9):
+//               it; and the ledger surviving its file, private to the user, and an entry of a kind taken out, which
+//               is deleted from iCloud while the rest is kept. Teams' zones (SyncZone, DESIGN.md §6.9):
 //               named after their group and their owner, a record of one under the same name as in the user's own,
 //               and a team's ledger kept in a file of its own that names its zone, found again at the next start.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Records "from the server" carry a change tag, which only CloudKit's server sets: `serverRecord` writes one into a
 //  record's system fields as CKRecord archives them (under "ETag", read back as recordChangeTag).
@@ -73,8 +74,17 @@ struct SyncTests {
             .trigger(Trigger(name: "Disk full", pattern: "No space left", highlight: false, notify: true, created: day,
                              modified: day)),
             .favourite(SavedFavourite(hostID: UUID(), path: "/home/kennt/ComfyUI/output", created: day, modified: day)),
-            .listingKey(DeviceListingKey(deviceID: "6F9619FF-8B86-D011", deviceName: "iPad Pro 11-inch (M5)",
-                                         key: "ecdsa-sha2-nistp256 AAAAE2 SpectaShell listing on iPad", modified: day)),
+            .device(UserDevice(deviceID: "6F9619FF-8B86-D011", deviceName: "iPad Pro 11-inch (M5)",
+                               listingKey: "ecdsa-sha2-nistp256 AAAAE2 SpectaShell listing on iPad", modified: day)),
+            // With its login key; approved by the Mac, and a key of another device's taken off the hosts (DESIGN.md §6.7).
+            .device(UserDevice(deviceID: "7A0000FF-8B86-D011", deviceName: "iPhone 13",
+                               listingKey: "ecdsa-sha2-nistp256 AAAAE3 SpectaShell listing on iPhone",
+                               loginKey: "ecdsa-sha2-nistp256 AAAAE4 SpectaShell on iPhone", loginKeyMade: day,
+                               modified: day)),
+            .approval(DeviceApproval(deviceID: "7A0000FF-8B86-D011", listingKey: "AAAAE3", approvedBy: "MacBook Pro",
+                                     approverID: "mac", approved: day)),
+            .revokedKey(RevokedKey(key: "AAAAE5", deviceID: "old-ipad", deviceName: "iPad", revokedBy: "MacBook Pro",
+                                   revokerID: "mac", revoked: day)),
             // A cloud and one of its machines; its credentials are never a record (DESIGN.md §6.8).
             .cloud(CloudInventory(provider: .aws, name: "AWS work", groupID: UUID(), user: "ubuntu", privateAddresses: true,
                                   regions: ["eu-west-1", "us-east-1"], removed: ["i-0abc"], created: day, modified: day)),
@@ -289,5 +299,90 @@ struct SyncTests {
         #expect(loaded.engineState == Data([1, 2, 3]))
         let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
         #expect(mode == 0o600)
+    }
+
+    /// A ledger kept with `old`'s entry made into `kind`'s item, as another build wrote it: loaded back.
+    private func ledgerWith(_ kind: String, in place: SyncedItem, beside kept: SyncedItem) throws -> SyncLedger {
+        var ledger = SyncLedger()
+        for item in [kept, place] { ledger.saved(serverRecord(item, tag: "1"), item: item) }
+        ledger.engineState = Data([7])
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sync-\(UUID().uuidString).plist")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = SyncLedgerStore(url: url)
+        try store.save(ledger)
+        var plist = try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+            as? [String: Any])
+        var entries = try #require(plist["entries"] as? [String: Any])
+        var entry = try #require(entries[place.name] as? [String: Any])
+        entry["item"] = [kind: ["_0": ["deviceID": "ipad", "key": "ssh-ed25519 AAAA", "modified": day]]]
+        entries[place.name] = entry
+        plist["entries"] = entries
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0).write(to: url)
+        var loaded = store.load()
+        // Saved and read again, as at the next start.
+        try store.save(loaded)
+        loaded = store.load()
+        return loaded
+    }
+
+    private let kept = SyncedItem.keepShells(host: "gpu", choice: KeepChoice(keep: true, modified: day))
+    private let old = SyncedItem.keepShells(host: "nas", choice: KeepChoice(keep: false, modified: day))
+
+    /// A ledger an earlier build kept with a kind taken out — the devices' "ListingKey" records, which became "Device"
+    /// on 2026-10-27 — keeps every other entry, and the record of that kind is deleted from iCloud. The whole file failed
+    /// to read before, so the device sent everything again and the old records stayed in iCloud.
+    @Test func aLedgerWithAKindTakenOutKeepsTheRestAndDeletesIt() throws {
+        var loaded = try ledgerWith("listingKey", in: old, beside: kept)
+        #expect(loaded.entries.keys.sorted() == [kept.name])
+        #expect(loaded.engineState == Data([7]), "the engine's state is not lost with it")
+        #expect(loaded.outgoing([kept]).deletes == [old.name], "still to delete after the next start")
+        var refused = loaded
+        refused.leave(old.name)
+        #expect(refused.outgoing([kept]).deletes.isEmpty, "a team's record this device may not delete is left there")
+        loaded.deleted(old.name)
+        #expect(loaded.outgoing([kept]).deletes.isEmpty)
+    }
+
+    /// An entry this build cannot read and that is of no kind taken out — a later build's, the device run on an earlier
+    /// one again — is dropped from the ledger and left in iCloud: deleting it would delete the later build's record on
+    /// every device (a review of 2026-10-27).
+    @Test func anEntryOfAKindThisBuildDoesNotKnowIsLeftInICloud() throws {
+        let loaded = try ledgerWith("aKindOfLater", in: old, beside: kept)
+        #expect(loaded.entries.keys.sorted() == [kept.name])
+        #expect(loaded.engineState == Data([7]))
+        #expect(loaded.outgoing([kept]).deletes.isEmpty)
+    }
+
+    /// A record of a kind an earlier build does not know — a later build's, fetched or read with the zone — is neither
+    /// taken, nor kept, nor deleted; a record of a kind taken out is deleted, whoever made it.
+    @Test func aRecordOfAKindThisBuildDoesNotKnowIsLeftAloneAndOneTakenOutIsDeleted() {
+        var ledger = SyncLedger()
+        let later = CKRecord(recordType: "AKindOfLater", recordID: CKRecord.ID(recordName: "later-1"))
+        #expect(ledger.receive(later, current: nil) == .nothing)
+        let (incoming, deletions) = ledger.catchUp([later], before: [:], current: { _ in nil })
+        #expect(incoming == [.nothing] && deletions.isEmpty)
+        #expect(ledger.entries.isEmpty && ledger.outgoing([]).deletes.isEmpty)
+
+        let listing = CKRecord(recordType: "ListingKey", recordID: CKRecord.ID(recordName: "listing-1"))
+        _ = ledger.catchUp([listing], before: [:], current: { _ in nil })
+        #expect(ledger.outgoing([]).deletes == ["listing-1"])
+        ledger.deleted("listing-1")
+        #expect(ledger.outgoing([]).deletes.isEmpty)
+    }
+
+    /// A device's approval and a revoked key are records of their own, under names made from what they are about: two
+    /// devices approving one device's key, or revoking one key, make one record.
+    @Test func anApprovalAndARevokedKeyAreRecordsOfTheirOwn() {
+        let approval = SyncedItem.approval(DeviceApproval(deviceID: "ipad", listingKey: "AAAAlisting", approvedBy: "Mac",
+                                                          approverID: "mac", approved: day))
+        let revoked = SyncedItem.revokedKey(RevokedKey(key: "AAAAlogin", deviceID: "ipad", deviceName: "iPad",
+                                                       revokedBy: "Mac", revokerID: "mac", revoked: day))
+        for item in [approval, revoked] {
+            let record = item.record(on: nil)
+            #expect(SyncedItem(record) == item)
+        }
+        let again = SyncedItem.approval(DeviceApproval(deviceID: "ipad", listingKey: "AAAAlisting", approvedBy: "iPhone",
+                                                       approverID: "iphone", approved: day + 5))
+        #expect(again.name == approval.name && approval.name.hasPrefix("approval-") && revoked.name.hasPrefix("revoked-"))
     }
 }

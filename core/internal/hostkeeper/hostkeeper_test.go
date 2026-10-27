@@ -1,6 +1,6 @@
 // hostkeeper_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-26
+// Created: 2026-10-26 · Last updated: 2026-10-27
 //
 // Purpose: the keeper program's commands on a host when the program is gone from it (hostkeeper.go),
 // over SSH to the test server, whose commands run on this machine: each command says so in its own
@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/crypto/ssh"
 
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
@@ -30,7 +29,7 @@ import (
 
 type trustAll struct{}
 
-func (trustAll) TrustHostKey(context.Context, string, ssh.PublicKey) (bool, error) { return true, nil }
+func (trustAll) TrustHostKey(context.Context, sshc.KeyQuestion) (bool, error) { return true, nil }
 func (trustAll) Secret(context.Context, string, sshc.Secret) (string, error)       { return "pw", nil }
 func (trustAll) SignWithDeviceKey(context.Context, string, []byte) ([]byte, error) {
 	return nil, sshc.ErrCancelled

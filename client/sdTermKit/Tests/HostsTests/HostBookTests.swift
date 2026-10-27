@@ -4,12 +4,13 @@
 //               out; a host saved before a field existed read with it empty, and a choice saved before choices were
 //               dated; adding, changing and removing; changes from another device in their order and with their dates;
 //               kinds, colours and groups (a group's Through for its hosts, a removed group leaving its hosts); the
-//               devices' listing keys, one per device, the later winning; and the book surviving its file, private to
-//               the user.
+//               devices' public keys, one record per device, the later winning; which devices are approved — the
+//               first of all and those before it, then by an approved one — and the keys taken off the hosts, revoked
+//               for good whatever the device writes; and the book surviving its file, private to the user.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 
 import Foundation
@@ -191,25 +192,119 @@ struct HostBookTests {
         #expect((try? JSONDecoder().decode(HostBook.self, from: Data(json.utf8)))?.favourites == [])
     }
 
-    @Test func eachDeviceHasOneListingKeyTheLaterWinning() throws {
+    @Test func eachDeviceIsOneRecordTheLaterWinning() throws {
         var book = HostBook()
-        let added = book.setListingKey(deviceID: "mac", deviceName: "MacBook Pro", key: "ecdsa-sha2-nistp256 AAAAmac one")
-        let again = book.setListingKey(deviceID: "mac", deviceName: "MacBook Pro", key: "ecdsa-sha2-nistp256 AAAAmac one")
-        let renamed = book.setListingKey(deviceID: "mac", deviceName: "Studio", key: "ecdsa-sha2-nistp256 AAAAmac one")
-        #expect(added && !again, "the same key under the same name is no change")
+        let made = Date(timeIntervalSince1970: 500)
+        func own(_ name: String) -> Bool {
+            book.setOwnDevice(deviceID: "mac", deviceName: name, listingKey: "ecdsa-sha2-nistp256 AAAAmac listing",
+                              loginKey: "ecdsa-sha2-nistp256 AAAAmac login", loginKeyMade: made)
+        }
+        let added = own("MacBook Pro"), again = own("MacBook Pro"), renamed = own("Studio")
+        #expect(added && !again, "the same keys under the same name are no change")
         #expect(renamed, "a renamed device is a change")
-        let ipad = DeviceListingKey(deviceID: "ipad", deviceName: "iPad Pro", key: "ecdsa-sha2-nistp256 AAAAipad",
-                                    modified: Date(timeIntervalSince1970: 2000))
-        book.receive(ipad)
-        book.receive(DeviceListingKey(deviceID: "ipad", deviceName: "iPad Pro", key: "ecdsa-sha2-nistp256 AAAAold",
-                                      modified: Date(timeIntervalSince1970: 1000)))
-        #expect(book.listingKeys.map(\.key) == ["ecdsa-sha2-nistp256 AAAAipad", "ecdsa-sha2-nistp256 AAAAmac one"],
-                "an earlier key does not replace a later one, and each device has one")
-        #expect(book.listingKeys.first { $0.deviceID == "mac" }?.deviceName == "Studio")
+        book.receive(UserDevice(deviceID: "ipad", deviceName: "iPad Pro", listingKey: "ecdsa-sha2-nistp256 AAAAipad",
+                                modified: Date(timeIntervalSince1970: 2000)))
+        book.receive(UserDevice(deviceID: "ipad", deviceName: "iPad Pro", listingKey: "ecdsa-sha2-nistp256 AAAAold",
+                                modified: Date(timeIntervalSince1970: 1000)))
+        #expect(book.devices.map(\.listingKey) == ["ecdsa-sha2-nistp256 AAAAipad", "ecdsa-sha2-nistp256 AAAAmac listing"],
+                "an earlier record does not replace a later one, and each device has one")
+        #expect(book.devices.first { $0.deviceID == "mac" }?.deviceName == "Studio")
+        #expect(book.devices.first { $0.deviceID == "mac" }?.loginKey == "ecdsa-sha2-nistp256 AAAAmac login")
         let read = try JSONDecoder().decode(HostBook.self, from: JSONEncoder().encode(book))
-        #expect(read.listingKeys == book.listingKeys)
-        book.removeListingKey("ipad")
-        #expect(book.listingKeys.map(\.deviceID) == ["mac"])
-        #expect((try? JSONDecoder().decode(HostBook.self, from: Data(#"{"hosts":[]}"#.utf8)))?.listingKeys == [])
+        #expect(read.devices == book.devices)
+        book.removeDevice("ipad")
+        #expect(book.devices.map(\.deviceID) == ["mac"])
+        #expect((try? JSONDecoder().decode(HostBook.self, from: Data(#"{"hosts":[]}"#.utf8)))?.devices == [])
+    }
+
+    /// A book saved before 2026-10-27 named the devices "listingKeys", each listing key "key": read as devices.
+    @Test func aBookOfListingKeysReadsAsDevices() throws {
+        let json = #"{"hosts":[],"listingKeys":[{"deviceID":"ipad","deviceName":"iPad","key":"ecdsa-sha2-nistp256 AAAAi","#
+            + #""modified":800000000}]}"#
+        let book = try JSONDecoder().decode(HostBook.self, from: Data(json.utf8))
+        #expect(book.devices.map(\.listingKey) == ["ecdsa-sha2-nistp256 AAAAi"] && book.devices.first?.loginKey == "")
+    }
+
+    private func device(_ id: String, _ key: String) -> UserDevice {
+        UserDevice(deviceID: id, deviceName: id, listingKey: "ecdsa-sha2-nistp256 \(key)listing \(id)",
+                   loginKey: "ecdsa-sha2-nistp256 \(key)login \(id)")
+    }
+
+    /// The first device of all approves itself and every device already in the book, whose listing keys went on hosts
+    /// before approvals were kept (DESIGN.md §6.7); once any device is approved, none is approved that way again.
+    @Test func theFirstDeviceApprovesItselfAndTheDevicesThatCameBefore() {
+        var book = HostBook()
+        for (id, key) in [("mac", "M"), ("ipad", "I")] { book.receive(device(id, key)) }
+        #expect(book.listingKeyLines.isEmpty, "no device is approved yet")
+        let first = book.approveAsFirst("mac", named: "Mac")
+        #expect(first)
+        #expect(book.listingKeyLines.count == 2)
+        book.receive(device("iphone", "P"))
+        let again = book.approveAsFirst("iphone", named: "iPhone")
+        #expect(!again, "a device that comes after waits")
+        #expect(book.standing(of: device("iphone", "P")) == .waiting)
+    }
+
+    /// A device waits until an approved one approves it, and its listing key goes on hosts from then on; approval is of
+    /// its keys, so keys made anew wait again.
+    @Test func aNewDeviceWaitsUntilApprovedAndNewKeysWaitAgain() {
+        var book = HostBook()
+        book.receive(device("mac", "M"))
+        book.approveAsFirst("mac", named: "Mac")
+        book.receive(device("ipad", "I"))
+        let approved = book.approve("ipad", by: "mac", named: "Mac")
+        #expect(approved)
+        #expect(book.listingKeyLines.contains(device("ipad", "I").listingKey))
+        guard case .approved(let approval) = book.standing(of: device("ipad", "I")) else {
+            Issue.record("not approved")
+            return
+        }
+        #expect(approval.approvedBy == "Mac")
+        book.setOwnDevice(deviceID: "ipad", deviceName: "ipad", listingKey: "ecdsa-sha2-nistp256 Jlisting ipad",
+                          loginKey: "ecdsa-sha2-nistp256 Jlogin ipad", loginKeyMade: nil)
+        #expect(book.standing(of: book.devices.first { $0.deviceID == "ipad" }!) == .waiting)
+    }
+
+    /// A device taken off the hosts has its keys revoked for good: renamed, or back under a new id with the same keys —
+    /// the app installed again keeps its Keychain — it stays so, and is not approved; with new keys it waits. (Its
+    /// record held "taken off" at first, and a rename written after the removal undid it.)
+    @Test func aRevokedKeyStaysRevokedWhateverTheDeviceWritesAndNewKeysWait() {
+        var book = HostBook()
+        book.receive(device("mac", "M"))
+        book.approveAsFirst("mac", named: "Mac")
+        book.receive(device("ipad", "I"))
+        book.approve("ipad", by: "mac", named: "Mac")
+        let revoked = book.revoke("ipad", by: "mac", named: "Mac"), again = book.revoke("ipad", by: "mac", named: "Mac")
+        #expect(revoked && !again)
+        #expect(book.revokedBlobs.sorted() == ["Ilisting", "Ilogin"])
+        #expect(book.listingKeyLines == [device("mac", "M").listingKey])
+        book.setOwnDevice(deviceID: "ipad", deviceName: "renamed", listingKey: device("ipad", "I").listingKey,
+                          loginKey: device("ipad", "I").loginKey, loginKeyMade: nil)
+        guard case .revoked(let key) = book.standing(of: book.devices.first { $0.deviceID == "ipad" }!) else {
+            Issue.record("a rename undid the removal")
+            return
+        }
+        #expect(key.revokedBy == "Mac")
+        let reinstalled = device("ipad-again", "I")
+        book.receive(reinstalled)
+        let approvedAgain = book.approve("ipad-again", by: "mac", named: "Mac")
+        #expect(!approvedAgain, "revoked keys are never approved")
+        book.receive(device("ipad-new", "N"))
+        #expect(book.standing(of: device("ipad-new", "N")) == .waiting)
+    }
+
+    /// Starting over, for a user with no approved device at hand, revokes every other device's keys and approves this
+    /// one; a device whose own keys are revoked cannot start over until it has new ones.
+    @Test func startingOverRevokesTheOthersAndApprovesThisOne() {
+        var book = HostBook()
+        book.receive(device("lost", "L"))
+        book.approveAsFirst("lost", named: "Lost")
+        book.receive(device("new", "N"))
+        let started = book.startOver("new", named: "New")
+        #expect(started)
+        #expect(book.listingKeyLines == [device("new", "N").listingKey])
+        if case .revoked = book.standing(of: device("lost", "L")) {} else { Issue.record("the lost device stays") }
+        let back = book.startOver("lost", named: "Lost")
+        #expect(!back, "a device whose keys are revoked does not start over")
     }
 }

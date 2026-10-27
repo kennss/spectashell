@@ -1,12 +1,14 @@
 // otherkeys_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-26
+// Created: 2026-10-26 · Last updated: 2026-10-27
 //
 // Purpose: HostKeys driven as the app drives it (otherkeys.go, Docs/DESIGN.md §6.9), against the
 // test SSH server: a member's tagged key goes on a host this device logs in to with its own key, is
 // read back with its tags, and comes off; this device's own key stays whatever the app asks; and a
 // host of a team someone else shares gets no key by itself, nor any host before the app has said its
-// teams' hosts.
+// teams' hosts. The keys of the user's devices taken off their hosts (SetRevokedKeys, DESIGN.md
+// §6.7) come off a host at a login, a team's too, and over a login already open; a device whose own
+// key is revoked puts none on until it has new keys.
 
 //go:build unix
 
@@ -77,6 +79,43 @@ func TestAMembersKeyGoesOnAHostAndComesOffAndThisDevicesStays(t *testing.T) {
 		RemoveMembers: []string{"_robin", "_kennt"}, RemoveTagged: []string{own}, Check: []string{robin, own}}}})
 	if done := a.hostKeysDone(2); done.GetError() != "" || !slices.Equal(done.GetPresent(), []string{own}) {
 		t.Fatalf("after removing: %v", done)
+	}
+	if got, _ := os.ReadFile(file); string(got) != ownLine+"\n" {
+		t.Fatalf("authorized_keys:\n%s", got)
+	}
+}
+
+// A lost device's keys come off a host by RemoveKeys (DESIGN.md §6.7): its login line and its
+// listing line, whatever their comments; this device's own key, asked for too, stays.
+func TestALostDevicesKeysComeOffAHostAndThisDevicesStays(t *testing.T) {
+	a := newApp(t)
+	a.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	devicePub, _ := ssh.NewPublicKey(&a.device.PublicKey)
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}}).Start(t)
+	a.startWithSSH(box, box)
+	a.signs()
+	go func() {
+		q := a.question(1, "the host key")
+		a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	}()
+	own := base64.StdEncoding.EncodeToString(devicePub.Marshal())
+	ownLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(devicePub))) + " SpectaShell on Test-Mac"
+	lostKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	lostPub, _ := ssh.NewPublicKey(&lostKey.PublicKey)
+	lost := base64.StdEncoding.EncodeToString(lostPub.Marshal())
+	listingKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	listingPub, _ := ssh.NewPublicKey(&listingKey.PublicKey)
+	listing := base64.StdEncoding.EncodeToString(listingPub.Marshal())
+	file := filepath.Join(box.Home, ".ssh", "authorized_keys")
+	os.MkdirAll(filepath.Dir(file), 0o700)
+	os.WriteFile(file, []byte(ownLine+"\n"+strings.TrimSpace(string(ssh.MarshalAuthorizedKey(lostPub)))+" SpectaShell on iPad\n"+
+		sshc.ListingLine(strings.TrimSpace(string(ssh.MarshalAuthorizedKey(listingPub)))+" SpectaShell listing on iPad")+"\n"), 0o600)
+
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_RemoveKeys{RemoveKeys: &cpb.RemoveKeys{RequestId: 7,
+		Destination: &cpb.Destination{Host: "box"}, Blobs: []string{lost, listing, own}}}})
+	done := a.find("KeysRemoved", func(m *cpb.CoreToApp) bool { return m.GetKeysRemoved().GetRequestId() == 7 }).GetKeysRemoved()
+	if done.GetError() != "" || done.GetRemoved() != 2 {
+		t.Fatalf("KeysRemoved = %v", done)
 	}
 	if got, _ := os.ReadFile(file); string(got) != ownLine+"\n" {
 		t.Fatalf("authorized_keys:\n%s", got)
@@ -228,5 +267,127 @@ func TestListingKeysHeldBackAreJudgedByTheTeamsHostsWhenTheyCome(t *testing.T) {
 	teamKeys, _ := os.ReadFile(filepath.Join(team.Home, ".ssh", "authorized_keys"))
 	if lineWith(string(teamKeys), blob) != "" {
 		t.Fatalf("the team's host got the listing key:\n%s", teamKeys)
+	}
+}
+
+// A revoked key of the user's devices comes off a host at a login, whatever its comment and
+// options, a team's host someone else shares too: a lost device's keys leave the hosts that were
+// off when the user took it off them, at the next login of any device (a review of 2026-10-27).
+// The host's other lines stay.
+func TestARevokedKeyComesOffAHostAtALoginATeamsToo(t *testing.T) {
+	box := (&sshtest.Server{Password: "pw"}).Start(t)
+	a := newApp(t)
+	a.startWithSSH(box, box)
+	lostKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	lostPub, _ := ssh.NewPublicKey(&lostKey.PublicKey)
+	otherKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	otherPub, _ := ssh.NewPublicKey(&otherKey.PublicKey)
+	otherLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(otherPub))) + " someone's own key"
+	file := filepath.Join(box.Home, ".ssh", "authorized_keys")
+	os.MkdirAll(filepath.Dir(file), 0o700)
+	os.WriteFile(file, []byte(sshc.ListingLine(strings.TrimSpace(string(ssh.MarshalAuthorizedKey(lostPub)))+
+		" renamed by hand")+"\n"+otherLine+"\n"), 0o600)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetTeamHosts{SetTeamHosts: &cpb.SetTeamHosts{
+		Hosts: []*cpb.Destination{{Host: "box"}}, Complete: true}}})
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetRevokedKeys{SetRevokedKeys: &cpb.SetRevokedKeys{
+		Blobs: []string{base64.StdEncoding.EncodeToString(lostPub.Marshal())}}}})
+
+	a.send(openHost(1, "box"))
+	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	off := a.find("RevokedTakenOff", func(m *cpb.CoreToApp) bool { return m.GetRevokedTakenOff() != nil }).GetRevokedTakenOff()
+	if off.GetRemoved() != 1 {
+		t.Fatalf("RevokedTakenOff = %v", off)
+	}
+	if got, _ := os.ReadFile(file); string(got) != otherLine+"\n" {
+		t.Fatalf("authorized_keys:\n%s", got)
+	}
+}
+
+// A key revoked while a login is open to a host comes off over that connection, with no new login.
+func TestAKeyRevokedWhileALoginIsOpenComesOffOverIt(t *testing.T) {
+	box := (&sshtest.Server{Password: "pw"}).Start(t)
+	a := newApp(t)
+	a.startWithSSH(box, box)
+	a.send(openHost(1, "box"))
+	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
+	a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 })
+
+	lostKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	lostPub, _ := ssh.NewPublicKey(&lostKey.PublicKey)
+	file := filepath.Join(box.Home, ".ssh", "authorized_keys")
+	os.MkdirAll(filepath.Dir(file), 0o700)
+	os.WriteFile(file, []byte(strings.TrimSpace(string(ssh.MarshalAuthorizedKey(lostPub)))+" SpectaShell on iPad\n"), 0o600)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetRevokedKeys{SetRevokedKeys: &cpb.SetRevokedKeys{
+		Blobs: []string{base64.StdEncoding.EncodeToString(lostPub.Marshal())}}}})
+	a.find("RevokedTakenOff", func(m *cpb.CoreToApp) bool { return m.GetRevokedTakenOff().GetRemoved() == 1 })
+	if got, _ := os.ReadFile(file); string(got) != "" {
+		t.Fatalf("authorized_keys:\n%s", got)
+	}
+	if n := a.countQuestions(); n != 3 {
+		t.Fatalf("%d questions: a new login was made", n)
+	}
+}
+
+// A device whose own key is revoked — taken off the hosts from another, and not given new keys yet —
+// puts no key on a host: a password login is not offered the device key. Its new keys
+// (SetDeviceKeys) are offered again.
+func TestADeviceWhoseOwnKeyIsRevokedPutsNoKeyUntilItHasNewOnes(t *testing.T) {
+	box := (&sshtest.Server{Password: "pw"}).Start(t)
+	wall := (&sshtest.Server{Password: "pw"}).Start(t)
+	a := newApp(t)
+	deviceLine := a.startWithSSH(box, wall)
+	own := strings.Fields(deviceLine)[1]
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetRevokedKeys{SetRevokedKeys: &cpb.SetRevokedKeys{Blobs: []string{own}}}})
+	a.send(openHost(1, "box"))
+	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 })
+	if n := a.countQuestions(); n != 2 {
+		t.Fatalf("%d questions: the revoked device key was offered", n)
+	}
+
+	fresh, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	freshPub, _ := ssh.NewPublicKey(&fresh.PublicKey)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetDeviceKeys{SetDeviceKeys: &cpb.SetDeviceKeys{
+		DeviceKey: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(freshPub))) + " SpectaShell on Test-Mac",
+		RetiredDeviceKeys: []string{own}}}})
+	a.send(openHost(2, "wall"))
+	a.answer(a.question(3, "wall's host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(4, "wall's password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	q := a.question(5, "the new device key")
+	if q.GetInstallKey().GetFingerprint() != sshc.Fingerprint(freshPub) {
+		t.Fatalf("asked %v, not to put the new key on", q)
+	}
+}
+
+// A revoked listing key goes on no host, though a device's list still holds it (another device that
+// has not heard yet): the keys beside it go on.
+func TestARevokedListingKeyGoesOnNoHost(t *testing.T) {
+	a := newApp(t)
+	a.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	devicePub, _ := ssh.NewPublicKey(&a.device.PublicKey)
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}}).Start(t)
+	a.startWithSSH(box, box)
+	a.signs()
+	os.WriteFile(a.knownHosts, []byte(knownhosts.Line([]string{knownhosts.Normalize(box.Addr)},
+		box.HostKeys[0].PublicKey())+"\n"), 0o600)
+	lostKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	lostPub, _ := ssh.NewPublicKey(&lostKey.PublicKey)
+	goodKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	goodPub, _ := ssh.NewPublicKey(&goodKey.PublicKey)
+	// The revoked key first: were it put on, it would be on before the good one.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetListingKeys{SetListingKeys: &cpb.SetListingKeys{Keys: []string{
+		strings.TrimSpace(string(ssh.MarshalAuthorizedKey(lostPub))) + " SpectaShell listing on iPad",
+		strings.TrimSpace(string(ssh.MarshalAuthorizedKey(goodPub))) + " SpectaShell listing on iPhone"}}}})
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetRevokedKeys{SetRevokedKeys: &cpb.SetRevokedKeys{
+		Blobs: []string{base64.StdEncoding.EncodeToString(lostPub.Marshal())}}}})
+	a.send(openHost(1, "box"))
+	waitListingLine(t, box.Home, goodPub)
+	got, _ := os.ReadFile(filepath.Join(box.Home, ".ssh", "authorized_keys"))
+	if lineWith(string(got), base64.StdEncoding.EncodeToString(lostPub.Marshal())) != "" {
+		t.Fatalf("the revoked listing key went on:\n%s", got)
 	}
 }

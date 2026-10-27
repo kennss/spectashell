@@ -293,6 +293,8 @@ final class TerminalSession {
     private var searches: [UInt64: (SCFound) -> Void] = [:]
     private var placeRequests: [UInt64: (SCPlaces) -> Void] = [:]
     private var hostKeyRequests: [UInt64: (SCHostKeysDone) -> Void] = [:]
+    /// RemoveKeys asked of the core and not answered yet, by request id.
+    @ObservationIgnored private var removeKeyRequests: [UInt64: (SCKeysRemoved) -> Void] = [:]
     private var thumbnailRequests: [UInt64: (SCThumbnail) -> Void] = [:]
     private var fileTexts: [UInt64: (SCFileText) -> Void] = [:]
     private var fileWrites: [UInt64: (SCFileWritten) -> Void] = [:]
@@ -414,6 +416,30 @@ final class TerminalSession {
     /// on the others (DESIGN.md §5.3).
     func setListingKeys(_ keys: [String]) {
         core.send(SCAppToCore.with { $0.setListingKeys = SCSetListingKeys.with { $0.keys = keys } })
+    }
+
+    /// The keys taken off the user's hosts (DESIGN.md §6.7), as blobs: every login takes them off the host it logs in
+    /// to, and while this device's own are among them the core puts no key anywhere.
+    func setRevokedKeys(_ blobs: [String]) {
+        core.send(SCAppToCore.with { $0.setRevokedKeys = SCSetRevokedKeys.with { $0.blobs = blobs } })
+    }
+
+    /// Makes this device new keys, its device key and its listing key, after its old ones were revoked (DESIGN.md
+    /// §6.7): the old ones are written over in the Keychain — a Secure Enclave key is gone with its record — and the
+    /// core logs in with the new ones from now on. A host learns the new device key at its next password login.
+    func makeNewKeys() throws {
+        let identity = try identityStore.replace()
+        let listing = try listingStore.replace()
+        self.identity = identity
+        listingIdentity = listing
+        Self.log.notice("new keys made: \(identity.fingerprint, privacy: .public), listing \(listing.fingerprint, privacy: .public)")
+        core.send(SCAppToCore.with {
+            $0.setDeviceKeys = SCSetDeviceKeys.with {
+                $0.deviceKey = identity.authorizedKeysLine
+                $0.retiredDeviceKeys = identity.retired
+                $0.listingKey = listing.authorizedKeysLine
+            }
+        })
     }
 
     /// Lets go of every terminal; their programs stay in their keepers.
@@ -786,6 +812,21 @@ final class TerminalSession {
                 $0.removeMembers = removeMembers
                 $0.removeTagged = removeTagged
                 $0.check = check
+            }
+        })
+    }
+
+    /// Takes a lost device's keys (base64 blobs) off the host `destination` goes to, connecting as a terminal does and
+    /// asking what that asks (DESIGN.md §6.7); this device's own keys never come off.
+    func removeKeys(_ blobs: [String], on destination: SCDestination, answer: @escaping (SCKeysRemoved) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        removeKeyRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.removeKeys = SCRemoveKeys.with {
+                $0.requestID = id
+                $0.destination = destination
+                $0.blobs = blobs
             }
         })
     }
@@ -1232,6 +1273,10 @@ final class TerminalSession {
             placeRequests.removeValue(forKey: places.requestID)?(places)
         case .hostKeysDone(let done):
             hostKeyRequests.removeValue(forKey: done.requestID)?(done)
+        case .keysRemoved(let done):
+            removeKeyRequests.removeValue(forKey: done.requestID)?(done)
+        case .revokedTakenOff(let off):
+            Self.log.notice("\(off.removed) line(s) of revoked keys taken off \(off.host, privacy: .public)")
         case .thumbnail(let thumbnail):
             thumbnailRequests.removeValue(forKey: thumbnail.requestID)?(thumbnail)
         case .fileWritten(let written):

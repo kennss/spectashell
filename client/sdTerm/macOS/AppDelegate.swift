@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         session.start()
         // Whole at once when nothing syncs; else once iCloud is read (AppSync.everythingRead).
         connectModel.shareTeamHosts(session, known: !sync.isSyncing)
-        connectModel.shareListingKeys(session)
+        connectModel.shareDeviceKeys(session)
         sendColors()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
                                                           queue: .main) { [weak self] _ in

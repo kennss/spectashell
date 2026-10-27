@@ -1,6 +1,6 @@
 // sshc_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-27
 //
 // Purpose: the SSH client against the test server (sshtest): a host key asked about once,
 // then trusted, and a changed one refused until forgotten; a key file's passphrase asked only for
@@ -46,6 +46,8 @@ type prompter struct {
 	trust   bool
 	secrets map[string]string // by kind: "password", "passphrase", "prompt"
 	device  *ecdsa.PrivateKey
+	// knownAs: what each key question said the key is trusted for already.
+	knownAs [][]string
 }
 
 func (p *prompter) note(s string) {
@@ -60,8 +62,11 @@ func (p *prompter) questions() []string {
 	return append([]string(nil), p.asked...)
 }
 
-func (p *prompter) TrustHostKey(_ context.Context, _ string, _ ssh.PublicKey) (bool, error) {
+func (p *prompter) TrustHostKey(_ context.Context, q KeyQuestion) (bool, error) {
 	p.note("hostkey")
+	p.mu.Lock()
+	p.knownAs = append(p.knownAs, q.KnownAs)
+	p.mu.Unlock()
 	return p.trust, nil
 }
 
@@ -107,6 +112,51 @@ func ctx(t *testing.T) context.Context {
 	c, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	t.Cleanup(cancel)
 	return c
+}
+
+// A key never seen for an address but trusted for another — the machine by another address — is
+// asked about with the names it is trusted for, from sdTerm's file and the user's; a hashed name is
+// left out, and a key trusted nowhere is asked about with none (2026-10-27, the review's "already
+// known key").
+func TestAKeyTrustedForAnotherNameIsAskedAboutWithIt(t *testing.T) {
+	s := (&sshtest.Server{Password: "pw"}).Start(t)
+	dir := t.TempDir()
+	line := func(names string) string {
+		return names + " " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(s.HostKeys[0].PublicKey())))
+	}
+	other := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshtest.NewHostKey(t).PublicKey())))
+	own := filepath.Join(dir, "known_hosts")
+	user := filepath.Join(dir, "user_known_hosts")
+	if err := os.WriteFile(own, []byte(line("100.64.0.10")+"\nnas "+other+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hashed := "|1|aGFzaA==|bmFtZQ=="
+	if err := os.WriteFile(user, []byte(line("203.0.113.10,"+hashed)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := &Dialer{KnownHosts: &KnownHosts{Own: own}}
+	p := &prompter{trust: true, secrets: map[string]string{"password": "pw"}}
+	hop := hopTo(s, "u")
+	hop.KnownHostsFiles = []string{user}
+	c, err := d.Dial(ctx(t), []Hop{hop}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if len(p.knownAs) != 1 || strings.Join(p.knownAs[0], ",") != "100.64.0.10,203.0.113.10" {
+		t.Fatalf("asked with %q", p.knownAs)
+	}
+	// A key trusted nowhere: none.
+	s.SetHostKeys(sshtest.NewHostKey(t))
+	fresh := &prompter{trust: true, secrets: map[string]string{"password": "pw"}}
+	d2 := &Dialer{KnownHosts: &KnownHosts{Own: filepath.Join(dir, "fresh_known_hosts")}}
+	if c, err = d2.Dial(ctx(t), []Hop{hopTo(s, "u")}, fresh); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if len(fresh.knownAs) != 1 || len(fresh.knownAs[0]) != 0 {
+		t.Fatalf("asked with %q, want none", fresh.knownAs)
+	}
 }
 
 func TestAHostKeyIsAskedOnceAndAChangedOneRefused(t *testing.T) {
