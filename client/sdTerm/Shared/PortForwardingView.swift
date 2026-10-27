@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  Running forwards are ForwardsModel's; saved ones are the host book's, synced with their hosts (DESIGN.md §5.7). A
 //  forward is made from the Info panel's ports and the status line's too; New Forward here saves one for a host of the
@@ -188,10 +188,10 @@ struct PortForwardingView: View {
                 Text("\(String(forward.remotePort)) was in use here").font(.system(size: 11.5)).foregroundStyle(SD.sub)
             }
             if !forward.error.isEmpty {
-                Text(sentence(forward.error)).font(.system(size: 11.5)).foregroundStyle(SD.amber).lineLimit(2)
+                Text(Sentence.of(forward.error)).font(.system(size: 11.5)).foregroundStyle(SD.amber).lineLimit(2)
             }
         case .failed:
-            Text(sentence(forward.error)).font(.system(size: 12)).foregroundStyle(SD.red).lineLimit(2)
+            Text(Sentence.of(forward.error)).font(.system(size: 12)).foregroundStyle(SD.red).lineLimit(2)
         }
     }
 
@@ -212,11 +212,6 @@ struct PortForwardingView: View {
             .font(.system(size: 12.5, weight: .medium)).foregroundStyle(SD.tint)
             .padding(.horizontal, 10).frame(height: 28)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(SD.tintSoft))
-    }
-
-    private func sentence(_ text: String) -> String {
-        guard let first = text.first else { return "" }
-        return first.uppercased() + text.dropFirst() + (text.hasSuffix(".") ? "" : ".")
     }
 
     // MARK: Saved

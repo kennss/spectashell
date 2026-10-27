@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  The work is the core's (core/internal/files): the folder is read over SFTP, the changes are done on the host. A
 //  folder shown is asked again every `pollEvery` while its view is on screen, and listed again only when it changed
@@ -500,7 +500,7 @@ final class FilesModel {
                 self.searching = false
                 self.searchID = nil
                 self.searchLimited = answer.limited
-                if !answer.error.isEmpty { self.say(Self.sentence(answer.error), error: true) }
+                if !answer.error.isEmpty { self.say(Sentence.of(answer.error), error: true) }
             }
         }
     }
@@ -670,7 +670,7 @@ final class FilesModel {
                 self.say("Stopped. " + (done.changes.isEmpty ? "Nothing was changed." : "\(Self.count(done.changes.count)) done."),
                          error: false)
             } else if !done.error.isEmpty {
-                self.say(Self.sentence(done.error), error: true)
+                self.say(Sentence.of(done.error), error: true)
             } else {
                 self.say(said(done), error: false)
             }
@@ -813,13 +813,6 @@ final class FilesModel {
     }
 
     static func count(_ n: Int) -> String { n == 1 ? "1 item" : "\(n) items" }
-
-    private static func sentence(_ text: String) -> String {
-        guard let first = text.first else { return "" }
-        var s = first.uppercased() + text.dropFirst()
-        if !s.hasSuffix(".") { s += "." }
-        return s
-    }
 
     /// An error as the end of a sentence: no full stop, its first letter lowered unless it starts a name ("GPU").
     private static func lowered(_ text: String) -> String {

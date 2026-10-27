@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/attention.go, whose rules it keeps:
 //  - A bell is only a mark: the pane is unread while the user is not looking at it; nothing is posted (the pane already
@@ -151,7 +151,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
             handle.attention.waitingSince = Date()
         }
         let title = opening ? "Could not connect to \(placeOf(handle))" : "The connection to \(placeOf(handle)) ended"
-        notify(handle, title: title, body: Self.sentence(reason), urgent: false, kind: .connection)
+        notify(handle, title: title, body: Sentence.of(reason), urgent: false, kind: .connection)
     }
 
     func bell(in handle: TerminalHandle) {
@@ -286,14 +286,6 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         }
         if command.hasDurationMs { parts.append(spoken(TimeInterval(command.durationMs) / 1000)) }
         return (title, parts.joined(separator: " — "))
-    }
-
-    /// A reason as a sentence: capitalised, with a full stop.
-    static func sentence(_ text: String) -> String {
-        guard let first = text.first else { return "" }
-        var s = first.uppercased() + text.dropFirst()
-        if !s.hasSuffix(".") { s += "." }
-        return s
     }
 
     static func spoken(_ seconds: TimeInterval) -> String {

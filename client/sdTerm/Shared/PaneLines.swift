@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  The states and their actions are DESIGN.md's (§5.2, §5.3); their words follow round 3 §8 where the app knows what
 //  they say. The transfer line is hidden while a state line shows.
@@ -92,7 +92,7 @@ struct PaneState {
             let nothing = handle.keeperID.isEmpty && handle.isRemote ? " Nothing on \(host) kept this shell." : ""
             return PaneState(tone: .warning, icon: "!", title: handle.isRemote ? "The connection to \(host) ended"
                              : "The connection to this shell's keeper ended",
-                             detail: (reason.isEmpty ? "" : Self.sentence(reason)) + nothing,
+                             detail: (reason.isEmpty ? "" : Sentence.of(reason)) + nothing,
                              actions: handle.isRemote || !handle.keeperID.isEmpty ? [.reconnect] : [], dim: 0.6)
         case .exited(let code, let signal):
             return PaneState(tone: .neutral, icon: "■",
@@ -106,7 +106,7 @@ struct PaneState {
             }
             return PaneState(tone: .error, icon: "!",
                              title: handle.isRemote ? "Could not connect to \(host)" : "Could not start the shell",
-                             detail: Self.sentence(reason), actions: handle.isRemote ? [.reconnect] : [], dim: 1)
+                             detail: Sentence.of(reason), actions: handle.isRemote ? [.reconnect] : [], dim: 1)
         }
     }
 
@@ -156,14 +156,6 @@ struct PaneState {
         if Calendar.current.isDateInToday(date) { return " at \(time)" }
         if Calendar.current.isDateInYesterday(date) { return " yesterday at \(time)" }
         return " on \(date.formatted(.dateTime.month(.abbreviated).day())) at \(time)"
-    }
-
-    /// A reason as a sentence: capitalised, with a full stop.
-    private static func sentence(_ text: String) -> String {
-        guard let first = text.first else { return "" }
-        var s = first.uppercased() + text.dropFirst()
-        if !s.hasSuffix(".") { s += "." }
-        return s
     }
 }
 
