@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-27
 //
 //  Kennt, 2026-10-25: a short animation like Termius's while a server connects, and its logs. The view shows only once
 //  connecting has taken longer than `ConnectingView.delay` — a shell back on a connection already open is there in a
@@ -213,7 +213,7 @@ struct ConnectLogView: View {
                     Text(hostName).font(.system(size: 12)).foregroundStyle(SD.sub)
                 }
                 Spacer()
-                Button("Copy", systemImage: "doc.on.doc") { copy() }
+                CopyButton(systemImage: "doc.on.doc") { Self.text(of: handle.connectLog) }
                     .buttonStyle(SDButtonStyle(kind: .secondary, height: 30))
                     .disabled(handle.connectLog.isEmpty)
                 Button("Done", action: done)
@@ -276,15 +276,5 @@ struct ConnectLogView: View {
             out.append("+\(line.elapsedMS) ms  \(line.text)")
         }
         return out.joined(separator: "\n")
-    }
-
-    private func copy() {
-        let text = Self.text(of: handle.connectLog)
-        #if os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #else
-        UIPasteboard.general.string = text
-        #endif
     }
 }

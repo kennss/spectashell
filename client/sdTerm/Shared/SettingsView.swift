@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-27
 //
 //  Written after the logic of SiliconDesk's Terminal Options (client/SiliconDesk/Desktop/StyleManager.swift, its
 //  Terminal section): the fonts offered — SF Mono, D2Coding, the Mac's installed monospaced fonts — the text size in
@@ -529,7 +529,7 @@ struct AgentPagesSection: View {
                     Text(item.agent).font(.caption).foregroundStyle(SD.sub).frame(width: 78, alignment: .leading)
                     Text(verbatim: item.command).font(.system(size: 11.5, design: .monospaced))
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Copy") { Clipboard.copy(item.command) }
+                    CopyButton { item.command }
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier("agents.copy.\(item.agent)")
                 }
