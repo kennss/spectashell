@@ -44,13 +44,13 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/hostkeeper"
-	"github.com/kennss/sdTerm/core/internal/pages"
 	"github.com/kennss/sdTerm/core/internal/sshc"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
-	"github.com/kennss/sdTerm/engine/keeper"
-	"github.com/kennss/sdTerm/engine/term"
-	"github.com/kennss/sdTerm/engine/termhost"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	"github.com/kennss/spectashell-keeper/host/hostkeeper"
+	"github.com/kennss/spectashell-keeper/host/pages"
+	"github.com/kennss/spectashell-keeper/keeper"
+	"github.com/kennss/spectashell-keeper/term"
+	"github.com/kennss/spectashell-keeper/termhost"
 )
 
 const (
@@ -506,7 +506,7 @@ func (c *Core) onStart(s *cpb.Start) {
 	if s.GetKeeperPath() == "" {
 		ready.LocalUnavailable = "this device runs no local shells"
 	} else {
-		dir, err := keeper.Place{AppSupportName: s.GetKeepersFolder(), TempName: "sdterm", Override: s.GetKeepersOverride()}.Dir()
+		dir, err := keeper.Place{AppSupportName: s.GetKeepersFolder(), TempName: "spectashell", Override: s.GetKeepersOverride()}.Dir()
 		if err != nil {
 			ready.LocalUnavailable = err.Error()
 		} else {
@@ -700,7 +700,7 @@ type attachment struct {
 	host hostFacts
 	// For a terminal on a host, the connection it is attached over; nil: this machine's.
 	client *sshc.Client
-	// watch: the link joined its keeper to watch (TerminalOpen.join, Docs/KEEPER.md §2.1).
+	// watch: the link joined its keeper to watch (TerminalOpen.join, engine/Docs/KEEPER.md §2.1).
 	watch bool
 }
 

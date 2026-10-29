@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 
 import Foundation
@@ -23,7 +23,7 @@ struct HelpBookTests {
         return url
     }
 
-    private static let line = "> Author: Kennt Kim · Created: 2026-10-20 · Last updated: 2026-10-27"
+    private static let line = "> Author: Kennt Kim · Created: 2026-10-20 · Last updated: 2026-10-29"
 
     @Test func aFolderIsReadAsItsContentsListsIt() throws {
         let url = try folder([
@@ -164,7 +164,7 @@ struct HelpBookTests {
 
     @Test func aCodeSpanIsOpenOnlyUntilARunOfItsLength() {
         #expect(!Self.leavesACodeSpanOpen("the backtick (`` ` ``), and `ls`"))
-        #expect(Self.leavesACodeSpanOpen("it is `/tmp/sdterm-<your user"))
+        #expect(Self.leavesACodeSpanOpen("it is `/tmp/spectashell-<your user"))
         #expect(!Self.leavesACodeSpanOpen("no code here"))
     }
 

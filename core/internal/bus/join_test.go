@@ -1,6 +1,6 @@
 // join_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-26
+// Created: 2026-10-26 · Last updated: 2026-10-29
 //
 // Purpose: joining a kept shell to watch (TerminalOpen.join, Docs/DESIGN.md §6.9), driven as the
 // app drives it, on a host and on this Mac: the joined terminal watches — the shell's output on its
@@ -19,8 +19,8 @@ import (
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
-	"github.com/kennss/sdTerm/engine/keeper"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	"github.com/kennss/spectashell-keeper/keeper"
 )
 
 // present is the last Present terminal id was told; nil before any.

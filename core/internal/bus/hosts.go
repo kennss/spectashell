@@ -22,16 +22,16 @@
 //   (DESIGN.md §6.7).
 // - Nothing typed is kept: an answer goes to the goroutine that asked and is dropped.
 // - Keepers on hosts (Destination.keeper, DESIGN.md §5.3): the connection's first terminal puts
-//   this build's sdterm-keeper on the host when it is not there (install.Ensure) and reads the
+//   this build's spectashell-keeper on the host when it is not there (install.Ensure) and reads the
 //   host's boot (hostKeeper, once per connection); each terminal is a keeper started there, or
-//   one adopted, attached to over an exec channel (hostkeeper.Attach) — or joined to watch
-//   (hostkeeper.Join, TerminalOpen.join, Docs/DESIGN.md §6.9). A keeper to adopt that is
+//   one adopted, attached to over an exec channel (keeperssh.Attach) — or joined to watch
+//   (keeperssh.Join, TerminalOpen.join, Docs/DESIGN.md §6.9). A keeper to adopt that is
 //   gone is reported (KeeperGone), with whether the host restarted since it was seen and how it
 //   ended, as it left word (keeper.End: closed by which device, its program's exit) — also when
 //   the host refuses this device's login, which the listing key does not need (goneWithoutLogin).
 //   A command
 //   that finds the program gone from the host after that — another device's app removed it — puts
-//   it back and runs again (hostkeeper.Program, restoreKeeper).
+//   it back and runs again (keeperssh.Program, restoreKeeper).
 // - A terminal in a keeper on a host whose link is lost — the network, the host's sshd, a
 //   sleeping Mac — connects again by itself (reconnect): at once, then after 1, 2, 4… up to 30
 //   seconds, and at once again whenever the app asks for a check (CheckConnections, which first
@@ -73,14 +73,15 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/hostkeeper"
 	"github.com/kennss/sdTerm/core/internal/install"
+	"github.com/kennss/sdTerm/core/internal/keeperssh"
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/core/internal/sshconfig"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
-	"github.com/kennss/sdTerm/engine/keeper"
-	"github.com/kennss/sdTerm/engine/term"
-	"github.com/kennss/sdTerm/engine/termhost"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	"github.com/kennss/spectashell-keeper/host/hostkeeper"
+	"github.com/kennss/spectashell-keeper/keeper"
+	"github.com/kennss/spectashell-keeper/term"
+	"github.com/kennss/spectashell-keeper/termhost"
 )
 
 const (
@@ -116,7 +117,7 @@ func (rm *remote) joins() bool { return rm.open.GetJoin() || rm.watching.Load() 
 // hostKeeper is a connection's keeper: this build's, installed, and the host's boot.
 type hostKeeper struct {
 	once    sync.Once
-	program hostkeeper.Program
+	program keeperssh.Program
 	boot    string
 	err     error
 
@@ -292,7 +293,7 @@ func (c *Core) forgetRemote(id uint64, rm *remote) {
 //
 // forward: the user forwards the agent to the host (Destination.forward_agent, ForwardAgent): a new
 // shell names the keeper's agent link, and the attach points it at the agent this connection
-// forwards (hostkeeper.Attach) — never a watcher's join.
+// forwards (keeperssh.Attach) — never a watcher's join.
 func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, release func(), rm *remote,
 	adopt, hostBoot string, a *asker, forward bool) (attachment, error) {
 	hk := c.hostKeeper(client, rm.start, a)
@@ -303,14 +304,14 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 	keeperID := adopt
 	if adopt != "" {
 		a.shell("Finding this shell's keeper %s on the host", shortKeeper(adopt))
-		listed, err := hostkeeper.List(client, hk.program)
+		listed, err := keeperssh.List(client, hk.program)
 		if err != nil {
 			release()
 			return attachment{}, err
 		}
 		if !listedKeeper(listed, adopt) {
 			release()
-			end := hostkeeper.EndOf(listed, adopt)
+			end := keeperssh.EndOf(listed, adopt)
 			if end != nil {
 				a.shell("The keeper is no longer on the host: %s", endSentence(end))
 			} else {
@@ -322,12 +323,12 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		}
 	} else {
 		open := rm.open
-		// The program asked for: a console (sdterm-keeper serial …, Docs/DESIGN.md §5.8), or, with none,
+		// The program asked for: a console (spectashell-keeper serial …, Docs/DESIGN.md §5.8), or, with none,
 		// the login shell. Until 2026-10-29 the argv was left out and every keeper ran the shell.
 		req := hostkeeper.StartRequest{Argv: open.GetArgv(), Dir: open.GetWorkingDirectory(),
 			TermProgram:      rm.start.GetAppName(),
 			ShellIntegration: open.GetShellIntegration(), Agent: forward,
-			Columns:          int(open.GetColumns()), Rows: int(open.GetRows()), Env: remoteEnv(rm.start),
+			Columns: int(open.GetColumns()), Rows: int(open.GetRows()), Env: remoteEnv(rm.start),
 			Meta: keeper.Meta{Owner: rm.start.GetAppName(), Persist: true, RestorationID: open.GetRestorationId(),
 				Origin: open.GetOrigin()}}
 		delete(req.Env, "TERM_PROGRAM") // the keeper sets it from TermProgram
@@ -338,7 +339,7 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 			a.shell("Starting a shell in a new keeper")
 		}
 		var err error
-		if keeperID, err = hostkeeper.Start(client, hk.program, req); err != nil {
+		if keeperID, err = keeperssh.Start(client, hk.program, req); err != nil {
 			release()
 			return attachment{}, err
 		}
@@ -353,14 +354,14 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 	var err error
 	if watch {
 		a.shell("Joining keeper %s to watch", shortKeeper(keeperID))
-		conn, err = hostkeeper.Join(client, hk.program, keeperID, release)
+		conn, err = keeperssh.Join(client, hk.program, keeperID, release)
 	} else {
 		a.shell("Attaching to keeper %s", shortKeeper(keeperID))
 		var forwardTo func(*ssh.Session) error
 		if forward {
 			forwardTo = client.ForwardAgentTo
 		}
-		conn, err = hostkeeper.Attach(client, hk.program, keeperID, release, forwardTo)
+		conn, err = keeperssh.Attach(client, hk.program, keeperID, release, forwardTo)
 	}
 	if err != nil {
 		return attachment{}, err
@@ -403,7 +404,7 @@ func (c *Core) goneWithoutLogin(ctx context.Context, id uint64, hops []sshc.Hop,
 		a.progress(cpb.ConnectProgress_STAGE_LOGIN, "The shell still runs there; only this device cannot log in")
 		return false
 	}
-	end := hostkeeper.EndOf(listed, adopt)
+	end := keeperssh.EndOf(listed, adopt)
 	if end != nil {
 		a.shell("The keeper is no longer on the host: %s", endSentence(end))
 	} else {
@@ -451,17 +452,17 @@ func (c *Core) hostKeeper(client *sshc.Client, start *cpb.Start, a *asker) *host
 			hk.err = errors.New("this app carries no keeper for hosts")
 			return
 		}
-		a.shell("Looking for sdterm-keeper %s on the host", start.GetBuild())
+		a.shell("Looking for spectashell-keeper %s on the host", start.GetBuild())
 		var k install.Keeper
 		if k, hk.err = install.Ensure(client, start.GetHostKeepers(), start.GetBuild()); hk.err != nil {
 			return
 		}
 		if k.Installed {
-			a.shell("Put sdterm-keeper %s (%s) on the host", start.GetBuild(), k.System)
+			a.shell("Put spectashell-keeper %s (%s) on the host", start.GetBuild(), k.System)
 		}
-		hk.program = hostkeeper.Program{Build: start.GetBuild(),
+		hk.program = keeperssh.Program{Build: start.GetBuild(),
 			Restore: func() error { return c.restoreKeeper(client, hk, start) }}
-		listed, err := hostkeeper.List(client, hk.program)
+		listed, err := keeperssh.List(client, hk.program)
 		if err != nil {
 			hk.err = err
 			return
@@ -478,10 +479,10 @@ func (c *Core) restoreKeeper(client *sshc.Client, hk *hostKeeper, start *cpb.Sta
 	defer hk.restoring.Unlock()
 	k, err := install.Ensure(client, start.GetHostKeepers(), hk.program.Build)
 	if err != nil {
-		return fmt.Errorf("putting sdterm-keeper %s back on the host: %w", hk.program.Build, err)
+		return fmt.Errorf("putting spectashell-keeper %s back on the host: %w", hk.program.Build, err)
 	}
 	if k.Installed {
-		c.log(cpb.Log_LEVEL_INFO, fmt.Sprintf("sdterm-keeper %s was gone from %s: put it back",
+		c.log(cpb.Log_LEVEL_INFO, fmt.Sprintf("spectashell-keeper %s was gone from %s: put it back",
 			hk.program.Build, client.Hop.Label()))
 	}
 	return nil
@@ -634,7 +635,7 @@ func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
 		answer.Error = hk.err.Error()
 		return
 	}
-	listed, err := hostkeeper.List(client, hk.program)
+	listed, err := keeperssh.List(client, hk.program)
 	if err != nil {
 		release()
 		answer.Error = err.Error()
@@ -649,7 +650,7 @@ func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
 		answer.Error = err.Error()
 		return
 	}
-	conn, err := hostkeeper.Attach(client, hk.program, id, release, nil)
+	conn, err := keeperssh.Attach(client, hk.program, id, release, nil)
 	if err != nil {
 		answer.Error = err.Error()
 		return
@@ -686,7 +687,7 @@ func (c *Core) hangUpLater(rm *remote) {
 		release()
 		return
 	}
-	conn, err := hostkeeper.Attach(client, hk.program, rm.keeperID, release, nil)
+	conn, err := keeperssh.Attach(client, hk.program, rm.keeperID, release, nil)
 	if err == nil {
 		conn.Hangup(who(start))
 	}
@@ -762,7 +763,7 @@ func (c *Core) onListKept(l *cpb.ListKept) {
 		answer.Error = hk.err.Error()
 		return
 	}
-	listed, err := hostkeeper.List(client, hk.program)
+	listed, err := keeperssh.List(client, hk.program)
 	if err != nil {
 		answer.Error = err.Error()
 		return
@@ -1097,7 +1098,7 @@ func (c *Core) listWithListingKey(ctx context.Context, hops []sshc.Hop, start *c
 	if err != nil {
 		return hostkeeper.ListAnswer{}, err
 	}
-	return hostkeeper.ParseList(out)
+	return keeperssh.ParseList(out)
 }
 
 // deviceKey is Start's device key, or nil.

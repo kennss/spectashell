@@ -1,9 +1,9 @@
 // keepers_own_test.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-29
 //
 // Purpose: this Mac's own keepers (keepers.go): a keeper a connection to this Mac started — run by
-// the keeper program the installer puts in ~/.local/share/sdterm — shares the keepers' folder with
+// the keeper program the installer puts in ~/.local/share/spectashell — shares the keepers' folder with
 // the app's local shells, and is neither given back at start (Ready.kept, which the app restores as
 // local tabs) nor listed as this Mac's own (ListKept here). MacbookPro's two shells, opened over
 // SSH, came back as local tabs and were taken from the device that held them (2026-10-25).
@@ -21,9 +21,9 @@ import (
 	"testing"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/hostkeeper"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
-	"github.com/kennss/sdTerm/engine/keeper"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	"github.com/kennss/spectashell-keeper/host/hostkeeper"
+	"github.com/kennss/spectashell-keeper/keeper"
 )
 
 func TestAKeeperAConnectionToThisMacStartedIsNotItsOwn(t *testing.T) {
@@ -36,7 +36,7 @@ func TestAKeeperAConnectionToThisMacStartedIsNotItsOwn(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	installed := filepath.Join(home, ".local", "share", "sdterm", "test-build", "sdterm-keeper")
+	installed := filepath.Join(home, ".local", "share", "spectashell", "test-build", "spectashell-keeper")
 	os.MkdirAll(filepath.Dir(installed), 0o700)
 	if err := os.WriteFile(installed, b, 0o755); err != nil {
 		t.Fatal(err)

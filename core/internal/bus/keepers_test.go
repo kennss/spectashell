@@ -1,6 +1,6 @@
 // keepers_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: terminals in keepers on hosts (hosts.go, Docs/DESIGN.md §5.3), driven as the app drives
 // them against the test SSH server, whose commands run on this machine: the keeper is put on the
@@ -37,8 +37,8 @@ import (
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
-	"github.com/kennss/sdTerm/engine/keeper"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	"github.com/kennss/spectashell-keeper/keeper"
 )
 
 // hostKeepers builds the keeper for this machine as build, gzipped as the app carries it.
@@ -46,12 +46,12 @@ func hostKeepers(t *testing.T, build string) string {
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
-	cmd := exec.Command("go", "build", "-ldflags", "-X main.build="+build, "-o", bin, "../../cmd/sdterm-keeper")
+	cmd := exec.Command("go", "build", "-ldflags", "-X main.build="+build, "-o", bin, "github.com/kennss/spectashell-keeper/cmd/spectashell-keeper")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	raw, _ := os.ReadFile(bin)
-	f, err := os.Create(filepath.Join(dir, "sdterm-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
+	f, err := os.Create(filepath.Join(dir, "spectashell-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 		t.Fatalf("%d attempts told", len(attempts))
 	}
 	toldInOrder(t, attempts[0], "Connecting to", "presented its key", "No key is trusted", "Logging in",
-		"Asking for", "Logged in", "Looking for sdterm-keeper test-build", "Put sdterm-keeper test-build",
+		"Asking for", "Logged in", "Looking for spectashell-keeper test-build", "Put spectashell-keeper test-build",
 		"Starting a shell in a new keeper", "Started keeper", "Attaching to keeper", "Attached")
 	if list := keeper.List(runtimeDir); len(list) != 1 || list[0].KeeperID != opened.GetKeeperId() ||
 		list[0].Build != "test-build" || list[0].Meta.RestorationID != "pane-1" || list[0].Meta.Origin != "host-a" {
@@ -163,9 +163,9 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 		t.Fatalf("%d attempts told", len(attempts))
 	}
 	toldInOrder(t, attempts[1], "Connecting to", "It is the key trusted", "Logged in",
-		"Looking for sdterm-keeper test-build", "Finding this shell's keeper", "Attaching to keeper", "Attached")
+		"Looking for spectashell-keeper test-build", "Finding this shell's keeper", "Attaching to keeper", "Attached")
 	for _, p := range attempts[1] {
-		if strings.Contains(p.GetLine(), "Put sdterm-keeper") || strings.Contains(p.GetLine(), "Starting a shell") {
+		if strings.Contains(p.GetLine(), "Put spectashell-keeper") || strings.Contains(p.GetLine(), "Starting a shell") {
 			t.Fatalf("connecting again told %q", p.GetLine())
 		}
 	}
@@ -248,10 +248,10 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 // The keeper program gone from the host after this connection put it there — another device's app
 // of another build removed its folder, or the user did — is put back by the next pane's command,
 // on the same connection, and the pane opens: adopting a shell (list, attach) and starting one
-// (start). The Mac's MacbookPro pane, 2026-10-25, failed instead with "sdterm-keeper: No such
+// (start). The Mac's MacbookPro pane, 2026-10-25, failed instead with "spectashell-keeper: No such
 // file or directory".
 // A console on a host (Docs/DESIGN.md §5.8): the terminal's program is given to the host's keeper,
-// its first word sdterm-keeper meaning the keeper program there, wherever it was put. Until
+// its first word spectashell-keeper meaning the keeper program there, wherever it was put. Until
 // 2026-10-29 the program was left out and every keeper on a host ran the login shell.
 func TestAProgramAsksTheHostsKeeperProgramByItsName(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
@@ -259,12 +259,12 @@ func TestAProgramAsksTheHostsKeeperProgramByItsName(t *testing.T) {
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
-		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20, Argv: []string{"sdterm-keeper", "version"}},
+		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20, Argv: []string{"spectashell-keeper", "version"}},
 		Destination: &cpb.Destination{Host: "box", Keeper: true}}}})
 	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
 	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
 	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
-	a.waitScreen(1, "sdterm-keeper test-build")
+	a.waitScreen(1, "spectashell-keeper test-build")
 }
 
 // A host's serial ports, for the host editor (Docs/DESIGN.md §5.8): listed by the keeper program
@@ -303,7 +303,7 @@ func TestAKeeperProgramGoneFromTheHostIsPutBack(t *testing.T) {
 	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
 	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
 	opened := a.find("Opened 1", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
-	program := filepath.Join(box.Home, ".local", "share", "sdterm", "test-build")
+	program := filepath.Join(box.Home, ".local", "share", "spectashell", "test-build")
 
 	// Gone; another pane adopts the shell.
 	if err := os.RemoveAll(program); err != nil {
@@ -313,7 +313,7 @@ func TestAKeeperProgramGoneFromTheHostIsPutBack(t *testing.T) {
 		Terminal:    &pb.TerminalOpen{TerminalId: 2, Adopt: opened.GetKeeperId()},
 		Destination: &cpb.Destination{Host: "box", Keeper: true}, HostBoot: opened.GetHostBoot()}}})
 	a.find("Opened 2", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 2 })
-	if _, err := os.Stat(filepath.Join(program, "sdterm-keeper")); err != nil {
+	if _, err := os.Stat(filepath.Join(program, "spectashell-keeper")); err != nil {
 		t.Fatalf("the program was not put back: %v", err)
 	}
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 2,
@@ -472,7 +472,7 @@ func waitListingLine(t *testing.T, home string, key ssh.PublicKey) {
 	for {
 		b, _ := os.ReadFile(authorized)
 		if line := lineWith(string(b), blob); line != "" {
-			if !strings.HasPrefix(line, `restrict,command="$HOME/.local/share/sdterm/current/sdterm-keeper list" `) {
+			if !strings.HasPrefix(line, `restrict,command="$HOME/.local/share/spectashell/current/spectashell-keeper list" `) {
 				t.Fatalf("a listing key's line: %q", line)
 			}
 			return

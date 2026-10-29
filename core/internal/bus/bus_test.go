@@ -28,9 +28,9 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/hostboot"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
-	"github.com/kennss/sdTerm/engine/keeper"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	"github.com/kennss/spectashell-keeper/host/hostboot"
+	"github.com/kennss/spectashell-keeper/keeper"
 )
 
 // testKeepers makes a keepers' folder for the test, named by SDTERM_TEST_KEEPERS for the core's
@@ -506,14 +506,14 @@ func TestARenamedDeviceIsTheHolderByItsNewName(t *testing.T) {
 // from that program's: none of its variables reach the shell, which names sdTerm as its terminal
 // (2026-10-27: Claude Code in a SpectaShell shell said "inherited CLAUDE_CODE_CHILD_SESSION
 // marker", the app having been opened from a Claude Code session).
-// A console on this Mac (Docs/DESIGN.md §5.8): sdterm-keeper, as a program's first word, is the
+// A console on this Mac (Docs/DESIGN.md §5.8): spectashell-keeper, as a program's first word, is the
 // app's own keeper program, run in a keeper as a shell is.
 func TestALocalProgramNamedSdtermKeeperIsTheAppsKeeperProgram(t *testing.T) {
 	_, keepers := testKeepers(t)
 	a := newApp(t)
 	a.start(keepers, filepath.Join(t.TempDir(), "crash.log"))
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
-		TerminalId: 1, Argv: []string{"sdterm-keeper", "console-test", "/dev/cu.board"}, Columns: 80, Rows: 24}}})
+		TerminalId: 1, Argv: []string{"spectashell-keeper", "console-test", "/dev/cu.board"}, Columns: 80, Rows: 24}}})
 	a.waitScreen(1, "console ran with /dev/cu.board")
 }
 

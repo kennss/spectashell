@@ -1,6 +1,6 @@
 // listing.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-29
 //
 // Purpose: this device's listing key (Docs/DESIGN.md §5.3): a second key of the device's, which
 // signs without asking its owner, put on a host beside the device key but restricted there to one
@@ -29,7 +29,7 @@ import (
 )
 
 // ListingCommand is what a host runs for the listing key, whatever is asked.
-const ListingCommand = `$HOME/.local/share/sdterm/current/sdterm-keeper list`
+const ListingCommand = `$HOME/.local/share/spectashell/current/spectashell-keeper list`
 
 // ListingLine is the authorized_keys line for key (an authorized_keys line itself, "ecdsa-sha2-…
 // AAAA… comment") restricted to ListingCommand.

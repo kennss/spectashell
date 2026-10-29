@@ -204,8 +204,8 @@ struct SerialPortFields: View {
         .accessibilityLabel("This Mac's Serial Ports")
     }
 
-    /// The callout devices of this Mac's serial ports, its Bluetooth and debug ports left out (as sdterm-keeper
-    /// serial-ports lists them, core/internal/console).
+    /// The callout devices of this Mac's serial ports, its Bluetooth and debug ports left out (as spectashell-keeper
+    /// serial-ports lists them, engine/host/console).
     static func macPorts() -> [String] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: "/dev")) ?? []
         return names.filter { $0.hasPrefix("cu.") && !$0.contains("Bluetooth") && !$0.hasSuffix("debug-console") }

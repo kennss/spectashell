@@ -1,6 +1,6 @@
 # AGENTS.md — working on sdTerm
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-29
 
 Instructions for coding agents (and people) changing this repository. Read this first, then the
 document for the part you touch. [`CLAUDE.md`](CLAUDE.md) only points here.
@@ -34,7 +34,12 @@ Decided with Kennt on 2026-10-23, after the direction:
   the windows, every sentence that names the app (`AppName.shown`, from the bundle's display name in
   `client/project.yml`). sdTerm stays the name of what depends on it: the code, its modules and the
   repository, the bundle id and iCloud container (a new one would start the synced data and the
-  device key anew), the keepers' owner and `TERM_PROGRAM`, `sdterm-keeper` and its folder on hosts.
+  device key anew), the keepers' owner and `TERM_PROGRAM`. What a host holds is named after the
+  product (Kennt, 2026-10-29, before any user but him had a keeper): the program
+  `spectashell-keeper`, its folder `~/.local/share/spectashell`, the keepers' folder
+  `/tmp/spectashell-<uid>` (`~/Library/Application Support/SpectaShell` on a Mac) — a developer
+  reading their server should not meet a name the product does not have. It replaced
+  `sdterm-keeper` and `sdterm` without a migration: the keepers then running were his.
   The device key's comment in hosts' authorized_keys is "SpectaShell on <device>" from 2026-10-24
   (Kennt: the Add Key question shows it); keys put there before keep "sdTerm on …", and Add Key
   finds a key by itself, not its line, so none is added twice.
@@ -58,13 +63,13 @@ The design is [Docs/DESIGN.md](Docs/DESIGN.md); read the section for the part yo
 
 | Directory | What | Language |
 |---|---|---|
-| `engine/` | The terminal engine (DESIGN.md §3.2): the emulator (`term`), a terminal on a link with its frames and pacing (`termhost`), the keeper (`keeper`, its protocol in `Docs/KEEPER.md`), shell integration (`shellinteg`); its messages in `proto/terminal/v1` | Go |
-| `core/` | The app layer's Go: SDCore's message layer (`internal/bus`), its C interface (`cmd/sdcore`), the keeper program (`cmd/sdterm-keeper`); its messages in `proto/sdterm/core/v1` | Go |
+| `engine/` | A Git submodule, its own repository `kennss/spectashell-keeper` (DESIGN.md §3.2): the terminal engine — the emulator (`term`), a terminal on a link with its frames and pacing (`termhost`), the keeper (`keeper`, its protocol in `engine/Docs/KEEPER.md`), shell integration (`shellinteg`), what runs in a shell (`paneinfo`), telnet; its messages in `proto/terminal/v1` — and the keeper program (`cmd/spectashell-keeper`, its packages in `host/`, its build `scripts/build-keeper.sh`) | Go |
+| `core/` | The app layer's Go: SDCore's message layer (`internal/bus`), SSH (`internal/sshc`), the keeper's commands on a host over SSH (`internal/keeperssh`), its C interface (`cmd/sdcore`); its messages in `proto/sdterm/core/v1` | Go |
 | `client/TerminalKit/` | The engine's Swift side: the terminal model and views, renderer, fonts, themes, find, links, key row | Swift 6 |
 | `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, DESIGN.md §6.7), `Cloud` (a cloud's machines and their credentials, DESIGN.md §6.8) | Swift 6 |
 | `client/sdTerm/` | The app: Mac and iOS targets (XcodeGen, `client/project.yml`) | Swift 6 |
-| `scripts/` | Builds (`build-core.sh`, `build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
-| `Docs/` | The design (`DESIGN.md`), the keeper protocol (`KEEPER.md`), how people use a terminal (`USERS.md`), and proposals under review (`TEAM-ACCOUNTS.md`) | Markdown |
+| `scripts/` | Builds (`build-core.sh`; the keeper's is `engine/scripts/build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
+| `Docs/` | The design (`DESIGN.md`), how people use a terminal (`USERS.md`), and proposals under review (`TEAM-ACCOUNTS.md`) | Markdown |
 
 ## Build and test
 
@@ -72,6 +77,9 @@ Run the checks of every part you touched, and say which ones you ran. `scripts/c
 all but the Swift ones; `--client` adds those (a Mac with Xcode).
 
 ```sh
+# A fresh clone: the engine is a submodule (DESIGN.md §3.2)
+git submodule update --init
+
 # Go (1.26+): the engine and the app layer
 cd engine && go vet ./... && go test -race ./...
 cd core && go vet ./... && go test -race ./...
@@ -172,8 +180,15 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
 - **The engine depends on nothing above it.** The terminal engine (`engine/`, `client/TerminalKit/`)
   knows neither sdTerm's app layer nor SiliconDesk: no imports of them, no names from them, no
   protocol of theirs. Everything depends on the engine, never the reverse, so it can be taken out
-  and sold on its own (DESIGN.md §3.2). A link to a shell is the engine's `Link` interface; the
-  keeper's protocol is the engine's own (`Docs/KEEPER.md`).
+  whole (DESIGN.md §3.2; it is not sold on its own, Kennt 2026-10-29). A link to a shell is the
+  engine's `Link` interface; the keeper's protocol is the engine's own (`engine/Docs/KEEPER.md`).
+  The keeper program (`engine/host/`, `engine/cmd/spectashell-keeper`) may name sdTerm and
+  SpectaShell; nothing else in the engine imports it.
+- **The engine is a repository that will be public.** `engine/` is the submodule
+  `kennss/spectashell-keeper` (private until Kennt says, Apache 2.0): no real machine, address,
+  user name or key goes into it — examples only (`example.com`, `/home/sam`) — and it holds nothing
+  a host does not run; SSH and the rest of the app stay in `core/`. A change to it is committed
+  there first, then here with the submodule's new commit (DESIGN.md §3.2).
 - **Permissive licences only.** Every dependency is MIT, BSD, Apache 2.0, ISC, zlib or public
   domain (fonts: SIL OFL 1.1); never GPL, LGPL, AGPL, SSPL or no-selling terms, and nothing
   without a licence. Adding one adds its licence to the list in DESIGN.md §8.1 in the same commit,

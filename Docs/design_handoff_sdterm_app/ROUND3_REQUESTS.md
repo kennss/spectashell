@@ -123,7 +123,7 @@ Running Shells…, Keep Shells Running and Copy SSH Command. They do not sync.
 Asked the first time the user connects to a host (DESIGN.md §5.3):
 
 - Title: "Keep shells running on gpu-box?"
-- Text: "sdTerm can put a small program, sdterm-keeper, in ~/.local/share/sdterm on the host. Its
+- Text: "sdTerm can put a small program, spectashell-keeper, in ~/.local/share/spectashell on the host. Its
   shells then keep running when the connection drops or sdTerm leaves the screen, and come back
   with their screen. Without it, a shell there ends with its connection."
 - Buttons: Keep Shells Running (default) · Plain Shells.

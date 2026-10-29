@@ -220,8 +220,8 @@ Content of this dialog:
 - **Icon:** the host's tile.
 - **Title:** "Keep shells running on gpu-box?"
 - **Kicker:** "First connection · stan@100.88.12.4"
-- **Text** (verbatim from the request): "sdTerm can put a small program, sdterm-keeper, in ~/.local/share/sdterm on the host. Its shells then keep running when the connection drops or sdTerm leaves the screen, and come back with their screen. Without it, a shell there ends with its connection."
-- **Details:** Program "sdterm-keeper · 2.6 MB" · System "Linux aarch64" · Shell files "not changed".
+- **Text** (verbatim from the request): "sdTerm can put a small program, spectashell-keeper, in ~/.local/share/spectashell on the host. Its shells then keep running when the connection drops or sdTerm leaves the screen, and come back with their screen. Without it, a shell there ends with its connection."
+- **Details:** Program "spectashell-keeper · 2.6 MB" · System "Linux aarch64" · Shell files "not changed".
 - **Buttons:** **Keep Shells Running** (default) · Plain Shells.
 - **Foot:** "Asked once for this host. Change it in the host's editor."
 

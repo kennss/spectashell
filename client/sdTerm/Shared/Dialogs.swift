@@ -25,11 +25,11 @@ enum Dialogs {
             icon: .tile(tile),
             title: "Keep shells running on \(host)?",
             kicker: "First connection · \(account)",
-            paragraphs: ["\(AppName.shown) can put a small program, sdterm-keeper, in ~/.local/share/sdterm on the host. Its shells "
+            paragraphs: ["\(AppName.shown) can put a small program, spectashell-keeper, in ~/.local/share/spectashell on the host. Its shells "
                          + "then keep running when the connection drops or \(AppName.shown) leaves the screen, and come back with "
                          + "their screen. Without it, a shell there ends with its connection."],
-            details: [.init(key: "Program", value: "sdterm-keeper"),
-                      .init(key: "Goes in", value: "~/.local/share/sdterm"),
+            details: [.init(key: "Program", value: "spectashell-keeper"),
+                      .init(key: "Goes in", value: "~/.local/share/spectashell"),
                       .init(key: "Shell files", value: "not changed")],
             actions: [.init(title: "Plain Shells") { _ in answer(false) },
                       .init(title: "Keep Shells Running", kind: .primary) { _ in answer(true) }],

@@ -94,20 +94,20 @@ add or remove keys through the forwarded agent. The keys of your Mac's SSH agent
 ### The keeper
 
 On a host where you choose **Keep Shells Running**, SpectaShell puts a small program,
-`sdterm-keeper`, which keeps your shells running when the connection drops. On a host where you
+`spectashell-keeper`, which keeps your shells running when the connection drops. On a host where you
 choose **Plain Shells**, it puts no program.
 
 The keeper:
 
 - **Runs as you.** It is started over your own SSH login, as the account you log in as. It never
   asks for root and never uses `sudo`.
-- **Lives in your home folder**, in `~/.local/share/sdterm`, one folder per build. An earlier
+- **Lives in your home folder**, in `~/.local/share/spectashell`, one folder per build. An earlier
   build's folder is removed once nothing runs from it.
 - **Keeps its sockets in a folder only you can reach.** On Linux it is
-  `/tmp/sdterm-<your user id>/keepers`, on a Mac `~/Library/Application Support/sdTerm/keepers`.
-  Before using the folder, the keeper checks that it is a real folder owned by you with mode 0700,
-  and refuses one that is not, since anyone who reaches a keeper's socket can type into its shell.
-  The sockets themselves are mode 0600.
+  `/tmp/spectashell-<your user id>/keepers`, on a Mac
+  `~/Library/Application Support/SpectaShell/keepers`. Before using the folder, the keeper checks
+  that it is a real folder owned by you with mode 0700, and refuses one that is not, since anyone
+  who reaches a keeper's socket can type into its shell. The sockets themselves are mode 0600.
 - **Opens no network port.** It is reached only through its sockets, over your SSH connection, and
   sends nothing anywhere else.
 - **Keeps your shell's output in memory.** On disk, beside its socket, it writes only a short
@@ -192,9 +192,9 @@ device](devices.md#a-lost-or-sold-device).
 
 ## Good to know
 
-- Everything SpectaShell puts on a host is in `~/.local/share/sdterm`, the keepers' socket folder,
-  and the lines in `~/.ssh/authorized_keys` whose comments start with "SpectaShell" (or "sdTerm",
-  from early builds).
+- Everything SpectaShell puts on a host is in `~/.local/share/spectashell`, the keepers' socket
+  folder, and the lines in `~/.ssh/authorized_keys` whose comments start with "SpectaShell" (or
+  "sdTerm", from early builds).
 - Someone who can log in to a host as you, or as root, can reach your kept shells there, as with
   tmux or screen: a keeper keeps its shells from the host's other users, not from your own account.
 - Your synced data is as safe as your Apple Account. Anyone signed in to it gets your synced hosts

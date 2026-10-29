@@ -1,6 +1,6 @@
 # sdTerm
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-29
 >
 > The app is shown to its users as **SpectaShell**, of the Specta family; sdTerm is the name of
 > the code ([AGENTS.md](AGENTS.md)).
@@ -12,7 +12,9 @@ A group of hosts can be shared with a team through iCloud, and a teammate can wa
 its keyboard.
 
 - The design, and the decisions behind it: [Docs/DESIGN.md](Docs/DESIGN.md)
-- The keeper protocol: [Docs/KEEPER.md](Docs/KEEPER.md)
+- The terminal engine and the keeper put on hosts — a submodule, its own repository,
+  `kennss/spectashell-keeper`: [engine/README.md](engine/README.md); its protocol,
+  [engine/Docs/KEEPER.md](engine/Docs/KEEPER.md)
 - How people use a terminal, and what SpectaShell does for each: [Docs/USERS.md](Docs/USERS.md)
 - Proposed, for review: a team's members on accounts of their own,
   [Docs/TEAM-ACCOUNTS.md](Docs/TEAM-ACCOUNTS.md)

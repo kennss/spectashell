@@ -22,7 +22,7 @@ import (
 	"testing"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 )
 
 func openTelnet(id uint64, host string, port int) *cpb.AppToCore {

@@ -1,16 +1,16 @@
 // keepers.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-26
+// Created: 2026-10-25 · Last updated: 2026-10-29
 //
 // Purpose: this Mac's own keepers among those in its keepers' folder (Docs/DESIGN.md §5.1, §5.3).
 // A keeper a connection to this Mac started — another device's shell on it, or this Mac's reached
 // over SSH as a host — lives in the same folder as the app's local shells
-// (~/Library/Application Support/sdTerm/keepers, the place KEEPER.md §5 gives both), and is not a
+// (~/Library/Application Support/SpectaShell/keepers, the place KEEPER.md §5 gives both), and is not a
 // local shell of this app: taken as one, it was restored into a local tab at launch, attached there,
 // and taken from the device that held it (MacbookPro's two shells, 2026-10-25).
 //
 // Notes:
-// - Such a keeper runs the keeper program the installer put in ~/.local/share/sdterm/<build>/
+// - Such a keeper runs the keeper program the installer put in ~/.local/share/spectashell/<build>/
 //   (install.Ensure); the app's own run the app's (Start.keeper_path), wherever the app is. So a
 //   keeper is the app's unless its program is under that folder — which also holds for keepers
 //   started before this was written, which carry no other mark.
@@ -22,9 +22,9 @@ package bus
 import (
 	"os"
 
-	"github.com/kennss/sdTerm/core/internal/hostkeeper"
-	"github.com/kennss/sdTerm/core/internal/procs"
-	"github.com/kennss/sdTerm/engine/keeper"
+	"github.com/kennss/spectashell-keeper/host/hostkeeper"
+	"github.com/kennss/spectashell-keeper/host/procs"
+	"github.com/kennss/spectashell-keeper/keeper"
 )
 
 // startedOverSSH says whether keeper d was started by a connection to this machine: its program is

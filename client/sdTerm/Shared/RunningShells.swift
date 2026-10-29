@@ -10,7 +10,7 @@
 //
 //  The last lines of a shell open here are its pane's (TerminalModel's screen); of a shell elsewhere, its keeper's,
 //  which draws its output and writes them into its description (KEEPER.md §4, 2026-10-25) — none from an earlier
-//  keeper, whose card stays short. A shell elsewhere is listed from its host (`sdterm-keeper list`, quietly: showing the
+//  keeper, whose card stays short. A shell elsewhere is listed from its host (`spectashell-keeper list`, quietly: showing the
 //  section must never start a login), on the hosts whose shells the user keeps, while anything that shows them or
 //  their count is on screen (the Hosts view, the sidebar's Running row) and every `refreshEvery`; a host that cannot
 //  be reached without the user is left out until a pane connects to it. Listing only while the Hosts view showed made
@@ -172,10 +172,10 @@ final class RunningShells {
     nonisolated private static let shells: Set<String> = ["bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "-bash", "-zsh"]
 
     /// What a card names a shell by: the program in front, else the title it set; a console (DESIGN.md §5.8) by its
-    /// title — its program is the keeper program itself, sdterm-keeper, and its title the port or the server
+    /// title — its program is the keeper program itself, spectashell-keeper, and its title the port or the server
     /// ("cu.usbserial-110", "switch"), which the console sets as it starts.
     nonisolated static func shown(program: String, title: String) -> String {
-        program.isEmpty || (program == "sdterm-keeper" && !title.isEmpty) ? title : program
+        program.isEmpty || (program == "spectashell-keeper" && !title.isEmpty) ? title : program
     }
 
     /// Whether `program` is a shell (at its prompt), not something running in it.

@@ -1,6 +1,6 @@
 # Your devices, keys and iCloud
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 Each of your devices logs in to your hosts with a key of its own, made on the device and never
 copied off it. Your hosts, snippets, triggers and the host keys you trust follow you to your other
@@ -103,7 +103,7 @@ The host itself enforces the limit, not SpectaShell. The listing key's line in `
 starts with options:
 
 ```text
-restrict,command="$HOME/.local/share/sdterm/current/sdterm-keeper list" ecdsa-sha2-nistp256 AAAA… SpectaShell listing on MacBook-Pro
+restrict,command="$HOME/.local/share/spectashell/current/spectashell-keeper list" ecdsa-sha2-nistp256 AAAA… SpectaShell listing on MacBook-Pro
 ```
 
 `restrict` gives the key no terminal, no port forwarding, no agent and no files, and `command=` runs

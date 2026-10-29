@@ -5,7 +5,7 @@
 // Purpose: consoles' own requests (Docs/DESIGN.md §5.8): a telnet session the app connects itself
 // (OpenTelnet), on an iPad or iPhone with no host to go through — the engine's telnet link, attached
 // as a plain SSH shell is — and a host's serial ports, for the host editor (ListSerialPorts).
-// Telnet on the Mac, and through a host, is a console a keeper runs instead (sdterm-keeper telnet,
+// Telnet on the Mac, and through a host, is a console a keeper runs instead (spectashell-keeper telnet,
 // opened with OpenLocal or OpenHost), so it outlives the app.
 //
 // Notes:
@@ -26,11 +26,11 @@ import (
 	"time"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/hostkeeper"
+	"github.com/kennss/sdTerm/core/internal/keeperssh"
 	"github.com/kennss/sdTerm/core/internal/sshc"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
-	"github.com/kennss/sdTerm/engine/telnet"
-	"github.com/kennss/sdTerm/engine/termhost"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	"github.com/kennss/spectashell-keeper/telnet"
+	"github.com/kennss/spectashell-keeper/termhost"
 )
 
 // telnetTimeout bounds reaching a telnet server, as a console server that does not answer is said
@@ -149,7 +149,7 @@ func (c *Core) onListSerialPorts(l *cpb.ListSerialPorts) {
 		answer.Error = hk.err.Error()
 		return
 	}
-	ports, err := hostkeeper.SerialPorts(client, hk.program)
+	ports, err := keeperssh.SerialPorts(client, hk.program)
 	if err != nil {
 		answer.Error = err.Error()
 		return

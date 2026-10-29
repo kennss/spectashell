@@ -3,7 +3,7 @@
 // Created: 2026-10-26 · Last updated: 2026-10-29
 //
 // Purpose: a shell another device closed, opened again from a pane that held it (ends.go,
-// Docs/KEEPER.md §7): on a host and on this Mac, the pane is told it is gone with how its keeper
+// engine/Docs/KEEPER.md §7): on a host and on this Mac, the pane is told it is gone with how its keeper
 // ended — closed, by which device — and a host's connection log says so too; and on a host that
 // refuses this device's login, the listing key finds it gone (goneWithoutLogin), or still running. Kennt, 2026-10-26:
 // the Mac closed two shells, and the iPads' tabs said only that their programs had ended.
@@ -24,8 +24,8 @@ import (
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
-	"github.com/kennss/sdTerm/engine/keeper"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	"github.com/kennss/spectashell-keeper/keeper"
 	"golang.org/x/crypto/ssh/knownhosts"
 	"time"
 )

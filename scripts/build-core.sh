@@ -1,7 +1,7 @@
 #!/bin/sh
 # build-core.sh
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-25
+# Created: 2026-10-23 · Last updated: 2026-10-29
 #
 # Purpose: builds SDCore.xcframework — the Go core (core/cmd/sdcore, with the engine) as a C
 # archive for the iPhone and iPad, the iOS Simulator and the Mac (arm64 and x86_64), with the
@@ -15,8 +15,10 @@
 #
 # Notes:
 # - Skipped when <out-dir> already holds a framework built from the same sources: the hash of this
-#   script, both modules' go.mod and go.sum, and every non-test .go file of engine/ and core/ is
-#   kept beside it (Xcode runs this script on every build).
+#   script, both modules' go.mod and go.sum, and every file of theirs that goes into the archive —
+#   Go, cgo, C and embedded files, as `go list` names them — is kept beside it (Xcode runs this
+#   script on every build). Until 2026-10-29 it was every non-test .go file, which left out the
+#   shell integration scripts (shellinteg's go:embed): a changed script did not rebuild the core.
 # - cgo builds with Xcode's clang and each SDK's -isysroot; deployment targets are the app's
 #   (macOS 15, iOS 18).
 # - Go's symbols are kept (no -s -w), so a crash report's Go frames are named (DESIGN.md §4.4).
@@ -42,8 +44,20 @@ cd "$here"
 PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin"
 command -v go >/dev/null || { echo "error: build-core.sh: Go is required (https://go.dev/dl/)" >&2; exit 1; }
 
+# inputs lists the files of the core and the engine that go into the archive, for the iPhone and
+# iPad and for the Mac.
+inputs() {
+	for goos in ios darwin; do
+		(cd core && GOOS=$goos CGO_ENABLED=1 go list -deps -f '{{if .Module}}{{if or .Module.Main (eq .Module.Path "github.com/kennss/spectashell-keeper")}}{{$d := .Dir}}
+{{- range .GoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .CgoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}
+{{- range .CFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .HFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}
+{{- range .EmbedFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{end}}{{end}}' ./cmd/sdcore)
+	done | LC_ALL=C sort -u
+}
+files=$(inputs)
+[ -n "$files" ] || { echo "error: build-core.sh: go list named no sources" >&2; exit 1; }
 hash=$( (cat scripts/build-core.sh engine/go.mod engine/go.sum core/go.mod core/go.sum
-	find engine core -name '*.go' ! -name '*_test.go' | LC_ALL=C sort | xargs cat) | shasum -a 256 | cut -c1-16)
+	echo "$files" | tr '\n' '\0' | xargs -0 cat) | shasum -a 256 | cut -c1-16)
 framework="$out/SDCore.xcframework"
 if [ -f "$out/SDCore.hash" ] && [ "$(cat "$out/SDCore.hash")" = "$hash" ] && [ -d "$framework" ]; then
 	exit 0

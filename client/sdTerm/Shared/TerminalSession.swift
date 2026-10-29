@@ -71,7 +71,7 @@ enum ConsoleControl: String {
 struct Console: Equatable {
     /// .serial or .telnet.
     let kind: HostConnection
-    /// The program its keeper runs: sdterm-keeper serial … or telnet …; empty for telnet the app connects itself.
+    /// The program its keeper runs: spectashell-keeper serial … or telnet …; empty for telnet the app connects itself.
     let argv: [String]
 }
 
@@ -412,7 +412,7 @@ final class TerminalSession {
             $0.deviceName = Self.deviceName
             $0.deviceID = Self.deviceID
             $0.keeperPath = AppFolders.keeper?.path ?? ""
-            $0.keepersFolder = "sdTerm"
+            $0.keepersFolder = "SpectaShell"
             $0.keepersOverride = "SDTERM_RUNTIME_DIR"
             $0.integrationDir = support.appendingPathComponent("shell-integration").path
             $0.preferredLanguages = Locale.preferredLanguages
@@ -447,7 +447,7 @@ final class TerminalSession {
         })
     }
 
-    /// The keepers' build id (scripts/build-keeper.sh writes it beside the keepers for hosts): the app's version and a
+    /// The keepers' build id (engine/scripts/build-keeper.sh writes it beside the keepers for hosts): the app's version and a
     /// hash of the keeper's sources, so a host is given a changed keeper even when the version is the same.
     static var keeperBuild: String? {
         guard let url = Bundle.main.resourceURL?.appendingPathComponent("keepers/build"),
@@ -533,7 +533,7 @@ final class TerminalSession {
     }
 
     /// Opens a terminal on this Mac: a new login shell in `directory` (nil: home), or the program `argv` — a console,
-    /// `sdterm-keeper serial …` (DESIGN.md §5.8) — or the keeper `adopt` names — joined to watch, with `join` (§6.9).
+    /// `spectashell-keeper serial …` (DESIGN.md §5.8) — or the keeper `adopt` names — joined to watch, with `join` (§6.9).
     /// `origin` is the saved host it is opened for (a console's), kept with its keeper.
     func openLocal(adopt: String? = nil, directory: String? = nil, join: Bool = false, argv: [String] = [],
                    origin: String = "") -> TerminalHandle {
@@ -1253,8 +1253,8 @@ final class TerminalSession {
         if run && snippet.pressReturn { write("\r", paste: false, to: handle.id) }
     }
 
-    /// Tells a serial console what its buttons ask (DESIGN.md §5.8): sent in band, as sdterm-keeper's bridge reads it
-    /// — ESC ] 7503 ; word BEL, whole in one write (core/internal/console/bridge.go).
+    /// Tells a serial console what its buttons ask (DESIGN.md §5.8): sent in band, as spectashell-keeper's bridge reads it
+    /// — ESC ] 7503 ; word BEL, whole in one write (engine/host/console/bridge.go).
     func control(_ handle: TerminalHandle, _ word: ConsoleControl) {
         write("\u{1b}]7503;\(word.rawValue)\u{07}", paste: false, to: handle.id)
     }
@@ -1531,10 +1531,10 @@ enum AppFolders {
         return folder
     }
 
-    /// The keeper for local shells (Contents/Helpers/sdterm-keeper), on the Mac.
+    /// The keeper for local shells (Contents/Helpers/spectashell-keeper), on the Mac.
     static var keeper: URL? {
         #if os(macOS)
-        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/sdterm-keeper")
+        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/spectashell-keeper")
         return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
         #else
         return nil

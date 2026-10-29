@@ -16,7 +16,7 @@
 //  not dim: the screen is what it is there for. A pane whose shell another device took over offers Watch beside Take
 //  Back, to follow it there without taking it.
 //
-//  A shell found gone says how it ended, as its keeper left word (KeeperEnd, Docs/KEEPER.md §7): closed, by which
+//  A shell found gone says how it ended, as its keeper left word (KeeperEnd, engine/Docs/KEEPER.md §7): closed, by which
 //  device and when; its program's exit; or its keeper stopped without a word. Before 2026-10-26 every one said its
 //  program had ended, and the iPads' tabs said so of the two shells the Mac had closed.
 //

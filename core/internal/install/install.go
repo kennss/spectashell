@@ -1,11 +1,11 @@
 // install.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
-// Purpose: putting sdterm-keeper on a host (Docs/DESIGN.md §5.3), as SiliconDesk's SessionInstaller
+// Purpose: putting spectashell-keeper on a host (Docs/DESIGN.md §5.3), as SiliconDesk's SessionInstaller
 // puts its session there: `uname` for the system and machine, the matching binary from the app's
 // keepers (gzipped) sent over an exec channel's standard input into
-// ~/.local/share/sdterm/<build>/, written under a temporary name and renamed into place, its
+// ~/.local/share/spectashell/<build>/, written under a temporary name and renamed into place, its
 // `version` checked, then a `.complete` marker. A build already complete there is used as it is.
 //
 // Notes:
@@ -50,7 +50,7 @@ type Runner interface {
 	NewSession() (*ssh.Session, error)
 }
 
-// Keeper is sdterm-keeper on a host.
+// Keeper is spectashell-keeper on a host.
 type Keeper struct {
 	// Path is the binary's absolute path there.
 	Path string
@@ -64,15 +64,15 @@ type Keeper struct {
 var plain = regexp.MustCompile(`^[A-Za-z0-9._+-]+$`)
 
 // Ensure puts build's keeper on the host unless it is there already, and returns it. keepers is
-// the folder of the app's gzipped binaries (sdterm-keeper-<goos>-<goarch>.gz).
+// the folder of the app's gzipped binaries (spectashell-keeper-<goos>-<goarch>.gz).
 func Ensure(r Runner, keepers, build string) (Keeper, error) {
 	if !plain.MatchString(build) {
 		return Keeper{}, fmt.Errorf("the build %q cannot name a folder", build)
 	}
 	probe, err := run(r, `sh -c 'uname -s; uname -m; printf "%s\n" "$HOME"; `+
-		`d="$HOME/.local/share/sdterm/`+build+`"; `+
-		`if [ -f "$d/.complete" ] && [ -x "$d/sdterm-keeper" ]; then "$d/sdterm-keeper" version; `+
-		`ln -sfn "`+build+`" "$HOME/.local/share/sdterm/current"; else echo none; fi; `+
+		`d="$HOME/.local/share/spectashell/`+build+`"; `+
+		`if [ -f "$d/.complete" ] && [ -x "$d/spectashell-keeper" ]; then "$d/spectashell-keeper" version; `+
+		`ln -sfn "`+build+`" "$HOME/.local/share/spectashell/current"; else echo none; fi; `+
 		`command -v gzip >/dev/null 2>&1 && echo gzip || echo plain'`, nil)
 	if err != nil {
 		return Keeper{}, fmt.Errorf("looking at the host: %w", err)
@@ -89,13 +89,13 @@ func Ensure(r Runner, keepers, build string) (Keeper, error) {
 	if !strings.HasPrefix(home, "/") {
 		return Keeper{}, fmt.Errorf("the host's home is %q", home)
 	}
-	dir := home + "/.local/share/sdterm/" + build
-	k := Keeper{Path: dir + "/sdterm-keeper", System: system}
-	want := "sdterm-keeper " + build
+	dir := home + "/.local/share/spectashell/" + build
+	k := Keeper{Path: dir + "/spectashell-keeper", System: system}
+	want := "spectashell-keeper " + build
 	if lines[3] == want {
 		return k, nil
 	}
-	if err := upload(r, filepath.Join(keepers, "sdterm-keeper-"+system+".gz"), build, lines[4] == "gzip", want); err != nil {
+	if err := upload(r, filepath.Join(keepers, "spectashell-keeper-"+system+".gz"), build, lines[4] == "gzip", want); err != nil {
 		return Keeper{}, err
 	}
 	removeOld(r, k, build)
@@ -141,9 +141,9 @@ func upload(r Runner, gz, build string, hostHasGzip bool, want string) error {
 		}
 		unpack = "cat"
 	}
-	out, err := run(r, `sh -c 'set -e; umask 077; d="$HOME/.local/share/sdterm/`+build+`"; mkdir -p "$d"; `+
-		`t="$d/.sdterm-keeper.$$"; `+unpack+` > "$t"; chmod 700 "$t"; mv -f "$t" "$d/sdterm-keeper"; `+
-		`"$d/sdterm-keeper" version; touch "$d/.complete"; ln -sfn "`+build+`" "$HOME/.local/share/sdterm/current"'`, data)
+	out, err := run(r, `sh -c 'set -e; umask 077; d="$HOME/.local/share/spectashell/`+build+`"; mkdir -p "$d"; `+
+		`t="$d/.spectashell-keeper.$$"; `+unpack+` > "$t"; chmod 700 "$t"; mv -f "$t" "$d/spectashell-keeper"; `+
+		`"$d/spectashell-keeper" version; touch "$d/.complete"; ln -sfn "`+build+`" "$HOME/.local/share/spectashell/current"'`, data)
 	if err != nil {
 		return fmt.Errorf("installing the keeper: %w", err)
 	}
@@ -155,7 +155,7 @@ func upload(r Runner, gz, build string, hostHasGzip bool, want string) error {
 
 // removeOld removes the folders of builds nothing runs from; any trouble leaves them.
 func removeOld(r Runner, k Keeper, build string) {
-	out, err := run(r, `sh -c '"$HOME/.local/share/sdterm/`+build+`/sdterm-keeper" builds'`, nil)
+	out, err := run(r, `sh -c '"$HOME/.local/share/spectashell/`+build+`/spectashell-keeper" builds'`, nil)
 	if err != nil {
 		return
 	}
@@ -173,7 +173,7 @@ func removeOld(r Runner, k Keeper, build string) {
 		}
 		keep = append(keep, b)
 	}
-	_, _ = run(r, `sh -c 'cd "$HOME/.local/share/sdterm" || exit 0; for b in */; do b=${b%/}; [ -d "$b" ] || continue; `+
+	_, _ = run(r, `sh -c 'cd "$HOME/.local/share/spectashell" || exit 0; for b in */; do b=${b%/}; [ -d "$b" ] || continue; `+
 		`case " `+strings.Join(keep, " ")+` " in *" $b "*) ;; *) rm -rf "./$b";; esac; done'`, nil)
 }
 

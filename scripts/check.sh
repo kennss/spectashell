@@ -1,7 +1,7 @@
 #!/bin/sh
 # check.sh
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-23
+# Created: 2026-10-23 · Last updated: 2026-10-29
 #
 # Purpose: runs every check of the repository (AGENTS.md): the protobuf files (buf lint), the
 # generated code being up to date, the engine's and the core's Go (vet, tests with the race
@@ -31,9 +31,15 @@ if [ "$(gen_hash)" != "$before" ]; then
 fi
 
 echo "== the engine depends on nothing above it"
-# Its go.mod may require only what the allowed list names; its packages import none of the core's.
-if (cd engine && go list -deps ./... | grep -q 'github.com/kennss/sdTerm/core'); then
+# Its packages import nothing of sdTerm's, and none but the keeper program's own (host/, cmd/)
+# import the keeper program's packages.
+if (cd engine && go list -deps ./... | grep -q 'github.com/kennss/sdTerm'); then
 	echo "check.sh: the engine imports the app layer (Docs/DESIGN.md §3.2)" >&2
+	exit 1
+fi
+if (cd engine && go list -deps $(go list ./... | grep -v -e '/host/' -e '/cmd/') |
+	grep -q -e 'spectashell-keeper/host/' -e 'spectashell-keeper/cmd/'); then
+	echo "check.sh: the engine imports the keeper program's packages (Docs/DESIGN.md §3.2)" >&2
 	exit 1
 fi
 if grep -q '\.package(path:' client/TerminalKit/Package.swift; then
@@ -60,9 +66,9 @@ if [ "${1:-}" = "--client" ]; then
 	echo "== Swift"
 	scripts/build-core.sh
 	# The core's Swift tests run real shells in keepers: a keeper of these sources, built for them.
-	scripts/build-keeper.sh .build/test-keeper check
+	engine/scripts/build-keeper.sh .build/test-keeper check
 	(cd client/TerminalKit && xcrun swift test)
-	(cd client/sdTermKit && SDTERM_TEST_KEEPER="$here/.build/test-keeper/sdterm-keeper" xcrun swift test)
+	(cd client/sdTermKit && SDTERM_TEST_KEEPER="$here/.build/test-keeper/spectashell-keeper" xcrun swift test)
 	(cd client && xcodegen generate >/dev/null && xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-macOS \
 		-destination 'platform=macOS' -derivedDataPath ../.build/xcode test -quiet)
 	echo "== the iPad and iPhone app builds"

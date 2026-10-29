@@ -2,10 +2,10 @@
 
 > Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
-A shell in SpectaShell can outlive the connection that opened it. A small program, `sdterm-keeper`,
-holds the shell and its last output on the machine where it runs. When the network drops, your iPad
-sleeps, or SpectaShell quits or is updated, the shell and the programs in it carry on, and when you
-open it again it comes back with its screen.
+A shell in SpectaShell can outlive the connection that opened it. A small program,
+`spectashell-keeper`, holds the shell and its last output on the machine where it runs. When the
+network drops, your iPad sleeps, or SpectaShell quits or is updated, the shell and the programs in
+it carry on, and when you open it again it comes back with its screen.
 
 This is what lets you start a build or a coding agent on the Mac, follow it on the iPad, answer it
 on the iPhone, and come back to the Mac to find it where you left it.
@@ -42,8 +42,8 @@ window in front, so none is left without one. The window in front shows Hosts.
 ### Keep shells running?
 
 The first time you connect to a host, SpectaShell asks **Keep shells running on gpu-box?**, with the
-account you log in as. It says what it would put there: the program `sdterm-keeper`, in
-`~/.local/share/sdterm`, with your shell files not changed.
+account you log in as. It says what it would put there: the program `spectashell-keeper`, in
+`~/.local/share/spectashell`, with your shell files not changed.
 
 - **Keep Shells Running** puts the keeper there and opens your shell in it. From then on, shells on
   that host keep running when you leave.
@@ -56,11 +56,12 @@ iCloud (see [Syncing through iCloud](devices.md#syncing-through-icloud)).
 
 ### What is put on the host
 
-- The keeper program, in `~/.local/share/sdterm/<build>/`, with a link `current` to the build put
-  there last. It is sent over your SSH login, compressed when the host has `gzip`. When a newer
+- The keeper program, in `~/.local/share/spectashell/<build>/`, with a link `current` to the build
+  put there last. It is sent over your SSH login, compressed when the host has `gzip`. When a newer
   SpectaShell puts its own build there, an older one is removed once nothing runs from it.
-- Each shell's socket and description, in a folder only you can open: `/tmp/sdterm-<your user id>`
-  on Linux, `~/Library/Application Support/sdTerm/keepers` on a Mac.
+- Each shell's socket and description, in a folder only you can open:
+  `/tmp/spectashell-<your user id>` on Linux, `~/Library/Application Support/SpectaShell/keepers` on
+  a Mac.
 - Nothing else: your `~/.bashrc`, `~/.zshrc` and other shell files are not touched. Shell
   integration is added as each shell starts.
 

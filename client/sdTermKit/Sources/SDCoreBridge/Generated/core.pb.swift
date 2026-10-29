@@ -1304,7 +1304,7 @@ public nonisolated struct SCStart: @unchecked Sendable {
     set {_uniqueStorage()._appVersion = newValue}
   }
 
-  /// The keeper program for local shells (the Mac app's Contents/Helpers/sdterm-keeper); empty on
+  /// The keeper program for local shells (the Mac app's Contents/Helpers/spectashell-keeper); empty on
   /// the iPad and iPhone, which run no local shells.
   public var keeperPath: String {
     get {_storage._keeperPath}
@@ -1336,7 +1336,7 @@ public nonisolated struct SCStart: @unchecked Sendable {
     set {_uniqueStorage()._preferredLanguages = newValue}
   }
 
-  /// The keepers' build id (scripts/build-keeper.sh: the app's version and a hash of the keeper's
+  /// The keepers' build id (engine/scripts/build-keeper.sh: the app's version and a hash of the keeper's
   /// sources), recorded in each keeper's description; on a host, the folder its keeper is in.
   public var build: String {
     get {_storage._build}
@@ -1385,7 +1385,7 @@ public nonisolated struct SCStart: @unchecked Sendable {
     set {_uniqueStorage()._retiredDeviceKeys = newValue}
   }
 
-  /// The folder of the keepers for hosts the app carries (sdterm-keeper-<goos>-<goarch>.gz), put on
+  /// The folder of the keepers for hosts the app carries (spectashell-keeper-<goos>-<goarch>.gz), put on
   /// a host whose shells are kept (Destination.keeper); empty: none can be.
   public var hostKeepers: String {
     get {_storage._hostKeepers}
@@ -1462,7 +1462,7 @@ public nonisolated struct SCDestination: Sendable {
   /// ~/.ssh/config: the host's root could log in anywhere with the user's keys meanwhile.
   public var forwardAgent: Bool = false
 
-  /// Hold the host's shells in keepers there (DESIGN.md §5.3), putting sdterm-keeper on it when it
+  /// Hold the host's shells in keepers there (DESIGN.md §5.3), putting spectashell-keeper on it when it
   /// is not: a shell then outlives its connection, and its terminal connects again by itself.
   public var keeper: Bool = false
 
@@ -1504,7 +1504,7 @@ public nonisolated struct SCOpenTelnet: Sendable {
   fileprivate var _terminal: TerminalKit.TKTerminalOpen? = nil
 }
 
-/// The serial ports of a host, as its keeper program lists them (sdterm-keeper serial-ports), for
+/// The serial ports of a host, as its keeper program lists them (spectashell-keeper serial-ports), for
 /// the host editor's menu (Docs/DESIGN.md §5.8). Connecting may ask what a login needs.
 public nonisolated struct SCListSerialPorts: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -3338,7 +3338,7 @@ public nonisolated struct SCKeeperGone: Sendable {
   /// and the app may offer to open it again. Otherwise it was ended (exit, Close elsewhere).
   public var hostRestarted: Bool = false
 
-  /// How it ended, as its keeper left word (Docs/KEEPER.md §7, added 2026-10-26); absent when it
+  /// How it ended, as its keeper left word (engine/Docs/KEEPER.md §7, added 2026-10-26); absent when it
   /// left none: a keeper of a build from before, or its word older than 30 days.
   public var end: SCKeeperEnd {
     get {_end ?? SCKeeperEnd()}
@@ -3802,7 +3802,7 @@ public nonisolated struct SCConnectProgress: Sendable {
 }
 
 /// A coding agent's command to a page beside its shell (DESIGN.md §6.1.2), from the keeper program
-/// in the shell (`sdterm-keeper page`, `mcp`), through the device's socket on the shell's machine:
+/// in the shell (`spectashell-keeper page`, `mcp`), through the device's socket on the shell's machine:
 /// the core's own on the Mac, a relay's on a host. The core sends it only for a terminal attached
 /// over a connection to that machine; the app answers every one with PageReply of the same id.
 public nonisolated struct SCPageCommand: Sendable {

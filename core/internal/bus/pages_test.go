@@ -1,6 +1,6 @@
 // pages_test.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-29
 //
 // Purpose: an agent's page command from its shell to the app and back (pages.go, Docs/DESIGN.md
 // §6.1.2), end to end: the keeper program's `page` command typed into a kept shell on the test
@@ -25,9 +25,9 @@ import (
 	"time"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/pages"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	"github.com/kennss/spectashell-keeper/host/pages"
 )
 
 // waitSocket waits until the socket at path exists; failing, it says what the core logged.
@@ -99,7 +99,7 @@ func TestAnAgentInAKeptShellOnAHostUsesThePageBesideIt(t *testing.T) {
 	a.waitSocket(socket)
 
 	// The agent's command, typed in the shell, reaches the app for that terminal.
-	a.type_(1, `"$HOME/.local/share/sdterm/test-build/sdterm-keeper" page snapshot -i --port 3000; echo "done-$?"`+"\n")
+	a.type_(1, `"$HOME/.local/share/spectashell/test-build/spectashell-keeper" page snapshot -i --port 3000; echo "done-$?"`+"\n")
 	cmd := a.pageCommand(1)
 	var args map[string]any
 	if err := json.Unmarshal([]byte(cmd.GetArgs()), &args); err != nil {
@@ -114,7 +114,7 @@ func TestAnAgentInAKeptShellOnAHostUsesThePageBesideIt(t *testing.T) {
 	a.waitScreen(1, "done-0")
 
 	// The app's error is the command's failure, said on its standard error.
-	a.type_(1, `"$HOME/.local/share/sdterm/test-build/sdterm-keeper" page click e99; echo "clicked-$?"`+"\n")
+	a.type_(1, `"$HOME/.local/share/spectashell/test-build/spectashell-keeper" page click e99; echo "clicked-$?"`+"\n")
 	cmd = a.pageCommand(2)
 	if cmd.GetCommand() != "click" || cmd.GetArgs() != `{"target":{"ref":"e99"}}` {
 		t.Fatalf("PageCommand = %v", cmd)
@@ -142,7 +142,7 @@ func TestAnAgentInAKeptShellOnAHostUsesThePageBesideIt(t *testing.T) {
 func keeperProgram(t *testing.T) string {
 	t.Helper()
 	dir := hostKeepers(t, "test-build")
-	f, err := os.Open(filepath.Join(dir, "sdterm-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
+	f, err := os.Open(filepath.Join(dir, "spectashell-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func keeperProgram(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(dir, "sdterm-keeper")
+	bin := filepath.Join(dir, "spectashell-keeper")
 	out, err := os.OpenFile(bin, os.O_CREATE|os.O_WRONLY, 0o755)
 	if err != nil {
 		t.Fatal(err)

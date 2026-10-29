@@ -1,6 +1,6 @@
 // events.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: the engine's callbacks turned into the messages the app hears: a program's status,
 // a finished command, and the triggers an app gives in TerminalOpen and changes with
@@ -17,9 +17,9 @@ import (
 	"regexp"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
-	"github.com/kennss/sdTerm/engine/keeper"
-	"github.com/kennss/sdTerm/engine/term"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	"github.com/kennss/spectashell-keeper/keeper"
+	"github.com/kennss/spectashell-keeper/term"
 )
 
 func statusMessage(st term.Status, restored bool) *pb.TerminalStatus {

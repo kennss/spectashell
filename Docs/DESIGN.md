@@ -82,7 +82,7 @@ sdTerm is two programs and one library:
 └──────────────────────────────────┘            └──────────────────────────────────────────┘
                                                       │ Unix socket          │ SSH
                                                       ▼                      ▼
-                                      sdterm-keeper on this Mac    sdterm-keeper on a host
+                                      spectashell-keeper on this Mac    spectashell-keeper on a host
                                       (local shells)               (optional), or a plain shell
 ```
 
@@ -92,8 +92,8 @@ sdTerm is two programs and one library:
 - **The app** is Swift. It draws, takes the keyboard and input methods, holds the device key in the
   Secure Enclave and asks the user what only the user can answer (a password, a new host key, Face
   ID). It never parses terminal output and never opens a socket.
-- **sdterm-keeper** is a small Go program that holds a shell and its last output (§5.3). The Mac
-  app carries one for its local shells; SDCore uploads one to a host when the user lets it.
+- **spectashell-keeper** is a small Go program that holds a shell and its last output (§5.3). The
+  Mac app carries one for its local shells; SDCore uploads one to a host when the user lets it.
 
 ### 3.1 Decisions
 
@@ -136,10 +136,48 @@ thread with frames it cannot draw, and typing still echoes at once.
 
 ### 3.2 The terminal engine and the dependency direction
 
-**The terminal is an engine that knows nothing of sdTerm's app or of SiliconDesk; everything
-depends on it, it depends on nothing of theirs** (Kennt, 2026-10-23). *Why:* so the engine can be
-taken out and sold or licensed on its own, and SiliconDesk could one day use it in place of its own
-copy, with nothing to untangle either way.
+**The terminal is an engine that knows nothing of sdTerm's app or of SiliconDesk; everything depends
+on it, it depends on nothing of theirs** (Kennt, 2026-10-23). *Why:* so the engine can be taken out
+whole, and SiliconDesk could one day use it in place of its own copy, with nothing to untangle
+either way.
+
+**The engine is not sold on its own** (Kennt, 2026-10-29). It was kept apart to be sold or licensed
+by itself; it now stays apart so that what runs on a user's host can be read. The keeper put on a
+host is not the keeper's code alone: `cmd/spectashell-keeper` links the engine's emulator (`term`),
+`termhost`, `paneinfo`, `shellinteg` and `telnet`, and what were then the app layer's `hostkeeper`,
+`hostboot`, `procs`, `pages` and `console` (`go list -deps`, 2026-10-29), since the keeper reads an
+agent's status and the shell's folder itself, with no app attached. Publishing the keeper's source
+therefore means publishing the engine with it; a keeper without the emulator would lose a pane's
+amber mark on every other device.
+
+**The engine and the keeper program are their own repository, `kennss/spectashell-keeper`, mounted
+at `engine/` as a Git submodule** (Kennt, 2026-10-29; private until he makes it public, Apache
+2.0). *Why:* everything a host runs is then in one repository that can be read, and the app builds
+from the exact commit it records, so the published source is the source of the published keepers.
+A Go module required by version was weighed and not taken: working on both at once would have
+meant a `go.work` pointing at a local checkout, and an app built from uncommitted engine code
+would ship keepers no published commit makes. A copy synchronised into a public repository was
+not taken either: two places drift.
+
+- **What moved.** The five packages the keeper links went to `engine/host/`, the program to
+  `engine/cmd/spectashell-keeper`, its build to `engine/scripts/build-keeper.sh` and the keeper
+  protocol to `engine/Docs/KEEPER.md`. `hostkeeper` was split: what the program's commands read
+  and print stayed in it; running them over SSH (`Start`, `List`, `Attach`, `Join`,
+  `RelayPages`) became the core's `keeperssh`, so the keeper links no SSH and the repository holds
+  none. The module's path is `github.com/kennss/spectashell-keeper`.
+- **What stayed.** SSH, the installer, the message layer and `core.proto` (`sshc`, `install`,
+  `bus`) are the app's and stay in this repository, as do this document, whose paths and
+  sections the engine's comments name; the engine's README says so. TerminalKit, the engine's
+  Swift side, stays under `client/` too: a host runs none of it.
+- **The engine's history starts anew there.** Its earlier commits stay in this repository's
+  history, which named real machines and users; the new repository's first commit is the engine
+  as it was on 2026-10-29, with those names replaced by examples.
+- **A change to the engine is two commits:** one in `engine/` (its own repository), then one
+  here that records the new commit of the submodule with the app's side of the change.
+- **The host keepers can be rebuilt by anyone.** `build-keeper.sh` builds with the Go toolchain
+  that `engine/go.mod` names (`GOTOOLCHAIN`), `-trimpath` and no VCS stamp, and writes
+  `hosts/SHA256SUMS`: the same commit and build id give the same Linux binaries, byte for byte, so
+  the checksums a host's keeper is compared with can be checked against the source.
 
 ```text
             SiliconDesk (later, if ever)        sdTerm's app layer
@@ -152,13 +190,13 @@ copy, with nothing to untangle either way.
 
 | Layer | Go (`core/`) | Swift (`client/sdTermKit/`) |
 |---|---|---|
-| **Engine** (`engine/`, `client/TerminalKit/`) | `term`, `termhost` with its `Link` interface, `keeper` (the keeper, its protocol, its client, the local link), `shellinteg`, `paneinfo`, `ports`; the engine's `terminal.proto` | `TerminalKit`: the model, the views, the renderer, find, links, fonts, themes, the key row; the engine's generated messages |
-| **App** (`core/`, `client/sdTermKit/`, `client/sdTerm/`) | `sshc` (SSH, SFTP, and the SSH links), `sshconfig`, `install`, `hostkeeper` (the keeper's commands on a host), `bus` and `core.proto`, `cmd/sdcore`, `cmd/sdterm-keeper` | `SDCoreBridge`, `Identity`, sync, and the app: windows, tabs, settings, the host book |
+| **Engine** (`engine/`, `client/TerminalKit/`) | `term`, `termhost` with its `Link` interface, `keeper` (the keeper, its protocol, its client, the local link), `shellinteg`, `paneinfo`, `telnet`; the engine's `terminal.proto`; and the keeper program, `host/` (`hostkeeper`, `hostboot`, `procs`, `pages`, `console`) and `cmd/spectashell-keeper` | `TerminalKit`: the model, the views, the renderer, find, links, fonts, themes, the key row; the engine's generated messages |
+| **App** (`core/`, `client/sdTermKit/`, `client/sdTerm/`) | `sshc` (SSH, SFTP, and the SSH links), `sshconfig`, `install`, `keeperssh` (the keeper's commands on a host, over SSH), `bus` and `core.proto`, `cmd/sdcore` | `SDCoreBridge`, `Identity`, sync, and the app: windows, tabs, settings, the host book |
 
 - **A link is the engine's interface, not anyone's protocol.** `termhost` reads and writes through
   `Link` — output with an optional end of replay, input, resize, hang up, detach — and knows no
   transport. The keeper is the engine's: its wire format is the engine's own document
-  (`Docs/KEEPER.md`, written from SiliconDesk's `protocol.go`), not a SiliconDesk-internal
+  (`engine/Docs/KEEPER.md`, written from SiliconDesk's `protocol.go`), not a SiliconDesk-internal
   protocol, so whoever uses the engine can hold shells in keepers. The local keeper link is the
   engine's (a Unix socket); the SSH links live in the app layer and implement `Link`, since SSH is
   the app's business, not the terminal's.
@@ -172,6 +210,9 @@ copy, with nothing to untangle either way.
   `silicondesk` paths or identifiers, no `TERM_PROGRAM` baked in: what a host program should be
   told is given to the engine by its user. Only the header notes name the SiliconDesk file a piece
   came from (AGENTS.md).
+- **The keeper program is the exception, and kept to its corner.** `engine/host/` and
+  `engine/cmd/spectashell-keeper` are sdTerm's keeper program: they may name it and SpectaShell, and
+  import the engine; nothing else in the engine imports them, which `scripts/check.sh` checks.
 - **The direction is held by construction and checked.** The engine is a Go module and a Swift
   package of its own (§8), so it cannot import the app layer without requiring it.
   `scripts/check.sh` also fails when the engine's `go.mod` or `Package.swift` gains a dependency
@@ -264,7 +305,7 @@ replay, input, resize, hang up, detach — with three kinds behind it.
 |---|---|---|---|
 | Local keeper | Mac only | Yes, and the app quitting or updating | What runs in the shell (§5.1) |
 | SSH shell | Any SSH host | No | Nothing |
-| SSH keeper | A host where sdterm-keeper may be put | Yes | What runs in the shell (§5.3) |
+| SSH keeper | A host where spectashell-keeper may be put | Yes | What runs in the shell (§5.3) |
 
 What travels inside the stream — titles, the working directory (OSC 7), shell integration's marks,
 notifications, agent status — works on every link alike, because the emulator in SDCore reads it.
@@ -272,20 +313,20 @@ notifications, agent status — works on every link alike, because the emulator 
 ### 5.1 Local shells on the Mac
 
 Every local shell runs in a keeper, as every shell does in SiliconDesk: the app carries
-`sdterm-keeper` (built for the Mac, signed with the app) and starts one per shell with SiliconDesk's
-handshake (`keeper.Start`: a JSON configuration on standard input, `ready` on standard output,
-`Setsid`). So quitting the app, updating it or a crash leaves every shell running, and the next
-launch gives each back with its screen, as SiliconDesk's sessions do; after a restart of the Mac,
-which no shell survives, the app asks and reopens (sdterm.md §2.3), with the Mac's boot time
+`spectashell-keeper` (built for the Mac, signed with the app) and starts one per shell with
+SiliconDesk's handshake (`keeper.Start`: a JSON configuration on standard input, `ready` on standard
+output, `Setsid`). So quitting the app, updating it or a crash leaves every shell running, and the
+next launch gives each back with its screen, as SiliconDesk's sessions do; after a restart of the
+Mac, which no shell survives, the app asks and reopens (sdterm.md §2.3), with the Mac's boot time
 (`kern.boottime`) in place of Linux's `boot_id`.
 
 - **The keeper the app carries is replaced by a rename, never written over.** *Bug fixed
-  (2026-10-23):* two shells ended when a rebuild copied a new `sdterm-keeper` over the old file in
-  place; the system killed their keepers at their next page-in ("SIGKILL (Code Signature Invalid)",
-  an invalid page, in both crash reports, at the minute of each build). The build now copies and
-  signs it under a temporary name and renames it into place, so running keepers keep their own
-  file. *Evidence:* with a keeper running, a reinstall gave the file a new inode while the keeper
-  still ran the old one. An update that replaces the whole app (Sparkle, §8.2) also leaves
+  (2026-10-23):* two shells ended when a rebuild copied a new `spectashell-keeper` over the old file
+  in place; the system killed their keepers at their next page-in ("SIGKILL (Code Signature
+  Invalid)", an invalid page, in both crash reports, at the minute of each build). The build now
+  copies and signs it under a temporary name and renames it into place, so running keepers keep
+  their own file. *Evidence:* with a keeper running, a reinstall gave the file a new inode while the
+  keeper still ran the old one. An update that replaces the whole app (Sparkle, §8.2) also leaves
   running keepers their files.
 - **A replay is drawn at the sizes its output was written at.** *Bug fixed (2026-10-23):* after
   a relaunch a shell showed a lone `%` above its prompt. zsh ends each command's output with a
@@ -299,7 +340,7 @@ which no shell survives, the app asks and reopens (sdterm.md §2.3), with the Ma
   prompt gave the `%` on reattach, and none when started at 69; the engine's test
   `TestAReplayIsDrawnAtTheSizesItWasWrittenAt` fails without the change. SiliconDesk's keeper has
   the same gap.
-- **Sockets** are in `~/Library/Application Support/sdTerm/keepers/` (0700), not in a temporary
+- **Sockets** are in `~/Library/Application Support/SpectaShell/keepers/` (0700), not in a temporary
   folder, which macOS cleans (§5.3 has the evidence). A Unix socket's path may be at most 104 bytes
   on macOS: keeper ids are 16 characters, and a home folder too long for them is an error the app
   shows, never a silent failure. It is the same folder a keeper uses when this Mac is reached as a
@@ -389,12 +430,12 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
   that cannot sign without the owner's face or finger, which says who asks, closes it for that key —
   Termius and Prompt forward their keys as OpenSSH does.
 - **A kept shell gets the agent of the device holding it, through a link that never moves** (Kennt,
-  2026-10-29). Forwarding is a connection's — sshd makes a socket per connection, gone with it —
-  and a keeper's shell outlives every connection (§5.3), so a variable set as it started would name
-  a socket long gone. A shell started with forwarding on (`StartRequest.agent`) has SSH_AUTH_SOCK
-  name its keeper's agent link, `<id>.agent` beside its socket (KEEPER.md §5), and the attach of
-  the device that takes the keeper over forwards its agent to the relay's channel and points the
-  link at the socket sshd made for it (`sdterm-keeper attach <id> --agent`, `keeper.PointAgent`),
+  2026-10-29). Forwarding is a connection's — sshd makes a socket per connection, gone with it — and
+  a keeper's shell outlives every connection (§5.3), so a variable set as it started would name a
+  socket long gone. A shell started with forwarding on (`StartRequest.agent`) has SSH_AUTH_SOCK name
+  its keeper's agent link, `<id>.agent` beside its socket (KEEPER.md §5), and the attach of the
+  device that takes the keeper over forwards its agent to the relay's channel and points the link at
+  the socket sshd made for it (`spectashell-keeper attach <id> --agent`, `keeper.PointAgent`),
   taking it back as it leaves while it is still its own — as tmux users point a fixed SSH_AUTH_SOCK
   at the newest login's. A watcher never forwards: the agent is the holder's. A shell started before
   the switch was turned on names no link, and gets no agent until it is started again. *Turned
@@ -475,55 +516,55 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
 
 ### 5.3 The keeper on a host
 
-When the user allows it for a host, SDCore puts `sdterm-keeper` there and every new shell on that
-host runs in a keeper. It is the keeper SiliconDesk runs on its box (`internal/keeper`), with its
-own small `main`:
+When the user allows it for a host, SDCore puts `spectashell-keeper` there and every new shell on
+that host runs in a keeper. It is the keeper SiliconDesk runs on its box (`internal/keeper`), with
+its own small `main`:
 
 | Command | What it does |
 |---|---|
-| `sdterm-keeper start` | Reads a keeper configuration on standard input, starts a keeper (`keeper.Start`), prints its id and exits; the keeper runs on in a session of its own |
-| `sdterm-keeper attach <id>` | Copies standard input and output to that keeper's socket, unchanged; the keeper protocol travels through it |
-| `sdterm-keeper list` | Prints each keeper's description without connecting to it, with the program in front of its shell read at that moment (`program`, 2026-10-23: two shells in one folder looked the same in Running Shells…) |
-| `sdterm-keeper version` | Prints the build, for the installer |
-| `sdterm-keeper keep` | The keeper itself, started by `start` |
-| `sdterm-keeper page <command>` | *(2026-10-25)* An agent's command to the page beside its shell (§6.1.2) |
-| `sdterm-keeper mcp` | *(2026-10-25)* The same commands as an MCP server on standard input and output (§6.1.2) |
-| `sdterm-keeper pages-relay <device>` | *(2026-10-25)* Run by the core over an exec channel: passes the device's page commands between its socket on the host and the channel (§6.1.2) |
-| `sdterm-keeper builds` | *(2026-10-26)* Prints the builds in use there — of its keepers, and of every program of the user's running from the installer's folder — whose folders the next install keeps |
+| `spectashell-keeper start` | Reads a keeper configuration on standard input, starts a keeper (`keeper.Start`), prints its id and exits; the keeper runs on in a session of its own |
+| `spectashell-keeper attach <id>` | Copies standard input and output to that keeper's socket, unchanged; the keeper protocol travels through it |
+| `spectashell-keeper list` | Prints each keeper's description without connecting to it, with the program in front of its shell read at that moment (`program`, 2026-10-23: two shells in one folder looked the same in Running Shells…) |
+| `spectashell-keeper version` | Prints the build, for the installer |
+| `spectashell-keeper keep` | The keeper itself, started by `start` |
+| `spectashell-keeper page <command>` | *(2026-10-25)* An agent's command to the page beside its shell (§6.1.2) |
+| `spectashell-keeper mcp` | *(2026-10-25)* The same commands as an MCP server on standard input and output (§6.1.2) |
+| `spectashell-keeper pages-relay <device>` | *(2026-10-25)* Run by the core over an exec channel: passes the device's page commands between its socket on the host and the channel (§6.1.2) |
+| `spectashell-keeper builds` | *(2026-10-26)* Prints the builds in use there — of its keepers, and of every program of the user's running from the installer's folder — whose folders the next install keeps |
 
 - **Install**, as SiliconDesk's `SessionInstaller` installs its session: `uname` to learn the
   system and machine (Linux x86_64 and aarch64, macOS arm64 and x86_64), the binary gzipped over an
-  exec channel's standard input into `~/.local/share/sdterm/<build>/`, a temporary name renamed
+  exec channel's standard input into `~/.local/share/spectashell/<build>/`, a temporary name renamed
   into place, `version` checked, then a `.complete` marker. Every command is wrapped in `sh -c`, so
   the user's shell does not matter.
 - **Sockets depend on the host's system.**
-  - *Linux:* `/tmp/sdterm-<uid>/keepers/`, tmux's place and SiliconDesk's — not
+  - *Linux:* `/tmp/spectashell-<uid>/keepers/`, tmux's place and SiliconDesk's — not
     `$XDG_RUNTIME_DIR`, which logind deletes when the user's last login ends unless lingering is on
     (off by default on Ubuntu), taking the sockets of shells that must outlive every login
     (SiliconDesk `paths.go`). Each keeper refreshes the times of its socket, its description and
     the directory, so `systemd-tmpfiles` never ages them out; in SiliconDesk the session did that,
     and here there is no session.
-  - *macOS:* `~/Library/Application Support/sdTerm/keepers/`, the folder the Mac app uses for its
-    own (§5.1). *Evidence (2026-10-23, macOS 27):* `/usr/libexec/tmp_cleaner` runs daily and
+  - *macOS:* `~/Library/Application Support/SpectaShell/keepers/`, the folder the Mac app uses for
+    its own (§5.1). *Evidence (2026-10-23, macOS 27):* `/usr/libexec/tmp_cleaner` runs daily and
     deletes regular files in `/tmp` not read, written or changed for 3 days, and empty folders —
     sockets are spared, but the descriptions beside them are regular files, and `$TMPDIR` is a
-    per-user folder for an app yet unset in an SSH login, so "the temporary folder" is not even
-    one place on a Mac.
+    per-user folder for an app yet unset in an SSH login, so "the temporary folder" is not even one
+    place on a Mac.
 - **On a Mac, the app's local shells are only the keepers it started** (2026-10-25). A keeper a
   connection to the Mac started — another device's shell there, or the Mac's own reached over SSH —
   lives in the same folder as the app's local shells, and was given back at launch as one: restored
-  into a local tab, it attached and took the shell from the device that held it (MacbookPro's
-  Claude Code and zsh). Such a keeper runs the program the installer puts in
-  `~/.local/share/sdterm/<build>/`, the app's run the app's own, so the core leaves out of its own
-  (`Ready.kept`, this Mac's listing) every keeper whose program is under that folder
-  (`bus/keepers.go`); keepers started before carry no other mark, and this holds for them too.
-  They are listed as the host's, by any device that lists it.
-- **The folder must be the user's own**, or no keeper starts: SiliconDesk's `EnsurePrivateDir`
-  comes with the keeper — created 0700, then checked with `lstat` to be a real directory (not a
-  symbolic link), owned by the user, with no group or other permission. On a shared server another
-  user could create `/tmp/sdterm-<uid>` first, or a link there; then sdTerm refuses and says so,
-  rather than use it, and `SDTERM_RUNTIME_DIR` names another place. The `keepers` folder inside is
-  checked the same way, and descriptions are written 0600.
+  into a local tab, it attached and took the shell from the device that held it (MacbookPro's Claude
+  Code and zsh). Such a keeper runs the program the installer puts in
+  `~/.local/share/spectashell/<build>/`, the app's run the app's own, so the core leaves out of its
+  own (`Ready.kept`, this Mac's listing) every keeper whose program is under that folder
+  (`bus/keepers.go`); keepers started before carry no other mark, and this holds for them too. They
+  are listed as the host's, by any device that lists it.
+- **The folder must be the user's own**, or no keeper starts: SiliconDesk's `EnsurePrivateDir` comes
+  with the keeper — created 0700, then checked with `lstat` to be a real directory (not a symbolic
+  link), owned by the user, with no group or other permission. On a shared server another user could
+  create `/tmp/spectashell-<uid>` first, or a link there; then sdTerm refuses and says so, rather
+  than use it, and `SDTERM_RUNTIME_DIR` names another place. The `keepers` folder inside is checked
+  the same way, and descriptions are written 0600.
 - **`list` never connects to a keeper**, because connecting takes it over (sdterm.md §2.2, the
   gotcha found in SiliconDesk's tests). Each keeper writes its description — id, program, title,
   directory, started, exited, the build that started it — beside its socket, and `list` reads those.
@@ -557,14 +598,14 @@ own small `main`:
   took each other's programs away. *Evidence (2026-10-25):* the Mac's connection to itself ran its
   `attach` and pages relay from its build's folder, its shells' keepers being of an earlier build;
   an iPad of a newer build connected a minute later and installed its own, the Mac's folder went,
-  and the Mac's next pane failed with "sdterm-keeper: No such file or directory" while its relay
-  ran on from the removed file.
+  and the Mac's next pane failed with "spectashell-keeper: No such file or directory" while its
+  relay ran on from the removed file.
 - **A command that finds its build's program gone puts it back and runs again** (2026-10-26). A
   connection installs once, at its first terminal, and the program can still go after that: an app
   of a build from before the rule above, or the user, removes it. Every command line checks the
   program is there and, when not, says so in words of its own and fails; the core then installs
   again (`install.Ensure`, once at a time per connection) and runs the command once more
-  (`hostkeeper.Program`). The user sees nothing but the shell opening.
+  (`keeperssh.Program`). The user sees nothing but the shell opening.
 - **What runs in the shell.** The keeper protocol grows by one frame, `Info`, sent when it
   changes: the program in front and its process id, the directory, the git branch and the ports —
   SiliconDesk's `paneinfo` and `ports`, which read Linux's `/proc` and now run in the keeper beside
@@ -621,19 +662,19 @@ own small `main`:
 Each device has a second key in its Secure Enclave, made without user presence, and puts it in a
 host's authorized_keys beside the device key whenever the device key logs in there — except on the
 account of a team's host someone else shares (§6.9) — as
-`restrict,command="$HOME/.local/share/sdterm/current/sdterm-keeper list"`: OpenSSH runs that command
-whatever the key asks, and gives it no terminal, forwarding or files. A quiet listing with no
-connection to the host logs in with that key alone; a host that turns it down is not tried again in
-the run until the key is put there, since a login refused every half minute is what fail2ban bans an
-address for. `current` is the link the installer keeps to the build last put to use, and the keeper
-program's listing carries the login's home. *Evidence:* two iPads and a Mac listed 5, 7 and 7 shells
-(2026-10-25): the device key asks Face ID at every signature (§4.3), so a device listed only hosts
-it had a connection to. Termius, Prompt and the rest ask Face ID at every login with a Secure
-Enclave key and show only the device's own sessions; LocalAuthentication's reuse window is not sure
-to cover a Secure Enclave key's signature. *Turned down:* one Face ID at launch kept for listings (a
-connection dropped on sleep asks again), and the devices sharing what they listed through iCloud
-(the shells' last lines would leave the device). Someone with the device unlocked can read the
-shells' names and last lines with the key, which the app shows them anyway.
+`restrict,command="$HOME/.local/share/spectashell/current/spectashell-keeper list"`: OpenSSH runs
+that command whatever the key asks, and gives it no terminal, forwarding or files. A quiet listing
+with no connection to the host logs in with that key alone; a host that turns it down is not tried
+again in the run until the key is put there, since a login refused every half minute is what
+fail2ban bans an address for. `current` is the link the installer keeps to the build last put to
+use, and the keeper program's listing carries the login's home. *Evidence:* two iPads and a Mac
+listed 5, 7 and 7 shells (2026-10-25): the device key asks Face ID at every signature (§4.3), so a
+device listed only hosts it had a connection to. Termius, Prompt and the rest ask Face ID at every
+login with a Secure Enclave key and show only the device's own sessions; LocalAuthentication's reuse
+window is not sure to cover a Secure Enclave key's signature. *Turned down:* one Face ID at launch
+kept for listings (a connection dropped on sleep asks again), and the devices sharing what they
+listed through iCloud (the shells' last lines would leave the device). Someone with the device
+unlocked can read the shells' names and last lines with the key, which the app shows them anyway.
 
 **Every device's listing key goes on a host whenever any of them logs in there with a key** (Kennt,
 2026-10-25). The listing keys' public halves sync through iCloud in each device's record (`Device`,
@@ -996,12 +1037,13 @@ line, from New Forward, or with the host's first connection for a saved one.
 
 ### 5.8 Telnet and serial ports
 
-> Decided with Kennt on 2026-10-27; built 2026-10-29: the telnet protocol and link
-> (`engine/telnet`), the console bridge and serial port (`core/internal/console`), sdterm-keeper's
-> `serial`, `telnet` and `serial-ports`, the core's opening of them (a program's first word
-> `sdterm-keeper` is the keeper program of the machine, `hostkeeper.Itself`; OpenTelnet), the host
-> book's connection kinds and the app's editor, cards and pane controls. Not yet tried on a real
-> adapter; the iPad's USB adapters wait for Apple (below).
+> Decided with Kennt on 2026-10-27; built 2026-10-29: the telnet protocol and link >
+> (`engine/telnet`), the console bridge and serial port (`engine/host/console`),
+> spectashell-keeper's > `serial`, `telnet` and `serial-ports`, the core's opening of them (a
+> program's first word > `spectashell-keeper` is the keeper program of the machine,
+> `hostkeeper.Itself`; OpenTelnet), the host > book's connection kinds and the app's editor, cards
+> and pane controls. Not yet tried on a real > adapter; the iPad's USB adapters wait for Apple
+> (below).
 
 **Telnet, on every device** (Kennt, 2026-10-27). Console servers (Opengear, a Cisco terminal
 server), network labs (GNS3, EVE-NG, CML, whose devices' consoles are telnet ports) and devices
@@ -1011,7 +1053,7 @@ and NAWS ours, TRANSMIT-BINARY when asked, everything else refused, a request an
 changes an option's state, so two sides never loop — and a terminal's link over TCP (`Link`).
 
 **A serial port is a program a keeper runs on a Mac or Linux host, not a link of the app** (Kennt,
-2026-10-27). `sdterm-keeper serial` holds the port where a shell would be, so a board's console
+2026-10-27). `spectashell-keeper serial` holds the port where a shell would be, so a board's console
 stays open with the app closed, its output is replayed to whoever opens it, and it is listed in
 Running and watched as any kept shell is — and an iPad or iPhone opens it on the Mac the cable is
 in, or on a Raspberry Pi in a lab. *Turned down for now:* a USB adapter plugged straight into an
@@ -1020,12 +1062,12 @@ entitlement, and an M-series iPad; planned, once Apple grants the entitlement.
 
 **A telnet session runs in a keeper where there is one, and as the app's own link where there is
 not.** On the Mac a telnet host opens in a local keeper, as local shells do
-(`sdterm-keeper telnet`), so it outlives the app; through a host with a keeper it runs there, which
-reaches a lab network only that host reaches; on an iPad or iPhone with no host to go through, the
-app connects itself (`telnet.Link`), and the session ends with the connection, as a plain SSH shell
-does.
+(`spectashell-keeper telnet`), so it outlives the app; through a host with a keeper it runs there,
+which reaches a lab network only that host reaches; on an iPad or iPhone with no host to go through,
+the app connects itself (`telnet.Link`), and the session ends with the connection, as a plain SSH
+shell does.
 
-- **The bridge** (`core/internal/console/bridge.go`) copies between the keeper's terminal, put in
+- **The bridge** (`engine/host/console/bridge.go`) copies between the keeper's terminal, put in
   raw mode so Control-C and every byte reach the board, and the port or the telnet connection. The
   port is opened raw at any whole speed — macOS's `IOSSIOSPEED`, Linux's termios2 `BOTHER`, as an
   ESP32's 921600 is no standard speed — with the framing (8N1 and the rest) and flow control asked
@@ -1056,9 +1098,9 @@ does.
   open succeeded), and take standard speeds through termios only, not `IOSSIOSPEED`, so a standard
   speed is set with termios and only another one with `IOSSIOSPEED`.
 - **A host's ports are listed by its keeper program** (`ListSerialPorts`,
-  `sdterm-keeper serial-ports`), when the editor's button asks — it takes a login there, which may
-  ask for a password, so it is not made as the editor opens; the Mac lists its own from `/dev`. A
-  console names itself with its terminal's title (the port, the server) as it starts, and Running
+  `spectashell-keeper serial-ports`), when the editor's button asks — it takes a login there, which
+  may ask for a password, so it is not made as the editor opens; the Mac lists its own from `/dev`.
+  A console names itself with its terminal's title (the port, the server) as it starts, and Running
   names it by that title, its program being the keeper program itself (`RunningShells.shown`).
 - **Ports on Linux** are listed from `/dev/ttyUSB*`, `/dev/ttyACM*`, `/dev/serial[0-9]`, the board's
   UARTs, named by `/dev/serial/by-id`; the legacy UARTs every PC lists whether present or not are
@@ -1250,7 +1292,7 @@ day, against the handoff's round 2:
   shell not open in a pane — one another device started through a host of the book that is this Mac,
   whose keepers share the folder (§5.1) — was listed nowhere (2026-10-24). That host's listing finds
   the same keepers, so this Mac's listing comes first, with its boot written as the keeper program
-  writes a host's (`core/internal/hostboot`; the app's `BootID` wrote the microseconds without their
+  writes a host's (`engine/host/hostboot`; the app's `BootID` wrote the microseconds without their
   leading zeros).
 - **A host's kind is what it is seen to be, beyond its system**: on connecting, besides `uname -s`,
   SDCore runs a probe in sh (`platformProbe`, hosts.go) that names a container (`/.dockerenv`), a
@@ -1722,14 +1764,14 @@ sees.
   (`WebPage.isOnItsPort`). The web at large says what it likes to an agent that reads it: a far
   wider door for instructions not the user's than a server of the user's own
   (`PageAgentsTests.aPageOfTheWebIsNotAnAgents`).
-- **The agent's command is the keeper program**, which is on every host whose shells are kept
-  (§5.3) and in the Mac app: `sdterm-keeper page <command>` for any agent that runs commands, and
-  `sdterm-keeper mcp`, an MCP server on standard input and output, for agents that take tools
-  (`claude mcp add --scope user spectashell -- ~/.local/share/sdterm/current/sdterm-keeper mcp`, as
-  Settings gives it, for every project of the user's). Its verbs are Playwright's and cmux's —
+- **The agent's command is the keeper program**, which is on every host whose shells are kept (§5.3)
+  and in the Mac app: `spectashell-keeper page <command>` for any agent that runs commands, and
+  `spectashell-keeper mcp`, an MCP server on standard input and output, for agents that take tools
+  (`claude mcp add --scope user spectashell -- ~/.local/share/spectashell/current/spectashell-keeper mcp`,
+  as Settings gives it, for every project of the user's). Its verbs are Playwright's and cmux's —
   open, snapshot, click, fill, type, press, select, check, wait, get, eval, screenshot, console —
-  which agents already know. A host whose shells are not kept has no
-  keeper program and no pages for agents: putting a program there was not what the user answered.
+  which agents already know. A host whose shells are not kept has no keeper program and no pages for
+  agents: putting a program there was not what the user answered.
 - **It finds its own shell.** The command looks for the keeper it runs under: `SDTERM_KEEPER_ID`,
   which keepers started from 2026-10-25 set, then its parent processes, one of which is a keeper's
   shell or the keeper itself (keepers started before set nothing). The keeper's description says
@@ -1737,14 +1779,14 @@ sees.
   page to use, and the command says so.
 - **It reaches that device through a private socket on the host and the device's own SSH
   connection.** No port is opened, here or there. On a host, the core runs
-  `sdterm-keeper pages-relay <device>` over an exec channel of each connection, for as long as the
-  connection lasts; the relay listens at `pages/<device>.sock` in the keepers' folder, as private
-  as it (0700, checked as it is, §5.3), and passes each request and its reply through the
-  channel. On the Mac the core listens at that path itself, for the Mac's own shells. *Turned
-  down:* OpenSSH's forwarding of a Unix socket (`ssh -R` with a path): it leaves the socket behind
-  when a connection drops and will not bind over it (`StreamLocalBindUnlink` is off by default), so
-  the next connection's would fail, and some servers turn it off; a loopback TCP port, as cmux's
-  relay uses, which any user of the host can reach and so needs a secret of its own.
+  `spectashell-keeper pages-relay <device>` over an exec channel of each connection, for as long as
+  the connection lasts; the relay listens at `pages/<device>.sock` in the keepers' folder, as
+  private as it (0700, checked as it is, §5.3), and passes each request and its reply through the
+  channel. On the Mac the core listens at that path itself, for the Mac's own shells. *Turned down:*
+  OpenSSH's forwarding of a Unix socket (`ssh -R` with a path): it leaves the socket behind when a
+  connection drops and will not bind over it (`StreamLocalBindUnlink` is off by default), so the
+  next connection's would fail, and some servers turn it off; a loopback TCP port, as cmux's relay
+  uses, which any user of the host can reach and so needs a secret of its own.
 - **A host drives only its own shells' pages.** The core takes a request only for a keeper of a
   terminal attached over a connection to that machine (the same connection, or one to the same
   machine id, §6), and the app runs it only in the tab of that terminal. A page the agent opens is
@@ -2326,7 +2368,7 @@ Running's listing — and one missed would write to a teammate's account.
 **This release trusts a member let in on a host with its whole account** (Kennt, 2026-10-26, after
 a review). A member let in logs in as the host's account, so they can do anything it may: read its
 `~/.ssh`, reach its keepers' sockets (0600, the account's own), list every kept shell with its last
-lines (`sdterm-keeper list`), and watch or take any of them. *Evidence:* on 2026-10-26 Robin's
+lines (`spectashell-keeper list`), and watch or take any of them. *Evidence:* on 2026-10-26 Robin's
 iPad, let in on the GPU box as kennt, watched Kennt's shell and took its keyboard, and opening its
 card the usual way takes it over. So the app says it where people decide — the sheet that shares a
 group (TeamShareSheet) and Who May Log In… — and hides nothing. *Turned down:* hiding the owner's
@@ -2401,11 +2443,11 @@ Log In… (`LetInSheet.swift`). Sharing a group: the zones and their ledgers (`S
 `CloudSync.swift`; `SyncTests`), the book's teams (`Hosts/Teams.swift`; `TeamsTests`), the app's
 partition of its items and the invitations (`AppSync.swift`, `ConnectModel.swift`,
 `TeamControls.swift`; `TeamsSyncTests`). Joining a shell: the keeper (`engine/keeper/peer.go`,
-`keeper.go`, `protocol.go`, `client.go`;
-`join_test.go`), the relay (`sdterm-keeper join`), the terminal (`termhost` Watch, Take, OnPresent),
-the core (`TerminalOpen.join`, `TerminalTake`, `TerminalPresent`, `hostkeeper.Join`;
-`bus/join_test.go`, on a host and on this Mac), the views (`TerminalPaneView.watching`), and the app
-(`TerminalHandle.watching`, `SavedPane.watching`, Watch, Take Keyboard; `WatchingTests`).
+`keeper.go`, `protocol.go`, `client.go`; `join_test.go`), the relay (`spectashell-keeper join`), the
+terminal (`termhost` Watch, Take, OnPresent), the core (`TerminalOpen.join`, `TerminalTake`,
+`TerminalPresent`, `keeperssh.Join`; `bus/join_test.go`, on a host and on this Mac), the views
+(`TerminalPaneView.watching`), and the app (`TerminalHandle.watching`, `SavedPane.watching`, Watch,
+Take Keyboard; `WatchingTests`).
 
 **A teammate can join only a keeper whose socket they may reach.** A keeper's folder is its user's
 alone (0700, §5.3). A team that logs in to one shared account (`deploy@host`) can join with nothing
@@ -2511,23 +2553,29 @@ windows, tabs, settings, the host book and the iPhone's layout.
 ```text
 sdTerm/
 ├── AGENTS.md, CLAUDE.md, README.md, CHANGELOG.md
-├── Docs/                      this design; KEEPER.md; one document per part as it is built
-├── engine/                    THE TERMINAL ENGINE — Go module github.com/kennss/sdTerm/engine
+├── Docs/                      this design; one document per part as it is built
+├── engine/                    THE TERMINAL ENGINE AND THE KEEPER — submodule kennss/spectashell-keeper,
+│   │                          Go module github.com/kennss/spectashell-keeper (§3.2)
 │   ├── proto/terminal.proto   frames, input, events (shapes from SiliconDesk, the engine's package)
 │   ├── term/                  the emulator
 │   ├── termhost/              a terminal: emulator, Link, frames, pacing
-│   ├── keeper/                the keeper, its protocol (KEEPER.md), its client, the local link
+│   ├── keeper/                the keeper, its protocol, its client, the local link
 │   ├── shellinteg/            shell integration and its scripts
-│   ├── paneinfo/              what runs in a shell (Linux /proc; Mac libproc)
-│   └── ports/                 ports a shell listens on (Linux)
+│   ├── paneinfo/              what runs in a shell, its ports (Linux /proc; Mac libproc)
+│   ├── telnet/                telnet, as a codec and a terminal's link
+│   ├── host/                  the keeper program's packages: hostkeeper, hostboot, procs, pages,
+│   │                          console
+│   ├── cmd/spectashell-keeper      the keeper program
+│   ├── Docs/KEEPER.md         the keeper protocol
+│   └── scripts/               build-keeper.sh
 ├── core/                      THE APP LAYER — Go module github.com/kennss/sdTerm/core
 │   ├── proto/core.proto       connecting, questions, the host book (imports terminal.proto)
 │   ├── internal/sshc          SSH: login, host keys, jumps, shells, exec, SFTP; the SSH links
 │   ├── internal/sshconfig     ~/.ssh/config
-│   ├── internal/install       putting sdterm-keeper on a host
+│   ├── internal/install       putting spectashell-keeper on a host
+│   ├── internal/keeperssh     running spectashell-keeper's commands on a host over SSH
 │   ├── internal/bus           the messages to and from the app
-│   ├── cmd/sdcore             the C archive's exports
-│   └── cmd/sdterm-keeper      the keeper program
+│   └── cmd/sdcore             the C archive's exports
 ├── client/
 │   ├── TerminalKit/           THE ENGINE'S SWIFT PACKAGE — model, views, renderer, find, links,
 │   │                          fonts, themes, key row, the generated messages
@@ -2535,21 +2583,21 @@ sdTerm/
 │   ├── sdTerm/                the app: Mac and iOS targets
 │   └── project.yml            XcodeGen; the Xcode project is generated, never committed
 ├── buf.yaml                   the protobuf workspace: the engine's module and the app layer's
-└── scripts/                   build-core.sh (the xcframework), build-keeper.sh, check.sh,
+└── scripts/                   build-core.sh (the xcframework), check.sh,
                                check-licences.py, gen-swift.sh, protoc-gen-swift.sh,
                                take-from-silicondesk.py
 ```
 
 The engine is a Go module and a Swift package of its own, with their own `go.mod` and
 `Package.swift`, not a set of directories inside the app's: a module cannot import what it does not
-require, so the direction of §3.2 holds by construction, and the engine can move to a repository of
-its own with no change but its path. The app layer requires it by a local path while both live
-here.
+require, so the direction of §3.2 holds by construction. The Go module is a repository of its own
+(§3.2); the app layer requires it by the submodule's path (`replace … => ../engine`).
 
-- **Builds.** `scripts/build-core.sh` builds `SDCore.xcframework` (§4.1); `build-keeper.sh` builds
-  `sdterm-keeper` for Linux x86_64 and aarch64 (static, no cgo) and the Mac (arm64 and x86_64,
-  signed with the app). The Mac app carries the Mac keeper for its own shells and all four for
-  hosts, gzipped; the iOS app carries the four.
+- **Builds.** `scripts/build-core.sh` builds `SDCore.xcframework` (§4.1);
+  `engine/scripts/build-keeper.sh` builds `spectashell-keeper` for Linux x86_64 and aarch64 (static,
+  no cgo) and the Mac (arm64 and x86_64, signed with the app), with their checksums (§3.2). The Mac
+  app carries the Mac keeper for its own shells and all four for hosts, gzipped; the iOS app carries
+  the four.
 - **Generated files** are committed, as in SiliconDesk: the protobuf code for Go and Swift from
   `proto/` (buf). The xcframework and the Xcode project are not.
 - **Tests.** `cd core && go vet ./... && go test -race ./...`; `cd client/sdTermKit && swift test`;
@@ -2562,9 +2610,9 @@ here.
 
 ### 8.1 Licences
 
-**Only permissive licences, so sdTerm and its engine can be sold** (Kennt, 2026-10-23). A GPL or
-AGPL library anywhere in the app would bind the whole of it to that licence, and one slips in
-easily — SnowChat's client is AGPL.
+**Only permissive licences, so sdTerm can be sold** (Kennt, 2026-10-23; the engine is no longer sold
+on its own, §3.2). A GPL or AGPL library anywhere in the app would bind the whole of it to that
+licence, and one slips in easily — SnowChat's client is AGPL.
 
 - **Allowed:** MIT, BSD (2- and 3-clause), Apache 2.0, ISC, zlib, and public domain. Fonts under the
   SIL Open Font License 1.1, which binds only the font itself: it may ship inside a paid app, whole
@@ -2666,7 +2714,7 @@ Each is done when what it names works on a real device, and its tests pass.
 
 | | What | Done when |
 |---|---|---|
-| **M0** | The skeleton: the repository as in §8, the engine and the app layer as separate modules and packages (§3.2); the engine's emulator, termhost, `Link` and local keeper, with `Docs/KEEPER.md`; the xcframework; the model and views copied into `TerminalKit`; the licence check (§8.1); a Mac window with one local shell | zsh runs in it, Korean input composes, the window survives quitting the app and comes back with its screen; frame cost measured (§3.1); a Go panic and a nil dereference leave named Go frames and the runtime's report (§4.4) |
+| **M0** | The skeleton: the repository as in §8, the engine and the app layer as separate modules and packages (§3.2); the engine's emulator, termhost, `Link` and local keeper, with `engine/Docs/KEEPER.md`; the xcframework; the model and views copied into `TerminalKit`; the licence check (§8.1); a Mac window with one local shell | zsh runs in it, Korean input composes, the window survives quitting the app and comes back with its screen; frame cost measured (§3.1); a Go panic and a nil dereference leave named Go frames and the runtime's report (§4.4) |
 | **M1** | The Mac terminal: tabs, splits, menus and keys, Settings, find, links, drops, paste history, scroll bar, shell integration, attention and notifications, coming back after a restart | Kennt works in it in place of sdterm for a day; `ssh` to the NAS on the LAN works from a local shell, and still after an update (§5.2) |
 | **M2** | SSH in SDCore: host book (with `~/.ssh/config`), login chain, host keys, jumps, plain shells | The GPU box, the NAS and a host with an RSA key and a one-time code all open from the Mac |
 | **M3** | Keepers on hosts: install, start, attach, list, take-over, `Info`, shell integration, Claude Code's resume after a reboot | A Claude Code session on the box survives Wi-Fi off and on, the Mac sleeping, and the app being replaced by a new build |
@@ -2682,11 +2730,11 @@ tabs on the Mac (§6.1), Sparkle (§8.2), the engine's independence (§3.2) and 
 only (§8.1); SFTP in the terminal first and a file manager from sdfile in M7 (§5.5, §5.6); the
 Mac free and iOS $24 per major version after a 14-day trial (§8.3).
 
-1. **SiliconDesk's keepers and sdTerm's on the same box.** On a box running SiliconDesk, its
-   keepers (`/tmp/silicondesk-<uid>/keepers`) and sdTerm's (`/tmp/sdterm-<uid>/keepers`) speak the
-   same protocol but do not see each other. Letting sdTerm reach SiliconDesk's would let an iPhone
-   carry on a Claude Code tab opened in SiliconDesk, which has no iPhone client — a real gain. But
-   done now it breaks SiliconDesk: taking a keeper over closes the session's connection to it, and
+1. **SiliconDesk's keepers and sdTerm's on the same box.** On a box running SiliconDesk, its keepers
+   (`/tmp/silicondesk-<uid>/keepers`) and sdTerm's (`/tmp/spectashell-<uid>/keepers`) speak the same
+   protocol but do not see each other. Letting sdTerm reach SiliconDesk's would let an iPhone carry
+   on a Claude Code tab opened in SiliconDesk, which has no iPhone client — a real gain. But done
+   now it breaks SiliconDesk: taking a keeper over closes the session's connection to it, and
    SiliconDesk's `termhost` reads a connection that ends without an `Exit` as the program gone
    (`OnExit(-1, "")`), so its window would say the shell ended while it runs; and SiliconDesk's
    keepers write no description, so listing them means connecting to each — taking each over.

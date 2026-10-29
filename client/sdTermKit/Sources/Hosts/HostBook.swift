@@ -206,7 +206,7 @@ public enum HostConnection: String, Codable, Hashable, Sendable, CaseIterable {
     }
 }
 
-/// A serial port's settings, as sdterm-keeper serial takes them (DESIGN.md §5.8).
+/// A serial port's settings, as spectashell-keeper serial takes them (DESIGN.md §5.8).
 public struct SerialSettings: Codable, Hashable, Sendable {
     /// Its path on the machine it is on: /dev/cu.usbserial-110, /dev/ttyUSB0, /dev/serial/by-id/….
     public var device: String
@@ -239,7 +239,7 @@ public struct SerialSettings: Codable, Hashable, Sendable {
         "\(dataBits)\(["none": "N", "even": "E", "odd": "O"][parity] ?? "?")\(stopBits)"
     }
 
-    /// sdterm-keeper serial's arguments for it.
+    /// spectashell-keeper serial's arguments for it.
     public var arguments: [String] {
         ["serial", "--speed", String(speed), "--data", String(dataBits), "--parity", parity, "--stop", String(stopBits),
          "--flow", flow, device]

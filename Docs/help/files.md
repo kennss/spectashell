@@ -1,6 +1,6 @@
 # Files, ports and pages
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 Your shells are not the only thing on your hosts that you need. SpectaShell moves files between a
 host and your device, opens the ports of a host's programs on your device, and shows the pages they
@@ -329,13 +329,13 @@ lists the commands to copy. Run one once in a shell where the agent runs:
 
 ```sh
 # Claude Code, on a host whose shells are kept
-claude mcp add --scope user spectashell -- ~/.local/share/sdterm/current/sdterm-keeper mcp
+claude mcp add --scope user spectashell -- ~/.local/share/spectashell/current/spectashell-keeper mcp
 
 # Codex, on a host whose shells are kept
-codex mcp add spectashell -- ~/.local/share/sdterm/current/sdterm-keeper mcp
+codex mcp add spectashell -- ~/.local/share/spectashell/current/spectashell-keeper mcp
 
 # Any other agent: the page command and what it does
-~/.local/share/sdterm/current/sdterm-keeper page --help
+~/.local/share/spectashell/current/spectashell-keeper page --help
 ```
 
 On the Mac, Settings gives the same commands for this Mac, with the path of the program in

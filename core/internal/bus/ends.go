@@ -2,7 +2,7 @@
 // Author: Kennt Kim
 // Created: 2026-10-26 · Last updated: 2026-10-29
 //
-// Purpose: how a shell's keeper ended, for a device whose shell is gone (Docs/KEEPER.md §7,
+// Purpose: how a shell's keeper ended, for a device whose shell is gone (engine/Docs/KEEPER.md §7,
 // Docs/DESIGN.md §5.3): every hangup names this device to the keeper (who), and a keeper found
 // gone is told to the app with the end it left (keeperEnd) and written in the connection's log
 // (endSentence). Kennt, 2026-10-26: the Mac closed two shells, and the iPads' tabs said only that
@@ -20,7 +20,7 @@ import (
 	"time"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/engine/keeper"
+	"github.com/kennss/spectashell-keeper/keeper"
 )
 
 // who is this device as it names itself to keepers (termhost.Config.Client, ClientID).

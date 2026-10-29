@@ -1,6 +1,6 @@
 # TEAM-ACCOUNTS — a team's members, each on an account of their own
 
-> Author: Kennt Kim · Created: 2026-10-26 · Last updated: 2026-10-26
+> Author: Kennt Kim · Created: 2026-10-26 · Last updated: 2026-10-29
 >
 > Status: proposed, for Kennt's review. Nothing here is built. Decided first, on 2026-10-26: this
 > release trusts a member let in on a host with its whole account (DESIGN.md §6.9), and keeping
@@ -9,10 +9,10 @@
 ## 1. The problem
 
 Who May Log In… (DESIGN.md §6.9) lets a teammate in on a host by putting their device key in the
-owner's own `authorized_keys`. They then log in as the owner, and an account cannot tell two
-people apart. On 2026-10-26 Robin's iPad, let in on the GPU box as kennt, watched Kennt's shell and
-took its keyboard; with the same login it could equally read `~/.ssh`, list every kept shell with
-its last lines (`sdterm-keeper list`, which can hold a token printed in a terminal), and take any
+owner's own `authorized_keys`. They then log in as the owner, and an account cannot tell two people
+apart. On 2026-10-26 Robin's iPad, let in on the GPU box as kennt, watched Kennt's shell and took
+its keyboard; with the same login it could equally read `~/.ssh`, list every kept shell with its
+last lines (`spectashell-keeper list`, which can hold a token printed in a terminal), and take any
 of them.
 
 What a team wants is narrower:
@@ -107,8 +107,8 @@ socket, so sharing fails before anything is exposed.
 
 **A member finds what is shared with them in the team's zone.** The owner's device records each
 share (`SharedShell`: host, keeper id, socket path, member, right), believed only as the other
-records are. The member's `sdterm-keeper list` connects to each recorded socket on the host and is
-answered with the shell's description, or closed if it is not let in. A record left behind by a
+records are. The member's `spectashell-keeper list` connects to each recorded socket on the host and
+is answered with the shell's description, or closed if it is not let in. A record left behind by a
 shell that ended points at nothing and is dropped. *Turned down:* a file naming the socket in the
 member's own folder, which the owner's account may not write; and a folder others may list, which
 would show every shared shell's name to every account on the host.

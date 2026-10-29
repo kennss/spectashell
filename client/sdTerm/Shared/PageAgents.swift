@@ -1,13 +1,13 @@
 //
 //  @file        PageAgents.swift
 //  @description A coding agent's commands to the pages beside its shell (Docs/DESIGN.md §6.1.2): each PageCommand the
-//               core passes — from `sdterm-keeper page` or its MCP server, in a kept shell on a host or on this Mac — run
+//               core passes — from `spectashell-keeper page` or its MCP server, in a kept shell on a host or on this Mac — run
 //               in the tab of that shell, on the page the user sees, and answered: open a page of the shell's machine,
 //               read it as a snapshot, click, fill, type, press, wait, read its console, run JavaScript, take a picture.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  A command goes to the page of the port it names among the shell's tab's pages of its host, else the page the agent
 //  used last in that tab, else the page in use, else the tab's only one. A page an agent opens does not take the

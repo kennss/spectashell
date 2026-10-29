@@ -7,10 +7,14 @@
 // its keeper's agent link, the attach that forwards the agent points the link at it — the agent
 // the device forwards, reached from the host — and takes it back as it leaves; an attach that does
 // not forward leaves no agent there.
+//
+// Notes:
+// - Moved here from core/internal/hostkeeper on 2026-10-29, when hostkeeper was split
+//   (keeperssh.go).
 
 //go:build unix
 
-package hostkeeper
+package keeperssh
 
 import (
 	"context"
@@ -31,7 +35,8 @@ import (
 
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
-	"github.com/kennss/sdTerm/engine/keeper"
+	"github.com/kennss/spectashell-keeper/host/hostkeeper"
+	"github.com/kennss/spectashell-keeper/keeper"
 )
 
 // deviceAgent serves a keyring holding one key on a socket, as the Mac's SSH agent does.
@@ -96,16 +101,16 @@ func TestAKeptShellUsesTheAgentOfTheDeviceHoldingIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(client.Close)
-	folder := filepath.Join(Programs(s.Home), "ha")
+	folder := filepath.Join(hostkeeper.Programs(s.Home), "ha")
 	if out, err := exec.Command("go", "build", "-ldflags", "-X main.build=ha", "-o",
-		filepath.Join(folder, "sdterm-keeper"), "../../cmd/sdterm-keeper").CombinedOutput(); err != nil {
+		filepath.Join(folder, "spectashell-keeper"), "github.com/kennss/spectashell-keeper/cmd/spectashell-keeper").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	p := Program{Build: "ha"}
 
 	// The shell names the keeper's agent link, a path of its own that never changes.
 	said := filepath.Join(s.Home, "agent-said")
-	id, err := Start(client, p, StartRequest{Argv: []string{"/bin/sh", "-c",
+	id, err := Start(client, p, hostkeeper.StartRequest{Argv: []string{"/bin/sh", "-c",
 		`echo "$SSH_AUTH_SOCK" > "$HOME/agent-said"; exec sleep 60`}, Agent: true, Columns: 80, Rows: 24,
 		Meta: keeper.Meta{Owner: "test", Persist: true}})
 	if err != nil {

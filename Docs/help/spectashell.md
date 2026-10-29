@@ -7,7 +7,7 @@ itself. On every device it opens shells on any machine you can log in to over SS
 NAS, a router, a GPU box, another Mac — with nothing to install there first.
 
 Where a host allows it, SpectaShell can keep your shells running there: a small program,
-`sdterm-keeper`, holds each shell and its last output, so a shell goes on when the connection
+`spectashell-keeper`, holds each shell and its last output, so a shell goes on when the connection
 drops, the iPad sleeps or SpectaShell quits, and comes back with its screen when you open it again,
 from this device or another one (see [Shells that keep running](keepers.md)). A host without one
 still works, over plain SSH.

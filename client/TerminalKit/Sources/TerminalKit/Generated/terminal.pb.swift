@@ -849,7 +849,7 @@ public nonisolated struct TKTerminalPeer: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// The device's name ("Kennt's MacBook Pro") and its own id; empty when it named none.
+  /// The device's name ("Sam's MacBook Pro") and its own id; empty when it named none.
   public var client: String = String()
 
   public var clientID: String = String()

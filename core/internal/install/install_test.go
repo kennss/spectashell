@@ -3,7 +3,7 @@
 // Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: putting the keeper on a host (install.go), over SSH to the test server, which runs its
-// commands on this machine: the binary for this system lands in ~/.local/share/sdterm/<build>/,
+// commands on this machine: the binary for this system lands in ~/.local/share/spectashell/<build>/,
 // runs as that build, and is marked complete; a second Ensure uses it as it is; a build folder
 // nothing runs from goes, and one a program runs from stays; a host without gzip is sent the binary as it is; and a system with no
 // keeper is named in the error.
@@ -32,7 +32,7 @@ func keepers(t *testing.T, build string) string {
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
-	cmd := exec.Command("go", "build", "-ldflags", "-X main.build="+build, "-o", bin, "../../cmd/sdterm-keeper")
+	cmd := exec.Command("go", "build", "-ldflags", "-X main.build="+build, "-o", bin, "github.com/kennss/spectashell-keeper/cmd/spectashell-keeper")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
@@ -40,7 +40,7 @@ func keepers(t *testing.T, build string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Create(filepath.Join(dir, "sdterm-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
+	f, err := os.Create(filepath.Join(dir, "spectashell-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,9 +77,9 @@ func connect(t *testing.T, s *sshtest.Server) *sshc.Client {
 
 func TestEnsureInstallsOnceAndRemovesOldBuilds(t *testing.T) {
 	s := (&sshtest.Server{Password: "pw"}).Start(t)
-	old := filepath.Join(s.Home, ".local", "share", "sdterm", "old-build")
+	old := filepath.Join(s.Home, ".local", "share", "spectashell", "old-build")
 	os.MkdirAll(old, 0o700)
-	os.WriteFile(filepath.Join(old, "sdterm-keeper"), []byte("old"), 0o700)
+	os.WriteFile(filepath.Join(old, "spectashell-keeper"), []byte("old"), 0o700)
 	dir := keepers(t, "b1")
 	c := connect(t, s)
 
@@ -87,11 +87,11 @@ func TestEnsureInstallsOnceAndRemovesOldBuilds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(s.Home, ".local", "share", "sdterm", "b1", "sdterm-keeper")
+	want := filepath.Join(s.Home, ".local", "share", "spectashell", "b1", "spectashell-keeper")
 	if k.Path != want || k.System != runtime.GOOS+"-"+runtime.GOARCH || !k.Installed {
 		t.Fatalf("Keeper = %+v", k)
 	}
-	if out, err := exec.Command(k.Path, "version").Output(); err != nil || strings.TrimSpace(string(out)) != "sdterm-keeper b1" {
+	if out, err := exec.Command(k.Path, "version").Output(); err != nil || strings.TrimSpace(string(out)) != "spectashell-keeper b1" {
 		t.Fatalf("version: %q %v", out, err)
 	}
 	info, _ := os.Stat(k.Path)
@@ -121,18 +121,18 @@ func TestEnsureInstallsOnceAndRemovesOldBuilds(t *testing.T) {
 // program to an iPad's install (2026-10-25).
 func TestEnsureKeepsTheBuildsProgramsRunFrom(t *testing.T) {
 	s := (&sshtest.Server{Password: "pw"}).Start(t)
-	root := filepath.Join(s.Home, ".local", "share", "sdterm")
+	root := filepath.Join(s.Home, ".local", "share", "spectashell")
 	running, idle := filepath.Join(root, "running-build"), filepath.Join(root, "idle-build")
 	for _, d := range []string{running, idle} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	os.WriteFile(filepath.Join(idle, "sdterm-keeper"), []byte("idle"), 0o700)
+	os.WriteFile(filepath.Join(idle, "spectashell-keeper"), []byte("idle"), 0o700)
 	// A program running from the running build's folder: the keeper program's MCP server, which
 	// runs while its input is open. (A copy of a system program would not run: macOS kills it.)
-	program := filepath.Join(running, "sdterm-keeper")
-	if out, err := exec.Command("go", "build", "-o", program, "../../cmd/sdterm-keeper").CombinedOutput(); err != nil {
+	program := filepath.Join(running, "spectashell-keeper")
+	if out, err := exec.Command("go", "build", "-o", program, "github.com/kennss/spectashell-keeper/cmd/spectashell-keeper").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	cmd := exec.Command(program, "mcp")
@@ -175,7 +175,7 @@ func TestAHostWithoutGzipGetsTheBinaryAsItIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command(k.Path, "version").Output(); err != nil || strings.TrimSpace(string(out)) != "sdterm-keeper b2" {
+	if out, err := exec.Command(k.Path, "version").Output(); err != nil || strings.TrimSpace(string(out)) != "spectashell-keeper b2" {
 		t.Fatalf("version: %q %v", out, err)
 	}
 }

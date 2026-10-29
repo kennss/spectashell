@@ -2,14 +2,18 @@
 // Author: Kennt Kim
 // Created: 2026-10-26 · Last updated: 2026-10-29
 //
-// Purpose: the keeper program's commands on a host when the program is gone from it (hostkeeper.go),
+// Purpose: the keeper program's commands on a host when the program is gone from it (keeperssh.go),
 // over SSH to the test server, whose commands run on this machine: each command says so in its own
 // words (GoneError), puts the program back once (Program.Restore) and runs again; an attach that
-// fails after that lets go of the connection once. And which build a program's path is (BuildOf).
+// fails after that lets go of the connection once.
+//
+// Notes:
+// - Moved here from core/internal/hostkeeper on 2026-10-29, when hostkeeper was split
+//   (keeperssh.go).
 
 //go:build unix
 
-package hostkeeper
+package keeperssh
 
 import (
 	"context"
@@ -24,6 +28,7 @@ import (
 
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
+	"github.com/kennss/spectashell-keeper/host/hostkeeper"
 )
 
 type trustAll struct{}
@@ -38,7 +43,7 @@ func (trustAll) SignForwarded(context.Context, string, []byte, string) ([]byte, 
 }
 
 // The Mac's MacbookPro pane, 2026-10-25: an iPad's install removed the folder of the Mac app's
-// build, and the Mac's next attach failed with "sdterm-keeper: No such file or directory".
+// build, and the Mac's next attach failed with "spectashell-keeper: No such file or directory".
 func TestACommandFindingItsProgramGonePutsItBackAndRunsAgain(t *testing.T) {
 	runtimeDir, err := os.MkdirTemp("/tmp", "hk")
 	if err != nil {
@@ -56,23 +61,23 @@ func TestACommandFindingItsProgramGonePutsItBackAndRunsAgain(t *testing.T) {
 	}
 	t.Cleanup(client.Close)
 
-	built := filepath.Join(t.TempDir(), "sdterm-keeper")
+	built := filepath.Join(t.TempDir(), "spectashell-keeper")
 	if out, err := exec.Command("go", "build", "-ldflags", "-X main.build=hb", "-o", built,
-		"../../cmd/sdterm-keeper").CombinedOutput(); err != nil {
+		"github.com/kennss/spectashell-keeper/cmd/spectashell-keeper").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	raw, err := os.ReadFile(built)
 	if err != nil {
 		t.Fatal(err)
 	}
-	folder := filepath.Join(Programs(s.Home), "hb")
+	folder := filepath.Join(hostkeeper.Programs(s.Home), "hb")
 	var restored atomic.Int32
 	p := Program{Build: "hb", Restore: func() error {
 		restored.Add(1)
 		if err := os.MkdirAll(folder, 0o700); err != nil {
 			return err
 		}
-		return os.WriteFile(filepath.Join(folder, "sdterm-keeper"), raw, 0o700)
+		return os.WriteFile(filepath.Join(folder, "spectashell-keeper"), raw, 0o700)
 	}}
 
 	// Not put back, a command says the program is gone, in words of its own.
@@ -94,29 +99,11 @@ func TestACommandFindingItsProgramGonePutsItBackAndRunsAgain(t *testing.T) {
 	if err == nil || errors.As(err, &gone) || restored.Load() != 2 || released.Load() != 1 {
 		t.Fatalf("Attach: %v, restored %d times, released %d times", err, restored.Load(), released.Load())
 	}
-	if !strings.Contains(err.Error(), "sdterm-keeper attach") {
+	if !strings.Contains(err.Error(), "spectashell-keeper attach") {
 		t.Fatalf("Attach failed with %q, not the program's words", err)
 	}
 	// Present, nothing is put back.
 	if _, err := List(client, p); err != nil || restored.Load() != 2 {
 		t.Fatalf("List: %v, restored %d times", err, restored.Load())
-	}
-}
-
-func TestBuildOf(t *testing.T) {
-	home := "/home/u"
-	for path, want := range map[string]string{
-		"/home/u/.local/share/sdterm/0.1.0+1.7c72/sdterm-keeper":           "0.1.0+1.7c72",
-		"/home/u/.local/share/sdterm/0.1.0+1.7c72/sdterm-keeper (deleted)": "0.1.0+1.7c72",
-		"/home/u/.local/share/sdterm/current/sdterm-keeper":                "current",
-		"/home/u/.local/share/sdterm/sdterm-keeper":                        "",
-		"/home/u/.local/share/sdtermx/b/sdterm-keeper":                     "",
-		"/Applications/SpectaShell.app/Contents/Helpers/sdterm-keeper":     "",
-		"/home/u/.local/share/sdterm/a b/sdterm-keeper":                    "",
-		"": "",
-	} {
-		if got := BuildOf(home, path); got != want {
-			t.Errorf("BuildOf(%q) = %q, want %q", path, got, want)
-		}
 	}
 }

@@ -137,8 +137,8 @@ The first time you connect to a host, SpectaShell may ask a few things, each in 
 on any of them stops the connection.
 
 1. **Keep shells running?** Unless you already chose for this host, SpectaShell asks "Keep shells
-   running on *host*?". **Keep Shells Running** puts a small program, `sdterm-keeper`, in
-   `~/.local/share/sdterm` on the host, and your shells there keep running when the connection
+   running on *host*?". **Keep Shells Running** puts a small program, `spectashell-keeper`, in
+   `~/.local/share/spectashell` on the host, and your shells there keep running when the connection
    drops or SpectaShell leaves the screen. **Plain Shells** puts nothing there, and a shell ends
    with its connection. It is asked once for the host; change it in the host's menu or its editor.
    See [Shells that keep running](keepers.md).

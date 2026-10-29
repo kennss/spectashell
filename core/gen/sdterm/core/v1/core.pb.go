@@ -25,7 +25,7 @@
 package corev1
 
 import (
-	v1 "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	v1 "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -2698,7 +2698,7 @@ type Start struct {
 	AppName string `protobuf:"bytes,1,opt,name=app_name,json=appName,proto3" json:"app_name,omitempty"`
 	// The application's version, for TERM_PROGRAM_VERSION.
 	AppVersion string `protobuf:"bytes,2,opt,name=app_version,json=appVersion,proto3" json:"app_version,omitempty"`
-	// The keeper program for local shells (the Mac app's Contents/Helpers/sdterm-keeper); empty on
+	// The keeper program for local shells (the Mac app's Contents/Helpers/spectashell-keeper); empty on
 	// the iPad and iPhone, which run no local shells.
 	KeeperPath string `protobuf:"bytes,3,opt,name=keeper_path,json=keeperPath,proto3" json:"keeper_path,omitempty"`
 	// The keepers' folder's name in ~/Library/Application Support ("sdTerm"), and the variable
@@ -2710,7 +2710,7 @@ type Start struct {
 	// The user's preferred languages, most preferred first (BCP 47: "en-KR", "ko-KR"), for the LANG
 	// a local shell gets — an app started from the Finder has none.
 	PreferredLanguages []string `protobuf:"bytes,7,rep,name=preferred_languages,json=preferredLanguages,proto3" json:"preferred_languages,omitempty"`
-	// The keepers' build id (scripts/build-keeper.sh: the app's version and a hash of the keeper's
+	// The keepers' build id (engine/scripts/build-keeper.sh: the app's version and a hash of the keeper's
 	// sources), recorded in each keeper's description; on a host, the folder its keeper is in.
 	Build string `protobuf:"bytes,8,opt,name=build,proto3" json:"build,omitempty"`
 	// A file the Go runtime writes a fatal error's report to (runtime/debug.SetCrashOutput), so a
@@ -2731,7 +2731,7 @@ type Start struct {
 	// The base64 blobs of the keys this device had before, taken out of a host's authorized_keys when
 	// the device key is put there.
 	RetiredDeviceKeys []string `protobuf:"bytes,14,rep,name=retired_device_keys,json=retiredDeviceKeys,proto3" json:"retired_device_keys,omitempty"`
-	// The folder of the keepers for hosts the app carries (sdterm-keeper-<goos>-<goarch>.gz), put on
+	// The folder of the keepers for hosts the app carries (spectashell-keeper-<goos>-<goarch>.gz), put on
 	// a host whose shells are kept (Destination.keeper); empty: none can be.
 	HostKeepers string `protobuf:"bytes,15,opt,name=host_keepers,json=hostKeepers,proto3" json:"host_keepers,omitempty"`
 	// This device's name ("Kennt's MacBook Pro"), told to every keeper a terminal attaches to, so a
@@ -2946,7 +2946,7 @@ type Destination struct {
 	// Forward the SSH agent to this host. Off unless asked here or by ForwardAgent in
 	// ~/.ssh/config: the host's root could log in anywhere with the user's keys meanwhile.
 	ForwardAgent bool `protobuf:"varint,5,opt,name=forward_agent,json=forwardAgent,proto3" json:"forward_agent,omitempty"`
-	// Hold the host's shells in keepers there (DESIGN.md §5.3), putting sdterm-keeper on it when it
+	// Hold the host's shells in keepers there (DESIGN.md §5.3), putting spectashell-keeper on it when it
 	// is not: a shell then outlives its connection, and its terminal connects again by itself.
 	Keeper bool `protobuf:"varint,6,opt,name=keeper,proto3" json:"keeper,omitempty"`
 	// This device's own files, reached without SSH (DESIGN.md §5.6.1; Start.device_home): the other
@@ -3099,7 +3099,7 @@ func (x *OpenTelnet) GetPort() uint32 {
 	return 0
 }
 
-// The serial ports of a host, as its keeper program lists them (sdterm-keeper serial-ports), for
+// The serial ports of a host, as its keeper program lists them (spectashell-keeper serial-ports), for
 // the host editor's menu (Docs/DESIGN.md §5.8). Connecting may ask what a login needs.
 type ListSerialPorts struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -7349,7 +7349,7 @@ type KeeperGone struct {
 	// The host restarted since (its boot differs from OpenHost.host_boot): the shell ended with it,
 	// and the app may offer to open it again. Otherwise it was ended (exit, Close elsewhere).
 	HostRestarted bool `protobuf:"varint,2,opt,name=host_restarted,json=hostRestarted,proto3" json:"host_restarted,omitempty"`
-	// How it ended, as its keeper left word (Docs/KEEPER.md §7, added 2026-10-26); absent when it
+	// How it ended, as its keeper left word (engine/Docs/KEEPER.md §7, added 2026-10-26); absent when it
 	// left none: a keeper of a build from before, or its word older than 30 days.
 	End           *KeeperEnd `protobuf:"bytes,3,opt,name=end,proto3" json:"end,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -8289,7 +8289,7 @@ func (x *ConnectProgress) GetFirst() bool {
 }
 
 // A coding agent's command to a page beside its shell (DESIGN.md §6.1.2), from the keeper program
-// in the shell (`sdterm-keeper page`, `mcp`), through the device's socket on the shell's machine:
+// in the shell (`spectashell-keeper page`, `mcp`), through the device's socket on the shell's machine:
 // the core's own on the Mac, a relay's on a host. The core sends it only for a terminal attached
 // over a connection to that machine; the app answers every one with PageReply of the same id.
 type PageCommand struct {

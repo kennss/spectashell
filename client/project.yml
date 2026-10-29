@@ -4,7 +4,7 @@
 # @author      Kennt Kim
 # @company     Calida Lab
 # @created     2026-10-23
-# @lastUpdated 2026-10-27
+# @lastUpdated 2026-10-29
 #
 # The apps are shown as SpectaShell, of the Specta family (Kennt, 2026-10-23): CFBundleName, CFBundleDisplayName and
 # PRODUCT_NAME, so the Mac's app is SpectaShell.app. sdTerm stays the name of everything the user does not see and
@@ -28,7 +28,7 @@
 # every `xcodegen generate` (so they are not committed): a file written by hand at `entitlements.path` is overwritten
 # with the properties given here — with none, an empty one, which took iCloud out of both apps on 2026-10-23.
 #
-# The "Bundle sdterm-keeper" phase builds the keeper for the Mac (scripts/build-keeper.sh) into Contents/Helpers and
+# The "Bundle spectashell-keeper" phase builds the keeper for the Mac (engine/scripts/build-keeper.sh) into Contents/Helpers and
 # signs it with the app's identity and the hardened runtime, before Xcode signs the app around it. The new keeper is
 # copied and signed under a temporary name and renamed into place, never written over the old file: a keeper still
 # running the old one would be killed by the system ("SIGKILL (Code Signature Invalid)", an invalid page, at its next
@@ -146,35 +146,39 @@ targets:
         CODE_SIGN_IDENTITY: "Apple Development"
         COMBINE_HIDPI_IMAGES: YES
     postCompileScripts:
-      - name: Bundle sdterm-keeper
+      - name: Bundle spectashell-keeper
         script: |
           set -e
-          "$SRCROOT/../scripts/build-keeper.sh" "$DERIVED_FILE_DIR/keeper" "$MARKETING_VERSION+$CURRENT_PROJECT_VERSION"
+          "$SRCROOT/../engine/scripts/build-keeper.sh" "$DERIVED_FILE_DIR/keeper" "$MARKETING_VERSION+$CURRENT_PROJECT_VERSION"
           helpers="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
           mkdir -p "$helpers"
+          # Helpers holds this phase's keeper alone: a file an earlier build put there under another name (sdterm-keeper,
+          # before 2026-10-29) is removed. Removing, like the rename below, leaves a keeper running that file its own.
+          find "$helpers" -mindepth 1 -maxdepth 1 ! -name spectashell-keeper ! -name .spectashell-keeper.new -exec rm -rf {} +
           # What was installed last is noted outside the bundle: a stray file in Helpers would break its signature.
           resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-          if [ -x "$helpers/sdterm-keeper" ] && [ -d "$resources/keepers" ] && cmp -s "$DERIVED_FILE_DIR/keeper/sdterm-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"; then exit 0; fi
+          if [ -x "$helpers/spectashell-keeper" ] && [ -d "$resources/keepers" ] && cmp -s "$DERIVED_FILE_DIR/keeper/spectashell-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"; then exit 0; fi
           # Replaced by a rename, never written in place: keepers running the old file keep it (see the notes above).
-          new="$helpers/.sdterm-keeper.new"
-          cp "$DERIVED_FILE_DIR/keeper/sdterm-keeper" "$new"
+          new="$helpers/.spectashell-keeper.new"
+          cp "$DERIVED_FILE_DIR/keeper/spectashell-keeper" "$new"
           if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
             codesign --force --options runtime --timestamp=none --identifier ai.calidalab.sdterm.keeper --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$new"
           fi
-          mv -f "$new" "$helpers/sdterm-keeper"
+          mv -f "$new" "$helpers/spectashell-keeper"
           # The keepers for hosts are data the core sends over SSH, never run here.
           rm -rf "$resources/keepers"
           cp -R "$DERIVED_FILE_DIR/keeper/hosts" "$resources/keepers"
-          cp "$DERIVED_FILE_DIR/keeper/sdterm-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"
+          cp "$DERIVED_FILE_DIR/keeper/spectashell-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"
         # What it writes into the bundle, so the bundle is signed again when they change: without them, keepers
         # replaced after the app's signature broke it ("a sealed resource is missing or invalid", 2026-10-25).
         outputFiles:
-          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/sdterm-keeper
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/spectashell-keeper
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/build
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-linux-amd64.gz
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-linux-arm64.gz
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-darwin-amd64.gz
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-darwin-arm64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/SHA256SUMS
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-linux-amd64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-linux-arm64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-amd64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-arm64.gz
         basedOnDependencyAnalysis: false
   sdTerm-iOS:
     type: application
@@ -272,7 +276,7 @@ targets:
       - name: Bundle the keepers for hosts
         script: |
           set -e
-          "$SRCROOT/../scripts/build-keeper.sh" "$DERIVED_FILE_DIR/keeper" "$MARKETING_VERSION+$CURRENT_PROJECT_VERSION"
+          "$SRCROOT/../engine/scripts/build-keeper.sh" "$DERIVED_FILE_DIR/keeper" "$MARKETING_VERSION+$CURRENT_PROJECT_VERSION"
           # Data the core sends to a host; never run on the device.
           resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           rm -rf "$resources/keepers"
@@ -280,10 +284,11 @@ targets:
         # What it writes into the bundle, so the bundle is signed again when they change (as the Mac's).
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/build
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-linux-amd64.gz
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-linux-arm64.gz
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-darwin-amd64.gz
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/sdterm-keeper-darwin-arm64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/SHA256SUMS
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-linux-amd64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-linux-arm64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-amd64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-arm64.gz
         basedOnDependencyAnalysis: false
   sdTermTests:
     type: bundle.unit-test

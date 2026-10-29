@@ -253,7 +253,7 @@ Background `bg`. DESIGN.md §5.5 and §5.6 set the behaviour.
 
 State per window: `sidebarOpen`, `selectedSidebarItem`, `activeTab`, `panelOpen`, `panel`, `expandedSnippet`, `keyboardShown` (iOS), `ctrlLatched`.
 
-The data comes from what already exists in SDCore and TerminalKit: the host book, the keeper descriptions (`sdterm-keeper list`), the Info frames, the shell integration marks and the sync status (§6.7).
+The data comes from what already exists in SDCore and TerminalKit: the host book, the keeper descriptions (`spectashell-keeper list`), the Info frames, the shell integration marks and the sync status (§6.7).
 
 Animations: use the system's own for the sidebar, the sheets and the keyboard. The prototype has no custom animations.
 

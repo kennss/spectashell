@@ -1,20 +1,20 @@
-// hostkeeper.go
+// keeperssh.go
 // Author: Kennt Kim
 // Created: 2026-10-23 · Last updated: 2026-10-29
 //
-// Purpose: sdterm-keeper on a host, driven over SSH (Docs/DESIGN.md §5.3): what its start and list
-// commands read and print, and running them — start a keeper for a terminal, list the keepers
-// there with the host's boot, and attach to one — or join it to watch (2026-10-26) — the keeper
-// protocol carried by an exec channel running `sdterm-keeper attach <id>` (or `join <id>`), with
-// the connection's agent forwarded to it when the user forwards it to the host (Attach).
+// Purpose: spectashell-keeper on a host, driven over SSH (Docs/DESIGN.md §5.3): running its commands —
+// start a keeper for a terminal, list the keepers there, list its serial ports — and attaching to
+// one — or joining it to watch (2026-10-26) — the keeper protocol carried by an exec channel
+// running `spectashell-keeper attach <id>` (or `join <id>`), with the connection's agent forwarded to
+// it when the user forwards it to the host (Attach). What the commands read and print is the
+// program's (engine/host/hostkeeper).
 //
 // Notes:
-// - The binary is at ~/.local/share/sdterm/<build>/sdterm-keeper (install.Ensure). Commands name
-//   it through $HOME inside `sh -c '…'`, with the build and keeper id checked to be plain
-//   characters, so no quoting of a path is needed and the user's login shell does not matter.
-// - The program's types are here so the keeper program (cmd/sdterm-keeper) and the core agree on
-//   them in one place; so is reading a folder of keepers (ListFolder), which the program does for
-//   its host and the core for the Mac's own local shells.
+// - Split from hostkeeper on 2026-10-29, when the keeper program went to the engine's repository
+//   (Docs/DESIGN.md §3.2): the program does not link SSH, so its sources hold none.
+// - Commands name the binary through $HOME inside `sh -c '…'`, with the build and keeper id checked
+//   to be plain characters (hostkeeper.IsPlain), so no quoting of a path is needed and the user's
+//   login shell does not matter.
 // - RelayPages runs the program's relay of a device's page commands (pages/relay.go) for as long
 //   as the connection lasts.
 // - A build's program may be gone from the host after the connection put it there: another
@@ -23,12 +23,9 @@
 //   did. The command line then says so in words of its own (GoneError), and each command puts the
 //   program back (Program.Restore) and runs once more.
 // - A listing carries the ends of the keepers that ended there (Ended, Docs/KEEPER.md §7), so a
-//   device whose shell is gone says how it ended and who closed it.
-// - BuildsInUse is what the installer keeps (install.removeOld): the builds of the keepers here,
-//   and of every program of this user running from the installer's folder — an attach, a relay,
-//   another device's connection's commands — since a keeper's build alone left those out.
+//   device whose shell is gone says how it ended and who closed it (EndOf).
 
-package hostkeeper
+package keeperssh
 
 import (
 	"bytes"
@@ -36,112 +33,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"regexp"
-	"slices"
 	"strings"
 	"sync"
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kennss/sdTerm/core/internal/hostboot"
-	"github.com/kennss/sdTerm/core/internal/pages"
-	"github.com/kennss/sdTerm/core/internal/procs"
-	"github.com/kennss/sdTerm/engine/keeper"
-	"github.com/kennss/sdTerm/engine/paneinfo"
+	"github.com/kennss/spectashell-keeper/host/console"
+	"github.com/kennss/spectashell-keeper/host/hostkeeper"
+	"github.com/kennss/spectashell-keeper/host/pages"
+	"github.com/kennss/spectashell-keeper/keeper"
 )
-
-// Itself, as the first word of a program a keeper runs, names the keeper program on that machine
-// (KeeperProgram): a console — `sdterm-keeper serial …`, `sdterm-keeper telnet …` (Docs/DESIGN.md
-// §5.8) — runs from wherever that machine has it, which the app does not know.
-const Itself = "sdterm-keeper"
-
-// KeeperProgram is argv with Itself, as its first word, made path: the keeper program here.
-func KeeperProgram(argv []string, path string) []string {
-	if len(argv) == 0 || argv[0] != Itself {
-		return argv
-	}
-	return append([]string{path}, argv[1:]...)
-}
-
-// StartRequest is what `sdterm-keeper start` reads: a terminal's program and how to hold it.
-type StartRequest struct {
-	// Argv is the program; empty: the user's login shell. A first word Itself is this keeper program.
-	Argv []string `json:"argv,omitempty"`
-	// Dir is its folder; empty: home.
-	Dir string `json:"dir,omitempty"`
-	// Env is added to the terminal's environment (LANG, TERM_PROGRAM_VERSION).
-	Env map[string]string `json:"env,omitempty"`
-	// TermProgram is TERM_PROGRAM ("sdTerm").
-	TermProgram string `json:"term_program,omitempty"`
-	// ShellIntegration injects the scripts into a login shell.
-	ShellIntegration bool `json:"shell_integration,omitempty"`
-	// Agent gives the terminal the keeper's agent link as SSH_AUTH_SOCK (keeper.AgentPath), which
-	// each client attaching with the agent forwarded points at its own (Attach; added 2026-10-29).
-	Agent bool `json:"agent,omitempty"`
-	Columns          int  `json:"columns,omitempty"`
-	Rows             int  `json:"rows,omitempty"`
-	// Meta is what the keeper remembers and describes itself with.
-	Meta keeper.Meta `json:"meta"`
-}
-
-// StartAnswer is what start prints.
-type StartAnswer struct {
-	KeeperID string `json:"keeper_id,omitempty"`
-	Error    string `json:"error,omitempty"`
-}
-
-// ListAnswer is what `sdterm-keeper list` prints.
-type ListAnswer struct {
-	// Boot changes with every restart of the host.
-	Boot    string   `json:"boot"`
-	Keepers []Listed `json:"keepers"`
-	// Error says why the keepers' folder cannot be used.
-	Error string `json:"error,omitempty"`
-	// Home is the login's home folder, for the app to write folders from ~ (added 2026-10-25: a
-	// listing made with the listing key reads nothing else of the host).
-	Home string `json:"home,omitempty"`
-	// Ended is how the keepers that ended there within 30 days ended (keeper.Ends, added
-	// 2026-10-26), for a device to say what became of a shell it held.
-	Ended []keeper.End `json:"ended,omitempty"`
-}
-
-// Listed is one keeper as list prints it: its description, and what runs in its shell now.
-type Listed struct {
-	keeper.Description
-	// Program is the program in front of the keeper's terminal now, as its command line ("btop");
-	// the shell's name at its prompt; empty when it ended or could not be read, and from a keeper
-	// program before 2026-10-23. Read when listed, not kept: a shell no client holds changes too.
-	Program string `json:"program,omitempty"`
-}
-
-// ListFolder lists the keepers in dir as `sdterm-keeper list` prints them, with this machine's boot
-// and what runs in each shell now, without connecting to any (connecting would take it over).
-func ListFolder(dir string) ListAnswer {
-	answer := ListAnswer{Boot: hostboot.ID(), Keepers: []Listed{}}
-	if home, err := os.UserHomeDir(); err == nil {
-		answer.Home = home
-	}
-	reader := paneinfo.NewReader()
-	for _, d := range keeper.List(dir) {
-		listed := Listed{Description: d}
-		if !d.Exited {
-			// What runs there now, so the user can tell two shells in one folder apart.
-			if info, err := reader.Read(d.PID, d.Meta.Directory); err == nil {
-				listed.Program = info.Program
-			}
-		}
-		answer.Keepers = append(answer.Keepers, listed)
-	}
-	// After the list, which leaves an end for each keeper it found gone without one.
-	answer.Ended = keeper.Ends(dir)
-	return answer
-}
 
 // EndOf is keeper id's end in listed; for a keeper still there whose program ended, an end with
 // only that exit (no How, no time); nil when it left no word.
-func EndOf(listed ListAnswer, id string) *keeper.End {
+func EndOf(listed hostkeeper.ListAnswer, id string) *keeper.End {
 	for i := range listed.Ended {
 		if listed.Ended[i].KeeperID == id {
 			return &listed.Ended[i]
@@ -160,67 +65,12 @@ type Runner interface {
 	NewSession() (*ssh.Session, error)
 }
 
-var plain = regexp.MustCompile(`^[A-Za-z0-9._+-]+$`)
-
-// Programs is the folder the installer puts the keeper program in on a host whose home is home, a
-// folder for each build: <Programs>/<build>/sdterm-keeper (install.Ensure).
-func Programs(home string) string {
-	return filepath.Join(home, ".local", "share", "sdterm")
-}
-
-// BuildOf is the build whose program in home's Programs path is; "" when it is not one of them.
-func BuildOf(home, path string) string {
-	rest, ok := strings.CutPrefix(path, Programs(home)+string(filepath.Separator))
-	if !ok {
-		return ""
-	}
-	build, _, ok := strings.Cut(rest, string(filepath.Separator))
-	if !ok || !plain.MatchString(build) {
-		return ""
-	}
-	return build
-}
-
-// BuildsAnswer is what `sdterm-keeper builds` prints.
-type BuildsAnswer struct {
-	// Builds are those in use here, each once, sorted.
-	Builds []string `json:"builds"`
-	// Error says why what is in use cannot be known.
-	Error string `json:"error,omitempty"`
-}
-
-// BuildsInUse is the builds whose folders the installer keeps on this host: those of the keepers
-// in dir, and those whose program any process of this user runs from Programs.
-func BuildsInUse(dir string) BuildsAnswer {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return BuildsAnswer{Builds: []string{}, Error: err.Error()}
-	}
-	pids := procs.Mine()
-	if pids == nil {
-		return BuildsAnswer{Builds: []string{}, Error: "this user's processes cannot be listed"}
-	}
-	builds := []string{}
-	for _, d := range keeper.List(dir) {
-		if d.Build != "" {
-			builds = append(builds, d.Build)
-		}
-	}
-	for _, pid := range pids {
-		if b := BuildOf(home, procs.Executable(pid)); b != "" {
-			builds = append(builds, b)
-		}
-	}
-	slices.Sort(builds)
-	return BuildsAnswer{Builds: slices.Compact(builds)}
-}
-
 // GoneError says a build's program is not on the host: it was removed after it was put there.
 type GoneError struct {
 	Build string
 }
 
-func (e *GoneError) Error() string { return "sdterm-keeper " + e.Build + " is not on the host" }
+func (e *GoneError) Error() string { return "spectashell-keeper " + e.Build + " is not on the host" }
 
 // Program is the keeper program of one build on a host.
 type Program struct {
@@ -247,15 +97,15 @@ func again[T any](p Program, try func() (T, error)) (T, error) {
 // command is the keeper's command line for build, run by sh. When the program is not there, it
 // says so in GoneError's words and fails, which failure reads.
 func command(build string, args ...string) (string, error) {
-	if !plain.MatchString(build) {
+	if !hostkeeper.IsPlain(build) {
 		return "", fmt.Errorf("the build %q cannot name a folder", build)
 	}
 	for _, a := range args {
-		if !plain.MatchString(a) {
+		if !hostkeeper.IsPlain(a) {
 			return "", fmt.Errorf("%q cannot go on a command line", a)
 		}
 	}
-	return `sh -c 'k="$HOME/.local/share/sdterm/` + build + `/sdterm-keeper"; ` +
+	return `sh -c 'k="$HOME/.local/share/spectashell/` + build + `/spectashell-keeper"; ` +
 		`[ -x "$k" ] || { echo "` + (&GoneError{Build: build}).Error() + `" >&2; exit 127; }; ` +
 		`exec "$k" ` + strings.Join(args, " ") + `'`, nil
 }
@@ -274,11 +124,11 @@ func failure(build, stderr string, err error) error {
 }
 
 // Start starts a keeper on the host for req and returns its id.
-func Start(r Runner, p Program, req StartRequest) (string, error) {
+func Start(r Runner, p Program, req hostkeeper.StartRequest) (string, error) {
 	return again(p, func() (string, error) { return start(r, p.Build, req) })
 }
 
-func start(r Runner, build string, req StartRequest) (string, error) {
+func start(r Runner, build string, req hostkeeper.StartRequest) (string, error) {
 	cmd, err := command(build, "start")
 	if err != nil {
 		return "", err
@@ -288,7 +138,7 @@ func start(r Runner, build string, req StartRequest) (string, error) {
 		return "", err
 	}
 	out, runErr := run(r, build, cmd, in)
-	var answer StartAnswer
+	var answer hostkeeper.StartAnswer
 	if err := json.Unmarshal(out, &answer); err != nil {
 		if runErr != nil {
 			return "", runErr
@@ -305,29 +155,24 @@ func start(r Runner, build string, req StartRequest) (string, error) {
 }
 
 // List lists the host's keepers, without taking any over.
-func List(r Runner, p Program) (ListAnswer, error) {
-	return again(p, func() (ListAnswer, error) {
+func List(r Runner, p Program) (hostkeeper.ListAnswer, error) {
+	return again(p, func() (hostkeeper.ListAnswer, error) {
 		cmd, err := command(p.Build, "list")
 		if err != nil {
-			return ListAnswer{}, err
+			return hostkeeper.ListAnswer{}, err
 		}
 		out, err := run(r, p.Build, cmd, nil)
 		if err != nil {
-			return ListAnswer{}, err
+			return hostkeeper.ListAnswer{}, err
 		}
 		return ParseList(out)
 	})
 }
 
-// SerialPort is a serial port as `sdterm-keeper serial-ports` prints it.
-type SerialPort struct {
-	Path string `json:"path"`
-	Name string `json:"name,omitempty"`
-}
-
-// SerialPorts lists the host's serial ports (Docs/DESIGN.md §5.8).
-func SerialPorts(r Runner, p Program) ([]SerialPort, error) {
-	return again(p, func() ([]SerialPort, error) {
+// SerialPorts lists the host's serial ports (Docs/DESIGN.md §5.8), as `spectashell-keeper serial-ports`
+// prints them.
+func SerialPorts(r Runner, p Program) ([]console.Found, error) {
+	return again(p, func() ([]console.Found, error) {
 		cmd, err := command(p.Build, "serial-ports")
 		if err != nil {
 			return nil, err
@@ -337,7 +182,7 @@ func SerialPorts(r Runner, p Program) ([]SerialPort, error) {
 			return nil, err
 		}
 		var answer struct {
-			Ports []SerialPort `json:"ports"`
+			Ports []console.Found `json:"ports"`
 		}
 		if err := json.Unmarshal(out, &answer); err != nil {
 			return nil, fmt.Errorf("the keeper listed the serial ports as %q", out)
@@ -346,12 +191,12 @@ func SerialPorts(r Runner, p Program) ([]SerialPort, error) {
 	})
 }
 
-// ParseList reads what `sdterm-keeper list` printed: its own answer, or the listing key's forced
+// ParseList reads what `spectashell-keeper list` printed: its own answer, or the listing key's forced
 // command's (sshc.ListingCommand).
-func ParseList(out []byte) (ListAnswer, error) {
-	var answer ListAnswer
+func ParseList(out []byte) (hostkeeper.ListAnswer, error) {
+	var answer hostkeeper.ListAnswer
 	if err := json.Unmarshal(out, &answer); err != nil {
-		return ListAnswer{}, fmt.Errorf("the keeper listed %q", out)
+		return hostkeeper.ListAnswer{}, fmt.Errorf("the keeper listed %q", out)
 	}
 	if answer.Error != "" {
 		return answer, errors.New(answer.Error)
@@ -386,13 +231,6 @@ func relay(r Runner, p Program, how, id string, done func(), forward func(*ssh.S
 	return conn, err
 }
 
-// AgentFlag is attach's word for a relay whose session the agent is forwarded to: it points the
-// keeper's agent link at it (SSH_AUTH_SOCK) while it holds the keeper.
-const AgentFlag = "--agent"
-
-// exitCannotJoin is `sdterm-keeper join`'s exit status for a keeper that cannot be joined.
-const exitCannotJoin = 3
-
 // attach is one attempt at relay; done is the channel's only once it is attached.
 func attach(r Runner, build, how, id string, done func(), forward func(*ssh.Session) error) (*keeper.Conn, error) {
 	s, err := r.NewSession()
@@ -401,7 +239,7 @@ func attach(r Runner, build, how, id string, done func(), forward func(*ssh.Sess
 	}
 	args := []string{how, id}
 	if forward != nil && forward(s) == nil {
-		args = append(args, AgentFlag)
+		args = append(args, hostkeeper.AgentFlag)
 	}
 	cmd, err := command(build, args...)
 	if err != nil {
@@ -432,7 +270,7 @@ func attach(r Runner, build, how, id string, done func(), forward func(*ssh.Sess
 	if err != nil {
 		// Its standard error is read once the session has ended, as the session writes it until then.
 		var exit *ssh.ExitError
-		if errors.As(s.Wait(), &exit) && how == "join" && exit.ExitStatus() == exitCannotJoin {
+		if errors.As(s.Wait(), &exit) && how == "join" && exit.ExitStatus() == hostkeeper.ExitCannotJoin {
 			return nil, keeper.ErrCannotJoin
 		}
 		return nil, failure(build, stderr.String(), err)
@@ -502,7 +340,7 @@ func run(r Runner, build, cmd string, input []byte) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-// RelayPages runs the relay of device name's page commands on the host (`sdterm-keeper
+// RelayPages runs the relay of device name's page commands on the host (`spectashell-keeper
 // pages-relay <name>`, Docs/DESIGN.md §6.1.2) and answers its requests with handle until the
 // channel ends — the connection did. ready is called with the relay's socket once it listens.
 func RelayPages(r Runner, p Program, name string, handle pages.Handler, ready func(socket string)) error {

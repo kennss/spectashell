@@ -1,6 +1,6 @@
 // otherkeys_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-27
+// Created: 2026-10-26 · Last updated: 2026-10-29
 //
 // Purpose: HostKeys driven as the app drives it (otherkeys.go, Docs/DESIGN.md §6.9), against the
 // test SSH server: a member's tagged key goes on a host this device logs in to with its own key, is
@@ -31,7 +31,7 @@ import (
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
-	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 )
 
 // hostKeysDone waits for the answer to HostKeys request id.
@@ -352,7 +352,7 @@ func TestADeviceWhoseOwnKeyIsRevokedPutsNoKeyUntilItHasNewOnes(t *testing.T) {
 	fresh, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	freshPub, _ := ssh.NewPublicKey(&fresh.PublicKey)
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetDeviceKeys{SetDeviceKeys: &cpb.SetDeviceKeys{
-		DeviceKey: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(freshPub))) + " SpectaShell on Test-Mac",
+		DeviceKey:         strings.TrimSpace(string(ssh.MarshalAuthorizedKey(freshPub))) + " SpectaShell on Test-Mac",
 		RetiredDeviceKeys: []string{own}}}})
 	a.send(openHost(2, "wall"))
 	a.answer(a.question(3, "wall's host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})

@@ -809,12 +809,12 @@ final class ConnectModel {
         return Self.console(host)
     }
 
-    /// `host`'s console: the keeper program's command for it (sdterm-keeper serial …, telnet …); nil for SSH.
+    /// `host`'s console: the keeper program's command for it (spectashell-keeper serial …, telnet …); nil for SSH.
     nonisolated static func console(_ host: SavedHost) -> Console? {
         switch host.connection {
         case .ssh: return nil
-        case .serial: return Console(kind: .serial, argv: ["sdterm-keeper"] + (host.serial ?? SerialSettings()).arguments)
-        case .telnet: return Console(kind: .telnet, argv: ["sdterm-keeper", "telnet",
+        case .serial: return Console(kind: .serial, argv: ["spectashell-keeper"] + (host.serial ?? SerialSettings()).arguments)
+        case .telnet: return Console(kind: .telnet, argv: ["spectashell-keeper", "telnet",
                                                            host.address.trimmingCharacters(in: .whitespaces),
                                                            String(host.telnetPort)])
         }

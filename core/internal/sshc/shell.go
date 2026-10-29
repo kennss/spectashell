@@ -26,7 +26,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kennss/sdTerm/engine/keeper"
+	"github.com/kennss/spectashell-keeper/keeper"
 )
 
 // Shell is a shell on a host, as a terminal's link.

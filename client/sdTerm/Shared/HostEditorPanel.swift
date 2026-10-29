@@ -202,7 +202,7 @@ struct HostEditorFields: View {
     private var keepFooter: String {
         switch keep {
         case .ask: "Asked the first time you connect."
-        case .keep: "sdterm-keeper on the host keeps shells running when the connection drops or \(AppName.shown) leaves the screen."
+        case .keep: "spectashell-keeper on the host keeps shells running when the connection drops or \(AppName.shown) leaves the screen."
         case .plain: "A shell ends with its connection."
         }
     }

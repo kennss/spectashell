@@ -71,11 +71,11 @@ struct ConsoleRouteTests {
 
     @Test func aKeeperRunsTheConsolesProgramByTheKeepersName() {
         let port = SavedHost(connection: .serial, serial: SerialSettings(device: "/dev/ttyUSB0", speed: 9600, parity: "even"))
-        #expect(ConnectModel.console(port)?.argv == ["sdterm-keeper", "serial", "--speed", "9600", "--data", "8",
+        #expect(ConnectModel.console(port)?.argv == ["spectashell-keeper", "serial", "--speed", "9600", "--data", "8",
                                                      "--parity", "even", "--stop", "1", "--flow", "none", "/dev/ttyUSB0"])
         var telnet = SavedHost(address: " 10.0.0.5 ", connection: .telnet)
         telnet.port = 2003
-        #expect(ConnectModel.console(telnet) == Console(kind: .telnet, argv: ["sdterm-keeper", "telnet", "10.0.0.5", "2003"]))
+        #expect(ConnectModel.console(telnet) == Console(kind: .telnet, argv: ["spectashell-keeper", "telnet", "10.0.0.5", "2003"]))
         #expect(ConnectModel.console(mac) == nil)
     }
 
@@ -92,7 +92,7 @@ struct ConsoleRouteTests {
     /// A console that ended offers Reconnect, which runs it again; a local shell that ended does not.
     @Test func anEndedConsoleOffersReconnect() {
         let console = TerminalHandle(id: 1)
-        console.console = Console(kind: .serial, argv: ["sdterm-keeper", "serial", "/dev/cu.x"])
+        console.console = Console(kind: .serial, argv: ["spectashell-keeper", "serial", "/dev/cu.x"])
         console.state = .exited(code: 1, signal: "")
         #expect(PaneState.of(console, hostName: "this Mac")?.actions.contains(.reconnect) == true)
         let shell = TerminalHandle(id: 2)
@@ -102,7 +102,7 @@ struct ConsoleRouteTests {
 
     /// Running names a console by the title it set, not by its program, the keeper program itself.
     @Test func runningNamesAConsoleByItsTitle() {
-        #expect(RunningShells.shown(program: "sdterm-keeper", title: "cu.usbserial-110") == "cu.usbserial-110")
+        #expect(RunningShells.shown(program: "spectashell-keeper", title: "cu.usbserial-110") == "cu.usbserial-110")
         #expect(RunningShells.shown(program: "zsh", title: "kennt@mac: ~") == "zsh")
         #expect(RunningShells.shown(program: "", title: "vim") == "vim")
     }

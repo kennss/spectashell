@@ -73,7 +73,7 @@ struct RunningShellsTests {
     }
 
     @Test func thisMacsBootReadsAsItsKeeperProgramWritesIt() {
-        // "<seconds>.<microseconds>", the microseconds in six digits (core/internal/hostboot).
+        // "<seconds>.<microseconds>", the microseconds in six digits (engine/host/hostboot).
         let boot = BootID.current
         let parts = boot.split(separator: ".")
         #expect(parts.count == 2 && parts[1].count == 6 && Int(parts[0]) != nil && Int(parts[1]) != nil, "\(boot)")

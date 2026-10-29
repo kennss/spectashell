@@ -141,9 +141,9 @@ A host that keeps shells needs a keeper of its own system. When it cannot have o
   then plain, and end with their connection.
 - **A keepers' folder "owned by uid …, not by the current user"**, or one that "must not be
   accessible to group or others": on a shared server, someone else made the folder first
-  (`/tmp/sdterm-<your uid>` on Linux). Anyone who could reach it could type into your shells, so no
-  keeper starts there. Set `SDTERM_RUNTIME_DIR` on that host to a folder of your own, which only you
-  can open, or ask its administrator to remove the other one.
+  (`/tmp/spectashell-<your uid>` on Linux). Anyone who could reach it could type into your shells,
+  so no keeper starts there. Set `SDTERM_RUNTIME_DIR` on that host to a folder of your own, which
+  only you can open, or ask its administrator to remove the other one.
 
 ## Kept shells are gone
 
@@ -161,7 +161,7 @@ was killed, or *host* shut down."
 ## The Mac's local shell will not start
 
 The pane says "Could not start the shell", with the reason. A local shell runs in a keeper, which
-keeps its sockets in `~/Library/Application Support/sdTerm/keepers`; a folder there that is not
+keeps its sockets in `~/Library/Application Support/SpectaShell/keepers`; a folder there that is not
 yours alone stops it, as on a host. Open a new tab to try again. If it fails again, the reason is
 what to send (see [Reporting a problem](#reporting-a-problem)).
 

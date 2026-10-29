@@ -1,6 +1,6 @@
 // pages.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-26
+// Created: 2026-10-25 · Last updated: 2026-10-29
 //
 // Purpose: a coding agent's commands to the pages beside its shell (Docs/DESIGN.md §6.1.2), as the
 // core takes them: on the Mac at this device's socket among its own keepers (listenPages), on a
@@ -27,9 +27,9 @@ import (
 	"time"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/hostkeeper"
-	"github.com/kennss/sdTerm/core/internal/pages"
+	"github.com/kennss/sdTerm/core/internal/keeperssh"
 	"github.com/kennss/sdTerm/core/internal/sshc"
+	"github.com/kennss/spectashell-keeper/host/pages"
 )
 
 // pageReplyTimeout is how long the core waits for the app's reply to a page command: a wait
@@ -65,12 +65,12 @@ func (c *Core) listenPages(dir, deviceID string) {
 
 // relayPages runs this device's pages relay over client, for agents in its shells there, until the
 // connection ends.
-func (c *Core) relayPages(client *sshc.Client, program hostkeeper.Program, start *cpb.Start) {
+func (c *Core) relayPages(client *sshc.Client, program keeperssh.Program, start *cpb.Start) {
 	if start.GetDeviceId() == "" {
 		return
 	}
 	host := client.Hop.Label()
-	err := hostkeeper.RelayPages(client, program, pages.DeviceName(start.GetDeviceId()),
+	err := keeperssh.RelayPages(client, program, pages.DeviceName(start.GetDeviceId()),
 		func(r pages.Request) pages.Reply { return c.pageRequest(client, r) }, nil)
 	select {
 	case <-client.Done():

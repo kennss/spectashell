@@ -5,9 +5,9 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-29
 //
-//  Needs the keeper program: SDTERM_TEST_KEEPER names it (scripts/build-keeper.sh builds one); without it the test
+//  Needs the keeper program: SDTERM_TEST_KEEPER names it (engine/scripts/build-keeper.sh builds one); without it the test
 //  is skipped. Keepers go to an Application Support folder of each test's own (Start.keepers_folder); when the test
 //  ends, passed or failed, every keeper still there is closed and the folder removed (withTestKeepers).
 //

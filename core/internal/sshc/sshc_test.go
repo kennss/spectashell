@@ -36,7 +36,7 @@ import (
 
 	"github.com/kennss/sdTerm/core/internal/sshconfig"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
-	"github.com/kennss/sdTerm/engine/keeper"
+	"github.com/kennss/spectashell-keeper/keeper"
 )
 
 // prompter answers as the test says and records what it was asked.

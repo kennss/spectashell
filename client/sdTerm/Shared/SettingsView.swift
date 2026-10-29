@@ -487,12 +487,12 @@ struct TriggerEditorSheet: View {
 /// page command for any other agent.
 struct AgentPagesSection: View {
     /// The keeper program on every host whose shells are kept: the link to the build last put there (DESIGN.md §5.3).
-    static let hostProgram = "~/.local/share/sdterm/current/sdterm-keeper"
+    static let hostProgram = "~/.local/share/spectashell/current/spectashell-keeper"
 
     #if os(macOS)
     /// The Mac's own, in the app.
     static var macProgram: String {
-        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/sdterm-keeper").path
+        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/spectashell-keeper").path
             .replacingOccurrences(of: " ", with: "\\ ")
     }
     #endif
