@@ -5,8 +5,8 @@
 // Purpose: putting the keeper on a host (install.go), over SSH to the test server, which runs its
 // commands on this machine: the binary for this system lands in ~/.local/share/spectashell/<build>/,
 // runs as that build, and is marked complete; a second Ensure uses it as it is; a build folder
-// nothing runs from goes, and one a program runs from stays; a host without gzip is sent the binary as it is; and a system with no
-// keeper is named in the error.
+// nothing runs from goes, and one a program runs from stays; a host without gzip is sent the binary as it is; a keeper that
+// arrives other than it was sent is neither kept nor run; and a system with no keeper is named in the error.
 
 //go:build unix
 
@@ -194,5 +194,28 @@ func TestSystems(t *testing.T) {
 	}
 	if _, err := Ensure(nil, "", "bad build; rm -rf ~"); err == nil {
 		t.Fatal("a build name with a command in it was taken")
+	}
+}
+
+// A keeper whose SHA-256 on the host is not the app's binary's — damaged on its way — is removed
+// before it is run, and its build is not marked complete.
+func TestAKeeperThatArrivesDamagedIsNotKept(t *testing.T) {
+	s := (&sshtest.Server{Password: "pw"}).Start(t)
+	gz, err := os.ReadFile(filepath.Join(keepers(t, "b3"), "spectashell-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = place(connect(t, s), gz, "gzip -dc", strings.Repeat("0", 64), "b3", "spectashell-keeper b3")
+	if err == nil || !strings.Contains(err.Error(), damaged) {
+		t.Fatalf("err = %v, want %q", err, damaged)
+	}
+	dir := filepath.Join(s.Home, ".local", "share", "spectashell", "b3")
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 0 {
+		names := []string{}
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("left in %s: %v", dir, names)
 	}
 }

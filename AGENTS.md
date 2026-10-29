@@ -185,8 +185,8 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
   The keeper program (`engine/host/`, `engine/cmd/spectashell-keeper`) may name sdTerm and
   SpectaShell; nothing else in the engine imports it.
 - **The engine is a repository that will be public.** `engine/` is the submodule
-  `kennss/spectashell-keeper` (private until Kennt says, Apache 2.0): no real machine, address,
-  user name or key goes into it — examples only (`example.com`, `/home/sam`) — and it holds nothing
+  `kennss/spectashell-keeper` (private until the public beta, when it is published under
+  Apache 2.0; Kennt, 2026-10-29): no real machine, address, user name or key goes into it — examples only (`example.com`, `/home/sam`) — and it holds nothing
   a host does not run; SSH and the rest of the app stay in `core/`. A change to it is committed
   there first, then here with the submodule's new commit (DESIGN.md §3.2).
 - **Permissive licences only.** Every dependency is MIT, BSD, Apache 2.0, ISC, zlib or public

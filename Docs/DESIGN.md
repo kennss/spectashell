@@ -151,8 +151,8 @@ therefore means publishing the engine with it; a keeper without the emulator wou
 amber mark on every other device.
 
 **The engine and the keeper program are their own repository, `kennss/spectashell-keeper`, mounted
-at `engine/` as a Git submodule** (Kennt, 2026-10-29; private until he makes it public, Apache
-2.0). *Why:* everything a host runs is then in one repository that can be read, and the app builds
+at `engine/` as a Git submodule** (Kennt, 2026-10-29; private until the public beta, when it is
+published under Apache 2.0). *Why:* everything a host runs is then in one repository that can be read, and the app builds
 from the exact commit it records, so the published source is the source of the published keepers.
 A Go module required by version was weighed and not taken: working on both at once would have
 meant a `go.work` pointing at a local checkout, and an app built from uncommitted engine code
@@ -537,6 +537,11 @@ its own small `main`:
   exec channel's standard input into `~/.local/share/spectashell/<build>/`, a temporary name renamed
   into place, `version` checked, then a `.complete` marker. Every command is wrapped in `sh -c`, so
   the user's shell does not matter.
+  - *The binary is compared before it is kept* (2026-10-29): its SHA-256 on the host (`sha256sum`,
+    else `shasum`) must be the app's binary's, or it is removed unrun and the install fails
+    (`TestAKeeperThatArrivesDamagedIsNotKept`). A host with neither tool is not refused; the
+    keeper's `version` is then the only check. It guards the transfer, not the account: whoever
+    can write to `~/.local/share` is that user already.
 - **Sockets depend on the host's system.**
   - *Linux:* `/tmp/spectashell-<uid>/keepers/`, tmux's place and SiliconDesk's — not
     `$XDG_RUNTIME_DIR`, which logind deletes when the user's last login ends unless lingering is on

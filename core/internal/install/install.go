@@ -5,8 +5,9 @@
 // Purpose: putting spectashell-keeper on a host (Docs/DESIGN.md §5.3), as SiliconDesk's SessionInstaller
 // puts its session there: `uname` for the system and machine, the matching binary from the app's
 // keepers (gzipped) sent over an exec channel's standard input into
-// ~/.local/share/spectashell/<build>/, written under a temporary name and renamed into place, its
-// `version` checked, then a `.complete` marker. A build already complete there is used as it is.
+// ~/.local/share/spectashell/<build>/, written under a temporary name, its SHA-256 compared with the
+// app's binary's, renamed into place, its `version` checked, then a `.complete` marker. A build
+// already complete there is used as it is.
 //
 // Notes:
 // - Every command runs in `sh -c`, so the user's login shell (fish, tcsh) does not matter.
@@ -25,6 +26,9 @@
 //   (sshc.ListingCommand), since that line outlives any one build. It is a build's folder name,
 //   relative, made anew with `ln -sfn`; the folder it names is kept by removeOld, which keeps this
 //   build's.
+// - The SHA-256 is compared on the host (sha256sum, else shasum, 2026-10-29), so a keeper damaged
+//   on its way is never run or kept; it guards the transfer, not the account: whoever can write to
+//   ~/.local/share can change the keeper after it is checked, and is that user already.
 // - Systems: Linux x86_64 and aarch64, macOS arm64 and x86_64. Any other is an error that names it,
 //   and names the app as its user knows it, SpectaShell (it said "sdTerm" until 2026-10-27).
 
@@ -33,6 +37,8 @@ package install
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -124,26 +130,41 @@ func systemOf(kernel, machine string) (string, error) {
 	return goos + "-" + goarch, nil
 }
 
-// upload sends the binary and checks it runs as build's.
+// upload sends the binary, checks that it arrived whole and that it runs as build's.
 func upload(r Runner, gz, build string, hostHasGzip bool, want string) error {
 	data, err := os.ReadFile(gz)
 	if err != nil {
 		return fmt.Errorf("the app has no keeper for this host: %w", err)
 	}
-	unpack := "gzip -dc"
-	if !hostHasGzip {
-		zr, err := gzip.NewReader(bytes.NewReader(data))
-		if err != nil {
-			return err
-		}
-		if data, err = io.ReadAll(zr); err != nil {
-			return err
-		}
-		unpack = "cat"
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return err
 	}
+	binary, err := io.ReadAll(zr)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(binary)
+	if !hostHasGzip {
+		return place(r, binary, "cat", hex.EncodeToString(sum[:]), build, want)
+	}
+	return place(r, data, "gzip -dc", hex.EncodeToString(sum[:]), build, want)
+}
+
+// damaged is what the host says when the keeper it unpacked is not the one sent.
+const damaged = "the keeper arrived damaged"
+
+// place writes payload, unpacked by unpack, as build's keeper on the host, if the result's SHA-256
+// is sum; then runs it, which must say want. A host with neither sha256sum nor shasum (a minimal
+// busybox) is not refused: the keeper's own word for its build is then the only check.
+func place(r Runner, payload []byte, unpack, sum, build, want string) error {
 	out, err := run(r, `sh -c 'set -e; umask 077; d="$HOME/.local/share/spectashell/`+build+`"; mkdir -p "$d"; `+
-		`t="$d/.spectashell-keeper.$$"; `+unpack+` > "$t"; chmod 700 "$t"; mv -f "$t" "$d/spectashell-keeper"; `+
-		`"$d/spectashell-keeper" version; touch "$d/.complete"; ln -sfn "`+build+`" "$HOME/.local/share/spectashell/current"'`, data)
+		`t="$d/.spectashell-keeper.$$"; `+unpack+` > "$t"; chmod 700 "$t"; `+
+		`if command -v sha256sum >/dev/null 2>&1; then h=$(sha256sum "$t"); `+
+		`elif command -v shasum >/dev/null 2>&1; then h=$(shasum -a 256 "$t"); else h=""; fi; h=${h%% *}; `+
+		`if [ -n "$h" ] && [ "$h" != "`+sum+`" ]; then rm -f "$t"; echo "`+damaged+`" >&2; exit 3; fi; `+
+		`mv -f "$t" "$d/spectashell-keeper"; `+
+		`"$d/spectashell-keeper" version; touch "$d/.complete"; ln -sfn "`+build+`" "$HOME/.local/share/spectashell/current"'`, payload)
 	if err != nil {
 		return fmt.Errorf("installing the keeper: %w", err)
 	}
