@@ -85,5 +85,5 @@ final class HelpNavigation {
 /// The help the app carries: Docs/help, bundled as the `help` folder (client/project.yml).
 enum BundledHelp {
     static let folder = Bundle.main.url(forResource: "help", withExtension: nil)
-    static let library: HelpLibrary? = folder.flatMap { try? HelpLibrary(folder: $0) }
+    static let library: HelpLibrary? = folder.flatMap { try? HelpLibrary(folder: $0, version: AppName.version) }
 }

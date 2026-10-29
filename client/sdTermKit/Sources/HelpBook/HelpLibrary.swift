@@ -10,9 +10,11 @@
 //
 //  After SiliconDesk's Help Viewer (sdhelp, its Docs/apps/sdhelp.md): the documents are the repository's Markdown, as
 //  GitHub shows them, bundled with the app; a link's `#fragment` is a heading's anchor; a document's third line, the
-//  repository's "Author · Created · Last updated" line, is shown as "Calida Lab · Last updated: <date>" — who makes the
-//  app and how current the page is, not who wrote it when — while the file keeps the line as the repository's rule
-//  writes it.
+//  repository's "Author · Created · Last updated" line, is shown as "Calida Lab · For SpectaShell 0.5.0 (1) · Last
+//  updated: <date>" — who makes the app, which version the help is of, and how current the page is, not who wrote it
+//  when — while the file keeps the line as the repository's rule writes it. The version is the app's, given by it
+//  (`version`), and the website's manual says the same (scripts/build-manual.py), so a reader can match the two
+//  (Kennt, 2026-10-30); a library given none shows the line without it.
 //
 //  contents.md is the list: each `##` heading is a group, each link under it a document, in that order. A document it
 //  names that is not in the folder is left out, so a build missing one still shows the rest.
@@ -28,7 +30,7 @@ public struct HelpDocument: Identifiable, Hashable, Sendable {
     public let title: String
     /// The day it is current as of ("2026-10-27"); empty when it has no date line.
     public let updated: String
-    /// Its Markdown as shown: the date line made "Calida Lab · Last updated: …".
+    /// Its Markdown as shown: the date line made "Calida Lab · For <version> · Last updated: …".
     public let text: String
     public let blocks: [MarkdownBlock]
 
@@ -37,8 +39,9 @@ public struct HelpDocument: Identifiable, Hashable, Sendable {
     public static func == (a: HelpDocument, b: HelpDocument) -> Bool { a.file == b.file && a.text == b.text }
     public func hash(into hasher: inout Hasher) { hasher.combine(file) }
 
-    /// `source` as the help shows it, named `file`.
-    public init(file: String, source: String) {
+    /// `source` as the help shows it, named `file`, as the help of `version` ("SpectaShell 0.5.0 (1)"; empty: none
+    /// said).
+    public init(file: String, source: String, version: String = "") {
         self.file = file
         var lines = source.components(separatedBy: "\n")
         title = lines.first.map { $0.hasPrefix("# ") ? String($0.dropFirst(2)) : $0 }?
@@ -46,7 +49,8 @@ public struct HelpDocument: Identifiable, Hashable, Sendable {
         var updated = ""
         if lines.count > 2, let date = Self.updated(in: lines[2]) {
             updated = date
-            lines[2] = "> Calida Lab · Last updated: \(date)"
+            lines[2] = version.isEmpty
+                ? "> Calida Lab · Last updated: \(date)" : "> Calida Lab · For \(version) · Last updated: \(date)"
         }
         self.updated = updated
         text = lines.joined(separator: "\n")
@@ -94,15 +98,15 @@ public struct HelpLibrary: Sendable {
 
     public let groups: [HelpGroup]
 
-    /// The help in `folder`, as its contents.md lists it.
-    public init(folder: URL) throws {
+    /// The help in `folder`, as its contents.md lists it, the help of `version` (HelpDocument).
+    public init(folder: URL, version: String = "") throws {
         let contents = try String(contentsOf: folder.appendingPathComponent(Self.contentsFile), encoding: .utf8)
         groups = Self.listed(in: contents).compactMap { name, files in
             let documents = files.compactMap { file -> HelpDocument? in
                 guard let source = try? String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8) else {
                     return nil
                 }
-                return HelpDocument(file: file, source: source)
+                return HelpDocument(file: file, source: source, version: version)
             }
             return documents.isEmpty ? nil : HelpGroup(name: name, documents: documents)
         }

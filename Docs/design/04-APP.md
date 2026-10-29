@@ -553,13 +553,15 @@ leave the background tabs' marks empty.
 **The user help is Markdown in `Docs/help`, shown in the app as SiliconDesk's Help Viewer shows its
 documents** (Kennt, 2026-10-27: "SD 의 help처럼"). The page beside the documents has a search field
 over the list of documents in their groups — Using SpectaShell, the start page; Guides; Reference —
-and the document drawn from its Markdown, with Back and Forward above it. `Docs/help/contents.md`
-is the list: each `##` heading a group, each link under it a document. The folder is bundled as the
-app's `help` (`client/project.yml`), so the documents read in the app are the ones GitHub shows,
-and a document's third line, the repository's author line, is shown as "Calida Lab · Last updated:
-<date>", as sdhelp shows its user help (SiliconDesk `Docs/apps/sdhelp.md`). It is reached from the
-sidebar's foot on the Mac and the iPad, from Settings on the iPhone, and from the Help menu — the
-Mac's SpectaShell Help and the iPad's, Command-? on both. The window keeps its place in it
+and the document drawn from its Markdown, with Back and Forward above it. `Docs/help/contents.md` is
+the list: each `##` heading a group, each link under it a document. The folder is bundled as the
+app's `help` (`client/project.yml`), so the documents read in the app are the ones GitHub shows, and
+a document's third line, the repository's author line, is shown as "Calida Lab · For SpectaShell
+0.5.0 (1) · Last updated: <date>", as sdhelp shows its user help (SiliconDesk
+`Docs/apps/sdhelp.md`): the version is the app's (`AppName.version`), and the website's manual says
+the same on every page, so a reader can match the help to the app (Kennt, 2026-10-30). It is reached
+from the sidebar's foot on the Mac and the iPad, from Settings on the iPhone, and from the Help menu
+— the Mac's SpectaShell Help and the iPad's, Command-? on both. The window keeps its place in it
 (`WindowModel.help`), with the heading as well as the document for Back and Forward.
 
 - **Links are the viewer's.** `#anchor` scrolls to a heading (GitHub's anchors); a link to another

@@ -46,6 +46,18 @@ struct HelpBookTests {
         #expect(help.document("b.md")?.updated == "")
     }
 
+    /// Given the app's version, a document says which version it is the help of, as the website's manual does.
+    @Test func aDocumentSaysTheVersionItIsTheHelpOf() throws {
+        let url = try folder([
+            "contents.md": "# Help\n\n\(Self.line)\n\n## Start\n\n- [A](a.md)\n",
+            "a.md": "# Alpha\n\n\(Self.line)\n\nText.\n",
+        ])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let help = try HelpLibrary(folder: url, version: "SpectaShell 0.5.0 (1)")
+        let alpha = try #require(help.document("a.md"))
+        #expect(alpha.text.contains("> Calida Lab · For SpectaShell 0.5.0 (1) · Last updated: 2026-10-27"))
+    }
+
     @Test func searchKeepsTheDocumentsHoldingEveryWord() {
         let help = HelpLibrary(groups: [
             HelpGroup(name: "Guides", documents: [

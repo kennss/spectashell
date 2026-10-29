@@ -22,15 +22,21 @@
 # - A document's third line (the author line) is shown as "Last updated: <date>", as the app shows
 #   it; the title is the page's.
 # - The manual is in English only, as the help is; the Korean pages link to it and say so.
+# - Every page says the version it is the help of — "For SpectaShell 0.5.0 (1)",
+#   client/project.yml's MARKETING_VERSION and CURRENT_PROJECT_VERSION — as the app's Help page says
+#   it (AppName.version), so a reader can match the two (Kennt, 2026-10-30). Each page's head names
+#   the commit it was made from, marked when Docs/help or project.yml had changes not committed.
 # - The pages are never edited on the server: change Docs/help, run this, and deploy.
 
 import html
 import os
 import re
+import subprocess
 import sys
 
-HELP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'Docs', 'help')
-CSS_VERSION = '6'
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HELP = os.path.join(ROOT, 'Docs', 'help')
+CSS_VERSION = '7'
 
 
 # Inline: code spans, links, emphasis.
@@ -218,6 +224,20 @@ def parse_list(lines, i, link, anchors, toc):
     return f'<{tag}>{inner}</{tag}>', i
 
 
+# The version.
+
+def version():
+    """("SpectaShell 0.5.0 (1)", "a1b2c3d" or "a1b2c3d + uncommitted changes")."""
+    project = open(os.path.join(ROOT, 'client', 'project.yml')).read()
+    short = re.search(r'^\s*MARKETING_VERSION:\s*"?([^"\s]+)"?', project, re.M).group(1)
+    build = re.search(r'^\s*CURRENT_PROJECT_VERSION:\s*"?([^"\s]+)"?', project, re.M).group(1)
+    git = lambda *a: subprocess.run(['git', *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    commit = git('rev-parse', '--short', 'HEAD')
+    if git('status', '--porcelain', '--', 'Docs/help', 'client/project.yml'):
+        commit += ' + uncommitted changes'
+    return f'SpectaShell {short} ({build})', commit
+
+
 # The help.
 
 def documents():
@@ -268,7 +288,8 @@ HEAD = '''<!DOCTYPE html>
 <head>
 <!--
   @file        {file}
-  @description Made by sdTerm's scripts/build-manual.py from Docs/help/{source}; not edited by hand.
+  @description Made by sdTerm's scripts/build-manual.py from Docs/help/{source} at {commit}, the help of
+               {version}; not edited by hand.
   @author      Kennt Kim
   @company     Calida Lab
 -->
@@ -353,6 +374,7 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit('usage: build-manual.py <site-root>')
     root = sys.argv[1]
+    ver, commit = version()
     groups = documents()
     order = [name for _, docs in groups for name, _ in docs]
     titles = {name: title for _, docs in groups for name, title in docs}
@@ -384,13 +406,12 @@ def main():
         steps += '</nav>'
         page = HEAD.format(file=f'spectashell/manual/{name[:-3]}/index.html', source=name,
                            title=f'{html.escape(title)} — SpectaShell Manual', description=html.escape(description),
-                           url=url, css=CSS_VERSION)
+                           url=url, css=CSS_VERSION, version=ver, commit=commit)
         page += (f'    <nav class="crumb" aria-label="Breadcrumb"><a href="/spectashell/">← SpectaShell</a><span>/</span>'
                  f'<a href="/spectashell/manual/">Manual</a><span>/</span><span>{html.escape(title)}</span></nav>\n')
         page += '<div class="manual">\n' + sidebar(groups, name) + '\n<article class="mdoc">\n'
         page += f'<h1>{html.escape(title)}</h1>\n'
-        if updated:
-            page += f'<p class="mupd">Last updated: {updated}</p>\n'
+        page += f'<p class="mupd">For {ver}' + (f' · Last updated: {updated}' if updated else '') + '</p>\n'
         page += on_page + '\n' + body + '\n' + steps + '\n</article>\n</div>\n' + FOOT
         write(root, f'spectashell/manual/{name[:-3]}/index.html', page)
 
@@ -399,12 +420,13 @@ def main():
     page = HEAD.format(file='spectashell/manual/index.html', source='contents.md', title='Manual — SpectaShell',
                        description='The SpectaShell manual: connecting to hosts, shells that keep running, the '
                                    'terminal, files, ports and pages, devices and keys, teams, and reference.',
-                       url=url, css=CSS_VERSION)
+                       url=url, css=CSS_VERSION, version=ver, commit=commit)
     page += ('    <nav class="crumb" aria-label="Breadcrumb"><a href="/spectashell/">← SpectaShell</a><span>/</span>'
              '<span>Manual</span></nav>\n')
     page += ('<section class="hero mhero"><span class="eyebrow">SpectaShell · Manual</span><h1>Manual</h1>'
              '<p class="lede">The help that comes with SpectaShell, to read before you install it: how to connect '
-             'to your hosts, keep shells running, work in the terminal, and share with a team.</p></section>\n')
+             'to your hosts, keep shells running, work in the terminal, and share with a team.</p>'
+             f'<p class="mver">For {ver}. The app’s Help shows the same version, on every page.</p></section>\n')
     page += '<div class="mcards">\n'
     for group, docs in groups:
         page += f'<section class="mcgroup"><h2>{html.escape(group)}</h2><div class="mcgrid">\n'
@@ -428,7 +450,7 @@ def main():
                 broken.append(f'{name}: {href} (no such heading)')
     if broken:
         raise SystemExit('build-manual.py: links that lead nowhere:\n  ' + '\n  '.join(broken))
-    print(f'build-manual.py: {len(order)} documents written to {root}/spectashell/manual/')
+    print(f'build-manual.py: {len(order)} documents of {ver}, from {commit}, written to {root}/spectashell/manual/')
 
 
 main()
