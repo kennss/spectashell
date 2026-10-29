@@ -2,7 +2,7 @@
 // Author: Kennt Kim
 // Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: what the file manager reads of a host besides its folders (Docs/FILES.md §2):
+// Purpose: what the file manager reads of a host besides its folders (Docs/design/03-FILES.md §2):
 // GetInfo answered with Info as a folder's count grows, SearchFiles with Found as items are found,
 // ListPlaces with Places, MakeThumbnail with Thumbnail, ReadFile with FileText and WriteFile with
 // FileWritten (the text viewer); the work is core/internal/files'.

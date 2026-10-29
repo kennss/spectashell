@@ -7,8 +7,8 @@
 // ~/.ssh/known_hosts — each with its algorithm and OpenSSH fingerprint (ReadSSHFolder, SSHFolder).
 //
 // Notes:
-//   - Read only: sdTerm never writes the user's files (CONNECTIONS.md §2); its own trusted keys are
-//     its own known_hosts, listed by TrustedHostKeys.
+//   - Read only: sdTerm never writes the user's files (02-CONNECTIONS.md §2); its own trusted keys
+//     are its own known_hosts, listed by TrustedHostKeys.
 //   - The folder is Start.ssh_dir; a device without one (the iPad, the iPhone) answers empty.
 //   - The agent is SSH_AUTH_SOCK's, as a connection's is unless ~/.ssh/config names another for
 //     its host (IdentityAgent); a per-host agent is not listed.

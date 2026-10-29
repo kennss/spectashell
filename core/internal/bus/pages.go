@@ -2,9 +2,9 @@
 // Author: Kennt Kim
 // Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: a coding agent's commands to the pages beside its shell (Docs/WINDOWS.md §3), as the
-// core takes them: on the Mac at this device's socket among its own keepers (listenPages), on a
-// host from the relay each connection to it runs (relayPages); each passed to the app as a
+// Purpose: a coding agent's commands to the pages beside its shell (Docs/design/05-WINDOWS.md §3),
+// as the core takes them: on the Mac at this device's socket among its own keepers (listenPages),
+// on a host from the relay each connection to it runs (relayPages); each passed to the app as a
 // PageCommand for the agent's terminal, and the app's PageReply passed back.
 //
 // Notes:

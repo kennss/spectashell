@@ -2,10 +2,11 @@
 // Author: Kennt Kim
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: files between this device and a host (Docs/FILES.md §1, FILES.md §2) — Upload into the
-// user's Downloads there (a terminal's) or a folder the file manager names, Download to a file the
-// app names, CancelTransfer, and FindRemotePaths for the paths a pane underlines — over the
-// connection the terminal uses, or the file manager's to the host (core/internal/files).
+// Purpose: files between this device and a host (Docs/design/03-FILES.md §1, 03-FILES.md §2) —
+// Upload into the user's Downloads there (a terminal's) or a folder the file manager names,
+// Download to a file the app names, CancelTransfer, and FindRemotePaths for the paths a pane
+// underlines — over the connection the terminal uses, or the file manager's to the host
+// (core/internal/files).
 //
 // Notes:
 // - A transfer runs on a goroutine of its own and reports Transfer: RUNNING at most every
@@ -19,7 +20,7 @@
 // - A download is written beside its place and renamed into it, so the app never opens half a
 //   file.
 // - This device's own files (Destination.this_device) are a Host made once from Start's folders
-//   (files.Device), with nothing to connect or release (FILES.md §2.1).
+//   (files.Device), with nothing to connect or release (03-FILES.md §2.1).
 
 //go:build unix
 

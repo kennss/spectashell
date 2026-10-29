@@ -2,8 +2,9 @@
 // Author: Kennt Kim
 // Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: a text file of a host saved from the file manager's viewer (Docs/FILES.md §2): its
-// new contents written only when the file is as the viewer read it, and never left half written.
+// Purpose: a text file of a host saved from the file manager's viewer (Docs/design/03-FILES.md §2):
+// its new contents written only when the file is as the viewer read it, and never left half
+// written.
 //
 // Notes:
 // - "As it was read" is its size, its time and the SHA-256 of all its bytes: SFTP gives the time

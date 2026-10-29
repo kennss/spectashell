@@ -1,10 +1,11 @@
 //
 //  @file        BrowserPageTests.swift
-//  @description The page pane as a browser (Docs/WINDOWS.md §2, Kennt 2026-10-27): what the address field makes of
-//               what is typed, and the engine it searches with (Google until another is chosen), where a page's navigations go — the web stays in the pane, a loopback address is the
-//               page's host's, its own port over its forward (a login coming back to the dev server) — a page of the
-//               web opened beside the pane in use and saved and restored as one, Open Location, and another port of
-//               the host opened in the page's place.
+//  @description The page pane as a browser (Docs/design/05-WINDOWS.md §2, Kennt 2026-10-27): what the address field
+//               makes of what is typed, and the engine it searches with (Google until another is chosen), where a
+//               page's navigations go — the web stays in the pane, a loopback address is the page's host's, its own
+//               port over its forward (a login coming back to the dev server) — a page of the web opened beside the
+//               pane in use and saved and restored as one, Open Location, and another port of the host opened in the
+//               page's place.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27

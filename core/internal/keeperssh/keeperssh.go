@@ -2,16 +2,16 @@
 // Author: Kennt Kim
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: spectashell-keeper on a host, driven over SSH (Docs/CONNECTIONS.md §3): running its
-// commands — start a keeper for a terminal, list the keepers there, list its serial ports — and
-// attaching to one — or joining it to watch (2026-10-26) — the keeper protocol carried by an exec
-// channel running `spectashell-keeper attach <id>` (or `join <id>`), with the connection's agent
-// forwarded to it when the user forwards it to the host (Attach). What the commands read and print
-// is the program's (engine/host/hostkeeper).
+// Purpose: spectashell-keeper on a host, driven over SSH (Docs/design/02-CONNECTIONS.md §3):
+// running its commands — start a keeper for a terminal, list the keepers there, list its serial
+// ports — and attaching to one — or joining it to watch (2026-10-26) — the keeper protocol carried
+// by an exec channel running `spectashell-keeper attach <id>` (or `join <id>`), with the
+// connection's agent forwarded to it when the user forwards it to the host (Attach). What the
+// commands read and print is the program's (engine/host/hostkeeper).
 //
 // Notes:
 // - Split from hostkeeper on 2026-10-29, when the keeper program went to the engine's repository
-//   (Docs/DESIGN.md §3.2): the program does not link SSH, so its sources hold none.
+//   (Docs/design/01-DESIGN.md §3.2): the program does not link SSH, so its sources hold none.
 // - Commands name the binary through $HOME inside `sh -c '…'`, with the build and keeper id checked
 //   to be plain characters (hostkeeper.IsPlain), so no quoting of a path is needed and the user's
 //   login shell does not matter.
@@ -169,7 +169,7 @@ func List(r Runner, p Program) (hostkeeper.ListAnswer, error) {
 	})
 }
 
-// SerialPorts lists the host's serial ports (Docs/CONNECTIONS.md §6), as
+// SerialPorts lists the host's serial ports (Docs/design/02-CONNECTIONS.md §6), as
 // `spectashell-keeper serial-ports` prints them.
 func SerialPorts(r Runner, p Program) ([]console.Found, error) {
 	return again(p, func() ([]console.Found, error) {
@@ -341,7 +341,7 @@ func run(r Runner, build, cmd string, input []byte) ([]byte, error) {
 }
 
 // RelayPages runs the relay of device name's page commands on the host (`spectashell-keeper
-// pages-relay <name>`, Docs/WINDOWS.md §3) and answers its requests with handle until the
+// pages-relay <name>`, Docs/design/05-WINDOWS.md §3) and answers its requests with handle until the
 // channel ends — the connection did. ready is called with the relay's socket once it listens.
 func RelayPages(r Runner, p Program, name string, handle pages.Handler, ready func(socket string)) error {
 	_, err := again(p, func() (struct{}, error) { return struct{}{}, relayPages(r, p.Build, name, handle, ready) })

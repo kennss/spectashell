@@ -1,8 +1,8 @@
 //
 //  @file        HangulKeys.swift
-//  @description A command typed with the Korean input on (Docs/APP.md §1): the keys that made it, read back as the
-//               Latin letters they carry on a Korean keyboard (two-set, 두벌식), so "ㅣㄴ" is "ls" — what a pane offers
-//               to run when the shell did not find the command.
+//  @description A command typed with the Korean input on (Docs/design/04-APP.md §1): the keys that made it, read back
+//               as the Latin letters they carry on a Korean keyboard (two-set, 두벌식), so "ㅣㄴ" is "ls" — what a pane
+//               offers to run when the shell did not find the command.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25

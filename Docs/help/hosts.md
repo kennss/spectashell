@@ -1,6 +1,6 @@
 # Hosts and connections
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
 
 A host is a machine you log in to over SSH: a server, a NAS, a router, a cloud machine, another Mac.
 SpectaShell keeps your hosts in a host book, shown on the Hosts page, and opens a shell on one when
@@ -85,7 +85,7 @@ The editor's fields, in its cards:
     agent's keys, and anyone with root on that host can use them meanwhile, so turn it on only for
     a host you trust. This device's key goes along on every device, and it signs only when you say
     so: each time the host asks for it, Face ID, Touch ID or your password is asked first, saying
-    which host asks and what for, such as "let gpu-box log in as kennt on another host". Cancel it
+    which host asks and what for, such as "let gpu-box log in as sam on another host". Cancel it
     and that connection gets no more requests for it until you connect again. A shell the host
     keeps running gets the agent of the device that has it open, and none while no device does; a
     shell started before you turned this on gets it once it is started again.

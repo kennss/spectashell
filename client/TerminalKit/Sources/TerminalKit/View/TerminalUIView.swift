@@ -15,14 +15,14 @@
 //  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalUIView.swift on 2026-10-23.
-//  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/WINDOWS.md §1), when
-//  tapped or asked to (takeKeyboard); SiliconDesk's keyboard relay for its shared window is not taken. Its commands are
-//  `terminal*` actions the app's key commands send (TerminalActions.swift), so the view has no key commands of its own.
-//  Covered (setCovered: the iPhone's tab switcher over it), it lets go of the keyboard and takes none until uncovered.
-//  The keys it passes on are the app's (isAppShortcut), not SiliconDesk's desktop keys. The key row's keys and menus
-//  come from the engine's user (setKeyRow, TerminalViewCore.rowMenu). The scale is the view's display's, not the main
-//  screen's. On the iPhone, sdterm's find bar is too wide: Find is UIFindInteraction's navigator (Docs/APP.md §4,
-//  TerminalFindSession below).
+//  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
+//  when tapped or asked to (takeKeyboard); SiliconDesk's keyboard relay for its shared window is not taken. Its
+//  commands are `terminal*` actions the app's key commands send (TerminalActions.swift), so the view has no key
+//  commands of its own. Covered (setCovered: the iPhone's tab switcher over it), it lets go of the keyboard and takes
+//  none until uncovered. The keys it passes on are the app's (isAppShortcut), not SiliconDesk's desktop keys. The key
+//  row's keys and menus come from the engine's user (setKeyRow, TerminalViewCore.rowMenu). The scale is the view's
+//  display's, not the main screen's. On the iPhone, sdterm's find bar is too wide: Find is UIFindInteraction's
+//  navigator (Docs/design/04-APP.md §4, TerminalFindSession below).
 //
 //  UITextInput "document": only the marked text. Positions are UTF-16 offsets into it; with nothing composed the
 //  document is empty. insertText replaces the marked text (the input method's final text), unmarkText accepts the
@@ -107,7 +107,7 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     /// The system's find navigator, on the iPhone (`usesFindNavigator`).
     private var findInteraction: UIFindInteraction?
 
-    /// Find is the system's find navigator on the iPhone, where the find bar is too wide (Docs/APP.md §4).
+    /// Find is the system's find navigator on the iPhone, where the find bar is too wide (Docs/design/04-APP.md §4).
     static var usesFindNavigator: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
     init(fontSize: CGFloat) {

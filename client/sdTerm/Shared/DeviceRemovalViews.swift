@@ -1,6 +1,6 @@
 //
 //  @file        DeviceRemovalViews.swift
-//  @description Keys' part for the user's devices (Docs/SYNC.md §1): each other device with its login key and
+//  @description Keys' part for the user's devices (Docs/design/06-SYNC.md §1): each other device with its login key and
 //               listing key and where it stands — approved, waiting, taken off — with Approve… for one waiting and
 //               Remove from Every Host… for one lost or sold, each asked first and then checked with Face ID; each
 //               host's outcome as a device is taken off, with Try Again for those it could not be done on; and this

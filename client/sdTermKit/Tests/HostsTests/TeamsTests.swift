@@ -1,16 +1,16 @@
 //
 //  @file        TeamsTests.swift
-//  @description Groups shared with a team, as the book keeps them (Teams.swift, Docs/TEAMS.md §1): which groups are
-//               a team's, who owns each and what this user may change, kept in the book's file; a host removed
-//               elsewhere leaves its forwards and favourites, which a host that moved into a team's zone must not take
-//               along; a team that ended takes its group and hosts off this device, and nothing of the user's own; and
-//               its members' device keys — offered to let in only when iCloud says someone in the team published them,
-//               named and tagged in the line put on a host, and none of them this device's own; and what saving Who
-//               May Log In… does, from the lines the host holds: a member let in gets both their keys, one let out
-//               loses every line; a device replaced or a key made anew leaves no line behind; a key there in another
-//               line is left; a member no longer in the team is let out unless kept; a name never forges a tag; each
-//               change is listed with its key's fingerprint, as OpenSSH prints it; and a team's owner, unnamed in the
-//               share a member reads, is named from what iCloud says of them, and stays named.
+//  @description Groups shared with a team, as the book keeps them (Teams.swift, Docs/design/07-TEAMS.md §1): which
+//               groups are a team's, who owns each and what this user may change, kept in the book's file; a host
+//               removed elsewhere leaves its forwards and favourites, which a host that moved into a team's zone must
+//               not take along; a team that ended takes its group and hosts off this device, and nothing of the user's
+//               own; and its members' device keys — offered to let in only when iCloud says someone in the team
+//               published them, named and tagged in the line put on a host, and none of them this device's own; and
+//               what saving Who May Log In… does, from the lines the host holds: a member let in gets both their keys,
+//               one let out loses every line; a device replaced or a key made anew leaves no line behind; a key there
+//               in another line is left; a member no longer in the team is let out unless kept; a name never forges a
+//               tag; each change is listed with its key's fingerprint, as OpenSSH prints it; and a team's owner,
+//               unnamed in the share a member reads, is named from what iCloud says of them, and stays named.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26

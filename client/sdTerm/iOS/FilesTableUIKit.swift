@@ -1,9 +1,10 @@
 //
 //  @file        FilesTableUIKit.swift
-//  @description The file manager's table on the iPad (Docs/FILES.md §2): a UIKit table view of a folder's items,
-//               a search's or the Trash's, drawn as the Mac's is (FilesTableMac.swift) — its rows' SwiftUI content
-//               (FileCell) in the columns' widths under a header that sorts — with selection, opening, the items' menu,
-//               dragging items out, dropping items in, the keyboard, and the Edit menu's commands while it holds it.
+//  @description The file manager's table on the iPad (Docs/design/03-FILES.md §2): a UIKit table view of a folder's
+//               items, a search's or the Trash's, drawn as the Mac's is (FilesTableMac.swift) — its rows' SwiftUI
+//               content (FileCell) in the columns' widths under a header that sorts — with selection, opening, the
+//               items' menu, dragging items out, dropping items in, the keyboard, and the Edit menu's commands while it
+//               holds it.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24

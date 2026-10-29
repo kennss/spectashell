@@ -2,9 +2,9 @@
 // Author: Kennt Kim
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: ProxyCommand (Docs/CONNECTIONS.md §2): a local program whose standard input and output
-// are the connection to the host, run by the user's shell as ssh runs it. On the Mac only: iOS runs
-// no programs.
+// Purpose: ProxyCommand (Docs/design/02-CONNECTIONS.md §2): a local program whose standard input
+// and output are the connection to the host, run by the user's shell as ssh runs it. On the Mac
+// only: iOS runs no programs.
 //
 // Notes:
 // - The program's standard error is dropped; it ends when the connection is closed (its pipes

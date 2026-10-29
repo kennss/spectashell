@@ -1,6 +1,6 @@
 //
 //  @file        CloudMachine.swift
-//  @description What the Cloud module lists and with what (Docs/SYNC.md §2): a provider's machine as both
+//  @description What the Cloud module lists and with what (Docs/design/06-SYNC.md §2): a provider's machine as both
 //               providers describe one, the credentials a listing takes, the errors it can end in, and the HTTP it
 //               goes over — URLSession in the app, a fake in the tests.
 //  @author      Kennt Kim
@@ -9,7 +9,7 @@
 //  @lastUpdated 2026-10-30
 //
 //  The listing is Swift's on purpose: the credentials come from the Keychain and go to the provider over HTTPS, and
-//  never cross into SDCore (DESIGN.md §4.2).
+//  never cross into SDCore (01-DESIGN.md §4.2).
 //
 
 import Foundation

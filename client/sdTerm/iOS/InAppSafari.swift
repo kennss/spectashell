@@ -1,7 +1,7 @@
 //
 //  @file        InAppSafari.swift
 //  @description Safari inside the app (SFSafariViewController), where Port Forwarding's Open in Browser opens a
-//               forwarded port on the iPad and iPhone (Docs/CONNECTIONS.md §5).
+//               forwarded port on the iPad and iPhone (Docs/design/02-CONNECTIONS.md §5).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

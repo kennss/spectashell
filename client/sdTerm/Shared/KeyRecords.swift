@@ -1,8 +1,8 @@
 //
 //  @file        KeyRecords.swift
-//  @description What this device records about keys, for the Keys and Known Hosts screens (Docs/APP.md §1, design
-//               ROUND3.md §4): the hosts each of its device keys was put on, and where an earlier one was taken out;
-//               and the host keys it refused, until they are settled.
+//  @description What this device records about keys, for the Keys and Known Hosts screens (Docs/design/04-APP.md §1,
+//               design ROUND3.md §4): the hosts each of its device keys was put on, and where an earlier one was taken
+//               out; and the host keys it refused, until they are settled.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

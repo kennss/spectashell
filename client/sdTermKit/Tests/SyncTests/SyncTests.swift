@@ -6,7 +6,7 @@
 //               record from another device taken, or this device's later change kept; deletions both ways; a read of
 //               the whole zone catching up on a missed change and a deletion while leaving alone what changed during
 //               it; and the ledger surviving its file, private to the user, and an entry of a kind taken out, which
-//               is deleted from iCloud while the rest is kept. Teams' zones (SyncZone, TEAMS.md §1):
+//               is deleted from iCloud while the rest is kept. Teams' zones (SyncZone, 07-TEAMS.md §1):
 //               named after their group and their owner, a record of one under the same name as in the user's own,
 //               and a team's ledger kept in a file of its own that names its zone, found again at the next start.
 //  @author      Kennt Kim
@@ -76,7 +76,8 @@ struct SyncTests {
             .favourite(SavedFavourite(hostID: UUID(), path: "/home/kennt/ComfyUI/output", created: day, modified: day)),
             .device(UserDevice(deviceID: "6F9619FF-8B86-D011", deviceName: "iPad Pro 11-inch (M5)",
                                listingKey: "ecdsa-sha2-nistp256 AAAAE2 SpectaShell listing on iPad", modified: day)),
-            // With its login key; approved by the Mac, and a key of another device's taken off the hosts (SYNC.md §1).
+            // With its login key; approved by the Mac, and a key of another device's taken off the hosts (06-SYNC.md
+            // §1).
             .device(UserDevice(deviceID: "7A0000FF-8B86-D011", deviceName: "iPhone 13",
                                listingKey: "ecdsa-sha2-nistp256 AAAAE3 SpectaShell listing on iPhone",
                                loginKey: "ecdsa-sha2-nistp256 AAAAE4 SpectaShell on iPhone", loginKeyMade: day,
@@ -85,14 +86,14 @@ struct SyncTests {
                                      approverID: "mac", approved: day)),
             .revokedKey(RevokedKey(key: "AAAAE5", deviceID: "old-ipad", deviceName: "iPad", revokedBy: "MacBook Pro",
                                    revokerID: "mac", revoked: day)),
-            // A cloud and one of its machines; its credentials are never a record (SYNC.md §2).
+            // A cloud and one of its machines; its credentials are never a record (06-SYNC.md §2).
             .cloud(CloudInventory(provider: .aws, name: "AWS work", groupID: UUID(), user: "ubuntu", privateAddresses: true,
                                   regions: ["eu-west-1", "us-east-1"], removed: ["i-0abc"], created: day, modified: day)),
             .host(SavedHost(label: "web-1", address: "203.0.113.7", user: "root", created: day, modified: day,
                             platform: "cloud", os: "ubuntu", groupID: UUID(),
                             cloud: CloudOrigin(inventory: UUID(), machine: "556355773", name: "web-1", user: "root", adopted: true))),
-            // Consoles (CONNECTIONS.md §6): a serial port on the Mac named by its machine digest, one through a host of
-            // the book, and telnet on its own port.
+            // Consoles (02-CONNECTIONS.md §6): a serial port on the Mac named by its machine digest, one through a host
+            // of the book, and telnet on its own port.
             .host(SavedHost(label: "ESP32", created: day, modified: day, connection: .serial,
                             serial: SerialSettings(device: "/dev/cu.usbserial-110", speed: 921_600, dataBits: 7,
                                                    parity: "even", stopBits: 2, flow: "rts/cts"),

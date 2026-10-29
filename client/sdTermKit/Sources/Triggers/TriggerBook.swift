@@ -1,8 +1,8 @@
 //
 //  @file        TriggerBook.swift
-//  @description The user's triggers (Docs/APP.md §3, design ROUND3.md §9.2): patterns looked for in each line a
-//               shell prints — "CUDA out of memory", a Python traceback — whose text is highlighted and which can
-//               notify, synced through iCloud (SYNC.md §1) one record each; with sdterm's four out of the box.
+//  @description The user's triggers (Docs/design/04-APP.md §3, design ROUND3.md §9.2): patterns looked for in each line
+//               a shell prints — "CUDA out of memory", a Python traceback — whose text is highlighted and which can
+//               notify, synced through iCloud (06-SYNC.md §1) one record each; with sdterm's four out of the box.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

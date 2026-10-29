@@ -2,9 +2,9 @@
 // Author: Kennt Kim
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: the host keys this device trusts (Docs/CONNECTIONS.md §2), as OpenSSH trusts them: a key
-// never seen is shown to the user (its fingerprint) and saved once trusted; a key other than the
-// one trusted for the host is refused, until the user forgets the old one.
+// Purpose: the host keys this device trusts (Docs/design/02-CONNECTIONS.md §2), as OpenSSH trusts
+// them: a key never seen is shown to the user (its fingerprint) and saved once trusted; a key other
+// than the one trusted for the host is refused, until the user forgets the old one.
 //
 // Notes:
 // - Two kinds of file, both OpenSSH's known_hosts format (hashed names and markers included, read
@@ -16,10 +16,10 @@
 //   host whose Ed25519 key is trusted and which picks its ECDSA key would look changed, so the
 //   handshake asks for the algorithms of the keys already trusted (algorithms), as OpenSSH does.
 // - Writes take mu, so two connections trusting keys at once both land.
-// - sdTerm's file syncs between the user's devices (Docs/SYNC.md §1): Trusted lists it, Trust
-//   adds what another device trusted, Forget takes one key or all of a host's, and OnChange says
-//   when the user trusted a key on a connection — the one change the caller did not ask for. The
-//   user's own files never sync.
+// - sdTerm's file syncs between the user's devices (Docs/design/06-SYNC.md §1): Trusted lists it,
+//   Trust adds what another device trusted, Forget takes one key or all of a host's, and OnChange
+//   says when the user trusted a key on a connection — the one change the caller did not ask for.
+//   The user's own files never sync.
 // - A key never seen for the host is asked about with the names it is trusted for already, in
 //   sdTerm's file and the user's (KeyQuestion.KnownAs): the machine by another address, which the
 //   question then says, so the first connection's warning is kept for keys no one has seen

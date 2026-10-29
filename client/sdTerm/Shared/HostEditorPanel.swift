@@ -10,15 +10,15 @@
 //  @created     2026-10-25
 //  @lastUpdated 2026-10-30
 //
-//  No password field: a password is never kept (CONNECTIONS.md §2) — it is asked when connecting, or this device's key
-//  logs in. The hosts beside the panel stay in view, a new host's card among them as it is typed (`onDraft`).
+//  No password field: a password is never kept (02-CONNECTIONS.md §2) — it is asked when connecting, or this device's
+//  key logs in. The hosts beside the panel stay in view, a new host's card among them as it is typed (`onDraft`).
 //
 
 import Hosts
 import SDCoreBridge
 import SwiftUI
 
-/// The host editor's fields, in cards: how it is reached (SSH, telnet, a serial port; CONNECTIONS.md §6) and that
+/// The host editor's fields, in cards: how it is reached (SSH, telnet, a serial port; 02-CONNECTIONS.md §6) and that
 /// connection's own — for SSH the address with the host's tile, SSH and Shells — then General, Appearance, and for a
 /// host already kept its trusted key and Remove Host.
 struct HostEditorFields: View {
@@ -32,7 +32,7 @@ struct HostEditorFields: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // How it is reached (CONNECTIONS.md §6): SSH, telnet, or a serial port held by a machine's keeper.
+            // How it is reached (02-CONNECTIONS.md §6): SSH, telnet, or a serial port held by a machine's keeper.
             Picker("", selection: $host.connection) {
                 Text("SSH").tag(HostConnection.ssh)
                 Text("Telnet").tag(HostConnection.telnet)
@@ -59,7 +59,7 @@ struct HostEditorFields: View {
                 EditorRow(icon: "square.grid.2x2", label: "Group") {
                     Picker("", selection: $host.groupID) {
                         Text("None").tag(UUID?.none)
-                        // A team's group shared to view only takes no host (TEAMS.md §1).
+                        // A team's group shared to view only takes no host (07-TEAMS.md §1).
                         ForEach(model.book.groups.filter { model.book.canEdit(group: $0.id) || $0.id == host.groupID }) {
                             Text($0.name).tag(UUID?.some($0.id))
                         }
@@ -115,7 +115,7 @@ struct HostEditorFields: View {
                     .focused($addressFocused)
             }
             if let origin = host.cloud, let cloud = model.book.cloud(origin.inventory) {
-                // A cloud's machine (SYNC.md §2): the listing keeps its address current.
+                // A cloud's machine (06-SYNC.md §2): the listing keeps its address current.
                 Text("A \(String(cloud.provider.machines.dropLast())) of \(cloud.name): its address follows "
                      + "\(cloud.provider.name) at each listing.")
                     .font(.system(size: 12)).foregroundStyle(SD.faint)
@@ -137,7 +137,7 @@ struct HostEditorFields: View {
             }
             if host.forwardAgent {
                 // What root on the host can do with it, and what it cannot: this device's key signs only once its
-                // owner says so, each time (CONNECTIONS.md §2).
+                // owner says so, each time (02-CONNECTIONS.md §2).
                 Text(Self.forwardingWarning).font(.system(size: 12)).foregroundStyle(SD.amber)
                 Text("A shell the host keeps running gets the agent of the device that has it open, once it is "
                      + "started with this on.")
@@ -155,7 +155,7 @@ struct HostEditorFields: View {
         }
     }
 
-    /// A telnet host (CONNECTIONS.md §6): its address and port, where it runs, and that it is cleartext.
+    /// A telnet host (02-CONNECTIONS.md §6): its address and port, where it runs, and that it is cleartext.
     @ViewBuilder private var telnetFields: some View {
         EditorCard(title: "Address") {
             HStack(spacing: 12) {

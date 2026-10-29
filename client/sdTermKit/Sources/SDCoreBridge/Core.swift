@@ -1,11 +1,11 @@
 //
 //  @file        Core.swift
-//  @description The app's handle on SDCore, the Go core linked into it (Docs/DESIGN.md §4.2): starts it, sends it
-//               AppToCore messages and hands every CoreToApp message it sends back to one handler.
+//  @description The app's handle on SDCore, the Go core linked into it (Docs/design/01-DESIGN.md §4.2): starts it,
+//               sends it AppToCore messages and hands every CoreToApp message it sends back to one handler.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  SDCore's C interface is three functions: sdcore_start(callback, context), sdcore_send(bytes, length) and
 //  sdcore_stop(). There is one core per process, so there is at most one Core running at a time; starting a second

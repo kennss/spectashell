@@ -2,11 +2,11 @@
 // Author: Kennt Kim
 // Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: this device's own files as a Host (device.go, Docs/FILES.md §2.1), and the copy
-// between two places (between.go). Every test of the file manager runs on the device too (both,
-// hosts); these try what is the device's alone: the iPad's way, without commands, keeping its
-// Trash with records in Go; its places, its home only; a zip and a tar made and taken apart in Go,
-// links kept and names that climb out left out; and items copied between a host and the device,
+// Purpose: this device's own files as a Host (device.go, Docs/design/03-FILES.md §2.1), and the
+// copy between two places (between.go). Every test of the file manager runs on the device too
+// (both, hosts); these try what is the device's alone: the iPad's way, without commands, keeping
+// its Trash with records in Go; its places, its home only; a zip and a tar made and taken apart in
+// Go, links kept and names that climb out left out; and items copied between a host and the device,
 // both ways, with a name taken asked about, the progress counted, and a stop leaving nothing.
 
 //go:build unix

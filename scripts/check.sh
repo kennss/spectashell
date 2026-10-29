@@ -5,7 +5,7 @@
 #
 # Purpose: runs every check of the repository (AGENTS.md): the protobuf files (buf lint), the
 # generated code being up to date, the engine's and the core's Go (vet, tests with the race
-# detector), the engine's independence (Docs/DESIGN.md §3.2) and the licences (§8.1); with
+# detector), the engine's independence (Docs/design/01-DESIGN.md §3.2) and the licences (§8.1); with
 # --client, the Swift packages' tests, the Mac app's tests and a build of the iPad and iPhone app
 # (a Mac with Xcode).
 #
@@ -34,16 +34,17 @@ echo "== the engine depends on nothing above it"
 # Its packages import nothing of sdTerm's, and none but the keeper program's own (host/, cmd/)
 # import the keeper program's packages.
 if (cd engine && go list -deps ./... | grep -q 'github.com/kennss/sdTerm'); then
-	echo "check.sh: the engine imports the app layer (Docs/DESIGN.md §3.2)" >&2
+	echo "check.sh: the engine imports the app layer (Docs/design/01-DESIGN.md §3.2)" >&2
 	exit 1
 fi
 if (cd engine && go list -deps $(go list ./... | grep -v -e '/host/' -e '/cmd/') |
 	grep -q -e 'spectashell-keeper/host/' -e 'spectashell-keeper/cmd/'); then
-	echo "check.sh: the engine imports the keeper program's packages (Docs/DESIGN.md §3.2)" >&2
+	echo "check.sh: the engine imports the keeper program's packages" \
+		"(Docs/design/01-DESIGN.md §3.2)" >&2
 	exit 1
 fi
 if grep -q '\.package(path:' client/TerminalKit/Package.swift; then
-	echo "check.sh: TerminalKit depends on a local package (Docs/DESIGN.md §3.2)" >&2
+	echo "check.sh: TerminalKit depends on a local package (Docs/design/01-DESIGN.md §3.2)" >&2
 	exit 1
 fi
 
@@ -64,6 +65,11 @@ python3 scripts/check-licences.py
 
 echo "== references to the design's sections"
 python3 scripts/check-doc-refs.py
+
+echo "== the website's manual can be made from the help"
+manual=$(mktemp -d)
+python3 scripts/build-manual.py "$manual"
+rm -rf "$manual"
 
 if [ "${1:-}" = "--client" ]; then
 	echo "== Swift"

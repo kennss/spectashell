@@ -181,7 +181,7 @@ struct ScreenSnapshots {
         }
     }
 
-    /// A page's bar while an agent uses it (PagePane, WINDOWS.md §3).
+    /// A page's bar while an agent uses it (PagePane, 05-WINDOWS.md §3).
     @Test(.enabled(if: folder != nil)) func pageBar() throws {
         for dark in [true, false] {
             let session = TerminalSession()

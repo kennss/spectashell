@@ -3,7 +3,7 @@
 //  @description The Mac app: starts the terminal session, opens a window for each shell left in its keeper (or a new
 //               shell when there is none), builds the menu bar, tells the core the colours the terminals are drawn in,
 //               shows New Connection and what connections ask, and leaves every shell to its keeper when the app quits
-//               (Docs/CONNECTIONS.md §1, §2; DESIGN.md §6).
+//               (Docs/design/02-CONNECTIONS.md §1, §2; 01-DESIGN.md §6).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -14,9 +14,9 @@
 //  shells up (MacWindowController.windowWillClose); the layout is saved before the core stops.
 //
 //  Connections are checked (TerminalSession.checkConnections) when the app becomes active, the Mac wakes and the network
-//  path changes, so a dead one is found in seconds and its shells in keepers come back (CONNECTIONS.md §4).
+//  path changes, so a dead one is found in seconds and its shells in keepers come back (02-CONNECTIONS.md §4).
 //
-//  The host book and the trusted host keys sync through iCloud (AppSync, SYNC.md §1): another device's change
+//  The host book and the trusted host keys sync through iCloud (AppSync, 06-SYNC.md §1): another device's change
 //  arrives as a remote notification, which the app registers for when the build is signed with iCloud; and the app
 //  asks iCloud whenever it becomes active, pushes being best effort.
 //
@@ -208,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         sync.receivedPush(userInfo)
     }
 
-    /// An invitation to a team the user accepted, from Messages, Mail or a link (TEAMS.md §1).
+    /// An invitation to a team the user accepted, from Messages, Mail or a link (07-TEAMS.md §1).
     func application(_ application: NSApplication, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
         sync.accept(metadata)
     }
@@ -253,7 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    /// SpectaShell Help (⌘?): the Help page, in the window in front (APP.md §7).
+    /// SpectaShell Help (⌘?): the Help page, in the window in front (04-APP.md §7).
     @objc func showHelp(_ sender: Any?) {
         windows.show(.help, besides: NSApp.keyWindow)
     }
@@ -304,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return context
     }
 
-    /// Whether to keep shells running on the host: the user's choice, asked the first time (CONNECTIONS.md §3) in
+    /// Whether to keep shells running on the host: the user's choice, asked the first time (02-CONNECTIONS.md §3) in
     /// sdTerm's dialog on `window`; `then` gets it, and is not called when the user cancels.
     private func keepsShells(on destination: SCDestination, window: NSWindow?, then: @escaping (Bool) -> Void) {
         if let keep = connectModel.keepsShells(destination) {

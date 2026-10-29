@@ -1,12 +1,12 @@
 //
 //  @file        FilesView.swift
-//  @description The file manager's page — the sidebar's SFTP (Docs/FILES.md §2; design README §5, after SiliconDesk's
-//               sdfile): a host chosen from the book, its folder under a path bar with Back, Forward, Enclosing Folder,
-//               the host's places and the search of the folder or its subfolders, the folder as a table of Name,
-//               Permissions, Size and Modified or as icons with thumbnails (the Mac and the iPad) or a list (the
-//               iPhone), the Trash with where each item came from, each item's menu, New Folder, Upload from Files or
-//               Photos, dragging items out, in and onto folders, copy, cut and paste, undo, and a status line with the
-//               change running and the files on their way.
+//  @description The file manager's page — the sidebar's SFTP (Docs/design/03-FILES.md §2; design README §5, after
+//               SiliconDesk's sdfile): a host chosen from the book, its folder under a path bar with Back, Forward,
+//               Enclosing Folder, the host's places and the search of the folder or its subfolders, the folder as a
+//               table of Name, Permissions, Size and Modified or as icons with thumbnails (the Mac and the iPad) or a
+//               list (the iPhone), the Trash with where each item came from, each item's menu, New Folder, Upload from
+//               Files or Photos, dragging items out, in and onto folders, copy, cut and paste, undo, and a status line
+//               with the change running and the files on their way.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
@@ -20,7 +20,7 @@
 //  Quick Look and sharing take the file downloaded into the app's caches first, as a pane's links do (HostFiles.swift);
 //  this device's own files are themselves.
 //
-//  A page may show two of these side by side (FilesPage, FILES.md §2.1): each a place, a host or this device, with
+//  A page may show two of these side by side (FilesPage, 03-FILES.md §2.1): each a place, a host or this device, with
 //  `other` the pane beside it, which "Copy to …" in an item's menu copies into, as a drag across does.
 //
 //  On the iPhone (compact width) the place chosen is pushed onto the tab's navigation stack over the chooser, so the
@@ -814,7 +814,7 @@ private struct FilesHostPicker: View {
     /// Heads the page with "Choose a place"; false where a navigation bar holds the title.
     var titled = true
     let open: (SavedHost) -> Void
-    /// Opens this device's own files (FILES.md §2.1).
+    /// Opens this device's own files (03-FILES.md §2.1).
     let openDevice: () -> Void
 
     var body: some View {

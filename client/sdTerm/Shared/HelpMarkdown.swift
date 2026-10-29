@@ -1,8 +1,8 @@
 //
 //  @file        HelpMarkdown.swift
-//  @description A Help document drawn (Docs/APP.md §7): HelpBook's Markdown blocks — headings, paragraphs, lists,
-//               quotes, code, tables, rules and pictures — in sdTerm's colours, its text drawn by the platform's text
-//               view so it can be selected and its links look and act as links do on the device.
+//  @description A Help document drawn (Docs/design/04-APP.md §7): HelpBook's Markdown blocks — headings, paragraphs,
+//               lists, quotes, code, tables, rules and pictures — in sdTerm's colours, its text drawn by the platform's
+//               text view so it can be selected and its links look and act as links do on the device.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27

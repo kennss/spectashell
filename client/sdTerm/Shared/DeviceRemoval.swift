@@ -1,7 +1,7 @@
 //
 //  @file        DeviceRemoval.swift
-//  @description A lost device taken off the user's hosts from another (Docs/SYNC.md §1): its login key and listing
-//               key, which it published in iCloud as every device does (UserDevice), taken out of each host's
+//  @description A lost device taken off the user's hosts from another (Docs/design/06-SYNC.md §1): its login key and
+//               listing key, which it published in iCloud as every device does (UserDevice), taken out of each host's
 //               authorized_keys, one host after another, each host's outcome kept — taken off, not there, or why not —
 //               and the hosts it could not be done on tried again when the user asks.
 //  @author      Kennt Kim

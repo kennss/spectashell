@@ -11,9 +11,9 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-30
 //
-//  Running forwards are ForwardsModel's; saved ones are the host book's, synced with their hosts (CONNECTIONS.md §5). A
-//  forward is made from the Info panel's ports and the status line's too; New Forward here saves one for a host of the
-//  book, and starts it.
+//  Running forwards are ForwardsModel's; saved ones are the host book's, synced with their hosts (02-CONNECTIONS.md
+//  §5). A forward is made from the Info panel's ports and the status line's too; New Forward here saves one for a host
+//  of the book, and starts it.
 //
 //  Open in Browser opens Safari inside the app on the iPad and iPhone (InAppSafari): Safari itself would put the app in
 //  the background, which stops the forward.

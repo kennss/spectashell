@@ -2,9 +2,9 @@
 // Author: Kennt Kim
 // Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: what a connection tells the user as it goes (Docs/CONNECTIONS.md §2): the stage it is in
-// — reaching the host, checking its key, logging in — and a line for the connection's log, told to
-// the Prompter when it is also a Tracer.
+// Purpose: what a connection tells the user as it goes (Docs/design/02-CONNECTIONS.md §2): the
+// stage it is in — reaching the host, checking its key, logging in — and a line for the
+// connection's log, told to the Prompter when it is also a Tracer.
 //
 // Notes:
 // - A line says what happened in the user's words and never holds a secret: a key is named by its

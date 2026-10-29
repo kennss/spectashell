@@ -1,7 +1,7 @@
 //
 //  @file        CloudInventories.swift
-//  @description The clouds whose machines are hosts (Docs/SYNC.md §2): adding one — its credentials checked by
-//               listing with them before anything is kept —, changing and removing one, and listing each again when
+//  @description The clouds whose machines are hosts (Docs/design/06-SYNC.md §2): adding one — its credentials checked
+//               by listing with them before anything is kept —, changing and removing one, and listing each again when
 //               the Hosts page shows and its last listing here is five minutes old, or when the user asks.
 //  @author      Kennt Kim
 //  @company     Calida Lab

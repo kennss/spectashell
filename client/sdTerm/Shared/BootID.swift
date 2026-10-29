@@ -2,7 +2,7 @@
 //  @file        BootID.swift
 //  @description Which boot of this machine it is: the kernel's boot time (kern.boottime), the Mac's counterpart of
 //               Linux's boot_id. A saved layout records it, so the next launch can tell a restart — which no shell
-//               survives — from the app merely being quit (Docs/CONNECTIONS.md §1).
+//               survives — from the app merely being quit (Docs/design/02-CONNECTIONS.md §1).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

@@ -19,21 +19,23 @@
 //  background; a pane without a model shows nothing more. What else a pane shows — its terminal closed, a host's
 //  colour, a mark when a program wants the user — is the engine's user's to draw around it.
 //
-//  The keyboard: the view takes it when clicked or tapped, and when `focusRequest` takes a new value (Docs/WINDOWS.md
-//  §1: the pane that becomes the one in use is made first responder); `hooks.focusChanged` says when it takes it or
-//  gives it up, so the engine's user knows which pane is in use. While `covered` (something the engine's user draws over
-//  the pane, as the iPhone's tab switcher), it gives up the keyboard and takes none, and takes it back when uncovered if
-//  it held it: left in the pane, the on-screen keyboard and key row stayed over what covered it.
+//  The keyboard: the view takes it when clicked or tapped, and when `focusRequest` takes a new value
+//  (Docs/design/05-WINDOWS.md §1: the pane that becomes the one in use is made first responder); `hooks.focusChanged`
+//  says when it takes it or gives it up, so the engine's user knows which pane is in use. While `covered` (something
+//  the engine's user draws over the pane, as the iPhone's tab switcher), it gives up the keyboard and takes none, and
+//  takes it back when uncovered if it held it: left in the pane, the on-screen keyboard and key row stayed over what
+//  covered it.
 //
-//  Watching (`watching`, 2026-10-26, Docs/TEAMS.md §1): the terminal shows a shell another client holds, at that
-//  client's size; the pane shows the whole screen, scaled down to fit when it is larger (TerminalViewCore.fitsScreen),
-//  and what is typed goes nowhere. On the iPad and iPhone it holds no keyboard while it watches, as when covered, so no
-//  on-screen keyboard rises for typing that reaches nothing; on the Mac it keeps the keyboard, for Copy and Find.
+//  Watching (`watching`, 2026-10-26, Docs/design/07-TEAMS.md §1): the terminal shows a shell another client holds, at
+//  that client's size; the pane shows the whole screen, scaled down to fit when it is larger
+//  (TerminalViewCore.fitsScreen), and what is typed goes nowhere. On the iPad and iPhone it holds no keyboard while it
+//  watches, as when covered, so no on-screen keyboard rises for typing that reaches nothing; on the Mac it keeps the
+//  keyboard, for Copy and Find.
 //
-//  Find: the find bar of the pane's group (`find`, TerminalFind.swift) shows over the pane's top-right corner while it is
-//  open over this pane, in the platform's look (Docs/DESIGN.md §6); on the iPhone, Find is the system's find navigator
-//  instead (TerminalUIView.usesFindNavigator). The scroll bar shows over the pane's right edge while it scrolls, or
-//  stands at its right, as the settings have it (TerminalScrollBar.swift).
+//  Find: the find bar of the pane's group (`find`, TerminalFind.swift) shows over the pane's top-right corner while it
+//  is open over this pane, in the platform's look (Docs/design/01-DESIGN.md §6); on the iPhone, Find is the system's
+//  find navigator instead (TerminalUIView.usesFindNavigator). The scroll bar shows over the pane's right edge while it
+//  scrolls, or stands at its right, as the settings have it (TerminalScrollBar.swift).
 //
 //  Drops: with `hooks.drop`, the pane takes the items it names and is ringed in the accent colour while something is
 //  dragged over it (TerminalDrop.swift); without, it takes none. The drop target is there either way, so giving or

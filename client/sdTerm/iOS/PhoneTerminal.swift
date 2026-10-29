@@ -1,19 +1,19 @@
 //
 //  @file        PhoneTerminal.swift
-//  @description The iPhone's terminal (Docs/WINDOWS.md §1, APP.md §4; design README §4, ROUND3.md §1.4, §3.3, §11.2):
-//               one pane at a time under a 48 pt header — back to the tabs, the tab's title over its host and folder,
-//               the ⋯ menu and the tab count that opens the switcher — with a strip of chips for a tab of several
-//               panes, a sideways swipe to move between them, and the key row's { } opening the snippets sheet.
+//  @description The iPhone's terminal (Docs/design/05-WINDOWS.md §1, 04-APP.md §4; design README §4, ROUND3.md §1.4,
+//               §3.3, §11.2): one pane at a time under a 48 pt header — back to the tabs, the tab's title over its host
+//               and folder, the ⋯ menu and the tab count that opens the switcher — with a strip of chips for a tab of
+//               several panes, a sideways swipe to move between them, and the key row's { } opening the snippets sheet.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-30
 //
-//  A tab split on the iPad keeps its panes here (WINDOWS.md §1): the pane in use is shown, the others wait in the
+//  A tab split on the iPad keeps its panes here (05-WINDOWS.md §1): the pane in use is shown, the others wait in the
 //  strip, and choosing one makes it the pane in use, so the iPad finds the same one in use. The panes are the iPad's
 //  (PaneContent, from WindowView), so their state lines, transfers and status line are the same.
 //
-//  A page beside a shell (WINDOWS.md §2) is a pane like a terminal: a chip of its own ("2  :8188"), shown when it is
+//  A page beside a shell (05-WINDOWS.md §2) is a pane like a terminal: a chip of its own ("2  :8188"), shown when it is
 //  the pane in use. The swipe stays the terminal's, as a page scrolls sideways itself.
 //
 //  The swipe is the terminal's sideways drag, told apart from its own vertical scrolling by direction: at least

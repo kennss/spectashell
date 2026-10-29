@@ -1,8 +1,8 @@
 //
 //  @file        FileTextModel.swift
-//  @description The text viewer's state for one file of a host (Docs/FILES.md §2): the part shown — a file whole,
-//               or the first or, for a log, the last 8 MiB — read through the core (ReadFile), its syntax and colours
-//               worked out off the main thread, its line numbers, Follow, which reads what a log grew by every
+//  @description The text viewer's state for one file of a host (Docs/design/03-FILES.md §2): the part shown — a file
+//               whole, or the first or, for a log, the last 8 MiB — read through the core (ReadFile), its syntax and
+//               colours worked out off the main thread, its line numbers, Follow, which reads what a log grew by every
 //               `followEvery` as tail -f does, and editing: the file saved back (WriteFile) unless it changed on the
 //               host since it was read.
 //  @author      Kennt Kim

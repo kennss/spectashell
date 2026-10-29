@@ -2,9 +2,9 @@
 // Author: Kennt Kim
 // Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: this Mac's own keepers among those in its keepers' folder (Docs/CONNECTIONS.md §1,
-// CONNECTIONS.md §3). A keeper a connection to this Mac started — another device's shell on it, or
-// this Mac's reached over SSH as a host — lives in the same folder as the app's local shells
+// Purpose: this Mac's own keepers among those in its keepers' folder (Docs/design/02-CONNECTIONS.md
+// §1, 02-CONNECTIONS.md §3). A keeper a connection to this Mac started — another device's shell on
+// it, or this Mac's reached over SSH as a host — lives in the same folder as the app's local shells
 // (~/Library/Application Support/SpectaShell/keepers, the place KEEPER.md §5 gives both), and is
 // not a local shell of this app: taken as one, it was restored into a local tab at launch, attached
 // there, and taken from the device that held it (MacbookPro's two shells, 2026-10-25).

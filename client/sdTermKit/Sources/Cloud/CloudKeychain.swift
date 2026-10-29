@@ -1,7 +1,7 @@
 //
 //  @file        CloudKeychain.swift
-//  @description A cloud inventory's credentials in the Keychain (Docs/SYNC.md §2): one generic-password item per
-//               inventory, synced to the user's other devices by iCloud Keychain when the user leaves that on.
+//  @description A cloud inventory's credentials in the Keychain (Docs/design/06-SYNC.md §2): one generic-password item
+//               per inventory, synced to the user's other devices by iCloud Keychain when the user leaves that on.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25

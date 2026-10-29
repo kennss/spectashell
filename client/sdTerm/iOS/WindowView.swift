@@ -1,18 +1,18 @@
 //
 //  @file        WindowView.swift
-//  @description An iPad window, and the iPhone's through PhoneWindow (Docs/WINDOWS.md §1, APP.md §4; design README §1,
-//               §3, ROUND3.md §1.4, §3): the sidebar, the tab strip (WindowTabStrip, the Mac's too) — the sidebar's
-//               page first (Hosts or Snippets), always there, then the terminal tabs with their host's tile and status
-//               dot — and the tab in front: that page, or the tab's panes with the right-hand panel beside them in
-//               landscape; the terminal's ⋯ menu; the key row's snippets; and sdTerm's dialogs for what connections
-//               ask, keeping shells on a host, Rename Tab and a changed host key.
+//  @description An iPad window, and the iPhone's through PhoneWindow (Docs/design/05-WINDOWS.md §1, 04-APP.md §4;
+//               design README §1, §3, ROUND3.md §1.4, §3): the sidebar, the tab strip (WindowTabStrip, the Mac's too) —
+//               the sidebar's page first (Hosts or Snippets), always there, then the terminal tabs with their host's
+//               tile and status dot — and the tab in front: that page, or the tab's panes with the right-hand panel
+//               beside them in landscape; the terminal's ⋯ menu; the key row's snippets; and sdTerm's dialogs for what
+//               connections ask, keeping shells on a host, Rename Tab and a changed host key.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-30
 //
 //  Send to Host uploads files picked from Files or photos from the library into the user's Downloads on the host of
-//  the pane in use, and types their paths there, as a drop does (HostFiles.swift, FILES.md §1) — on an iPad a
+//  the pane in use, and types their paths there, as a drop does (HostFiles.swift, 03-FILES.md §1) — on an iPad a
 //  drag needs a second app on the screen. Photos come in a compatible encoding (JPEG, not HEIC), which a program on
 //  the host, Claude Code among them, can read.
 //
@@ -121,7 +121,7 @@ private struct WindowContent: View {
     @State private var pickingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     /// A page beside a shell opened in Safari inside the app (its Open in Browser): Safari itself would put the app
-    /// in the background and stop the forward (CONNECTIONS.md §5).
+    /// in the background and stop the forward (02-CONNECTIONS.md §5).
     @State private var browsing: BrowsedPage?
 
     var body: some View {
@@ -300,7 +300,7 @@ private struct WindowContent: View {
         }
     }
 
-    /// A page beside a shell of a tab (WINDOWS.md §2), wired to the window.
+    /// A page beside a shell of a tab (05-WINDOWS.md §2), wired to the window.
     private func page(_ page: WebPage, of tab: WindowTab) -> PagePane {
         let pane = PaneID.page(page.id)
         return PagePane(page: page, focusRequest: tab.tab.focusRequests[pane] ?? 0,
@@ -387,7 +387,7 @@ private struct WindowContent: View {
         }
     }
 
-    /// A console (CONNECTIONS.md §6) in a new tab; why not, in a dialog, when it cannot be opened here.
+    /// A console (02-CONNECTIONS.md §6) in a new tab; why not, in a dialog, when it cannot be opened here.
     private func openConsole(_ host: SavedHost) {
         if let problem = model.openConsole(host) {
             dialogQuestion = nil

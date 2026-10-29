@@ -2,7 +2,7 @@
 //  @file        PaneTree.swift
 //  @description How one tab's panes are laid out: a tree whose leaves are terminals and whose splits lay their children
 //               side by side or stacked, with the rules of sdterm for splitting, closing and which pane takes the
-//               keyboard (Docs/WINDOWS.md §1).
+//               keyboard (Docs/design/05-WINDOWS.md §1).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

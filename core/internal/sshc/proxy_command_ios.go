@@ -2,8 +2,8 @@
 // Author: Kennt Kim
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: ProxyCommand on iOS, which runs no programs: an error that says so (Docs/CONNECTIONS.md
-// §2).
+// Purpose: ProxyCommand on iOS, which runs no programs: an error that says so
+// (Docs/design/02-CONNECTIONS.md §2).
 
 //go:build ios
 

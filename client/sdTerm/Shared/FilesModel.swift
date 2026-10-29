@@ -1,12 +1,12 @@
 //
 //  @file        FilesModel.swift
-//  @description The file manager's state for one window (Docs/FILES.md §2, design README §5, after SiliconDesk's
-//               sdfile): the host it shows, its places and the folder there, its items sorted and filtered or found
-//               below it, the folders gone back and forward through, what is selected, the change running with its
-//               Stop and its question about a name taken, the files on their way, and the changes it asks the core
-//               for — new folders, renames, copies, moves and drops, Move to Trash, Put Back, Delete Immediately,
-//               Empty Trash, permissions, Compress and Extract, each undoable through the app's FileHistory — with
-//               copy, cut and paste through the device's clipboard.
+//  @description The file manager's state for one window (Docs/design/03-FILES.md §2, design README §5, after
+//               SiliconDesk's sdfile): the host it shows, its places and the folder there, its items sorted and
+//               filtered or found below it, the folders gone back and forward through, what is selected, the change
+//               running with its Stop and its question about a name taken, the files on their way, and the changes it
+//               asks the core for — new folders, renames, copies, moves and drops, Move to Trash, Put Back, Delete
+//               Immediately, Empty Trash, permissions, Compress and Extract, each undoable through the app's
+//               FileHistory — with copy, cut and paste through the device's clipboard.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
@@ -30,8 +30,8 @@
 //  this host (moved when they were cut, once), else this app's items of another place (copied here), else files from
 //  elsewhere (uploaded), else host paths in the text (a path copied in a terminal).
 //
-//  A place is a host or this device (DeviceFiles, Docs/FILES.md §2.1). Items of another place — dragged from the
-//  other pane, or pasted — are copied here by the core, read there and written here as they come, never moved; the
+//  A place is a host or this device (DeviceFiles, Docs/design/03-FILES.md §2.1). Items of another place — dragged from
+//  the other pane, or pasted — are copied here by the core, read there and written here as they come, never moved; the
 //  status line says how far, and an undo takes the copies to this place's Trash. Every place a pane opened is
 //  remembered by its key (`destination(of:)`), so an item names its place by its key alone, as it always has.
 //
@@ -536,7 +536,7 @@ final class FilesModel {
     }
 
     /// Copies `paths` of another place, `from`, into folder `target` here; a name taken here is asked about. The
-    /// originals stay where they are (FILES.md §2.1).
+    /// originals stay where they are (03-FILES.md §2.1).
     func copyIn(_ paths: [String], from other: SCDestination, into target: String) {
         guard !paths.isEmpty else { return }
         let source = Self.name(of: ConnectModel.key(other))

@@ -8,7 +8,7 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-30
 //
-//  Tokens live here in Swift rather than in an asset catalog (APP.md §1): one reviewed file, and the design's oklch
+//  Tokens live here in Swift rather than in an asset catalog (04-APP.md §1): one reviewed file, and the design's oklch
 //  values converted by the formula (`SDRGB.oklch`, OKLab to Display P3) rather than rounded to hex by hand. They are
 //  Display P3 colours, as a browser on these devices' P3 screens draws them: the tint and the red lie outside sRGB,
 //  and clipping them to it shifts their hue (the light tint lost all its red, #008554 for the design's #14805c). A token is a

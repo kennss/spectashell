@@ -1,8 +1,8 @@
 //
 //  @file        HelpNavigation.swift
-//  @description Where a window's Help page is (Docs/APP.md §7): the document and heading shown, Back and Forward
-//               as a browser keeps them, and what following a link in a document does; and the help the app carries,
-//               Docs/help bundled as its `help` folder.
+//  @description Where a window's Help page is (Docs/design/04-APP.md §7): the document and heading shown, Back and
+//               Forward as a browser keeps them, and what following a link in a document does; and the help the app
+//               carries, Docs/help bundled as its `help` folder.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27

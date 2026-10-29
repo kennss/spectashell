@@ -1,6 +1,6 @@
 //
 //  @file        HelpBookTests.swift
-//  @description The user help (Docs/APP.md §7): a help folder read as its contents.md lists it, the date line
+//  @description The user help (Docs/design/04-APP.md §7): a help folder read as its contents.md lists it, the date line
 //               shown as Calida Lab's, the search by every word, where a link leads; and the repository's own help —
 //               every document listed and every one listed there, each in the documents' form, every link leading to a
 //               document and heading that exist, prose wrapped at 100 columns and no code span broken.

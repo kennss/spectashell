@@ -1,8 +1,8 @@
 //
 //  @file        FilesSheets.swift
-//  @description The file manager's sheets and questions (Docs/FILES.md §2, after SiliconDesk's sdfile): a name taken
-//               where items go (Replace, Keep Both, Skip, Stop, Apply to All), the questions before deleting for good,
-//               New Folder and Rename, Move To… and Copy To… a folder, and Get Info with its permissions.
+//  @description The file manager's sheets and questions (Docs/design/03-FILES.md §2, after SiliconDesk's sdfile): a
+//               name taken where items go (Replace, Keep Both, Skip, Stop, Apply to All), the questions before deleting
+//               for good, New Folder and Rename, Move To… and Copy To… a folder, and Get Info with its permissions.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24

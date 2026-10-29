@@ -11,9 +11,11 @@ keeper, a shell outlives a dropped connection, a sleeping device and the app bei
 A group of hosts can be shared with a team through iCloud, and a teammate can watch a shell or take
 its keyboard.
 
-- The design, and the decisions behind it: [Docs/DESIGN.md](Docs/DESIGN.md), and for each part
-  [connections](Docs/CONNECTIONS.md), [files](Docs/FILES.md), [windows](Docs/WINDOWS.md),
-  [the app](Docs/APP.md), [sync](Docs/SYNC.md) and [teams](Docs/TEAMS.md)
+- The design, and the decisions behind it, in [Docs/design](Docs/design), numbered in reading
+  order: [the whole in brief](Docs/design/01-DESIGN.md), then
+  [connections](Docs/design/02-CONNECTIONS.md), [files](Docs/design/03-FILES.md),
+  [the app](Docs/design/04-APP.md), [windows](Docs/design/05-WINDOWS.md),
+  [sync](Docs/design/06-SYNC.md) and [teams](Docs/design/07-TEAMS.md)
 - The terminal engine and the keeper put on hosts — a submodule, its own repository,
   `kennss/spectashell-keeper`: [engine/README.md](engine/README.md); its protocol,
   [engine/Docs/KEEPER.md](engine/Docs/KEEPER.md)

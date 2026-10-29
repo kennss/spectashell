@@ -1,9 +1,9 @@
 // crash_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: a crash in Go code is written down and read at the next start (Docs/DESIGN.md §4.4): a
-// core started with a crash file, in a child process (this test binary re-run), dies of a
+// Purpose: a crash in Go code is written down and read at the next start (Docs/design/01-DESIGN.md
+// §4.4): a core started with a crash file, in a child process (this test binary re-run), dies of a
 // deliberate panic, then of a nil dereference, on goroutines of their own; each time the file holds
 // the runtime's report with the goroutine's stack, and the next core's Ready hands it over once.
 

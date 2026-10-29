@@ -1,8 +1,9 @@
 //
 //  @file        DeviceFiles.swift
-//  @description This device's own files in the file manager (Docs/FILES.md §2.1): the place a pane opens beside a
-//               host — the Mac's home, or on the iPad and iPhone the app's Documents (Files' On My iPad › SpectaShell)
-//               and the folders the user picked in Files — reached by the core without SSH (Destination.this_device).
+//  @description This device's own files in the file manager (Docs/design/03-FILES.md §2.1): the place a pane opens
+//               beside a host — the Mac's home, or on the iPad and iPhone the app's Documents (Files' On My iPad ›
+//               SpectaShell) and the folders the user picked in Files — reached by the core without SSH
+//               (Destination.this_device).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25

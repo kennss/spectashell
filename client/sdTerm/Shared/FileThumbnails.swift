@@ -1,6 +1,6 @@
 //
 //  @file        FileThumbnails.swift
-//  @description The icon view's small pictures of a host's files (Docs/FILES.md §2): asked of the core
+//  @description The icon view's small pictures of a host's files (Docs/design/03-FILES.md §2): asked of the core
 //               (MakeThumbnail) for the items shown, kept in memory and on disk, and scaled here when the host could
 //               only send the file itself.
 //  @author      Kennt Kim

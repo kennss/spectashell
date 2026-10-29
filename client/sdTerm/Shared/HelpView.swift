@@ -1,9 +1,9 @@
 //
 //  @file        HelpView.swift
-//  @description The Help page (Docs/APP.md §7), after SiliconDesk's Help Viewer: beside the page, a search field
-//               over the list of documents in their groups (Using SpectaShell, Guides, Reference); the page is the
-//               document drawn from its Markdown, with Back and Forward above it, its links followed in place and its
-//               headings reached by them.
+//  @description The Help page (Docs/design/04-APP.md §7), after SiliconDesk's Help Viewer: beside the page, a search
+//               field over the list of documents in their groups (Using SpectaShell, Guides, Reference); the page is
+//               the document drawn from its Markdown, with Back and Forward above it, its links followed in place and
+//               its headings reached by them.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27

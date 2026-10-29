@@ -3,15 +3,15 @@
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
-// stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md §4.2).
-// The terminal's own messages are the engine's (terminal.v1); this file wraps them with what is
-// sdTerm's: starting the core, which link a terminal opens on, keepers to come back to, connecting
-// to hosts over SSH and the questions that asks (DESIGN.md §4.2, CONNECTIONS.md §2), and what the
-// core reports about itself.
+// stream each way through sdcore_send and the callback given to sdcore_start
+// (Docs/design/01-DESIGN.md §4.2). The terminal's own messages are the engine's (terminal.v1); this
+// file wraps them with what is sdTerm's: starting the core, which link a terminal opens on, keepers
+// to come back to, connecting to hosts over SSH and the questions that asks (01-DESIGN.md §4.2,
+// 02-CONNECTIONS.md §2), and what the core reports about itself.
 //
 // Notes:
 // - SDCore and the app are built together into one binary, so these messages are not a frozen
-//   protocol: both sides change in one commit (DESIGN.md §3.1). Field numbers are still never
+//   protocol: both sides change in one commit (01-DESIGN.md §3.1). Field numbers are still never
 //   reused, so that a message written to disk by one build would never be read as another's.
 // - A terminal is named by its terminal_id, chosen by the app: non-zero, never reused while the
 //   core runs.
@@ -48,13 +48,13 @@ const (
 	FileOp_KIND_NEW_FOLDER FileOp_Kind = 1
 	// paths[0] renamed to target, in its folder.
 	FileOp_KIND_RENAME FileOp_Kind = 2
-	// paths moved into the user's freedesktop.org Trash (FILES.md §2).
+	// paths moved into the user's freedesktop.org Trash (03-FILES.md §2).
 	FileOp_KIND_TRASH FileOp_Kind = 3
 	// paths copied, or moved, into the folder target (a move within one disk is a rename).
 	FileOp_KIND_COPY FileOp_Kind = 4
 	FileOp_KIND_MOVE FileOp_Kind = 5
 	// paths into the folder target as the Finder drops them: moved within one disk, copied from
-	// another, the original kept (FILES.md §2).
+	// another, the original kept (03-FILES.md §2).
 	FileOp_KIND_PLACE FileOp_Kind = 6
 	// Items in the Trash put back where they were — their Trash Info's path, or exact — their
 	// folder made again when gone, their Trash Info removed.
@@ -1242,7 +1242,7 @@ type AppToCore_StartOver struct {
 }
 
 type AppToCore_OpenHost struct {
-	// Open a terminal on a host: a shell over SSH (CONNECTIONS.md §2). Close, input and the rest
+	// Open a terminal on a host: a shell over SSH (02-CONNECTIONS.md §2). Close, input and the rest
 	// are as for a local terminal; Detach is Close, since nothing on the host keeps the shell.
 	OpenHost *OpenHost `protobuf:"bytes,11,opt,name=open_host,json=openHost,proto3,oneof"`
 }
@@ -1266,7 +1266,7 @@ type AppToCore_ForgetHostKey struct {
 type AppToCore_CheckConnections struct {
 	// The app came back to the front, the Mac woke, or the network changed: every connection is
 	// asked at once whether it still answers, and one that does not is closed — its terminals in
-	// keepers then connect again (CONNECTIONS.md §4).
+	// keepers then connect again (02-CONNECTIONS.md §4).
 	CheckConnections *CheckConnections `protobuf:"bytes,15,opt,name=check_connections,json=checkConnections,proto3,oneof"`
 }
 
@@ -1277,13 +1277,13 @@ type AppToCore_ListKept struct {
 }
 
 type AppToCore_TrustHostKeys struct {
-	// Trust host keys another device trusted (SYNC.md §1): each is added to sdTerm's
+	// Trust host keys another device trusted (06-SYNC.md §1): each is added to sdTerm's
 	// known_hosts unless it is there already, without asking; answered with TrustedHostKeys.
 	TrustHostKeys *TrustHostKeys `protobuf:"bytes,17,opt,name=trust_host_keys,json=trustHostKeys,proto3,oneof"`
 }
 
 type AppToCore_Upload struct {
-	// Upload a file of this device into the user's Downloads on a terminal's host (FILES.md
+	// Upload a file of this device into the user's Downloads on a terminal's host (03-FILES.md
 	// §1); its progress and its end come as Transfer.
 	Upload *Upload `protobuf:"bytes,18,opt,name=upload,proto3,oneof"`
 }
@@ -1324,8 +1324,8 @@ type AppToCore_CheckPattern struct {
 }
 
 type AppToCore_StartForward struct {
-	// Open a port of a host on this device (Port Forwarding, CONNECTIONS.md §5); Forward follows,
-	// and again when it stops. Stop it with StopForward.
+	// Open a port of a host on this device (Port Forwarding, 02-CONNECTIONS.md §5); Forward
+	// follows, and again when it stops. Stop it with StopForward.
 	StartForward *StartForward `protobuf:"bytes,25,opt,name=start_forward,json=startForward,proto3,oneof"`
 }
 
@@ -1334,7 +1334,7 @@ type AppToCore_StopForward struct {
 }
 
 type AppToCore_ListFolder struct {
-	// A folder of a host, for the file manager (FILES.md §2); answered with Folder. Connects
+	// A folder of a host, for the file manager (03-FILES.md §2); answered with Folder. Connects
 	// when no connection to the host is there, asking what a connection asks (no terminal's).
 	ListFolder *ListFolder `protobuf:"bytes,27,opt,name=list_folder,json=listFolder,proto3,oneof"`
 }
@@ -1401,7 +1401,7 @@ type AppToCore_SetDeviceName struct {
 }
 
 type AppToCore_SetListingKeys struct {
-	// The listing keys of the user's other devices, as synced (CONNECTIONS.md §3): put on a host
+	// The listing keys of the user's other devices, as synced (02-CONNECTIONS.md §3): put on a host
 	// with this device's own whenever a key logs in there.
 	SetListingKeys *SetListingKeys `protobuf:"bytes,39,opt,name=set_listing_keys,json=setListingKeys,proto3,oneof"`
 }
@@ -1412,33 +1412,33 @@ type AppToCore_PageReply struct {
 }
 
 type AppToCore_Take struct {
-	// Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join; TEAMS.md
-	// §1); the terminal's Present follows.
+	// Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join;
+	// 07-TEAMS.md §1); the terminal's Present follows.
 	Take *v1.TerminalTake `protobuf:"bytes,41,opt,name=take,proto3,oneof"`
 }
 
 type AppToCore_HostKeys struct {
-	// Put teammates' keys on a host, take them off, and say which are there (TEAMS.md §1);
+	// Put teammates' keys on a host, take them off, and say which are there (07-TEAMS.md §1);
 	// answered with HostKeysDone. Connects when no connection to the host is there, asking what a
 	// connection asks (no terminal's).
 	HostKeys *HostKeys `protobuf:"bytes,42,opt,name=host_keys,json=hostKeys,proto3,oneof"`
 }
 
 type AppToCore_SetTeamHosts struct {
-	// The hosts of teams someone else shares (TEAMS.md §1), whose accounts this device changes
+	// The hosts of teams someone else shares (07-TEAMS.md §1), whose accounts this device changes
 	// no keys on by itself: no device key offered at a login there, no listing key put on. Replaces
 	// the last; sent before any terminal opens, and again when they change or become whole.
 	SetTeamHosts *SetTeamHosts `protobuf:"bytes,43,opt,name=set_team_hosts,json=setTeamHosts,proto3,oneof"`
 }
 
 type AppToCore_RemoveKeys struct {
-	// Take a lost device's keys off a host (SYNC.md §1): every line holding one, whatever its
+	// Take a lost device's keys off a host (06-SYNC.md §1): every line holding one, whatever its
 	// comment, tags or options; answered with KeysRemoved. Connects as HostKeys does.
 	RemoveKeys *RemoveKeys `protobuf:"bytes,44,opt,name=remove_keys,json=removeKeys,proto3,oneof"`
 }
 
 type AppToCore_SetRevokedKeys struct {
-	// The keys taken off the user's hosts (SYNC.md §1), at launch and at each change: a login by
+	// The keys taken off the user's hosts (06-SYNC.md §1), at launch and at each change: a login by
 	// any device takes them off the host it logs in to, and none goes on a host again.
 	SetRevokedKeys *SetRevokedKeys `protobuf:"bytes,45,opt,name=set_revoked_keys,json=setRevokedKeys,proto3,oneof"`
 }
@@ -1449,12 +1449,12 @@ type AppToCore_SetDeviceKeys struct {
 }
 
 type AppToCore_OpenTelnet struct {
-	// A telnet session the app connects itself (Docs/CONNECTIONS.md §6).
+	// A telnet session the app connects itself (Docs/design/02-CONNECTIONS.md §6).
 	OpenTelnet *OpenTelnet `protobuf:"bytes,47,opt,name=open_telnet,json=openTelnet,proto3,oneof"`
 }
 
 type AppToCore_ListSerialPorts struct {
-	// The serial ports a host has, for the host editor (Docs/CONNECTIONS.md §6).
+	// The serial ports a host has, for the host editor (Docs/design/02-CONNECTIONS.md §6).
 	ListSerialPorts *ListSerialPorts `protobuf:"bytes,48,opt,name=list_serial_ports,json=listSerialPorts,proto3,oneof"`
 }
 
@@ -1554,7 +1554,7 @@ func (*AppToCore_OpenTelnet) isAppToCore_Kind() {}
 
 func (*AppToCore_ListSerialPorts) isAppToCore_Kind() {}
 
-// A folder of a host (the file manager, FILES.md §2).
+// A folder of a host (the file manager, 03-FILES.md §2).
 type ListFolder struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	RequestId   uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -1774,7 +1774,7 @@ type FileOp struct {
 	// KIND_SET_MODE's permission bits.
 	Mode uint32 `protobuf:"varint,8,opt,name=mode,proto3" json:"mode,omitempty"`
 	// Another place the folder target is in (KIND_COPY, KIND_PLACE): the items are copied there from
-	// destination, read and written as they come, never moved (FILES.md §2.1); FileOpProgress
+	// destination, read and written as they come, never moved (03-FILES.md §2.1); FileOpProgress
 	// says how far. Unset: target is on destination.
 	To            *Destination `protobuf:"bytes,9,opt,name=to,proto3" json:"to,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2714,8 +2714,8 @@ type Start struct {
 	// sources), recorded in each keeper's description; on a host, the folder its keeper is in.
 	Build string `protobuf:"bytes,8,opt,name=build,proto3" json:"build,omitempty"`
 	// A file the Go runtime writes a fatal error's report to (runtime/debug.SetCrashOutput), so a
-	// crash in Go is never only a signal in the system's report (DESIGN.md §4.4). The previous run's
-	// report, if any, comes back in Ready.
+	// crash in Go is never only a signal in the system's report (01-DESIGN.md §4.4). The previous
+	// run's report, if any, comes back in Ready.
 	CrashFile string `protobuf:"bytes,9,opt,name=crash_file,json=crashFile,proto3" json:"crash_file,omitempty"`
 	// How much memory the core's Go heap may use, in bytes (runtime/debug.SetMemoryLimit); 0: no
 	// limit.
@@ -2725,7 +2725,7 @@ type Start struct {
 	SshDir string `protobuf:"bytes,11,opt,name=ssh_dir,json=sshDir,proto3" json:"ssh_dir,omitempty"`
 	// sdTerm's own known_hosts file, which the core reads and writes (OpenSSH's format).
 	KnownHosts string `protobuf:"bytes,12,opt,name=known_hosts,json=knownHosts,proto3" json:"known_hosts,omitempty"`
-	// This device's key (DESIGN.md §4.3) as an authorized_keys line ("ecdsa-sha2-nistp256 AAAA…
+	// This device's key (01-DESIGN.md §4.3) as an authorized_keys line ("ecdsa-sha2-nistp256 AAAA…
 	// comment"); the app signs with it when asked (SignQuestion). Empty: no device key.
 	DeviceKey string `protobuf:"bytes,13,opt,name=device_key,json=deviceKey,proto3" json:"device_key,omitempty"`
 	// The base64 blobs of the keys this device had before, taken out of a host's authorized_keys when
@@ -2742,9 +2742,9 @@ type Start struct {
 	DeviceId string `protobuf:"bytes,17,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// This device's listing key, as an authorized_keys line: put on a host beside the device key,
 	// restricted there to listing the keepers, and signed with without asking (SignQuestion.listing;
-	// CONNECTIONS.md §3). Empty: none.
+	// 02-CONNECTIONS.md §3). Empty: none.
 	ListingKey string `protobuf:"bytes,18,opt,name=listing_key,json=listingKey,proto3" json:"listing_key,omitempty"`
-	// This device's own files for the file manager (Destination.this_device; FILES.md §2.1): the
+	// This device's own files for the file manager (Destination.this_device; 03-FILES.md §2.1): the
 	// user's home and Downloads here (on the iPad and iPhone, the app's Documents), and, where no
 	// command can run (the iPad and iPhone), the folder its Trash is kept in. Empty: the device's
 	// files are not offered.
@@ -2946,11 +2946,11 @@ type Destination struct {
 	// Forward the SSH agent to this host. Off unless asked here or by ForwardAgent in
 	// ~/.ssh/config: the host's root could log in anywhere with the user's keys meanwhile.
 	ForwardAgent bool `protobuf:"varint,5,opt,name=forward_agent,json=forwardAgent,proto3" json:"forward_agent,omitempty"`
-	// Hold the host's shells in keepers there (CONNECTIONS.md §3), putting spectashell-keeper on it
-	// when it is not: a shell then outlives its connection, and its terminal connects again by
+	// Hold the host's shells in keepers there (02-CONNECTIONS.md §3), putting spectashell-keeper on
+	// it when it is not: a shell then outlives its connection, and its terminal connects again by
 	// itself.
 	Keeper bool `protobuf:"varint,6,opt,name=keeper,proto3" json:"keeper,omitempty"`
-	// This device's own files, reached without SSH (FILES.md §2.1; Start.device_home): the other
+	// This device's own files, reached without SSH (03-FILES.md §2.1; Start.device_home): the other
 	// fields are not read. Only the file manager's messages take it.
 	ThisDevice    bool `protobuf:"varint,7,opt,name=this_device,json=thisDevice,proto3" json:"this_device,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -3037,8 +3037,9 @@ func (x *Destination) GetThisDevice() bool {
 }
 
 // A telnet session the app connects itself, on an iPad or iPhone with no host to go through
-// (Docs/CONNECTIONS.md §6): no keeper holds it, so it ends with its connection, as a plain SSH
-// shell does. Its progress and failure are told as a host's are (ConnectProgress, OpenFailed).
+// (Docs/design/02-CONNECTIONS.md §6): no keeper holds it, so it ends with its connection, as a
+// plain SSH shell does. Its progress and failure are told as a host's are (ConnectProgress,
+// OpenFailed).
 type OpenTelnet struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Terminal *v1.TerminalOpen       `protobuf:"bytes,1,opt,name=terminal,proto3" json:"terminal,omitempty"`
@@ -3101,7 +3102,7 @@ func (x *OpenTelnet) GetPort() uint32 {
 }
 
 // The serial ports of a host, as its keeper program lists them (spectashell-keeper serial-ports), for
-// the host editor's menu (Docs/CONNECTIONS.md §6). Connecting may ask what a login needs.
+// the host editor's menu (Docs/design/02-CONNECTIONS.md §6). Connecting may ask what a login needs.
 type ListSerialPorts struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RequestId     uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -3649,9 +3650,9 @@ type ListKept struct {
 	Destination *Destination `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
 	// Ask the user nothing: list over the connection there is, or one that logs in without the user
 	// (an agent's key, a key file without a passphrase), else answer with an error. For the Hosts
-	// view's Running section, which must not start a login by being shown (APP.md §1).
+	// view's Running section, which must not start a login by being shown (04-APP.md §1).
 	Quiet bool `protobuf:"varint,3,opt,name=quiet,proto3" json:"quiet,omitempty"`
-	// List this Mac's own keepers, the local shells (APP.md §1), instead of a host's: the
+	// List this Mac's own keepers, the local shells (04-APP.md §1), instead of a host's: the
 	// destination is not used, and nothing connects. An error on a device without local shells.
 	Here          bool `protobuf:"varint,4,opt,name=here,proto3" json:"here,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -3846,7 +3847,7 @@ func (*Answer_Cancel) isAnswer_Kind() {}
 type ListHosts struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// A config file to read instead of the Mac's ~/.ssh/config: one the user picked to import hosts
-	// from (SYNC.md §2), its Include lines relative to its folder. Empty: ~/.ssh/config.
+	// from (06-SYNC.md §2), its Include lines relative to its folder. Empty: ~/.ssh/config.
 	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
 	// Named again by the Hosts that answers; 0 for ~/.ssh/config's list.
 	RequestId     uint64 `protobuf:"varint,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -4655,7 +4656,7 @@ type CoreToApp_KeptOnHost struct {
 }
 
 type CoreToApp_TrustedHostKeys struct {
-	// Every key in sdTerm's known_hosts, for the app to sync (SYNC.md §1): after Ready, after
+	// Every key in sdTerm's known_hosts, for the app to sync (06-SYNC.md §1): after Ready, after
 	// the user trusted a key, and as the answer to TrustHostKeys and ForgetHostKey.
 	TrustedHostKeys *TrustedHostKeys `protobuf:"bytes,15,opt,name=trusted_host_keys,json=trustedHostKeys,proto3,oneof"`
 }
@@ -4852,7 +4853,7 @@ func (*CoreToApp_RevokedTakenOff) isCoreToApp_Kind() {}
 func (*CoreToApp_SerialPorts) isCoreToApp_Kind() {}
 
 // Other people's keys on a host: a team's members' device keys, put in the login's authorized_keys
-// by someone who logs in there (TEAMS.md §1).
+// by someone who logs in there (07-TEAMS.md §1).
 type HostKeys struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	RequestId   uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -4864,7 +4865,7 @@ type HostKeys struct {
 	// Keys (base64 blobs) to say whether they are on the host, under any line, after the changes.
 	Check []string `protobuf:"bytes,5,rep,name=check,proto3" json:"check,omitempty"`
 	// Members' listing keys, the same with sdterm-kind=listing, put on restricted as this device's own
-	// listing key is (CONNECTIONS.md §3): they list the host's kept shells and do nothing else.
+	// listing key is (02-CONNECTIONS.md §3): they list the host's kept shells and do nothing else.
 	AddListing []string `protobuf:"bytes,6,rep,name=add_listing,json=addListing,proto3" json:"add_listing,omitempty"`
 	// The team (its group's id). Only lines tagged with it are taken off or read back
 	// (HostKeysDone.tagged): the owner's own keys, and any line put on by hand, never are.
@@ -5036,7 +5037,7 @@ func (x *HostKeysDone) GetTagged() []*TaggedKey {
 	return nil
 }
 
-// The keys of the user's devices taken off their hosts (SYNC.md §1), as base64 blobs. A login
+// The keys of the user's devices taken off their hosts (06-SYNC.md §1), as base64 blobs. A login
 // to a host takes off every line holding one, on a team's host someone else shares too: taking a
 // key off grants no one anything. While one of this device's own keys is among them, the core puts
 // no key on any host: the device was taken off, and the user must make it new keys first.
@@ -5200,7 +5201,7 @@ func (x *RevokedTakenOff) GetRemoved() uint32 {
 	return 0
 }
 
-// A lost device's keys taken off a host (SYNC.md §1).
+// A lost device's keys taken off a host (06-SYNC.md §1).
 type RemoveKeys struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	RequestId   uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -6351,7 +6352,7 @@ func (x *FileText) GetError() string {
 	return ""
 }
 
-// A file's new contents (FILES.md §2): written beside it under a hidden name, its mode kept,
+// A file's new contents (03-FILES.md §2): written beside it under a hidden name, its mode kept,
 // and renamed over it — only when it is as it was read: its size, time and SHA-256 as the viewer
 // had them, unless force.
 type WriteFile struct {
@@ -6739,7 +6740,7 @@ func (x *PatternChecked) GetError() string {
 
 // The device key was put in a host's authorized_keys (the user said yes to InstallKeyQuestion),
 // and the keys Start.retired_device_keys names were taken out of it: for the Keys screen, which
-// lists the hosts each of this device's keys is on (APP.md §1, round 3).
+// lists the hosts each of this device's keys is on (04-APP.md §1, round 3).
 type DeviceKeyInstalled struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The terminal whose connection asked; 0 for a connection of no terminal (a listing).
@@ -7812,7 +7813,7 @@ type SignQuestion struct {
 	// The host, to which the agent is forwarded (Destination.forward_agent), asks this device's key
 	// to sign — not a login of this device's. The owner is asked on its own check, never one shared
 	// with a login's, saying the host (Question.host) and what for (purpose: "log in as kennt on
-	// another host", "sign a git commit or tag", "sign data"; CONNECTIONS.md §2).
+	// another host", "sign a git commit or tag", "sign data"; 02-CONNECTIONS.md §2).
 	Forwarded     bool   `protobuf:"varint,3,opt,name=forwarded,proto3" json:"forwarded,omitempty"`
 	Purpose       string `protobuf:"bytes,4,opt,name=purpose,proto3" json:"purpose,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -8205,11 +8206,11 @@ func (x *HostKeyChanged) GetTrustedFingerprint() string {
 	return ""
 }
 
-// How far a terminal's connection to its host has come (CONNECTIONS.md §2), sent as it goes on: the
-// stage it is in, for the pane to show, and a line saying what happened, for its log. An attempt
-// begins with `first` — the first connecting, and each connecting again — and ends with Opened, or
-// with a last line saying why it failed before open_failed or Lost. A terminal that shares a
-// connection another pane is making is told so, not that connection's steps.
+// How far a terminal's connection to its host has come (02-CONNECTIONS.md §2), sent as it goes on:
+// the stage it is in, for the pane to show, and a line saying what happened, for its log. An
+// attempt begins with `first` — the first connecting, and each connecting again — and ends with
+// Opened, or with a last line saying why it failed before open_failed or Lost. A terminal that
+// shares a connection another pane is making is told so, not that connection's steps.
 type ConnectProgress struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	TerminalId uint64                 `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
@@ -8289,7 +8290,7 @@ func (x *ConnectProgress) GetFirst() bool {
 	return false
 }
 
-// A coding agent's command to a page beside its shell (WINDOWS.md §3), from the keeper program
+// A coding agent's command to a page beside its shell (05-WINDOWS.md §3), from the keeper program
 // in the shell (`spectashell-keeper page`, `mcp`), through the device's socket on the shell's machine:
 // the core's own on the Mac, a relay's on a host. The core sends it only for a terminal attached
 // over a connection to that machine; the app answers every one with PageReply of the same id.
@@ -8536,13 +8537,13 @@ type Opened struct {
 	// For a keeper on a host: the host's boot (OpenHost.host_boot).
 	HostBoot string `protobuf:"bytes,3,opt,name=host_boot,json=hostBoot,proto3" json:"host_boot,omitempty"`
 	// For a terminal on a host: its system as `uname -s` names it ("Linux", "Darwin"), for the host's
-	// kind (APP.md §1); empty when it could not be read.
+	// kind (04-APP.md §1); empty when it could not be read.
 	HostSystem string `protobuf:"bytes,4,opt,name=host_system,json=hostSystem,proto3" json:"host_system,omitempty"`
 	// For a terminal on a host: the login's home folder there ($HOME), for the app to write the
 	// host's folders from ~; empty when it could not be read.
 	HostHome string `protobuf:"bytes,5,opt,name=host_home,json=hostHome,proto3" json:"host_home,omitempty"`
 	// For a terminal on a host: the kind of machine it is beyond its system, as one of the app's host
-	// kinds ("nas", "router", "container", "raspberryPi", "gpu", "cloud"; APP.md §1); empty when
+	// kinds ("nas", "router", "container", "raspberryPi", "gpu", "cloud"; 04-APP.md §1); empty when
 	// none is recognised or it could not be read.
 	HostPlatform string `protobuf:"bytes,6,opt,name=host_platform,json=hostPlatform,proto3" json:"host_platform,omitempty"`
 	// For a terminal on a host: its operating system, for its logo ("ubuntu", "debian", "synology",
@@ -8555,7 +8556,7 @@ type Opened struct {
 	HostMachine string `protobuf:"bytes,8,opt,name=host_machine,json=hostMachine,proto3" json:"host_machine,omitempty"`
 	// For a terminal on a host: the user it logged in as — the destination's, ~/.ssh/config's, or, for
 	// none, this device's own name for its user — for the app to write into a host saved without one
-	// (APP.md §1): an empty user is each device's own, and an iPad's is not the Mac's.
+	// (04-APP.md §1): an empty user is each device's own, and an iPad's is not the Mac's.
 	LoginUser string `protobuf:"bytes,9,opt,name=login_user,json=loginUser,proto3" json:"login_user,omitempty"`
 	// For a terminal in a keeper: where the app that started it opened it from (TerminalOpen.origin,
 	// the saved host's id), whichever address this device reached it by; empty when it was given none.
@@ -8677,7 +8678,7 @@ type Ready struct {
 	PreviousCrash string `protobuf:"bytes,3,opt,name=previous_crash,json=previousCrash,proto3" json:"previous_crash,omitempty"`
 	// This Mac, as hosts are named (Opened.host_machine: a digest of its IOPlatformUUID), so a serial
 	// port on it is opened by another device through the book's host that is this Mac
-	// (Docs/CONNECTIONS.md §6); empty on the iPad and iPhone.
+	// (Docs/design/02-CONNECTIONS.md §6); empty on the iPad and iPhone.
 	Machine       string `protobuf:"bytes,4,opt,name=machine,proto3" json:"machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -1,10 +1,10 @@
 //
 //  @file        ConnectLog.swift
-//  @description Connecting to a host, as the pane shows it (Docs/CONNECTIONS.md §2): while a shell on a host connects,
-//               its host's tile, name and address over a track of the connection's stages — reaching the host, its key,
-//               the login, the shell — filling as the core tells how far it has come (ConnectProgress), with the last
-//               thing it did and Show Logs; and the log itself, every attempt's lines with how long each step took, to
-//               read and copy when a connection is slow or fails.
+//  @description Connecting to a host, as the pane shows it (Docs/design/02-CONNECTIONS.md §2): while a shell on a host
+//               connects, its host's tile, name and address over a track of the connection's stages — reaching the
+//               host, its key, the login, the shell — filling as the core tells how far it has come (ConnectProgress),
+//               with the last thing it did and Show Logs; and the log itself, every attempt's lines with how long each
+//               step took, to read and copy when a connection is slow or fails.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25

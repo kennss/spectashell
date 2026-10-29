@@ -2,17 +2,17 @@
 
 > Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-30
 >
-> For the designer of `sdTerm v2` (this folder's `README.md`). Round 2 is accepted as the
-> direction; this page lists the changes it needs and the screens it has not drawn yet. Every
-> screen comes in dark and light, for the Mac, the iPad (landscape and portrait) and the iPhone,
-> with round 2's tokens. `Docs/DESIGN.md` decides behaviour; this page only says what each screen
-> must hold. Data named here exists in the app today unless it says "new".
+> For the designer of `sdTerm v2` (this folder's `README.md`). Round 2 is accepted as the direction;
+> this page lists the changes it needs and the screens it has not drawn yet. Every screen comes in
+> dark and light, for the Mac, the iPad (landscape and portrait) and the iPhone, with round 2's
+> tokens. `Docs/design/01-DESIGN.md` decides behaviour; this page only says what each screen must
+> hold. Data named here exists in the app today unless it says "new".
 
 ## 1. Changes to round 2
 
 ### 1.1 The Mac's tabs are the system's window tabs
 
-Decided with Kennt on 2026-10-23 (WINDOWS.md §1 stays): the Mac keeps macOS's own tab bar, so
+Decided with Kennt on 2026-10-23 (05-WINDOWS.md §1 stays): the Mac keeps macOS's own tab bar, so
 sdTerm cannot draw its tabs. Please redraw frames 1a–1f with what a system tab can hold:
 
 - **A title**, which may start with a small image: the host tile at about 14 pt, drawn into the
@@ -43,7 +43,7 @@ kinds of Running card:
 ### 1.3 Sidebar rows only for screens that exist
 
 A row whose screen is not built is not shown. Rows come in as their screens are designed (§3–§6
-below). The trial card waits for the purchase (DESIGN.md §8.3, milestone M6) and is never on the
+below). The trial card waits for the purchase (01-DESIGN.md §8.3, milestone M6) and is never on the
 Mac.
 
 ### 1.4 What exists today and needs a place in the new layout
@@ -120,7 +120,7 @@ Running Shells…, Keep Shells Running and Copy SSH Command. They do not sync.
 
 ### 2.6 The keep-shells question
 
-Asked the first time the user connects to a host (CONNECTIONS.md §3):
+Asked the first time the user connects to a host (02-CONNECTIONS.md §3):
 
 - Title: "Keep shells running on gpu-box?"
 - Text: "sdTerm can put a small program, spectashell-keeper, in ~/.local/share/spectashell on the host. Its
@@ -160,7 +160,7 @@ Snippets sync through iCloud.
   the new one there): listed under the current one, for reference.
 - **On the Mac only:** the keys in `~/.ssh` and in the SSH agent, read-only (file name, type,
   fingerprint), since sdTerm uses them but does not own them.
-- There is no import of private keys and no synced key vault (DESIGN.md §1.2): please do not add
+- There is no import of private keys and no synced key vault (01-DESIGN.md §1.2): please do not add
   one.
 
 ### 4.2 Known Hosts
@@ -172,7 +172,7 @@ Snippets sync through iCloud.
 
 ## 5. Port Forwarding (new behaviour)
 
-Not in DESIGN.md yet; it will be decided with this design. What the screens must allow:
+Not in 01-DESIGN.md yet; it will be decided with this design. What the screens must allow:
 
 - **Forward a port a host listens on to this device**, from the Info panel's "Forward" and from a
   port in the status line: it opens at `localhost:<port>` here (another local port if that one is
@@ -264,7 +264,7 @@ today:
 
 ## 10. Trial and purchase (iPad and iPhone only)
 
-From DESIGN.md §8.3; the copy is decided:
+From 01-DESIGN.md §8.3; the copy is decided:
 
 - **Before the trial starts:** "Try everything for 14 days. When the trial ends, the shells already
   running keep working; opening a new shell or connection needs sdTerm 1 ($24)." Start Trial.

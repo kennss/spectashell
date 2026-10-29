@@ -1,8 +1,8 @@
 //
 //  @file        PhaseThreeWalkthrough.swift
-//  @description A walk through the iPad's round-3 phase-3 screens on a real device (Docs/APP.md §1): History, Port
-//               Forwarding with New Forward and a running forward's page in Safari inside the app, and Settings — its
-//               colour swatches, and a trigger made in its editor, refused while its pattern is one RE2 cannot read
+//  @description A walk through the iPad's round-3 phase-3 screens on a real device (Docs/design/04-APP.md §1): History,
+//               Port Forwarding with New Forward and a running forward's page in Safari inside the app, and Settings —
+//               its colour swatches, and a trigger made in its editor, refused while its pattern is one RE2 cannot read
 //               (the core checks it), kept once it is, then deleted.
 //  @author      Kennt Kim
 //  @company     Calida Lab

@@ -1,8 +1,8 @@
 //
 //  @file        SnippetsMenu.swift
-//  @description The Mac's Snippets menu (sdterm.md §2.12, Docs/APP.md §3): the snippets for the host of the pane in
-//               use, the first nine with Control-Option-1 … 9, each sent to that pane as a paste with Return when it
-//               says so; then Edit Snippets…, which opens the library.
+//  @description The Mac's Snippets menu (sdterm.md §2.12, Docs/design/04-APP.md §3): the snippets for the host of the
+//               pane in use, the first nine with Control-Option-1 … 9, each sent to that pane as a paste with Return
+//               when it says so; then Edit Snippets…, which opens the library.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

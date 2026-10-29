@@ -1,10 +1,10 @@
 // bus.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: SDCore's message layer (Docs/DESIGN.md §4.2): it reads the app's messages (AppToCore),
-// runs the terminals they ask for on the engine, and sends back their frames and events
-// (CoreToApp) through one function, out.
+// Purpose: SDCore's message layer (Docs/design/01-DESIGN.md §4.2): it reads the app's messages
+// (AppToCore), runs the terminals they ask for on the engine, and sends back their frames and
+// events (CoreToApp) through one function, out.
 //
 // Notes:
 // - Threading: Send copies a message and queues it; one goroutine applies them in order, so a
@@ -24,7 +24,7 @@
 // - Terminals on hosts, and the questions their connections ask, are hosts.go's; files on hosts
 //   are files.go's; agents' commands to the pages beside their shells are pages.go's.
 // - A crash in Go code is written to Start.crash_file by the runtime (debug.SetCrashOutput), and
-//   the next start hands it to the app (DESIGN.md §4.4).
+//   the next start hands it to the app (01-DESIGN.md §4.4).
 
 //go:build unix
 

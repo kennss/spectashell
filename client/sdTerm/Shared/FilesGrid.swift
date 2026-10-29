@@ -1,10 +1,10 @@
 //
 //  @file        FilesGrid.swift
-//  @description The file manager's icon view (Docs/FILES.md §2, after SiliconDesk's sdfile): a folder's items as
-//               tiles — a picture's thumbnail, or its icon, over its name — in lines from the left; selection by click
-//               or tap (Command and Shift extend it), opening by a double click, the items' menu, dragging items out,
-//               dropping items onto folder tiles or the view, and the keyboard and the Edit menu's commands while it
-//               holds the keyboard.
+//  @description The file manager's icon view (Docs/design/03-FILES.md §2, after SiliconDesk's sdfile): a folder's items
+//               as tiles — a picture's thumbnail, or its icon, over its name — in lines from the left; selection by
+//               click or tap (Command and Shift extend it), opening by a double click, the items' menu, dragging items
+//               out, dropping items onto folder tiles or the view, and the keyboard and the Edit menu's commands while
+//               it holds the keyboard.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24

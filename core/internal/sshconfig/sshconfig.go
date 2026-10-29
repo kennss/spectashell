@@ -2,9 +2,9 @@
 // Author: Kennt Kim
 // Created: 2026-10-20 · Last updated: 2026-10-30
 //
-// Purpose: the user's ~/.ssh/config, the Mac's host book (Docs/CONNECTIONS.md §2): the places it
-// names, each with the user, host name and port ssh would take for it, and everything ssh would
-// take to connect to a name — its keys, jumps, agent — read by a small parser of our own
+// Purpose: the user's ~/.ssh/config, the Mac's host book (Docs/design/02-CONNECTIONS.md §2): the
+// places it names, each with the user, host name and port ssh would take for it, and everything ssh
+// would take to connect to a name — its keys, jumps, agent — read by a small parser of our own
 // (kevinburke/ssh_config fails a whole file on `Match user …`, limits Include to 5 levels and
 // splits quoted paths).
 //
@@ -94,7 +94,7 @@ func load(path, home, dotSSH string) (*Book, error) {
 }
 
 // ReadFile lists the hosts of a config file away from any ~/.ssh — one picked on the iPad to
-// import hosts from (Docs/SYNC.md §2): its own folder stands for ~/.ssh and for `~`.
+// import hosts from (Docs/design/06-SYNC.md §2): its own folder stands for ~/.ssh and for `~`.
 func ReadFile(path string) ([]Host, error) {
 	dir := filepath.Dir(path)
 	b, err := load(path, dir, dir)

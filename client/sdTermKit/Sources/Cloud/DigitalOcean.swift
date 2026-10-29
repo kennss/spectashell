@@ -1,6 +1,6 @@
 //
 //  @file        DigitalOcean.swift
-//  @description A DigitalOcean account's droplets (Docs/SYNC.md §2): `GET /v2/droplets` with the account's
+//  @description A DigitalOcean account's droplets (Docs/design/06-SYNC.md §2): `GET /v2/droplets` with the account's
 //               personal access token, 200 a page, each droplet a CloudMachine.
 //  @author      Kennt Kim
 //  @company     Calida Lab
@@ -11,7 +11,7 @@
 //  with every request, and an answer naming another host would take it there.
 //
 //  A token that may not read droplets is answered 401 or 403; DigitalOcean has no endpoint that says what a token may
-//  do, so a read-only one is asked for, not checked (SYNC.md §2).
+//  do, so a read-only one is asked for, not checked (06-SYNC.md §2).
 //
 
 import Foundation

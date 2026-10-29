@@ -2,11 +2,12 @@
 // Author: Kennt Kim
 // Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: an agent's page command from its shell to the app and back (pages.go, Docs/WINDOWS.md
-// §3), end to end: the keeper program's `page` command typed into a kept shell on the test
-// host — and in a local shell of this Mac — reaches the app as a PageCommand for that terminal,
-// and the app's PageReply is what the command prints; a reply's error is the command's failure;
-// and a request for a keeper that is not one of the connection's terminals is refused.
+// Purpose: an agent's page command from its shell to the app and back (pages.go,
+// Docs/design/05-WINDOWS.md §3), end to end: the keeper program's `page` command typed into a kept
+// shell on the test host — and in a local shell of this Mac — reaches the app as a PageCommand for
+// that terminal, and the app's PageReply is what the command prints; a reply's error is the
+// command's failure; and a request for a keeper that is not one of the connection's terminals is
+// refused.
 
 //go:build unix
 

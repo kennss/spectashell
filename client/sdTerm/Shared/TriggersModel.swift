@@ -1,7 +1,7 @@
 //
 //  @file        TriggersModel.swift
-//  @description The user's triggers in the app (Docs/APP.md §3, design ROUND3.md §9.2): the book, kept in a file
-//               and synced through iCloud, given to every terminal whenever it changes, here or on another device.
+//  @description The user's triggers in the app (Docs/design/04-APP.md §3, design ROUND3.md §9.2): the book, kept in a
+//               file and synced through iCloud, given to every terminal whenever it changes, here or on another device.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

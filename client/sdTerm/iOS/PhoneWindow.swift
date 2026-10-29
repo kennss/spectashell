@@ -1,9 +1,9 @@
 //
 //  @file        PhoneWindow.swift
-//  @description The iPhone's window (Docs/WINDOWS.md §1, APP.md §4; design README §6, ROUND3.md §9, §11): a tab bar of
-//               Hosts, Snippets and Settings — Settings with its Connections (Keys, Known Hosts, Port Forwarding,
-//               History) and Help — and over it the terminal, one pane at a time (PhoneTerminal), and the tab switcher
-//               (PhoneSwitcher).
+//  @description The iPhone's window (Docs/design/05-WINDOWS.md §1, 04-APP.md §4; design README §6, ROUND3.md §9, §11):
+//               a tab bar of Hosts, Snippets and Settings — Settings with its Connections (Keys, Known Hosts, Port
+//               Forwarding, History) and Help — and over it the terminal, one pane at a time (PhoneTerminal), and the
+//               tab switcher (PhoneSwitcher).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -32,13 +32,13 @@ struct PhoneWindowActions {
     let openRunning: (RunningShell) -> Void
     /// Connect a shell open here whose link is lost again, in its pane.
     let reconnect: (RunningShell) -> Void
-    /// Open a console (CONNECTIONS.md §6) in a new tab.
+    /// Open a console (02-CONNECTIONS.md §6) in a new tab.
     let openConsole: (SavedHost) -> Void
     /// A new tab on the host of the pane in use, else Hosts.
     let newTab: () -> Void
     /// The pane for a terminal of a tab, wired as the iPad wires it.
     let pane: (TerminalHandle, WindowTab) -> PaneContent
-    /// The pane for a page beside a shell of a tab (WINDOWS.md §2).
+    /// The pane for a page beside a shell of a tab (05-WINDOWS.md §2).
     let page: (WebPage, WindowTab) -> PagePane
 }
 

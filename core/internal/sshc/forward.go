@@ -3,8 +3,8 @@
 // Created: 2026-10-29 · Last updated: 2026-10-30
 //
 // Purpose: the agent a connection forwards to its host when the user turned Agent Forwarding on
-// (Docs/CONNECTIONS.md §2): the keys of the Mac's SSH agent, as OpenSSH forwards them, and this
-// device's key, which signs for the host only once the device's owner says so, each time.
+// (Docs/design/02-CONNECTIONS.md §2): the keys of the Mac's SSH agent, as OpenSSH forwards them,
+// and this device's key, which signs for the host only once the device's owner says so, each time.
 //
 // Notes:
 // - A forwarded agent lets whoever has root on the host use it while the connection lasts: to log in

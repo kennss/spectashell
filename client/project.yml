@@ -11,9 +11,10 @@
 # something else depends on: the code and its module, the bundle id and iCloud container (a new one would start the
 # synced data and the device key anew), the targets and the repository.
 #
-# The Mac app (sdTerm-macOS) is distributed directly — Developer ID, notarized, not sandboxed — because its local
-# shells must reach the user's own files (Docs/DESIGN.md §1.1). The iPad and iPhone app (sdTerm-iOS) goes through the
-# App Store and TestFlight; it runs no local shells, so it carries no keeper of its own, only the keepers for hosts.
+# The Mac app (sdTerm-macOS) is distributed directly — Developer ID, notarized, not sandboxed —
+# because its local shells must reach the user's own files (Docs/design/01-DESIGN.md §1.1). The iPad
+# and iPhone app (sdTerm-iOS) goes through the App Store and TestFlight; it runs no local shells, so
+# it carries no keeper of its own, only the keepers for hosts.
 #
 # SDCore.xcframework (scripts/build-core.sh) must exist before Xcode resolves the packages, since sdTermKit names it
 # as a binary target: generating the project builds it (postGenCommand). Every build of a scheme builds it again in
@@ -36,7 +37,7 @@
 # page, at its next page-in) — which ended two shells on 2026-10-23 when a rebuild copied over the
 # file in place. A rename leaves the running keepers their own file. An unchanged keeper is not
 # copied at all. The same phase copies the keepers for hosts (gzipped, Linux and macOS) into
-# Contents/Resources/keepers, data the core sends to a host (CONNECTIONS.md §3).
+# Contents/Resources/keepers, data the core sends to a host (02-CONNECTIONS.md §3).
 
 name: sdTerm
 options:
@@ -77,7 +78,8 @@ targets:
     sources:
       - path: sdTerm/Shared
       - path: sdTerm/macOS
-      # The user help (Docs/help), read by the Help page as the bundle's `help` folder (APP.md §7).
+      # The user help (Docs/help), read by the Help page as the bundle's `help` folder (04-APP.md
+      # §7).
       - path: ../Docs/help
         type: folder
         buildPhase: resources
@@ -118,7 +120,7 @@ targets:
           Shells in SpectaShell and its own connections reach machines on your network, such as a NAS or another
           computer you connect to with ssh.
         # A group shared with a team: the system hands the app the invitations the user accepts
-        # (TEAMS.md §1).
+        # (07-TEAMS.md §1).
         CKSharingSupported: true
         # An item of the file manager carries its path on its host beside its file, for the app's own drops (FilesView).
         UTExportedTypeDeclarations:
@@ -129,9 +131,9 @@ targets:
       path: sdTerm/macOS/sdTerm.entitlements
       # Not sandboxed (its shells reach the user's files), under the hardened runtime, which the Go
       # runtime in SDCore needs no exception from. iCloud (CloudKit) syncs the host book and trusted
-      # host keys (SYNC.md §1), and push is how CloudKit says another device changed them; outside
-      # the Mac App Store both need a provisioning profile, Developer ID's for the distributed
-      # build. The Mac's push key is com.apple.developer.aps-environment.
+      # host keys (06-SYNC.md §1), and push is how CloudKit says another device changed them;
+      # outside the Mac App Store both need a provisioning profile, Developer ID's for the
+      # distributed build. The Mac's push key is com.apple.developer.aps-environment.
       properties:
         com.apple.developer.aps-environment: development
         com.apple.developer.icloud-container-identifiers:
@@ -190,7 +192,8 @@ targets:
     sources:
       - path: sdTerm/Shared
       - path: sdTerm/iOS
-      # The user help (Docs/help), read by the Help page as the bundle's `help` folder (APP.md §7).
+      # The user help (Docs/help), read by the Help page as the bundle's `help` folder (04-APP.md
+      # §7).
       - path: ../Docs/help
         type: folder
         buildPhase: resources
@@ -244,13 +247,13 @@ targets:
         # never wakes the app for one, even with aps-environment (SpectaBooks' sync, 2026-09).
         UIBackgroundModes: [remote-notification]
         # A group shared with a team: the system hands the app the invitations the user accepts
-        # (TEAMS.md §1).
+        # (07-TEAMS.md §1).
         CKSharingSupported: true
         # The app's Documents are this device's files in the file manager, and Files shows them as On My iPad ›
-        # SpectaShell, opened in place (FILES.md §2.1).
+        # SpectaShell, opened in place (03-FILES.md §2.1).
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        # The file manager's Share sheet saves a host's picture with Save Image (FILES.md §2).
+        # The file manager's Share sheet saves a host's picture with Save Image (03-FILES.md §2).
         NSPhotoLibraryAddUsageDescription: SpectaShell saves the pictures and videos you choose from your hosts to your library.
         # An item of the file manager carries its path on its host beside its file, for the app's own drops (FilesView).
         UTExportedTypeDeclarations:

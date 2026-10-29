@@ -1,8 +1,9 @@
 //
 //  @file        LayoutSaving.swift
-//  @description A pane as the layout saves it, and back (Docs/WINDOWS.md §1, APP.md §6): a shell on this Mac by its
-//               keeper, one on a host by its host, keeper and the host's boot, each with its folder and the command
-//               that resumes what ran in it; and a saved pane's host as SDCore's Destination, in a keeper there.
+//  @description A pane as the layout saves it, and back (Docs/design/05-WINDOWS.md §1, 04-APP.md §6): a shell on this
+//               Mac by its keeper, one on a host by its host, keeper and the host's boot, each with its folder and the
+//               command that resumes what ran in it; and a saved pane's host as SDCore's Destination, in a keeper
+//               there.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -58,8 +59,8 @@ extension SavedPane {
 }
 
 extension SavedTab {
-    /// `tab` as saved, its terminals' handles from `handle`: each shell that can come back, and each page (WINDOWS.md
-    /// §2); nil when no shell can, as a page alone keeps no tab.
+    /// `tab` as saved, its terminals' handles from `handle`: each shell that can come back, and each page
+    /// (05-WINDOWS.md §2); nil when no shell can, as a page alone keeps no tab.
     @MainActor
     init?(_ tab: TabModel, handle: (UInt64) -> TerminalHandle?) {
         func save(_ pane: PaneID) -> SavedPane? {

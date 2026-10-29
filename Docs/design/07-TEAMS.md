@@ -2,9 +2,9 @@
 
 > Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
 >
-> Part of SpectaShell's design, [DESIGN.md](DESIGN.md) §6, moved out of it on 2026-10-30 as
+> Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
-> (`DESIGN.md §3.2`); a bare `§2` is this document's.
+> (`01-DESIGN.md §3.2`); a bare `§2` is this document's.
 
 ## 1. Teams
 
@@ -14,7 +14,7 @@
 > listed with its fingerprint; no key changed by itself on a team's host someone else shares, nor on
 > any host before iCloud is read; this release's rule, said where people decide: a member let in
 > may do anything the host's account may. Not yet: a team's snippets, and members on accounts of
-> their own (proposed in [TEAM-ACCOUNTS.md](TEAM-ACCOUNTS.md)).
+> their own (proposed in [TEAM-ACCOUNTS.md](../TEAM-ACCOUNTS.md)).
 
 Termius's Team plan shares a vault of hosts, keys and snippets among its members, each with a role
 (Can view, Can edit), and lets them share a terminal live, seeing who is connected to what. Its
@@ -44,7 +44,7 @@ not a vault switched to). Share… on a group's page makes the group a team's: t
 move from the user's own zone to a zone of their own, `team-<group id>`, in the owner's private
 database, shared by a `CKShare` of the whole zone; the people it is shared with find it in their
 shared database. One `CKSyncEngine` per database follows them, each zone with a ledger of its own,
-and the same rules for conflicts as the user's own zone (SYNC.md §1). A host moved into the group
+and the same rules for conflicts as the user's own zone (06-SYNC.md §1). A host moved into the group
 joins the team, and moved out leaves it. *Turned down:* a vault the Hosts page switches between, as
 Termius's: a second place to look, where a group already names hosts together; and a share per host,
 which would ask for an invitation per host.
@@ -93,9 +93,9 @@ not write one in for everyone. A role is about the group only: what a person may
 host account's.
 
 **Keys are never shared: each member logs in with their own device key, let in host by host.**
-Termius keeps keys in the team vault; sdTerm keeps SYNC.md §1, where no key or password leaves the
-device it was made on. A member's device key reaches a host's `authorized_keys` as any device's
-does, by one password login (CONNECTIONS.md §2), or through a teammate who logs in there: each
+Termius keeps keys in the team vault; sdTerm keeps 06-SYNC.md §1, where no key or password leaves
+the device it was made on. A member's device key reaches a host's `authorized_keys` as any device's
+does, by one password login (02-CONNECTIONS.md §2), or through a teammate who logs in there: each
 device of someone the team is shared with to edit publishes its public key in the team's zone
 (`TeamMemberKey`), and Who May Log In… on a team's host — offered to whoever may change it — shows
 each member's device, on or off the host as the host says now, and puts on and takes off what the
@@ -104,8 +104,8 @@ person and the device ("SpectaShell team GPU Lab: Robin Lee on Robin's iPad"), w
 ends in its tags (the next paragraph); the device's own key is never taken off. Removing someone
 from a host removes their lines, and no one else's key changes. *Turned down:* a team key, which
 every departure would make the whole team replace on every host; and letting keys in by themselves
-whenever someone logs in, as listing keys are (CONNECTIONS.md §3): a key let in may do anything the
-host's account may, so a person decides, host by host.
+whenever someone logs in, as listing keys are (02-CONNECTIONS.md §3): a key let in may do anything
+the host's account may, so a person decides, host by host.
 
 **Who may log in is read from the host, by the tags of the lines the app put there** (a review of
 2026-10-26, Kennt). Every line Who May Log In… puts on ends its comment with
@@ -138,7 +138,7 @@ is not the sheet's to do.
 **A team's host someone else shares gets no key by itself** (the same review). On the account of a
 host of a team someone else shares, the core offers no device key after a password login and puts on
 no listing key, at a login or when more arrive: who may log in there is the owner's to say, in Who
-May Log In…. Only the user's own revoked keys come off there by themselves (SYNC.md §1). The app
+May Log In…. Only the user's own revoked keys come off there by themselves (06-SYNC.md §1). The app
 tells the core those hosts (`SetTeamHosts`) at launch, before any terminal opens, and when they
 change; the core knows them by route (`sshc.RouteKey`), as it logs in, so the same account reached
 by another name — an alias of ~/.ssh/config, a saved host of the user's own — is left alone too.
@@ -165,7 +165,7 @@ card the usual way takes it over. So the app says it where people decide — the
 group (TeamShareSheet) and Who May Log In… — and hides nothing. *Turned down:* hiding the owner's
 shells from members in Running, which would look like a protection and be none. Keeping members
 apart takes an account of their own on each host; its design is
-[TEAM-ACCOUNTS.md](TEAM-ACCOUNTS.md), proposed.
+[TEAM-ACCOUNTS.md](../TEAM-ACCOUNTS.md), proposed.
 
 **Who published a key is iCloud's to say, not the key's.** A key is offered only when iCloud says
 the same user made its record and last changed it (`creatorUserRecordID`,
@@ -178,7 +178,7 @@ My Key…, which sends the key by Messages or Mail, and Who May Log In… takes 
 **A member let in gets their listing key too** (Kennt, 2026-10-26: Robin's iPad watched Kennt's
 shell only while it had a connection to the host). Each member's device publishes its listing key
 with its device key, and Who May Log In… puts it on beside it, restricted by the host as every
-listing key is (`restrict,command=… list`, CONNECTIONS.md §3; `HostKeys.add_listing`), so the
+listing key is (`restrict,command=… list`, 02-CONNECTIONS.md §3; `HostKeys.add_listing`), so the
 member's device lists the host's kept shells — and watches one — with no connection of its own. A
 member let in before their device published it gets it at the next save, which the sheet then
 offers; letting a member out takes every line of theirs off. The app never writes the restriction
@@ -187,10 +187,10 @@ record.
 
 **A second device of the same person takes the shell over; another person joins it.** A shell has
 one size. One person looks at one device at a time, so their shell follows the device in their hand
-and the one before lets go, as now (CONNECTIONS.md §3, KEEPER.md §2). A teammate joins instead: the
-keeper serves several connections, one of which holds the keyboard, and the shell has its size; the
-others watch, drawn at that size (scaled down or bordered on a smaller screen), and may ask for the
-keyboard. *Turned down:* tmux's rule, the smallest attached screen's size for everyone, which
+and the one before lets go, as now (02-CONNECTIONS.md §3, KEEPER.md §2). A teammate joins instead:
+the keeper serves several connections, one of which holds the keyboard, and the shell has its size;
+the others watch, drawn at that size (scaled down or bordered on a smaller screen), and may ask for
+the keyboard. *Turned down:* tmux's rule, the smallest attached screen's size for everyone, which
 narrows the shell of whoever types to the iPhone that only watches. The same watching serves one
 person too: a second device may look at a shell without taking it, a long build followed from the
 sofa.
@@ -243,8 +243,8 @@ terminal (`termhost` Watch, Take, OnPresent), the core (`TerminalOpen.join`, `Te
 Take Keyboard; `WatchingTests`).
 
 **A teammate can join only a keeper whose socket they may reach.** A keeper's folder is its user's
-alone (0700, CONNECTIONS.md §3). A team that logs in to one shared account (`deploy@host`) can join
-with nothing more. A team whose members have accounts of their own needs the keeper to let other
-users in, which is a design of its own — a socket shared with a Unix group of the team, checked as
-strictly as the folder is now — made when such a team asks, and never a socket open to every user of
-the host.
+alone (0700, 02-CONNECTIONS.md §3). A team that logs in to one shared account (`deploy@host`) can
+join with nothing more. A team whose members have accounts of their own needs the keeper to let
+other users in, which is a design of its own — a socket shared with a Unix group of the team,
+checked as strictly as the folder is now — made when such a team asks, and never a socket open to
+every user of the host.

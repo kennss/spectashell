@@ -1,9 +1,9 @@
 //
 //  @file        DeviceRemovalTests.swift
-//  @description A lost device taken off the user's hosts (Docs/SYNC.md §1, a review of 2026-10-27): every host is
-//               tried one after another with the device's two keys, each host's outcome is kept, and Try Again goes
-//               only to the hosts it could not be done on; the first device approves itself and those before it, and a
-//               device taken off has its keys revoked, so its listing key goes on no host; a device waiting for
+//  @description A lost device taken off the user's hosts (Docs/design/06-SYNC.md §1, a review of 2026-10-27): every
+//               host is tried one after another with the device's two keys, each host's outcome is kept, and Try Again
+//               goes only to the hosts it could not be done on; the first device approves itself and those before it,
+//               and a device taken off has its keys revoked, so its listing key goes on no host; a device waiting for
 //               approval may neither approve nor remove, but may start over; and this device, taken off from another,
 //               cannot give itself back.
 //  @author      Kennt Kim

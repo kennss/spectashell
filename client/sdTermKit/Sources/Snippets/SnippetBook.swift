@@ -1,16 +1,16 @@
 //
 //  @file        SnippetBook.swift
-//  @description The user's snippets (Docs/APP.md §3, design ROUND3.md §3): saved commands, each with a name, its
-//               text, whether Run presses Return after it, the hosts it shows on and a group — sent to a pane as one
-//               paste, from the library, the terminal's side panel or the key row. They sync through iCloud, one
-//               record each (SYNC.md §1).
+//  @description The user's snippets (Docs/design/04-APP.md §3, design ROUND3.md §3): saved commands, each with a name,
+//               its text, whether Run presses Return after it, the hosts it shows on and a group — sent to a pane as
+//               one paste, from the library, the terminal's side panel or the key row. They sync through iCloud, one
+//               record each (06-SYNC.md §1).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-30
 //
 //  sdterm's snippets (SiliconDesk host/internal/apps/terminal/snippets.go) were a TOML file with name, text, enter and
-//  hosts; these keep those fields and are edited in the app, since an iPhone has no file to open (APP.md §3).
+//  hosts; these keep those fields and are edited in the app, since an iPhone has no file to open (04-APP.md §3).
 //
 //  A snippet's hosts name the app's hosts by id, so renaming a host keeps its snippets; a host from ~/.ssh/config,
 //  which has no id, is named by its alias. No hosts: every host.
@@ -76,7 +76,7 @@ public struct Snippet: Codable, Hashable, Identifiable, Sendable {
     public var group: String
     /// Its place in the library: smaller first.
     public var order: Double
-    /// When it was added and last changed, on whichever device: of two changes, the later wins (SYNC.md §1).
+    /// When it was added and last changed, on whichever device: of two changes, the later wins (06-SYNC.md §1).
     public var created: Date
     public var modified: Date
 

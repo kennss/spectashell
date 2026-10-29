@@ -4,9 +4,13 @@
 
 ## Overview
 
-These are the screens of sdTerm, the terminal for Mac, iPad and iPhone described in `Docs/DESIGN.md`. This bundle covers the app layer's UI (`client/sdTerm/`, plus what `TerminalKit` exposes publicly): the host book, the running shells, the terminal pane with its right-hand panel, SFTP, and the iPad and iPhone key row and soft keyboard. Every screen exists in dark and light.
+These are the screens of sdTerm, the terminal for Mac, iPad and iPhone described in
+`Docs/design/01-DESIGN.md`. This bundle covers the app layer's UI (`client/sdTerm/`, plus what
+`TerminalKit` exposes publicly): the host book, the running shells, the terminal pane with its
+right-hand panel, SFTP, and the iPad and iPhone key row and soft keyboard. Every screen exists in
+dark and light.
 
-The design's rules still apply (DESIGN.md and the documents it points to). Where this handoff and
+The design's rules still apply (01-DESIGN.md and the documents it points to). Where this handoff and
 the design disagree on behaviour, the design wins. This handoff only decides how things look and
 where they sit.
 
@@ -14,15 +18,15 @@ where they sit.
 
 The files in `design/` are **design references made in HTML**. They are prototypes that show the
 intended look and behaviour; they are not code to ship. The task is to rebuild them natively,
-following the design (DESIGN.md §6 and the documents it points to):
+following the design (01-DESIGN.md §6 and the documents it points to):
 
 - **Mac:** AppKit windows (`NSWindow`). Use the platform's `NSSplitViewController` sidebar, with the
-  system toggle in the toolbar. Panes go in SwiftUI. Tabs are the system's window tabs (WINDOWS.md
-  §1).
+  system toggle in the toolbar. Panes go in SwiftUI. Tabs are the system's window tabs
+  (05-WINDOWS.md §1).
 - **iPad:** `UISplitViewController` or `NavigationSplitView`, scenes, and the window's own tab strip
-  when it has more than one tab (WINDOWS.md §1).
+  when it has more than one tab (05-WINDOWS.md §1).
 - **iPhone:** a navigation stack, one pane at a time, and a tab bar on non-terminal screens
-  (WINDOWS.md §1, APP.md §4).
+  (05-WINDOWS.md §1, 04-APP.md §4).
 - **Terminal pane, key row and find:** use TerminalKit's views and leave its rendering unchanged. This design only sets the colours, the chrome around the pane and the status line.
 
 To view the prototypes, open `design/sdTerm v3.dc.html` in a browser, in the same folder as `support.js` (round 3, current). Pick a section (1–12, numbered as ROUND3_REQUESTS.md), a theme and a device at the top; pan and zoom to move around. `design/sdTerm v2.dc.html` is round 2, kept for comparison.
@@ -40,7 +44,7 @@ Each component's logic and data is in the `<script data-dc-script>` block at its
 
 - **Icons:** the prototypes use text glyphs (▤ ● ⇅ ⇄ {} ⚷ ✓ ↺ ⌨) in their place. Replace each with the SF Symbol named in the table under "Sidebar".
 - **Fonts:** the prototypes use JetBrains Mono for monospace only because it was easy in a browser.
-  Use SF Mono, or D2Coding where the device has Korean among its languages, as APP.md §3 says.
+  Use SF Mono, or D2Coding where the device has Korean among its languages, as 04-APP.md §3 says.
 - **Native controls:** sizes follow Apple's defaults (sidebar row heights, toolbar height, keyboard). Where a native control exists, use it and let the system decide its exact metrics.
 
 ## Frames in `sdTerm v2.dc.html`
@@ -93,7 +97,9 @@ The window is a row: **sidebar | main column**. The main column is a stack: (Mac
 
 A row is shown only when its screen is built (ROUND3_REQUESTS §1.3).
 
-- **Trial card**, pinned to the bottom (DESIGN.md §8.3). It shows on iPad and iPhone only; the Mac app is free, so **leave the card out on the Mac**. Round 3's prototype leaves it out on the Mac. It waits for the purchase (milestone M6).
+- **Trial card**, pinned to the bottom (01-DESIGN.md §8.3). It shows on iPad and iPhone only; the
+  Mac app is free, so **leave the card out on the Mac**. Round 3's prototype leaves it out on the
+  Mac. It waits for the purchase (milestone M6).
   - Radius 11, background `card`, 1 pt border in `cardBd`, padding 11 by 12.
   - Top row: "Trial" in 12.5 pt semibold, with "12 days left" on the right in `sub`.
   - A 4 pt progress bar: track in `sep`, fill in `tint`, showing the share of the 14 days used.
@@ -126,8 +132,8 @@ A row is shown only when its screen is built (ROUND3_REQUESTS §1.3).
 - **Each tab:**
   - On the left, an 18 pt host tile with radius 5 (see host tiles below).
   - The title, ellipsised: "claude — gpu-box", "train.py — gpu-box", "SFTP — gpu-box", "zsh —
-    MacBook Pro". It follows WINDOWS.md §1's naming rule.
-  - On the right, a 7 pt status dot: `amber` = waiting for you (APP.md §5), `tint` = a running
+    MacBook Pro". It follows 05-WINDOWS.md §1's naming rule.
+  - On the right, a 7 pt status dot: `amber` = waiting for you (04-APP.md §5), `tint` = a running
     program in a keeper, `faint` = an idle local shell, none = the Hosts or SFTP tab.
 - **First tab (iPad):** "Hosts", fixed width up to 110 pt. On the Mac, Hosts is an ordinary system tab (ROUND3.md §1.1).
 - A "+" button follows the last tab.
@@ -150,16 +156,16 @@ Background `bg`, padding 18 by 22, 22 pt between sections. Section headings are 
     - The host and folder, in 11 pt monospace `sub`.
     - On the right, the state in 12 pt semibold: "Waiting" in `amber`, "6 h 12 m" (how long it has run) in `sub`, or "on Mac" in `sub`.
   - **Tap:** opens or focuses that shell's tab. If another device holds the shell, this takes it
-    over (CONNECTIONS.md §3).
+    over (02-CONNECTIONS.md §3).
 - **GROUPS:** a 4-column grid. Each card is 56 pt tall with radius 12. It has a 32 pt tile drawing a 2×2 grid of squares in the group's hue, the name in 14 pt semibold and a count in 11.5 pt `sub`. The groups are Home lab, Work ("5 · via bastion"), Cloud and Routers.
 - **HOSTS:** a 3-column grid, 10 pt gaps. Each card is 60 pt tall, radius 12, background `card`, border `cardBd`. On hover the border turns `tint`.
   - **Host tile:** 36 pt, radius 10, holding a one-letter monogram in bold monospace (the set is fixed in ROUND3.md §2.3: L Linux, M macOS, N NAS, R Router, D Database, π Raspberry Pi, first letter for Other). Tile colours come from the host's hue (see tokens).
   - **Keeper badge:** an 11 pt dot in `tint` with a 2.5 pt ring in `card`, at the tile's
-    bottom-right. It shows when the host is allowed to keep shells running (CONNECTIONS.md §3).
+    bottom-right. It shows when the host is allowed to keep shells running (02-CONNECTIONS.md §3).
   - **Text:** the name in 14 pt medium, then a subtitle in 11.5 pt `sub`. When shells are running there, the subtitle turns `tint`: "2 shells running".
   - On the right, "•••" opens the host's menu.
   - **Tap:** connects. The first connection asks whether to keep shells running on that host
-    (CONNECTIONS.md §3; ROUND3.md §2.6).
+    (02-CONNECTIONS.md §3; ROUND3.md §2.6).
 
 ### 3. Terminal view (Mac and iPad landscape)
 
@@ -178,7 +184,7 @@ Layout: **terminal column | right panel (310 pt, can be closed)**.
   - Background `amberSoft`, 1 pt border in `amberBd`, radius 8, padding 9 by 13, at most 440 pt wide.
   - The highlighted option is in `amber`, weight 500.
   - This is the program's own output, not app chrome. The colour is shown only for how it reads against the themes. Draw nothing extra here.
-- **Status line** (APP.md §2 "Show Status Line"): 28 pt tall (24 on the iPhone), background
+- **Status line** (04-APP.md §2 "Show Status Line"): 28 pt tall (24 on the iPhone), background
   `status`, top border in `sep`, 11 pt monospace in `sub`.
   - From the left: a 6 pt state dot, then the state word ("waiting" in `amber` when waiting).
   - Then, separated by │ in `faint`: "keeper on gpu-box", the branch, the listening ports (":8188 :6006").
@@ -191,20 +197,20 @@ Layout: **terminal column | right panel (310 pt, can be closed)**.
   - A search field.
   - Cards with radius 11, background `card` and border `cardBd`. Each has a 28 pt `{ }` tile (`tintSoft`/`tint`), the name in 13 pt medium, and "Group · preview" in 10.5 pt monospace `faint`.
   - **Expanded card:** background `tintSoft`, border and title in `tint`. It shows the code in a `termBg` block (11.5 pt mono) and three buttons, 30 pt tall: **▶ Run** (`tint` background), **Paste** and **Edit** (`field` background).
-  - Fields follow sdterm (name, text, enter, hosts; APP.md §3).
+  - Fields follow sdterm (name, text, enter, hosts; 04-APP.md §3).
 - **History:**
   - A caption: "Commands in this shell, from shell integration".
   - Rows with a mark (✓ ✗ ●, coloured as the gutter), the command in 12 pt mono, and the duration or time in 11 pt `faint`.
 - **Info:**
   - A card of key/value rows: Program, Folder, Branch, Keeper, Held by, Resume. These come from the
-    Info frame and CONNECTIONS.md §3.
+    Info frame and 02-CONNECTIONS.md §3.
   - Then "LISTENING PORTS", one row per port: the port in mono `tint`, the process name, and a "Forward" action.
 
 ### 4. Terminal view — iPad portrait and iPhone (soft keyboard)
 
 There is no right panel. Below the status line sit the **key row** and, when shown, the **soft keyboard**.
 
-- **Key row:** sdterm's `TerminalKeyRow` (APP.md §4).
+- **Key row:** sdterm's `TerminalKeyRow` (04-APP.md §4).
   - Height: 50 pt on the iPad, 46 on the iPhone. Background `krBg`, top border in `sep`. It scrolls sideways on the iPhone.
   - Keys: ⌨ (show or hide the keyboard), esc, tab, ctrl, ↑ ↓ ← →, { } (snippets), |, ~, /, -.
   - Each key is 36 pt tall (34 on the iPhone) and at least 40 pt wide (50 for three-letter keys), with radius 8 (7 on the iPhone), background `krKey` and shadow `keyShadow`.
@@ -220,7 +226,7 @@ There is no right panel. Below the status line sit the **key row** and, when sho
 
 ### 5. SFTP view (Mac and iPad: table; iPhone: list)
 
-Background `bg`. FILES.md §1 and FILES.md §2 set the behaviour.
+Background `bg`. 03-FILES.md §1 and 03-FILES.md §2 set the behaviour.
 
 - **Path bar**, 52 pt tall, padding 0 20:
   - Breadcrumbs "gpu-box › home › stan": past steps in `sub`, the current folder in `tint` semibold.
@@ -233,7 +239,7 @@ Background `bg`. FILES.md §1 and FILES.md §2 set the behaviour.
   - A selected row has background `tintSoft` and its name in `tint`.
 - **Transfer line** at the bottom: ↑, "IMG_2041.jpg → ~/Downloads", "3.1 of 4.8 MB · 64%", a 4 pt
   progress bar and **Cancel**. One line per transfer; a failed one shows why until it is dismissed
-  (FILES.md §1).
+  (03-FILES.md §1).
 - **iPhone:**
   - Large title "stan" with "gpu-box · /home/stan · 9 items" in 12 pt mono under it.
   - An inset grouped list: the icon, the name in 15.5 pt, and the permissions, size and date in 11 pt mono.
@@ -260,8 +266,8 @@ Background `bg`. FILES.md §1 and FILES.md §2 set the behaviour.
 | Sidebar toggle (header, Mac toolbar, iPad strip) | `sidebarOpen` toggles. In iPad portrait the sidebar overlays the content; tapping the dim closes it |
 | Sidebar row | Selects it. Hosts or Running → Hosts view; SFTP → SFTP view. In iPad portrait the sidebar closes |
 | Tab | Switches view: Hosts tab → Hosts; shell tabs → Terminal; SFTP tab → SFTP |
-| Running card or row | Opens that shell's tab. If another device holds it, takes it over (KEEPER.md §2 TakenOver; CONNECTIONS.md §3) |
-| Host card | Connects; the first connection asks about keeping shells running there (CONNECTIONS.md §3) |
+| Running card or row | Opens that shell's tab. If another device holds it, takes it over (KEEPER.md §2 TakenOver; 02-CONNECTIONS.md §3) |
+| Host card | Connects; the first connection asks about keeping shells running there (02-CONNECTIONS.md §3) |
 | Right-panel toggle | `panelOpen` toggles (Mac and iPad landscape) |
 | Panel segment | `panel` = snippets, history or info |
 | Snippet card | Expands to show the code and Run / Paste / Edit; one card open at a time |
@@ -273,14 +279,14 @@ State per window: `sidebarOpen`, `selectedSidebarItem`, `activeTab`, `panelOpen`
 
 The data comes from what already exists in SDCore and TerminalKit: the host book, the keeper
 descriptions (`spectashell-keeper list`), the Info frames, the shell integration marks and the sync
-status (SYNC.md §1).
+status (06-SYNC.md §1).
 
 Animations: use the system's own for the sidebar, the sheets and the keyboard. The prototype has no custom animations.
 
 ## Design tokens
 
 The colours are listed in `SdTermApp.dc.html` → `renderVals()` → `c`. Put them in an asset catalog
-with a dark and a light appearance. **Automatic** follows the system (APP.md §3).
+with a dark and a light appearance. **Automatic** follows the system (04-APP.md §3).
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
@@ -319,10 +325,10 @@ The hex values are approximations; convert the oklch values exactly when you bui
 - Light: background `oklch(0.93 0.045 h)`, text `oklch(0.45 0.12 h)`.
 - Default hues per kind: ROUND3.md §2.3 (Linux 160, NAS 250, Router 30, Database 250, Raspberry Pi 30, Other 300, macOS gray). The colour picker offers 160, 250, 300, 30, 75, 200, 340 and gray.
 - Mac hosts are gray: `#2c2e33` / `#c7c7cc` dark, `#e8e8ec` / `#48484d` light.
-- A host's colour is the one WINDOWS.md §1 puts in a tab's title and SYNC.md §1 syncs.
+- A host's colour is the one 05-WINDOWS.md §1 puts in a tab's title and 06-SYNC.md §1 syncs.
 
 **Two signal colours only:** `tint` means alive in a keeper; `amber` means waiting for the user
-(APP.md §5). Don't add more status colours.
+(04-APP.md §5). Don't add more status colours.
 
 **Type:** SF Pro for the UI.
 
@@ -339,7 +345,7 @@ Monospace (SF Mono or D2Coding) for anything a terminal or a file system wrote: 
 
 | Use | Size |
 |---|---|
-| Terminal | 13 Mac, 13.5 iPad, 11.5 iPhone (APP.md §4: to be chosen on the device) |
+| Terminal | 13 Mac, 13.5 iPad, 11.5 iPhone (04-APP.md §4: to be chosen on the device) |
 | Status line | 11 (10.5 on the iPhone) |
 | Previews | 9.5 |
 

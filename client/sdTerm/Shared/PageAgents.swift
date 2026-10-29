@@ -1,9 +1,10 @@
 //
 //  @file        PageAgents.swift
-//  @description A coding agent's commands to the pages beside its shell (Docs/WINDOWS.md §3): each PageCommand the
-//               core passes — from `spectashell-keeper page` or its MCP server, in a kept shell on a host or on this Mac — run
-//               in the tab of that shell, on the page the user sees, and answered: open a page of the shell's machine,
-//               read it as a snapshot, click, fill, type, press, wait, read its console, run JavaScript, take a picture.
+//  @description A coding agent's commands to the pages beside its shell (Docs/design/05-WINDOWS.md §3): each
+//               PageCommand the core passes — from `spectashell-keeper page` or its MCP server, in a kept shell on a
+//               host or on this Mac — run in the tab of that shell, on the page the user sees, and answered: open a
+//               page of the shell's machine, read it as a snapshot, click, fill, type, press, wait, read its console,
+//               run JavaScript, take a picture.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
@@ -27,7 +28,7 @@
 //  Agents use the pages of their host's ports only, and only while a page is at its port (2026-10-27, the pane a
 //  browser): a page of the web is not among a tab's pages here, and a port page gone to another site — a login, a
 //  link — refuses their commands until it is back. The web at large says what it likes to an agent that reads it, a
-//  far wider door for instructions not the user's than a server of the user's own (WINDOWS.md §3).
+//  far wider door for instructions not the user's than a server of the user's own (05-WINDOWS.md §3).
 //
 
 import Foundation

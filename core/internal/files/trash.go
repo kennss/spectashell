@@ -2,9 +2,9 @@
 // Author: Kennt Kim
 // Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: the host's Trash for the file manager (Docs/FILES.md §2, after SiliconDesk's sdfile
-// and its trash.go): Move to Trash, the Trash's folder and the records of where its items came
-// from, Put Back, Delete Immediately and Empty Trash.
+// Purpose: the host's Trash for the file manager (Docs/design/03-FILES.md §2, after SiliconDesk's
+// sdfile and its trash.go): Move to Trash, the Trash's folder and the records of where its items
+// came from, Put Back, Delete Immediately and Empty Trash.
 //
 // Notes:
 // - The freedesktop.org home Trash on Linux, `${XDG_DATA_HOME:-~/.local/share}/Trash`: items in

@@ -230,7 +230,7 @@ struct HostEditorSheet: View {
         if !isNew { model.moveHostChoices(from: model.destination(original), to: model.destination(host)) }
         model.save(host)
         let destination = model.destination(host)
-        // Keeping shells is SSH's: a console always runs in a keeper (CONNECTIONS.md §6).
+        // Keeping shells is SSH's: a console always runs in a keeper (02-CONNECTIONS.md §6).
         guard host.connection == .ssh else { return destination }
         switch keep {
         case .ask: if model.keepsShells(destination) != nil { model.setKeepChoice(nil, destination) }
@@ -288,7 +288,7 @@ struct GroupEditorSheet: View {
                         .padding(.horizontal, 14).padding(.vertical, 8)
                     }
                 }
-                // A team's group someone else shares is theirs to delete (TEAMS.md §1).
+                // A team's group someone else shares is theirs to delete (07-TEAMS.md §1).
                 if model.book.teams[group.id]?.isMine ?? true {
                     FormSection(footer: model.book.teams[group.id] == nil ? "Its hosts stay, without a group."
                                 : "Its hosts stay yours, without a group. The people it is shared with lose it.") {

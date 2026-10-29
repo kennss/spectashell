@@ -1,8 +1,8 @@
 //
 //  @file        TabTitleTests.swift
-//  @description How tabs are named (TabModel, Docs/WINDOWS.md §1): a pane on a host by the host's name, a local shell
-//               by its program's title; tabs on one host told apart by what runs in each, then by its folder; the
-//               user's own name kept as given; and what the iPhone's header says beside the name.
+//  @description How tabs are named (TabModel, Docs/design/05-WINDOWS.md §1): a pane on a host by the host's name, a
+//               local shell by its program's title; tabs on one host told apart by what runs in each, then by its
+//               folder; the user's own name kept as given; and what the iPhone's header says beside the name.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24

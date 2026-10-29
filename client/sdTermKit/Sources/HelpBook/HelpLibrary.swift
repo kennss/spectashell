@@ -1,8 +1,8 @@
 //
 //  @file        HelpLibrary.swift
-//  @description The user help as the Help page reads it (Docs/APP.md §7): the documents of Docs/help, grouped and
-//               ordered by its contents.md, each with its title and the date it is current as of; the search that keeps
-//               the documents holding every word typed; and where a link in one leads.
+//  @description The user help as the Help page reads it (Docs/design/04-APP.md §7): the documents of Docs/help, grouped
+//               and ordered by its contents.md, each with its title and the date it is current as of; the search that
+//               keeps the documents holding every word typed; and where a link in one leads.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27

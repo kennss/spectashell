@@ -1,8 +1,8 @@
 //
 //  @file        PagesWalkthrough.swift
-//  @description A walk through a page beside a shell on a real iPad (Docs/WINDOWS.md §2): a shell opened on the GPU
-//               box prints ComfyUI's address there (`http://localhost:8188/`), its Open Link opens ComfyUI in a pane
-//               beside the shell over a forward of the port, and the page and the shell are closed again.
+//  @description A walk through a page beside a shell on a real iPad (Docs/design/05-WINDOWS.md §2): a shell opened on
+//               the GPU box prints ComfyUI's address there (`http://localhost:8188/`), its Open Link opens ComfyUI in a
+//               pane beside the shell over a forward of the port, and the page and the shell are closed again.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25

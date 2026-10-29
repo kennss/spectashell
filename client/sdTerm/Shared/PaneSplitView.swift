@@ -1,8 +1,8 @@
 //
 //  @file        PaneSplitView.swift
 //  @description Draws a tab's panes (Layout's PaneTree): each split lays its children side by side or stacked at their
-//               shares of its length, with a divider between two that the pointer or a finger drags (Docs/WINDOWS.md
-//               §1: one SwiftUI split view for the Mac and the iPad).
+//               shares of its length, with a divider between two that the pointer or a finger drags
+//               (Docs/design/05-WINDOWS.md §1: one SwiftUI split view for the Mac and the iPad).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

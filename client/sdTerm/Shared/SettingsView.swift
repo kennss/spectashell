@@ -1,10 +1,11 @@
 //
 //  @file        SettingsView.swift
-//  @description Settings (Docs/APP.md §3, design ROUND3.md §9): the terminal's text with a preview in its font,
-//               the colour schemes as swatches, the keyboard (the key row on the iPad and iPhone), the bell and scroll
-//               bar, the shell's integration and when a long command's end is told, the triggers, how coding agents
-//               use the pages beside their shells, and syncing through this device's name and iCloud — in the platform's own forms: the Mac's Settings window in tabs (MacSettings), a form sheet on
-//               the iPad, the Settings tab on the iPhone (after its Connections, PhoneWindow.swift).
+//  @description Settings (Docs/design/04-APP.md §3, design ROUND3.md §9): the terminal's text with a preview in its
+//               font, the colour schemes as swatches, the keyboard (the key row on the iPad and iPhone), the bell and
+//               scroll bar, the shell's integration and when a long command's end is told, the triggers, how coding
+//               agents use the pages beside their shells, and syncing through this device's name and iCloud — in the
+//               platform's own forms: the Mac's Settings window in tabs (MacSettings), a form sheet on the iPad, the
+//               Settings tab on the iPhone (after its Connections, PhoneWindow.swift).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -13,7 +14,7 @@
 //  Written after the logic of SiliconDesk's Terminal Options (client/SiliconDesk/Desktop/StyleManager.swift, its
 //  Terminal section): the fonts offered — SF Mono, D2Coding, the Mac's installed monospaced fonts — the text size in
 //  TerminalPreferences' steps, each colour scheme with a preview of its colours, and D2Coding's licence, which its OFL
-//  asks to be shown with the font. The schemes keep the terminal's own names (APP.md §1), drawn as round 3's
+//  asks to be shown with the font. The schemes keep the terminal's own names (04-APP.md §1), drawn as round 3's
 //  swatches. A trigger's pattern is checked with the core (RE2) before it is kept (TriggerEditorSheet).
 //
 
@@ -486,11 +487,11 @@ struct TriggerEditorSheet: View {
 // MARK: - This device
 
 /// This device's name (DeviceName.swift): what other devices and hosts call it.
-/// How a coding agent uses the pages beside its shell (WINDOWS.md §3): the keeper program's MCP server, added to
+/// How a coding agent uses the pages beside its shell (05-WINDOWS.md §3): the keeper program's MCP server, added to
 /// Claude Code or Codex in a shell where the agent runs — on a host whose shells are kept, or on this Mac — and its
 /// page command for any other agent.
 struct AgentPagesSection: View {
-    /// The keeper program on every host whose shells are kept: the link to the build last put there (CONNECTIONS.md
+    /// The keeper program on every host whose shells are kept: the link to the build last put there (02-CONNECTIONS.md
     /// §3).
     static let hostProgram = "~/.local/share/spectashell/current/spectashell-keeper"
 
@@ -576,7 +577,7 @@ private struct SyncSection: View {
                     Text(text).foregroundStyle(colour)
                 }
                 if sync.keysWaitForICloud {
-                    // A device that has not read its teams yet puts no key on any host by itself (TEAMS.md §1).
+                    // A device that has not read its teams yet puts no key on any host by itself (07-TEAMS.md §1).
                     LabeledContent("Keys on Hosts") {
                         Text("Waiting for iCloud").foregroundStyle(SD.amber)
                     }
@@ -591,7 +592,7 @@ private struct SyncSection: View {
         } header: {
             Text("iCloud")
         } footer: {
-            // All that syncs (SYNC.md §1); until 2026-10-29 it named the first five only.
+            // All that syncs (06-SYNC.md §1); until 2026-10-29 it named the first five only.
             Text("Hosts and groups, snippets, triggers, saved forwards, favourite folders, clouds' machines, trusted "
                  + "host keys and your devices' public keys. This device's key and your passwords never leave it.")
         }

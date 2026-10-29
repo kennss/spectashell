@@ -1,8 +1,8 @@
 //
 //  @file        FileSyntax.swift
-//  @description The text viewer's colours (Docs/FILES.md §2): which syntax a host's file is written in — shell,
-//               Python, JSON, YAML, a config file or a log — by its name or its first line, and the pieces of it to
-//               colour: comments, strings, numbers, keywords, keys, variables, and a log's levels and times.
+//  @description The text viewer's colours (Docs/design/03-FILES.md §2): which syntax a host's file is written in —
+//               shell, Python, JSON, YAML, a config file or a log — by its name or its first line, and the pieces of it
+//               to colour: comments, strings, numbers, keywords, keys, variables, and a log's levels and times.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24

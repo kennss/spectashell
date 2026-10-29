@@ -1,8 +1,8 @@
 //
 //  @file        AWSSigner.swift
-//  @description AWS Signature Version 4 (Docs/SYNC.md §2): the Authorization header an AWS API takes, made from
-//               the request, the access key and the time — written here with CryptoKit's HMAC-SHA256 rather than taken
-//               from an AWS SDK, and checked against the AWS signing test suite (CloudTests).
+//  @description AWS Signature Version 4 (Docs/design/06-SYNC.md §2): the Authorization header an AWS API takes, made
+//               from the request, the access key and the time — written here with CryptoKit's HMAC-SHA256 rather than
+//               taken from an AWS SDK, and checked against the AWS signing test suite (CloudTests).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25

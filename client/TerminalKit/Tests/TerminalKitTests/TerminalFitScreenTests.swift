@@ -1,9 +1,9 @@
 //
 //  @file        TerminalFitScreenTests.swift
-//  @description A terminal view that fits the screen (TerminalViewCore.fitsScreen, Docs/TEAMS.md §1): watching a shell
-//               held at a larger size than the view, it shows the whole screen scaled down, and a point maps to the
-//               cell drawn there, the last row's last column included; a screen that fits is drawn at its size; and
-//               the view still reports the grid that fits it, for when it takes the keyboard.
+//  @description A terminal view that fits the screen (TerminalViewCore.fitsScreen, Docs/design/07-TEAMS.md §1):
+//               watching a shell held at a larger size than the view, it shows the whole screen scaled down, and a
+//               point maps to the cell drawn there, the last row's last column included; a screen that fits is drawn at
+//               its size; and the view still reports the grid that fits it, for when it takes the keyboard.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26

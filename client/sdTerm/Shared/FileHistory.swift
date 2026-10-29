@@ -1,9 +1,9 @@
 //
 //  @file        FileHistory.swift
-//  @description The file manager's undo history (Docs/FILES.md §2, after SiliconDesk's sdfile `fileops.History`):
-//               every change to a host's files the user made — new folders, renames, copies, moves and drops,
-//               duplicates, Move to Trash, Put Back, permissions, Compress and Extract — kept with what each item
-//               became, and the FileOps that undo and redo it.
+//  @description The file manager's undo history (Docs/design/03-FILES.md §2, after SiliconDesk's sdfile
+//               `fileops.History`): every change to a host's files the user made — new folders, renames, copies, moves
+//               and drops, duplicates, Move to Trash, Put Back, permissions, Compress and Extract — kept with what each
+//               item became, and the FileOps that undo and redo it.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24

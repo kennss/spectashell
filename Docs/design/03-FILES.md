@@ -2,9 +2,9 @@
 
 > Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
 >
-> Part of SpectaShell's design, [DESIGN.md](DESIGN.md) §5, moved out of it on 2026-10-30 as
+> Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §5, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
-> (`DESIGN.md §3.2`); a bare `§2` is this document's.
+> (`01-DESIGN.md §3.2`); a bare `§2` is this document's.
 
 ## 1. Files: SFTP
 
@@ -83,12 +83,12 @@ undo, name conflicts, Get Info, Quick Look, and dragging files between the host 
   `NSTableView` hosting SwiftUI cells; `NativeCollectionUIKit.swift` on the iPad and iPhone), which
   sdfile moved to after SwiftUI's lists got in a file manager's way on macOS 27; Quick Look of a
   host file (`HostQuickLook.swift`); dragging to and from Finder and Files (`DragAndDrop.swift`).
-  Their widget-tree model and Motif styling are cut, as for the terminal views (DESIGN.md §7.2).
+  Their widget-tree model and Motif styling are cut, as for the terminal views (01-DESIGN.md §7.2).
 - **Hosts, and this device beside them** (Kennt, 2026-10-25; until then hosts only, the Mac's own
   files being Finder's): a host opens from the host book or from a pane ("Open Folder in File
   Manager" on the pane's directory), and this device opens in a second pane beside it, to take
   files between them (§2.1).
-- **It is the app layer's**, not the engine's (DESIGN.md §3.2): files are not the terminal's
+- **It is the app layer's**, not the engine's (01-DESIGN.md §3.2): files are not the terminal's
   business.
 - **Built in two stages; the first, 2026-10-24**, is what M7's test asks — sort ComfyUI's outputs on
   the box from the iPad and take one to Photos: the SFTP page (a sidebar row on the Mac and the
@@ -183,8 +183,8 @@ undo, name conflicts, Get Info, Quick Look, and dragging files between the host 
   follow Library there, below rows that never move, and items dropped on one go into it. The path
   bar's host name opens them as a menu on every device, the iPhone's only one.
 - **Favourites belong to a host of the book and sync with it** (HostBook's SavedFavourite, a record
-  each, SYNC.md §1), as saved forwards do; a host removed takes them. A host of `~/.ssh/config` has
-  none.
+  each, 06-SYNC.md §1), as saved forwards do; a host removed takes them. A host of `~/.ssh/config`
+  has none.
 - **Thumbnails are made on the host when it has a tool**, so a folder of ComfyUI's outputs costs a
   few kilobytes a picture: vipsthumbnail, ImageMagick, ffmpeg (pictures and films; the GPU box has
   ffmpeg and pdftoppm and no ImageMagick, 2026-10-24), a Mac's sips, poppler's pdftoppm for PDF.
@@ -246,10 +246,11 @@ between two hosts only through the device by hand (download, then upload).
   undo, the name-taken question, the Trash, Compress and Extract, Get Info, the text viewer. The
   core's `files.Host` reads and writes through a file system that is SFTP's for a host and the
   device's own (Go's `os`) here, and runs its commands where they can run: a host's exec channels,
-  the Mac's own `/bin/sh` (the Mac app is not sandboxed, DESIGN.md §1.1). *Turned down:* pkg/sftp's
-  server over a pipe in the process, which would have kept one code path for listing and reading,
-  but renames over an item already there (`os.Rename`), where the code relies on a rename that fails
-  (OpenSSH's); and the device done in Swift, which would have been the file manager written twice.
+  the Mac's own `/bin/sh` (the Mac app is not sandboxed, 01-DESIGN.md §1.1). *Turned down:*
+  pkg/sftp's server over a pipe in the process, which would have kept one code path for listing and
+  reading, but renames over an item already there (`os.Rename`), where the code relies on a rename
+  that fails (OpenSSH's); and the device done in Swift, which would have been the file manager
+  written twice.
 - **The Mac shows all of itself; the iPad what iOS lets an app reach.** On the Mac the home is the
   user's, and the places, the Trash (`~/.Trash`, the Finder's) and the tools are a Mac host's. iOS
   shows no app the whole device: the iPad's home is the app's own Documents, which Files shows as
@@ -300,4 +301,4 @@ between two hosts only through the device by hand (download, then upload).
 - **The places in the sidebar are the focused pane's** (§2): a click in a pane makes it the one
   the sidebar, the path bar's menus and the Edit menu act on.
 
-[sdfile]: ../../SiliconDesk/Docs/apps/sdfile.md
+[sdfile]: ../../../SiliconDesk/Docs/apps/sdfile.md

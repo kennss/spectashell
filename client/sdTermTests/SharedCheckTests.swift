@@ -87,7 +87,8 @@ struct SharedCheckTests {
     }
 }
 
-/// What the owner is told a forwarded agent's request is for (CONNECTIONS.md §2): the host that asks and its purpose.
+/// What the owner is told a forwarded agent's request is for (02-CONNECTIONS.md §2): the host that asks and its
+/// purpose.
 struct ForwardedSignReasonTests {
     @Test func theReasonNamesTheHostAndWhatFor() {
         var question = SCQuestion()

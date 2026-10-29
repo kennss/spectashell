@@ -1,11 +1,11 @@
 #!/bin/sh
 # build-core.sh
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-29
+# Created: 2026-10-23 · Last updated: 2026-10-30
 #
 # Purpose: builds SDCore.xcframework — the Go core (core/cmd/sdcore, with the engine) as a C
 # archive for the iPhone and iPad, the iOS Simulator and the Mac (arm64 and x86_64), with the
-# header and module map Swift imports it by (Docs/DESIGN.md §4.1).
+# header and module map Swift imports it by (Docs/design/01-DESIGN.md §4.1).
 #
 # Usage: scripts/build-core.sh [--verify] [<out-dir>]   (default: client/sdTermKit/Frameworks)
 #   <out-dir>/SDCore.xcframework
@@ -21,7 +21,7 @@
 #   shell integration scripts (shellinteg's go:embed): a changed script did not rebuild the core.
 # - cgo builds with Xcode's clang and each SDK's -isysroot; deployment targets are the app's
 #   (macOS 15, iOS 18).
-# - Go's symbols are kept (no -s -w), so a crash report's Go frames are named (DESIGN.md §4.4).
+# - Go's symbols are kept (no -s -w), so a crash report's Go frames are named (01-DESIGN.md §4.4).
 # - Xcode builds it before it plans the build, in each scheme's build pre-action (client/project.yml):
 #   the Swift package that links the framework checks it once, early, and run any later in the
 #   build this script left the app linked to the previous core, and its bundle unsigned after its

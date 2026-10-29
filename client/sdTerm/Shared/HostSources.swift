@@ -1,6 +1,6 @@
 //
 //  @file        HostSources.swift
-//  @description Where hosts come from besides New Host (Docs/SYNC.md §2), as Termius's menu beside New Host
+//  @description Where hosts come from besides New Host (Docs/design/06-SYNC.md §2), as Termius's menu beside New Host
 //               offers them (Kennt, 2026-10-25): New Group, Import from SSH Config — ~/.ssh/config on the Mac, or a
 //               file the user picks — and the clouds, DigitalOcean and AWS, each added with its credentials and kept
 //               listed. The menu, the Import sheet and the cloud sheet, for the iPad's and Mac's Hosts view and the

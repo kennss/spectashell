@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # check-licences.py
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-23
+# Created: 2026-10-23 · Last updated: 2026-10-30
 #
 # Purpose: fails when any dependency of sdTerm is not under a licence that lets it be sold
-# (Docs/DESIGN.md §8.1): every Go module the engine and the core require, and every Swift package
-# the Swift packages pin. It reads each one's licence file and names it; GPL, LGPL, AGPL, SSPL,
-# the Commons Clause and anything it cannot name fail.
+# (Docs/design/01-DESIGN.md §8.1): every Go module the engine and the core require, and every Swift
+# package the Swift packages pin. It reads each one's licence file and names it; GPL, LGPL, AGPL,
+# SSPL, the Commons Clause and anything it cannot name fail.
 #
 # Usage: scripts/check-licences.py   (exit status 0: every dependency allowed)
 #
@@ -109,7 +109,7 @@ def main() -> int:
         failures += not ok
     if failures:
         print(f"check-licences: {failures} dependenc{'y' if failures == 1 else 'ies'} not allowed "
-              "(Docs/DESIGN.md §8.1)", file=sys.stderr)
+              "(Docs/design/01-DESIGN.md §8.1)", file=sys.stderr)
         return 1
     print(f"check-licences: {len(deps)} dependencies, all allowed")
     return 0

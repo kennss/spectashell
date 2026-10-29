@@ -1,9 +1,9 @@
 //
 //  @file        MacWindows.swift
-//  @description The Mac's windows (Docs/WINDOWS.md §1, APP.md §6): opens them (a new shell, a page of the sidebar, the
-//               windows saved last time rebuilt from the shells still in their keepers), keeps their controllers while
-//               they are open, answers for every window what a window needs of the app (WindowServices), and saves the
-//               layout at every change.
+//  @description The Mac's windows (Docs/design/05-WINDOWS.md §1, 04-APP.md §6): opens them (a new shell, a page of the
+//               sidebar, the windows saved last time rebuilt from the shells still in their keepers), keeps their
+//               controllers while they are open, answers for every window what a window needs of the app
+//               (WindowServices), and saves the layout at every change.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -18,10 +18,10 @@
 //  names — the app was quit before its layout was saved — gets a tab in the window in front, so no shell is left
 //  without one.
 //
-//  A shell on a host in a keeper there is saved with its host and keeper (CONNECTIONS.md §3): the next launch connects
-//  and attaches to it again — asking only what the login needs — and a pane whose keeper is gone says so, with Reopen
-//  when the host restarted. A shell on a host without a keeper is not saved: like a local shell that is gone, its pane
-//  folds away.
+//  A shell on a host in a keeper there is saved with its host and keeper (02-CONNECTIONS.md §3): the next launch
+//  connects and attaches to it again — asking only what the login needs — and a pane whose keeper is gone says so, with
+//  Reopen when the host restarted. A shell on a host without a keeper is not saved: like a local shell that is gone,
+//  its pane folds away.
 //
 //  Saving waits `saveDelay` after the last change, so a divider being dragged is written once it stops; the app
 //  saves at once when it quits.
@@ -139,7 +139,8 @@ final class MacWindows: WindowServices {
         front(controller)
     }
 
-    /// A console (CONNECTIONS.md §6), in a new tab of the window of `window`; why it could not open, if it could not.
+    /// A console (02-CONNECTIONS.md §6), in a new tab of the window of `window`; why it could not open, if it could
+    /// not.
     func openConsole(_ host: SavedHost, besides window: NSWindow? = nil) -> String? {
         let controller = target(window)
         let problem = controller.model.openConsole(host)
@@ -309,7 +310,7 @@ final class MacWindows: WindowServices {
     }
 
     /// A saved tab rebuilt from its shells that came back (`shells`: keeper → pane) and its pages, opened again; nil
-    /// when none of its shells came back, its pages then not opened (a page keeps no tab, WINDOWS.md §2).
+    /// when none of its shells came back, its pages then not opened (a page keeps no tab, 05-WINDOWS.md §2).
     private func restore(_ tab: SavedTab, shells: [String: PaneID])
         -> (tab: RestoredTab<PaneID>, pages: [UInt64: WebPage], back: [String: PaneID])? {
         guard !shells.isEmpty else { return nil }

@@ -1,11 +1,11 @@
 //
 //  @file        WatchingTests.swift
-//  @description A pane that watches a shell another client holds (TerminalHandle.watching, Docs/TEAMS.md §1): opened
-//               to watch it watches until its keeper says otherwise, and one that held its shell watches once its keeper
-//               says another took the keyboard; its line names who holds it — this device, a device of the same name,
-//               one that named none — with Take Keyboard, without dimming the screen; a pane whose shell another device
-//               took over offers Watch beside Take Back; a watching pane is saved so, and comes back watching; and a
-//               running card kept elsewhere can be watched, an ended one or one open here cannot.
+//  @description A pane that watches a shell another client holds (TerminalHandle.watching, Docs/design/07-TEAMS.md §1):
+//               opened to watch it watches until its keeper says otherwise, and one that held its shell watches once
+//               its keeper says another took the keyboard; its line names who holds it — this device, a device of the
+//               same name, one that named none — with Take Keyboard, without dimming the screen; a pane whose shell
+//               another device took over offers Watch beside Take Back; a watching pane is saved so, and comes back
+//               watching; and a running card kept elsewhere can be watched, an ended one or one open here cannot.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26

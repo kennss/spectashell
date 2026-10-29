@@ -1,8 +1,8 @@
 //
 //  @file        AppModel.swift
-//  @description The iPad and iPhone app's state shared by its windows (Docs/WINDOWS.md §1, APP.md §4): the terminal
-//               session and its core, the settings, attention, the host book, what connections ask, the windows by id,
-//               and the saved layout they come back from.
+//  @description The iPad and iPhone app's state shared by its windows (Docs/design/05-WINDOWS.md §1, 04-APP.md §4): the
+//               terminal session and its core, the settings, attention, the host book, what connections ask, the
+//               windows by id, and the saved layout they come back from.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -17,10 +17,11 @@
 //
 //  Connections are checked (TerminalSession.checkConnections) when a window becomes active and when the network path
 //  changes: a suspended app's connections can look alive for minutes after they died, and a keeper's pane must be back
-//  within 3 seconds of returning (CONNECTIONS.md §4).
+//  within 3 seconds of returning (02-CONNECTIONS.md §4).
 //
-//  The host book and the trusted host keys sync through iCloud (AppSync, SYNC.md §1): another device's change arrives
-//  as a remote notification (AppDelegate, sdTermApp.swift), and iCloud is asked whenever a window becomes active.
+//  The host book and the trusted host keys sync through iCloud (AppSync, 06-SYNC.md §1): another device's change
+//  arrives as a remote notification (AppDelegate, sdTermApp.swift), and iCloud is asked whenever a window becomes
+//  active.
 //
 //  A window closed for good — its scene removed in the app switcher, or with Close Window — leaves its shells to their
 //  keepers, as quitting the app does, and is forgotten, here and in the saved layout (Kennt, 2026-10-26). The system
@@ -56,9 +57,9 @@ final class AppModel: WindowServices {
     let keyRecords = KeyRecords(url: AppFolders.support.appendingPathComponent("key-records.json"))
     /// The ports of hosts open here; stopped while the app is away (iOS suspends it), started again when it is back.
     @ObservationIgnored private(set) lazy var forwards = ForwardsModel(session: session, connect: connect)
-    /// The pages beside shells (WINDOWS.md §2), each holding its forward.
+    /// The pages beside shells (05-WINDOWS.md §2), each holding its forward.
     @ObservationIgnored private(set) lazy var pages = WebPages(forwards: forwards, connect: connect)
-    /// Agents' commands to those pages (WINDOWS.md §3).
+    /// Agents' commands to those pages (05-WINDOWS.md §3).
     @ObservationIgnored private(set) lazy var pageAgents = PageAgents(session: session, connect: connect)
     let questions = QuestionCenter()
     /// Open windows, by id.

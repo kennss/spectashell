@@ -1,7 +1,7 @@
 //
 //  @file        WindowTabStrip.swift
-//  @description A window's strip of desks, the iPad's and the Mac's (Docs/WINDOWS.md §1; design README §1): the
-//               sidebar's toggle while the sidebar is closed, the sidebar's page first (Hosts, Snippets, …), always
+//  @description A window's strip of desks, the iPad's and the Mac's (Docs/design/05-WINDOWS.md §1; design README §1):
+//               the sidebar's toggle while the sidebar is closed, the sidebar's page first (Hosts, Snippets, …), always
 //               there, then a pill per desk — its host's tile, its name, its marks — then "+" (New Desk), and at the
 //               right, while a desk is in front, the ⋯ menu of the pane in use (PaneMenu), then the bell of the app's
 //               notices (Notices.swift) and the right-hand panel's toggle. Each pane's splits and page globe are in its
@@ -130,7 +130,7 @@ struct WindowTabStrip<Menu: View>: View {
         return pill(selected: selected, maxWidth: 210) {
             HostTile(look: model.tile(of: tab), size: metrics.tile, radius: metrics.tile * 0.28)
             Text(model.title(of: tab)).lineLimit(1)
-            // Telnet is cleartext, and said so wherever it shows (CONNECTIONS.md §6).
+            // Telnet is cleartext, and said so wherever it shows (02-CONNECTIONS.md §6).
             if tab.handles.values.contains(where: { $0.console?.kind == .telnet }) {
                 Image(systemName: "lock.open").font(.system(size: 10, weight: .semibold)).foregroundStyle(SD.amber)
                     .help("Telnet: not encrypted")

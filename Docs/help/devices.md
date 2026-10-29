@@ -1,6 +1,6 @@
 # Your devices, keys and iCloud
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
 
 Each of your devices logs in to your hosts with a key of its own, made on the device and never
 copied off it. Your hosts, snippets, triggers and the host keys you trust follow you to your other
@@ -107,9 +107,9 @@ restrict,command="$HOME/.local/share/spectashell/current/spectashell-keeper list
 ```
 
 `restrict` gives the key no terminal, no port forwarding, no agent and no files, and `command=` runs
-the keeper's list whatever the key asks for. Someone holding your unlocked device could use it only
-to read the names and last lines of the shells kept on your hosts, which Running shows anyway.
-Opening a shell still asks for Face ID.
+the keeper's list whatever the connection asks for. Someone holding your unlocked device could use
+it only to read the names and last lines of the shells kept on your hosts, which Running shows
+anyway. Opening a shell still asks for Face ID.
 
 Listing keys go on a host by themselves, beside the login:
 

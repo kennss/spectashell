@@ -1,9 +1,9 @@
 //
 //  @file        DeviceIdentity.swift
-//  @description This device's SSH key (Docs/DESIGN.md §4.3): created once, kept in the Keychain, offered to every host
-//               after the user's own keys. Prefers a Secure Enclave P-256 key, which never leaves the chip; falls back
-//               to Ed25519 where there is no Secure Enclave (the Simulator, Intel Macs without a T2). SDCore signs with
-//               it by asking the app (a SignQuestion), since Go cannot reach the Secure Enclave.
+//  @description This device's SSH key (Docs/design/01-DESIGN.md §4.3): created once, kept in the Keychain, offered to
+//               every host after the user's own keys. Prefers a Secure Enclave P-256 key, which never leaves the chip;
+//               falls back to Ed25519 where there is no Secure Enclave (the Simulator, Intel Macs without a T2). SDCore
+//               signs with it by asking the app (a SignQuestion), since Go cannot reach the Secure Enclave.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
@@ -15,7 +15,7 @@
 //
 //  Storage: one generic-password item (service `ai.calidalab.sdterm.identity`, account `device-key`) holding a small
 //  JSON record. For a Secure Enclave key the data is the enclave's wrapped blob, useless on any other device; for
-//  Ed25519 it is the raw private key. Both are ThisDeviceOnly and never synchronized (SYNC.md §1).
+//  Ed25519 it is the raw private key. Both are ThisDeviceOnly and never synchronized (06-SYNC.md §1).
 //
 //  macOS uses the login keychain, not the data protection keychain: the latter needs an application-identifier
 //  entitlement, which a Developer ID app without a provisioning profile does not have. iPadOS has only the data
@@ -35,12 +35,12 @@
 //  is kept in `retired`, so adding the new key to a host also takes the old one out of its authorized_keys. An Ed25519
 //  key cannot carry presence; the app asks before using it all the same.
 //
-//  The listing key (2026-10-25, CONNECTIONS.md §3) is a second key of the device's, kept the same way under the account
-//  `listing-key` (KeychainIdentityStore.listing), made without user presence: it signs with no one asked, and a host
-//  takes it only to list its keepers (its authorized_keys line is restricted to that command, sshc/listing.go). It is
-//  never replaced for a passcode turned on or off: it does not ask either way.
+//  The listing key (2026-10-25, 02-CONNECTIONS.md §3) is a second key of the device's, kept the same way under the
+//  account `listing-key` (KeychainIdentityStore.listing), made without user presence: it signs with no one asked, and a
+//  host takes it only to list its keepers (its authorized_keys line is restricted to that command, sshc/listing.go). It
+//  is never replaced for a passcode turned on or off: it does not ask either way.
 //
-//  A device taken off the user's hosts from another (SYNC.md §1) has its keys revoked for good, and makes new ones
+//  A device taken off the user's hosts from another (06-SYNC.md §1) has its keys revoked for good, and makes new ones
 //  when the user says so (`replace`): the old key's record is written over, which is the end of a Secure Enclave key —
 //  its wrapped blob was the only way to it — and its public half joins `retired`, as a key replaced for a passcode does.
 //
@@ -235,8 +235,9 @@ public struct KeychainIdentityStore: Sendable {
         return try Self.identity(record, comment: comment, context: authenticationContext)
     }
 
-    /// Replaces the key with a new one, for a device whose keys were revoked (SYNC.md §1): the old one's private half
-    /// is written over, and its public half joins `retired`, so putting the new key on a host takes the old one out.
+    /// Replaces the key with a new one, for a device whose keys were revoked (06-SYNC.md §1): the old one's private
+    /// half is written over, and its public half joins `retired`, so putting the new key on a host takes the old one
+    /// out.
     public func replace() throws -> DeviceIdentity {
         guard let (data, _) = try read() else { return try loadOrCreate() }
         let record = try JSONDecoder().decode(Record.self, from: data)

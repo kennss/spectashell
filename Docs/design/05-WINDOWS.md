@@ -2,9 +2,9 @@
 
 > Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
 >
-> Part of SpectaShell's design, [DESIGN.md](DESIGN.md) §6, moved out of it on 2026-10-30 as
+> Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
-> (`DESIGN.md §3.2`); a bare `§2` is this document's.
+> (`01-DESIGN.md §3.2`); a bare `§2` is this document's.
 
 ## 1. Windows, tabs and panes
 
@@ -44,8 +44,8 @@ Equalize Splits are untouched; a pane of tabs is saved with its tabs and the one
   the pane in use's host, or a local program's title.
 - *Turned down:* the desks as a list in the sidebar, cmux's workspaces: the sidebar holds the app's
   pages, and an iPad held upright hides it, so moving between desks would take opening it each time.
-  Windows and desks do not sync between devices (SYNC.md §1), so the deeper layout is this device's
-  file only.
+  Windows and desks do not sync between devices (06-SYNC.md §1), so the deeper layout is this
+  device's file only.
 
 - **The Mac's tabs are the iPad's: one strip of the app's own, in the title bar's row** (Kennt,
   2026-10-25: "the Mac design is cluttered — tidy it into traditional tabs", beside Termius's one
@@ -53,39 +53,38 @@ Equalize Splits are untouched; a pane of tabs is saved with its tabs and the one
   sidebar's page first, then a pill per terminal tab with its host's tile, title and marks, then
   "+", and at the right, while a terminal tab is in front, Split Left and Right, Split Top and
   Bottom and the ⋯ menu of the pane in use (`PaneMenu`: Rename Tab, Send File to Host, Open Folder
-  in SFTP, Find, Close Pane), then the bell of the notices (APP.md §5) and the side panel's toggle
-  (`WindowTabStrip`, sized by `TabStripMetrics`: 52 points high on both, the Mac's pills 32 points,
-  the iPad's 36). The splits are one click each, as cmux has them, and not in the ⋯ menu, so each
-  is once; the Mac had no ⋯ menu until Kennt asked for the iPad's (2026-10-25). The tab in front
-  shows its close button, the others theirs under the pointer; the strip's empty space moves the
-  window, and its first click in a window behind acts as well as bringing it forward. The sidebar's
-  toggle is in its header, beside the traffic lights, and first in the strip while the sidebar is
-  closed; the sidebar's edge is drawn, a line of the cards' border colour, since a terminal's colour
-  scheme may be near the sidebar's (Kennt, 2026-10-25: "the two cannot be told apart").
-  Command-T opens a tab, Command-W closes the pane in use (on the page with no tab, the window),
-  Option-Command-W the tab, Shift-Command-W the window, which asks first when it holds a shell;
-  Shift-Command-] and [ go round the strip, the page counting as its first, on the iPad too.
-  Each window is one `NSWindow` (`MacChrome.tabbedWindow`, `MacWindowController`) with a
-  transparent title bar whose title is not drawn but still set, for the Window menu and Mission
-  Control, and an empty unified toolbar: it makes the title bar 52 points high with the traffic
-  lights in its middle, the strip's row (Kennt, 2026-10-25: at the traffic lights' own 32 points
-  the tabs sat too close to the top), and with nothing in it the clicks there reach the strip
-  (`WindowTabsTests`, and a real click on the strip's sidebar toggle). Evidence, from prototypes on
-  macOS 27: the system's tab bar cannot be hidden while a window has two tabs, so it could not give
-  way to a strip; a toolbar item sits on glass and does not fill the row, and the title stayed;
-  moving the traffic lights by hand into a taller row was undone by AppKit at every resize, which
-  lays the title bar out at its own height again. The first prototypes found a strip under a
-  toolbar getting no clicks; that was the scroll edge below, not the toolbar: the sidebar's and
-  content's SwiftUI take no safe area from the title bar (`safeAreaRegions = []`,
-  `MacChrome.split`'s `underTitlebar`), since with it a page's scroll view reached up under the
-  strip and its scroll edge backdrop covered the strip and the sidebar's header (found in the
-  window's view tree). *Given up* with the system's tabs: Merge All Windows and dragging a tab out
-  into a window of its own. *Turned down on 2026-10-23, then taken:* a strip of sdTerm's own "would
-  have to rebuild all of that, as iTerm2's does" — what it rebuilt is the tab model the iPad already
-  had. Windows are AppKit's (`NSWindow`), which give sdTerm the first responder and restoration
-  directly. *Why AppKit and not SwiftUI's `WindowGroup`:* SiliconDesk hit SwiftUI saving window
-  frames under a per-build key, and a terminal needs exact control of which view holds the keyboard
-  (sdterm.md §2.4).
+  in SFTP, Find, Close Pane), then the bell of the notices (04-APP.md §5) and the side panel's
+  toggle (`WindowTabStrip`, sized by `TabStripMetrics`: 52 points high on both, the Mac's pills 32
+  points, the iPad's 36). The splits are one click each, as cmux has them, and not in the ⋯ menu, so
+  each is once; the Mac had no ⋯ menu until Kennt asked for the iPad's (2026-10-25). The tab in
+  front shows its close button, the others theirs under the pointer; the strip's empty space moves
+  the window, and its first click in a window behind acts as well as bringing it forward. The
+  sidebar's toggle is in its header, beside the traffic lights, and first in the strip while the
+  sidebar is closed; the sidebar's edge is drawn, a line of the cards' border colour, since a
+  terminal's colour scheme may be near the sidebar's (Kennt, 2026-10-25: "the two cannot be told
+  apart"). Command-T opens a tab, Command-W closes the pane in use (on the page with no tab, the
+  window), Option-Command-W the tab, Shift-Command-W the window, which asks first when it holds a
+  shell; Shift-Command-] and [ go round the strip, the page counting as its first, on the iPad too.
+  Each window is one `NSWindow` (`MacChrome.tabbedWindow`, `MacWindowController`) with a transparent
+  title bar whose title is not drawn but still set, for the Window menu and Mission Control, and an
+  empty unified toolbar: it makes the title bar 52 points high with the traffic lights in its
+  middle, the strip's row (Kennt, 2026-10-25: at the traffic lights' own 32 points the tabs sat too
+  close to the top), and with nothing in it the clicks there reach the strip (`WindowTabsTests`, and
+  a real click on the strip's sidebar toggle). Evidence, from prototypes on macOS 27: the system's
+  tab bar cannot be hidden while a window has two tabs, so it could not give way to a strip; a
+  toolbar item sits on glass and does not fill the row, and the title stayed; moving the traffic
+  lights by hand into a taller row was undone by AppKit at every resize, which lays the title bar
+  out at its own height again. The first prototypes found a strip under a toolbar getting no clicks;
+  that was the scroll edge below, not the toolbar: the sidebar's and content's SwiftUI take no safe
+  area from the title bar (`safeAreaRegions = []`, `MacChrome.split`'s `underTitlebar`), since with
+  it a page's scroll view reached up under the strip and its scroll edge backdrop covered the strip
+  and the sidebar's header (found in the window's view tree). *Given up* with the system's tabs:
+  Merge All Windows and dragging a tab out into a window of its own. *Turned down on 2026-10-23,
+  then taken:* a strip of sdTerm's own "would have to rebuild all of that, as iTerm2's does" — what
+  it rebuilt is the tab model the iPad already had. Windows are AppKit's (`NSWindow`), which give
+  sdTerm the first responder and restoration directly. *Why AppKit and not SwiftUI's `WindowGroup`:*
+  SiliconDesk hit SwiftUI saving window frames under a per-build key, and a terminal needs exact
+  control of which view holds the keyboard (sdterm.md §2.4).
 - **The iPad's windows are scenes**, and since iPadOS has no window tabs, a window shows its own
   tab strip, the same as the Mac's.
 - **An iPad window closed for good leaves its shells to their keepers** (Kennt, 2026-10-26).
@@ -114,12 +113,12 @@ Equalize Splits are untouched; a pane of tabs is saved with its tabs and the one
   program (the keeper's terminal is resized, the program signalled; a full-screen one redraws at the
   new size, `TestAShellInAKeeperIsToldItsNewSize`, `TestAFullScreenProgramRedrawsAtItsNewSize`), and
   the shares are saved with the layout and restored at the next launch. They stay on the device, as
-  windows and tabs do (SYNC.md §1): another device lays its own window out at its own size. On the
-  Mac a divider's double-click is its drag's own click, counted by AppKit at the user's double-click
-  speed (`NSEvent.clickCount`), so the two never compete for a click; on the iPad a double tap.
-  Checked on the Mac that day, five local shells with `top` in one: Equalize Splits from the Shell
-  menu and the ⋯ menu evened them, `top` redrew at its new width, a divider double-clicked evened
-  its two panes only, and the layout came back as it was after a relaunch.
+  windows and tabs do (06-SYNC.md §1): another device lays its own window out at its own size. On
+  the Mac a divider's double-click is its drag's own click, counted by AppKit at the user's
+  double-click speed (`NSEvent.clickCount`), so the two never compete for a click; on the iPad a
+  double tap. Checked on the Mac that day, five local shells with `top` in one: Equalize Splits from
+  the Shell menu and the ⋯ menu evened them, `top` redrew at its new width, a divider double-clicked
+  evened its two panes only, and the layout came back as it was after a relaunch.
 - **The iPhone shows one pane at a time.** A tab with splits shows the pane in use, with a control
   to move to the others; tabs are chosen from a switcher. A split made on the iPad and opened on
   the iPhone keeps its panes.
@@ -178,9 +177,9 @@ Equalize Splits are untouched; a pane of tabs is saved with its tabs and the one
 **A page a shell serves opens in a pane beside it** (Kennt, 2026-10-25, after cmux's browser pane):
 what a shell on a GPU box starts — ComfyUI on 8188, JupyterLab, a dev server, TensorBoard — is seen
 next to the shell that started it, in the same tab, instead of in another app. On the iPad Safari
-inside the app (CONNECTIONS.md §5) covered the whole window, so the shell and its page could not be
-seen together, and a link a shell on a host printed (`http://localhost:8188`) opened this device's
-own localhost, where nothing listens.
+inside the app (02-CONNECTIONS.md §5) covered the whole window, so the shell and its page could not
+be seen together, and a link a shell on a host printed (`http://localhost:8188`) opened this
+device's own localhost, where nothing listens.
 
 **The pane is a browser** (Kennt, 2026-10-27): a page goes wherever its links, its redirects and the
 address typed in its bar take it, and a page of the web at large can be opened beside a shell.
@@ -200,14 +199,14 @@ decided on 2026-10-25, for the reason above.
   globe, whose menu lists the ports the shell in use listens on and Web Page, a blank page of the
   web with its address field ready; and Open Location (Command-L): the address field of the page in
   use, else a page of the web beside the pane in use. A page of a host opens over a forward of its
-  port (CONNECTIONS.md §5); a page of this Mac at the address printed. A link of the web a shell
+  port (02-CONNECTIONS.md §5); a page of this Mac at the address printed. A link of the web a shell
   prints opens beside it where Settings ▸ Shell ▸ Open Web Links Beside the Shell says so — on by
   default on the iPad and iPhone, off on the Mac — else in the system's browser.
 - **A page holds its forward.** It uses the forward of its host's port when one runs, else starts
   one; a forward a page started stops when the last page holding it closes, and one started
   otherwise (the Port Forwarding page, a saved forward) runs on. On the iPad and iPhone the forward
-  stops with the app away and starts again when it comes back (CONNECTIONS.md §5); a page whose port
-  here changed then loads again at the new one, at the path it showed.
+  stops with the app away and starts again when it comes back (02-CONNECTIONS.md §5); a page whose
+  port here changed then loads again at the new one, at the path it showed.
 - **Each host's pages keep their own website data** (cookies, storage), in a store named after the
   host (`WKWebsiteDataStore(forIdentifier:)`): every forwarded page is `127.0.0.1:<port>` here, so
   one store would hand a login to GPU box A's 8888 to whatever host's 8888 is forwarded there next.
@@ -229,7 +228,7 @@ decided on 2026-10-25, for the reason above.
   (`http://localhost:8188/lab`), not the forward's address here, and takes an address or words to
   search for (`WebPage.typedURL`): one with a scheme as typed, a loopback one or a name with http or
   https put before it, else a Google search. The page's title is its tooltip.
-- **It is WKWebView.** CONNECTIONS.md §5 kept Safari inside the app for Open in Browser because a
+- **It is WKWebView.** 02-CONNECTIONS.md §5 kept Safari inside the app for Open in Browser because a
   web view of the app's own would have to build downloads and uploads again; Safari inside the app
   cannot be laid out in a pane (it is presented over the window), so the pane builds them, and the
   Port Forwarding page keeps Safari.
@@ -256,7 +255,7 @@ sees.
   wider door for instructions not the user's than a server of the user's own
   (`PageAgentsTests.aPageOfTheWebIsNotAnAgents`).
 - **The agent's command is the keeper program**, which is on every host whose shells are kept
-  (CONNECTIONS.md §3) and in the Mac app: `spectashell-keeper page <command>` for any agent that
+  (02-CONNECTIONS.md §3) and in the Mac app: `spectashell-keeper page <command>` for any agent that
   runs commands, and `spectashell-keeper mcp`, an MCP server on standard input and output, for
   agents that take tools
   (`claude mcp add --scope user spectashell -- ~/.local/share/spectashell/current/spectashell-keeper mcp`,
@@ -273,15 +272,15 @@ sees.
   connection.** No port is opened, here or there. On a host, the core runs
   `spectashell-keeper pages-relay <device>` over an exec channel of each connection, for as long as
   the connection lasts; the relay listens at `pages/<device>.sock` in the keepers' folder, as
-  private as it (0700, checked as it is, CONNECTIONS.md §3), and passes each request and its reply
-  through the channel. On the Mac the core listens at that path itself, for the Mac's own shells.
-  *Turned down:* OpenSSH's forwarding of a Unix socket (`ssh -R` with a path): it leaves the socket
-  behind when a connection drops and will not bind over it (`StreamLocalBindUnlink` is off by
+  private as it (0700, checked as it is, 02-CONNECTIONS.md §3), and passes each request and its
+  reply through the channel. On the Mac the core listens at that path itself, for the Mac's own
+  shells. *Turned down:* OpenSSH's forwarding of a Unix socket (`ssh -R` with a path): it leaves the
+  socket behind when a connection drops and will not bind over it (`StreamLocalBindUnlink` is off by
   default), so the next connection's would fail, and some servers turn it off; a loopback TCP port,
   as cmux's relay uses, which any user of the host can reach and so needs a secret of its own.
 - **A host drives only its own shells' pages.** The core takes a request only for a keeper of a
   terminal attached over a connection to that machine (the same connection, or one to the same
-  machine id, APP.md §1), and the app runs it only in the tab of that terminal. A page the agent
+  machine id, 04-APP.md §1), and the app runs it only in the tab of that terminal. A page the agent
   opens is a page beside its shell like any other (§2): a port of its host's loopback, over a
   forward, with the host's own website data; any other address is refused. What the agent can do
   there is what the user of that host can already do — reach those ports — plus read what the page
@@ -321,4 +320,4 @@ sees.
 - **The page's console is kept** — its last 500 lines and errors — from a script put in the page
   at its start (`PageConsole.js`), so an agent reads what the page logged and what threw.
 - **On the iPad and iPhone**, as a page's forward, it works while the app is on screen
-  (CONNECTIONS.md §5).
+  (02-CONNECTIONS.md §5).

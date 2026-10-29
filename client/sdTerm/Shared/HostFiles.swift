@@ -1,7 +1,7 @@
 //
 //  @file        HostFiles.swift
-//  @description Files between this device and a pane's host (Docs/FILES.md §1): what is dropped or picked for a
-//               pane on a host is uploaded into the user's Downloads there and its path typed, as sdterm types a
+//  @description Files between this device and a pane's host (Docs/design/03-FILES.md §1): what is dropped or picked for
+//               a pane on a host is uploaded into the user's Downloads there and its path typed, as sdterm types a
 //               dropped file's path; a path printed in such a pane is checked on the host and opened by downloading it.
 //               A transfer's progress, for the pane's status line.
 //  @author      Kennt Kim

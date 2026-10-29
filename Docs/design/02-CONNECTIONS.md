@@ -2,9 +2,9 @@
 
 > Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
 >
-> Part of SpectaShell's design, [DESIGN.md](DESIGN.md) §5, moved out of it on 2026-10-30 as
+> Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §5, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
-> (`DESIGN.md §3.2`); a bare `§2` is this document's.
+> (`01-DESIGN.md §3.2`); a bare `§2` is this document's.
 
 ## 1. Local shells on the Mac
 
@@ -22,8 +22,8 @@ Mac, which no shell survives, the app asks and reopens (sdterm.md §2.3), with t
   Invalid)", an invalid page, in both crash reports, at the minute of each build). The build now
   copies and signs it under a temporary name and renames it into place, so running keepers keep
   their own file. *Evidence:* with a keeper running, a reinstall gave the file a new inode while the
-  keeper still ran the old one. An update that replaces the whole app (Sparkle, DESIGN.md §8.2) also
-  leaves running keepers their files.
+  keeper still ran the old one. An update that replaces the whole app (Sparkle, 01-DESIGN.md §8.2)
+  also leaves running keepers their files.
 - **A replay is drawn at the sizes its output was written at.** *Bug fixed (2026-10-23):* after
   a relaunch a shell showed a lone `%` above its prompt. zsh ends each command's output with a
   mark (PROMPT_SP: `%`, spaces to the last column, a carriage return, a space over the `%`) that
@@ -82,13 +82,13 @@ them), then the shell. Resizing sends `window-change`; the exit status ends the 
 shell's does. When the connection drops, the pane keeps its last screen with a line saying so and a
 Reconnect, which opens a new shell: nothing on the host kept the old one.
 
-- **Hosts.** The host book is the app's own (`hosts.json`, synced, SYNC.md §1), on every device. On
-  the Mac, `~/.ssh/config` is read by SiliconDesk's `sshconfig` (Include, `%h`, first value wins)
+- **Hosts.** The host book is the app's own (`hosts.json`, synced, 06-SYNC.md §1), on every device.
+  On the Mac, `~/.ssh/config` is read by SiliconDesk's `sshconfig` (Include, `%h`, first value wins)
   and its hosts shown apart on the Hosts page, "read from the file, never written · not synced";
-  Import from SSH Config… copies them into the book (SYNC.md §2), and a book host whose address is
-  an alias of the file takes the file's settings for it. *Changed from the first plan* (hosts added
-  in the app joining the file): the book syncs to devices that have no such file, and the app never
-  writes the user's.
+  Import from SSH Config… copies them into the book (06-SYNC.md §2), and a book host whose address
+  is an alias of the file takes the file's settings for it. *Changed from the first plan* (hosts
+  added in the app joining the file): the book syncs to devices that have no such file, and the app
+  never writes the user's.
 - **Logging in**, in this order: what the host allows with `none` (Tailscale SSH), an agent (on
   the Mac, `SSH_AUTH_SOCK` or the host's `IdentityAgent`), the keys in `~/.ssh` (Mac) or named by
   `IdentityFile`, the device key, then keyboard-interactive and password, asked each time and never
@@ -104,7 +104,7 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
   most likely the same machine, reached by another address". A key trusted nowhere keeps the first
   connection's warning, which keeps its weight by being the rarer. Not finding the key says nothing
   of the machine: one holds several keys and shows each address the type trusted for it, and its
-  machine id is read only after the login, too late for the question (APP.md §1, the machine id).
+  machine id is read only after the login, too late for the question (04-APP.md §1, the machine id).
 - **Agent forwarding is off** unless the user turned it on for that host — `ForwardAgent yes` in
   `~/.ssh/config`, or the host book's switch, which says what it allows — as in OpenSSH. A
   forwarded agent lets that host's root log in anywhere with the user's keys while the connection
@@ -163,16 +163,17 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
 - **Shell integration** cannot be injected into a plain SSH shell, and the app offers no command to
   install it in the host's startup files: a shell on a host has it when it runs in a keeper (§3),
   which injects it as a local shell's is. *Not built:* sdterm's Install Shell Integration, which
-  adds a line to the user's startup file — the app edits no shell file (DESIGN.md §2, principle 7).
+  adds a line to the user's startup file — the app edits no shell file (01-DESIGN.md §2, principle
+  7).
 - **The terminals on one host share its connection** (`sshc.Pool`, M2, 2026-10-23). A split or a
   new tab from a pane on a host opens another shell on that host, over the same connection, so a
   second pane asks for no password or code; panes that open while the connection is still being
   made wait for its one login. The connection ends with its last terminal, and one that died is
   dropped at once, so the next pane connects anew.
-- **Questions are messages** (DESIGN.md §4.2): a host key, a password, a passphrase, a host's prompt
-  and putting the device key on a host are `Question`s the app shows as sheets on the pane's window;
-  closing the pane withdraws them. A key file's passphrase and the device key's Face ID are asked
-  only for a key the host takes: x/crypto asks the host before it signs.
+- **Questions are messages** (01-DESIGN.md §4.2): a host key, a password, a passphrase, a host's
+  prompt and putting the device key on a host are `Question`s the app shows as sheets on the pane's
+  window; closing the pane withdraws them. A key file's passphrase and the device key's Face ID are
+  asked only for a key the host takes: x/crypto asks the host before it signs.
 - **A key the host takes that cannot sign stops the login** (2026-10-24): its passphrase turned
   down, or the device key's Face ID turned down or failed. x/crypto (v0.58) counts a signer's error
   as that method failing and goes on to keyboard-interactive and password, so the user was asked a
@@ -223,9 +224,9 @@ its own small `main`:
 | `spectashell-keeper list` | Prints each keeper's description without connecting to it, with the program in front of its shell read at that moment (`program`, 2026-10-23: two shells in one folder looked the same in Running Shells…) |
 | `spectashell-keeper version` | Prints the build, for the installer |
 | `spectashell-keeper keep` | The keeper itself, started by `start` |
-| `spectashell-keeper page <command>` | *(2026-10-25)* An agent's command to the page beside its shell (WINDOWS.md §3) |
-| `spectashell-keeper mcp` | *(2026-10-25)* The same commands as an MCP server on standard input and output (WINDOWS.md §3) |
-| `spectashell-keeper pages-relay <device>` | *(2026-10-25)* Run by the core over an exec channel: passes the device's page commands between its socket on the host and the channel (WINDOWS.md §3) |
+| `spectashell-keeper page <command>` | *(2026-10-25)* An agent's command to the page beside its shell (05-WINDOWS.md §3) |
+| `spectashell-keeper mcp` | *(2026-10-25)* The same commands as an MCP server on standard input and output (05-WINDOWS.md §3) |
+| `spectashell-keeper pages-relay <device>` | *(2026-10-25)* Run by the core over an exec channel: passes the device's page commands between its socket on the host and the channel (05-WINDOWS.md §3) |
 | `spectashell-keeper builds` | *(2026-10-26)* Prints the builds in use there — of its keepers, and of every program of the user's running from the installer's folder — whose folders the next install keeps |
 
 - **Install**, as SiliconDesk's `SessionInstaller` installs its session: `uname` to learn the
@@ -272,7 +273,7 @@ its own small `main`:
 - **One device at a time.** Attaching takes a keeper over from whoever held it, as in SiliconDesk:
   opening the Mac's tab on the iPad moves the shell to the iPad, and the Mac's pane says that
   another device took it, with a button to take it back. *(2026-10-26.)* Another device may join
-  instead, to watch without taking it, and take the keyboard when it wants it (TEAMS.md §1).
+  instead, to watch without taking it, and take the keyboard when it wants it (07-TEAMS.md §1).
 - **A shell found gone says how it ended** (2026-10-26). A keeper leaves word beside its socket as
   it ends (`<id>.end`, KEEPER.md §7): closed, and by which device — every hangup names this one —
   or stopped, left a day after its program ended, or found gone without a word (killed, or the
@@ -362,14 +363,14 @@ its own small `main`:
 **A device lists a host's kept shells with its listing key, which asks no one** (Kennt, 2026-10-25).
 Each device has a second key in its Secure Enclave, made without user presence, and puts it in a
 host's authorized_keys beside the device key whenever the device key logs in there — except on the
-account of a team's host someone else shares (TEAMS.md §1) — as
+account of a team's host someone else shares (07-TEAMS.md §1) — as
 `restrict,command="$HOME/.local/share/spectashell/current/spectashell-keeper list"`: OpenSSH runs
 that command whatever the key asks, and gives it no terminal, forwarding or files. A quiet listing
 with no connection to the host logs in with that key alone; a host that turns it down is not tried
 again in the run until the key is put there, since a login refused every half minute is what
 fail2ban bans an address for. `current` is the link the installer keeps to the build last put to
 use, and the keeper program's listing carries the login's home. *Evidence:* two iPads and a Mac
-listed 5, 7 and 7 shells (2026-10-25): the device key asks Face ID at every signature (DESIGN.md
+listed 5, 7 and 7 shells (2026-10-25): the device key asks Face ID at every signature (01-DESIGN.md
 §4.3), so a device listed only hosts it had a connection to. Termius, Prompt and the rest ask Face
 ID at every login with a Secure Enclave key and show only the device's own sessions;
 LocalAuthentication's reuse window is not sure to cover a Secure Enclave key's signature. *Turned
@@ -380,14 +381,14 @@ app shows them anyway.
 
 **Every device's listing key goes on a host whenever any of them logs in there with a key** (Kennt,
 2026-10-25). The listing keys' public halves sync through iCloud in each device's record (`Device`,
-SYNC.md §1), and a login with the device key or one of the user's own (`~/.ssh/id_ed25519`,
-`id_rsa`) puts every approved device's (SYNC.md §1) on the host that is not there yet, each
+06-SYNC.md §1), and a login with the device key or one of the user's own (`~/.ssh/id_ed25519`,
+`id_rsa`) puts every approved device's (06-SYNC.md §1) on the host that is not there yet, each
 restricted as above; keys that arrive while such a login is open go on over it at once, since iCloud
 brings them to the Mac minutes after launch and its connections outlive that (calidalab,
 2026-10-25). So a shell started on the Mac is listed on the iPad, which has never logged in there
 with a key of its own. A device's own key, removed on another, is put back: the device is still
 there. A device not approved yet, or taken off the user's hosts, gets its listing key put on by no
-other device (SYNC.md §1). *Evidence:* the M5 iPad listed no shell on the NAS (2026-10-25): its
+other device (06-SYNC.md §1). *Evidence:* the M5 iPad listed no shell on the NAS (2026-10-25): its
 device key was not on the NAS, so neither was its listing key, and every other device logged in
 there with keys the iPad does not have. *Turned down:* listing keys put on only by the device that
 made them, which leaves a device without a key login to a host unable to list it. A listing key is
@@ -429,7 +430,7 @@ line, from New Forward, or with the host's first connection for a saved one.
   list ("6006 was in use here"); a port the user names is that one or none.
 - **A connection nothing on the host takes is said while the forward runs**, and the next one made
   clears it: the forward stays, as the program there may be about to start.
-- **Saved forwards belong to their host and sync with it** (SYNC.md §1): host, both ports, what
+- **Saved forwards belong to their host and sync with it** (06-SYNC.md §1): host, both ports, what
   listens there, and whether it starts with the host's first connection on each device. A removed
   host takes its forwards.
 - **On the iPad and iPhone a forward runs only while the app is on screen.** iOS suspends an app
@@ -442,7 +443,7 @@ line, from New Forward, or with the host's first connection for a saved one.
   inside the app keeps the app on screen and keeps Safari's downloads, image saving and uploads; a
   web tab of the app's own (WKWebView) would have to build those again. Safari beside the app in
   Split View or Stage Manager works too, as the app stays on screen. A page beside a shell, in a
-  pane of its tab, is the app's own web view (WINDOWS.md §2).
+  pane of its tab, is the app's own web view (05-WINDOWS.md §2).
 
 ## 6. Telnet and serial ports
 

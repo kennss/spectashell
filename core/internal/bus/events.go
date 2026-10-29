@@ -4,7 +4,7 @@
 //
 // Purpose: the engine's callbacks turned into the messages the app hears: a program's status,
 // a finished command, and the triggers an app gives in TerminalOpen and changes with
-// TerminalTriggers (Docs/DESIGN.md §4.2, APP.md §3).
+// TerminalTriggers (Docs/design/01-DESIGN.md §4.2, 04-APP.md §3).
 //
 // Notes:
 // - Taken from SiliconDesk's host/internal/session/termstatus.go (statusMessage, the command

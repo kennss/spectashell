@@ -2,9 +2,10 @@
 // Author: Kennt Kim
 // Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: small pictures of a host's files for the file manager's icon view (Docs/FILES.md
-// §2): made on the host when it has a tool for them, so a folder of ComfyUI's outputs shows its
-// pictures for a few kilobytes each; else the file itself, when small, for the device to scale.
+// Purpose: small pictures of a host's files for the file manager's icon view
+// (Docs/design/03-FILES.md §2): made on the host when it has a tool for them, so a folder of
+// ComfyUI's outputs shows its pictures for a few kilobytes each; else the file itself, when small,
+// for the device to scale.
 //
 // Notes:
 // - sdfile's thumbnails were made by SiliconDesk's session on the host (libvips, its own

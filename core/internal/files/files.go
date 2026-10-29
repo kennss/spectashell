@@ -2,9 +2,9 @@
 // Author: Kennt Kim
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: a host's files over its SSH connection (Docs/FILES.md §1) — what the terminal needs
-// where files meet it: a file dropped on a pane uploaded into the user's Downloads there, a path
-// printed in a pane checked and downloaded to be opened on the device.
+// Purpose: a host's files over its SSH connection (Docs/design/03-FILES.md §1) — what the terminal
+// needs where files meet it: a file dropped on a pane uploaded into the user's Downloads there, a
+// path printed in a pane checked and downloaded to be opened on the device.
 //
 // Notes:
 // - SFTP (github.com/pkg/sftp) when the host serves it; else commands on exec channels, one file

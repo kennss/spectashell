@@ -2,13 +2,13 @@
 // Author: Kennt Kim
 // Created: 2026-10-26 · Last updated: 2026-10-30
 //
-// Purpose: HostKeys driven as the app drives it (otherkeys.go, Docs/TEAMS.md §1), against the
-// test SSH server: a member's tagged key goes on a host this device logs in to with its own key, is
-// read back with its tags, and comes off; this device's own key stays whatever the app asks; and a
-// host of a team someone else shares gets no key by itself, nor any host before the app has said its
-// teams' hosts. The keys of the user's devices taken off their hosts (SetRevokedKeys, SYNC.md
-// §1) come off a host at a login, a team's too, and over a login already open; a device whose own
-// key is revoked puts none on until it has new keys.
+// Purpose: HostKeys driven as the app drives it (otherkeys.go, Docs/design/07-TEAMS.md §1), against
+// the test SSH server: a member's tagged key goes on a host this device logs in to with its own
+// key, is read back with its tags, and comes off; this device's own key stays whatever the app
+// asks; and a host of a team someone else shares gets no key by itself, nor any host before the app
+// has said its teams' hosts. The keys of the user's devices taken off their hosts (SetRevokedKeys,
+// 06-SYNC.md §1) come off a host at a login, a team's too, and over a login already open; a device
+// whose own key is revoked puts none on until it has new keys.
 
 //go:build unix
 
@@ -85,7 +85,7 @@ func TestAMembersKeyGoesOnAHostAndComesOffAndThisDevicesStays(t *testing.T) {
 	}
 }
 
-// A lost device's keys come off a host by RemoveKeys (SYNC.md §1): its login line and its
+// A lost device's keys come off a host by RemoveKeys (06-SYNC.md §1): its login line and its
 // listing line, whatever their comments; this device's own key, asked for too, stays.
 func TestALostDevicesKeysComeOffAHostAndThisDevicesStays(t *testing.T) {
 	a := newApp(t)

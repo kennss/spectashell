@@ -13,11 +13,11 @@
 //  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalNSView.swift on 2026-10-23.
-//  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/WINDOWS.md §1), when
-//  clicked or asked to (takeKeyboard); SiliconDesk's keyboard relay for its shared window is not taken. Its commands are
-//  `terminal*` actions the app's menu bar sends, with the shortcuts in the menu (TerminalActions.swift), so the view no
-//  longer takes Command-F, -G, Shift-Command-Up, -Down, -A and -H itself. Its menus are AppKit's. Covered (setCovered,
-//  as TerminalUIView), it lets go of the keyboard and takes none until uncovered.
+//  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
+//  when clicked or asked to (takeKeyboard); SiliconDesk's keyboard relay for its shared window is not taken. Its
+//  commands are `terminal*` actions the app's menu bar sends, with the shortcuts in the menu (TerminalActions.swift),
+//  so the view no longer takes Command-F, -G, Shift-Command-Up, -Down, -A and -H itself. Its menus are AppKit's.
+//  Covered (setCovered, as TerminalUIView), it lets go of the keyboard and takes none until uncovered.
 //
 //  Key handling order (keyDown):
 //   1. Command shortcuts are left to the menus (Copy, Paste, ...).

@@ -1,10 +1,10 @@
 //
 //  @file        PhoneFilesWalkthrough.swift
-//  @description The iPhone's files on a real device (Docs/FILES.md §1, FILES.md §2): the SFTP tab's place pushed over
-//               the chooser, its back button going back to choose another; a host's script opened from the list in the
-//               text viewer; and the same script's path printed in a shell, long-pressed and opened — in the text
-//               viewer too, not Quick Look (Kennt on the iPhone, 2026-10-26); the tab switcher opened from the terminal
-//               with the keyboard down, which came back with the terminal; and a tab closed from its menu.
+//  @description The iPhone's files on a real device (Docs/design/03-FILES.md §1, 03-FILES.md §2): the SFTP tab's place
+//               pushed over the chooser, its back button going back to choose another; a host's script opened from the
+//               list in the text viewer; and the same script's path printed in a shell, long-pressed and opened — in
+//               the text viewer too, not Quick Look (Kennt on the iPhone, 2026-10-26); the tab switcher opened from the
+//               terminal with the keyboard down, which came back with the terminal; and a tab closed from its menu.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26

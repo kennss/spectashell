@@ -3,23 +3,25 @@
 //  @description What a window shows for one terminal: the engine's pane (TerminalKit's TerminalPaneView), wired to the
 //               session, and under it, once the terminal ended, a line saying why — with Take Back or Watch for a shell
 //               another device took over, Reconnect for a shell on a host, and Forget Old Key for a host whose key
-//               changed (sdterm.md §1, Docs/CONNECTIONS.md §2, CONNECTIONS.md §3); while a shell on a host first
-//               connects, how far it has come (ConnectingView), and its connection's log on Show Logs; while it watches
-//               a shell another client holds, who holds it, with Take Keyboard, its whole screen shown (TEAMS.md §1).
+//               changed (sdterm.md §1, Docs/design/02-CONNECTIONS.md §2, 02-CONNECTIONS.md §3); while a shell on a host
+//               first connects, how far it has come (ConnectingView), and its connection's log on Show Logs; while it
+//               watches a shell another client holds, who holds it, with Take Keyboard, its whole screen shown
+//               (07-TEAMS.md §1).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-30
 //
 //  The settings are the device's (TerminalSettingsStore, from the environment). Links open on this device: a page on
-//  the shell's own machine (`http://localhost:8188`) in a pane beside it (WINDOWS.md §2, `openPage`), other web
-//  pages beside it too where the setting says so (`openWeb`, on the iPad by default), else in the browser; a local terminal's files with their app; a host's files as the SFTP page shows them — text in
-//  the text viewer, read from the host, with its line numbers, colours, Find, Follow and Edit; anything else downloaded
-//  and shown in Quick Look, which offers their app, Share and Save to Files (FILES.md §1). Until 2026-10-26 every one
-//  went to Quick Look, which the text viewer was never wired to (Kennt on the iPhone: "isn't the latest code here?"). A file dropped on a pane on a host is uploaded into the
-//  user's Downloads there and its path typed (HostFiles.swift); its progress shows under the pane. A command the shell
-//  did not find, typed with the Korean input on ("ㅣㄴ"), is offered back as the keys it was meant as ("ls"), to run with
-//  one tap (HangulKeys.swift).
+//  the shell's own machine (`http://localhost:8188`) in a pane beside it (05-WINDOWS.md §2, `openPage`), other web
+//  pages beside it too where the setting says so (`openWeb`, on the iPad by default), else in the browser; a local
+//  terminal's files with their app; a host's files as the SFTP page shows them — text in the text viewer, read from the
+//  host, with its line numbers, colours, Find, Follow and Edit; anything else downloaded and shown in Quick Look, which
+//  offers their app, Share and Save to Files (03-FILES.md §1). Until 2026-10-26 every one went to Quick Look, which the
+//  text viewer was never wired to (Kennt on the iPhone: "isn't the latest code here?"). A file dropped on a pane on a
+//  host is uploaded into the user's Downloads there and its path typed (HostFiles.swift); its progress shows under the
+//  pane. A command the shell did not find, typed with the Korean input on ("ㅣㄴ"), is offered back as the keys it was
+//  meant as ("ls"), to run with one tap (HangulKeys.swift).
 //
 
 import QuickLook
@@ -47,7 +49,7 @@ struct PaneContent: View {
     var focusChanged: @MainActor (Bool) -> Void = { _ in }
     /// Attaches again to a shell another device took over, or connects again to a host.
     let takeBack: () -> Void
-    /// Joins a shell another device took over, to watch it there (TEAMS.md §1).
+    /// Joins a shell another device took over, to watch it there (07-TEAMS.md §1).
     let watch: () -> Void
     /// Forgets the key trusted for a host whose key changed, then connects again.
     var forgetHostKey: () -> Void = {}
@@ -57,7 +59,7 @@ struct PaneContent: View {
     var hostName = ""
     /// Opens a port of the pane's host here (the status line's ports; Port Forwarding).
     var forwardPort: (TKTerminalPort) -> Void = { _ in }
-    /// Opens a page of the pane's machine, its port and path, in a pane beside it (WINDOWS.md §2); nil: in the
+    /// Opens a page of the pane's machine, its port and path, in a pane beside it (05-WINDOWS.md §2); nil: in the
     /// browser.
     var openPage: ((Int, String) -> Void)?
     /// Opens a link of the web in a page beside the pane (the setting, TerminalSettingsStore.webLinksBeside); nil: in
@@ -83,7 +85,7 @@ struct PaneContent: View {
         VStack(spacing: 0) {
             TerminalPaneView(model: handle.model, settings: store.settings, find: find, focusRequest: focusRequest,
                              covered: covered, watching: handle.watching, hooks: hooks)
-                // A pane that wants the user is ringed in amber until it is looked at (APP.md §5); in red when it
+                // A pane that wants the user is ringed in amber until it is looked at (04-APP.md §5); in red when it
                 // needs them to act on its link or its end, as its tab is marked.
                 .overlay {
                     if handle.attention.waiting {
@@ -252,7 +254,7 @@ struct PaneContent: View {
     }
 
     /// Files dropped on a local pane are typed as their paths, quoted for the shell, as macOS Terminal does
-    /// (sdterm.md §2.5); a host's pane will upload them first (Docs/FILES.md §1).
+    /// (sdterm.md §2.5); a host's pane will upload them first (Docs/design/03-FILES.md §1).
     private func typeDroppedFiles(_ providers: [NSItemProvider], into handle: TerminalHandle,
                                   session: TerminalSession) -> Bool {
         let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }

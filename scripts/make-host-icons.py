@@ -3,14 +3,14 @@
 # Author: Kennt Kim
 # Created: 2026-10-25 · Last updated: 2026-10-30
 #
-# Purpose: writes the asset catalog client/sdTerm/Shared/HostIcons.xcassets (Docs/APP.md §1):
-# the host kinds' icons, drawn here, one template image set per HostKind named `kind.<raw value>`,
-# which HostTile and the Mac's tab titles tint with the tile's colour; and the operating systems'
-# logos, one per name SDCore's probe gives (`os.<name>`: "ubuntu", "synology", "macos"…), each with
-# its brand's colour (`os.<name>.fill`) and the colour its logo is drawn in on it (`os.<name>.mark`,
-# white or black, whichever reads on the fill), for a host tile's badge; and the clouds' logos
-# (`provider.<CloudProvider raw value>`, with `.fill` and `.mark` the same way), for a cloud's group
-# (SYNC.md §2).
+# Purpose: writes the asset catalog client/sdTerm/Shared/HostIcons.xcassets (Docs/design/04-APP.md
+# §1): the host kinds' icons, drawn here, one template image set per HostKind named
+# `kind.<raw value>`, which HostTile and the Mac's tab titles tint with the tile's colour; and the
+# operating systems' logos, one per name SDCore's probe gives (`os.<name>`: "ubuntu", "synology",
+# "macos"…), each with its brand's colour (`os.<name>.fill`) and the colour its logo is drawn in on
+# it (`os.<name>.mark`, white or black, whichever reads on the fill), for a host tile's badge; and
+# the clouds' logos (`provider.<CloudProvider raw value>`, with `.fill` and `.mark` the same way),
+# for a cloud's group (06-SYNC.md §2).
 #
 # Usage: scripts/make-host-icons.py   (rewrites the catalog; commit what it writes)
 #

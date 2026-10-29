@@ -314,7 +314,7 @@ struct PhoneHostsView: View {
         .listRowBackground(SD.card)
         .accessibilityIdentifier("host.\(host.title)")
         .swipeActions(edge: .trailing) {
-            // A team's host shared to view only is not changed here (TEAMS.md §1).
+            // A team's host shared to view only is not changed here (07-TEAMS.md §1).
             if connect.book.canEdit(host) {
                 Button("Remove", role: .destructive) { removing = host }
                 Button("Edit") { editing = HostEditorItem(host: host, isNew: false) }.tint(SD.sub)
@@ -338,7 +338,7 @@ struct PhoneHostsView: View {
             if host.connection == .ssh {
                 Button("Copy SSH Command", systemImage: "doc.on.doc") { Clipboard.copy(HostsView.sshCommand(destination)) }
             }
-            // A team's host: its members' keys, let in by whoever logs in there (TEAMS.md §1).
+            // A team's host: its members' keys, let in by whoever logs in there (07-TEAMS.md §1).
             if connect.book.team(of: host) != nil && connect.book.canEdit(host) {
                 Button("Who May Log In…", systemImage: "person.badge.key") { lettingIn = host }
             }

@@ -1,12 +1,12 @@
 //
 //  @file        FrameCostTests.swift
-//  @description What a frame costs the app (Docs/DESIGN.md §3.1, M0): the worst frame short of history — 200 × 60
-//               cells, every row changed, a new colour every 8 characters, as engine/termhost/frame_bench_test.go builds
-//               it — decoded from its bytes and applied to a TerminalModel, as the app does for every frame.
+//  @description What a frame costs the app (Docs/design/01-DESIGN.md §3.1, M0): the worst frame short of history — 200
+//               × 60 cells, every row changed, a new colour every 8 characters, as engine/termhost/frame_bench_test.go
+//               builds it — decoded from its bytes and applied to a TerminalModel, as the app does for every frame.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  It prints the average and fails only far above it (50 ms), so it guards against a cost gone wrong by orders of
 //  magnitude, never against a slow machine.

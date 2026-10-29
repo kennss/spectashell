@@ -1,8 +1,8 @@
 //
 //  @file        CommandHistory.swift
-//  @description The commands run in the panes open on this device (Docs/APP.md §1, design ROUND3.md §6), as shell
-//               integration reports each one ended — what it was, how it ended, how long it ran, on which host and in
-//               which folder — kept on this device for 30 days, for the terminal's History panel and the History
+//  @description The commands run in the panes open on this device (Docs/design/04-APP.md §1, design ROUND3.md §6), as
+//               shell integration reports each one ended — what it was, how it ended, how long it ran, on which host
+//               and in which folder — kept on this device for 30 days, for the terminal's History panel and the History
 //               screen.
 //  @author      Kennt Kim
 //  @company     Calida Lab

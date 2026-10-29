@@ -1,10 +1,10 @@
 //
 //  @file        PaneTabsTests.swift
-//  @description Tabs inside panes (Docs/WINDOWS.md §1, 2026-10-29): a tab added to a pane is shown in its place in the
-//               tree with the keyboard, the others kept behind; showing one, going round them, taking one out — the next
-//               shown in its place, the pane a plain pane again with one left; a shell opened again in place of a tab
-//               behind; a desk saved with its panes of tabs and the tab each shows, and their names; and a desk named
-//               "host · folder" after its first shell.
+//  @description Tabs inside panes (Docs/design/05-WINDOWS.md §1, 2026-10-29): a tab added to a pane is shown in its
+//               place in the tree with the keyboard, the others kept behind; showing one, going round them, taking one
+//               out — the next shown in its place, the pane a plain pane again with one left; a shell opened again in
+//               place of a tab behind; a desk saved with its panes of tabs and the tab each shows, and their names; and
+//               a desk named "host · folder" after its first shell.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-29

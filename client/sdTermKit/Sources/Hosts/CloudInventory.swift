@@ -1,9 +1,9 @@
 //
 //  @file        CloudInventory.swift
-//  @description A cloud's machines as hosts of the book (Docs/SYNC.md §2): an inventory names a provider's account
-//               (DigitalOcean, AWS), the group its machines go in and how to log in to them; a listing of the account
-//               becomes hosts, each with an id made from the inventory's and the machine's, kept current by later
-//               listings without undoing what the user changed.
+//  @description A cloud's machines as hosts of the book (Docs/design/06-SYNC.md §2): an inventory names a provider's
+//               account (DigitalOcean, AWS), the group its machines go in and how to log in to them; a listing of the
+//               account becomes hosts, each with an id made from the inventory's and the machine's, kept current by
+//               later listings without undoing what the user changed.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25

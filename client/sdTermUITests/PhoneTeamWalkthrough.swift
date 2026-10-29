@@ -1,7 +1,7 @@
 //
 //  @file        PhoneTeamWalkthrough.swift
-//  @description A team's group on a real iPhone (Docs/TEAMS.md §1): its menu's Stop Sharing… asks before anything
-//               is done, and Manage Sharing… opens the app's own sheet that says what a member may do — both
+//  @description A team's group on a real iPhone (Docs/design/07-TEAMS.md §1): its menu's Stop Sharing… asks before
+//               anything is done, and Manage Sharing… opens the app's own sheet that says what a member may do — both
 //               presented by the page, since an item of a menu presents nothing itself.
 //  @author      Kennt Kim
 //  @company     Calida Lab

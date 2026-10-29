@@ -1,9 +1,9 @@
 //
 //  @file        Teams.swift
-//  @description Groups shared with a team (Docs/TEAMS.md §1), as this device knows them: which groups are shared,
-//               who owns each, who it is shared with and what this user may do in it. A shared group and its hosts sync
-//               in the team's zone instead of the user's own; what is here is this device's knowledge of that, never a
-//               record of its own.
+//  @description Groups shared with a team (Docs/design/07-TEAMS.md §1), as this device knows them: which groups are
+//               shared, who owns each, who it is shared with and what this user may do in it. A shared group and its
+//               hosts sync in the team's zone instead of the user's own; what is here is this device's knowledge of
+//               that, never a record of its own.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
@@ -11,7 +11,7 @@
 //
 //  A group's hosts are its team's: a host moved into a shared group goes to the team's zone, and out of it back to the
 //  user's own. So are its members' device keys (TeamMemberKey): each member who may change the team publishes their
-//  device's public key there, for whoever logs in to a team's host to let them in (TEAMS.md §1). Who published a key
+//  device's public key there, for whoever logs in to a team's host to let them in (07-TEAMS.md §1). Who published a key
 //  is what iCloud says made and last changed its record — never what the record says of itself: anyone allowed to change
 //  the team could write another's name, or put their own key in another's record. Removing a team (it ended, or this
 //  user left it) takes its group and hosts off this device; their forwards, favourites and snippets' hosts are this
@@ -83,7 +83,7 @@ public struct TeamShare: Codable, Hashable, Sendable {
     /// Everyone it is shared with, the owner first.
     public var people: [Person]
     /// Anyone with its link may join it, not only the people invited: the app shares with those only, but the
-    /// system's Copy Link offers its owner to open it (TEAMS.md §1).
+    /// system's Copy Link offers its owner to open it (07-TEAMS.md §1).
     public var openLink: Bool
 
     public init(role: Role, people: [Person], openLink: Bool = false) {
@@ -105,7 +105,7 @@ public struct TeamShare: Codable, Hashable, Sendable {
     public var canEdit: Bool { role != .viewer }
 
     /// The share with its owner's name and contact as `name` and `contact`, where it said none: iCloud leaves the owner
-    /// unnamed in the share a member reads, and names them in the share's metadata (TEAMS.md §1).
+    /// unnamed in the share a member reads, and names them in the share's metadata (07-TEAMS.md §1).
     public func namingOwner(_ name: String, contact: String) -> TeamShare {
         var share = self
         for i in share.people.indices where share.people[i].role == .owner {
@@ -137,7 +137,8 @@ public struct TeamMemberKey: Codable, Sendable {
     /// As authorized_keys writes a key, without a comment: "ecdsa-sha2-nistp256 AAAA…".
     public var key: String
     /// The device's listing key, the same way: put on a host beside the key, restricted to listing its kept shells
-    /// (CONNECTIONS.md §3), so the device lists them with no login of its own; empty from a device before 2026-10-26.
+    /// (02-CONNECTIONS.md §3), so the device lists them with no login of its own; empty from a device before
+    /// 2026-10-26.
     public var listingKey: String
     public var modified: Date
     /// Who published it: their iCloud user, when iCloud says the same user made its record and last changed it; nil

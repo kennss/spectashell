@@ -1,8 +1,8 @@
 //
 //  @file        SnippetsModel.swift
-//  @description The user's snippets in the app (Docs/APP.md §3, design ROUND3.md §3): the book, kept in a file and
-//               synced through iCloud, with what each screen asks of it — the library's sections, the snippets for a
-//               pane's host, and the names a snippet's hosts are shown by.
+//  @description The user's snippets in the app (Docs/design/04-APP.md §3, design ROUND3.md §3): the book, kept in a
+//               file and synced through iCloud, with what each screen asks of it — the library's sections, the snippets
+//               for a pane's host, and the names a snippet's hosts are shown by.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

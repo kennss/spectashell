@@ -1,9 +1,9 @@
 // main.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: SDCore's C interface (Docs/DESIGN.md §4.2), built with -buildmode=c-archive into
-// SDCore.xcframework and linked into the app: three functions, messages both ways.
+// Purpose: SDCore's C interface (Docs/design/01-DESIGN.md §4.2), built with -buildmode=c-archive
+// into SDCore.xcframework and linked into the app: three functions, messages both ways.
 //
 //   sdcore_start(callback, context)  starts the core; every CoreToApp message is handed to
 //                                    callback(context, bytes, length)

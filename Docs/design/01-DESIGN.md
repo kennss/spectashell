@@ -3,7 +3,7 @@
 > Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-30
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
-> [AGENTS.md](../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
+> [AGENTS.md](../../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
 > it, and §10 lists what he decides.
 
 ---
@@ -31,7 +31,7 @@ the condition that the machine runs SiliconDesk.
 macOS 15, iPadOS 18 and iOS 18 or later, SiliconDesk's own minimums, so the code taken from it
 needs no new availability checks. The Mac app is distributed directly (Developer ID, notarized, not
 sandboxed); the iPad and iPhone app goes through the App Store and TestFlight
-([AGENTS.md](../AGENTS.md)). The iPhone is new: SiliconDesk's client runs on the Mac and the iPad
+([AGENTS.md](../../AGENTS.md)). The iPhone is new: SiliconDesk's client runs on the Mac and the iPad
 only.
 
 ### 1.2 In and out of scope
@@ -42,7 +42,7 @@ only.
 | Local shells on the Mac, kept in keepers | Local shells on the iPad and iPhone: iOS runs no shell |
 | SSH to any host, with or without a keeper | mosh's UDP transport (§10) |
 | The iPhone, with its own layout | A credential vault synced across devices, as in sdterm (SDTERM-2.md §7.4) |
-| SFTP in the terminal, and a file manager for hosts and this device from sdfile, two side by side (FILES.md §1, FILES.md §2) | A file manager of the Mac's on its own, without a host beside it: Finder's job |
+| SFTP in the terminal, and a file manager for hosts and this device from sdfile, two side by side (03-FILES.md §1, 03-FILES.md §2) | A file manager of the Mac's on its own, without a host beside it: Finder's job |
 
 ## 2. Principles
 
@@ -58,7 +58,7 @@ only.
 4. **A replay rebuilds state and never announces it** (SDTERM-2.md §2.2): output a keeper replays
    after a reattach rebuilds the screen, its marks and status silently, with no notification, bell
    or clipboard write — and as a client connected all along drew it, each stretch at the size it
-   was written at (CONNECTIONS.md §1).
+   was written at (02-CONNECTIONS.md §1).
 5. **Nothing secret leaves the device it was made on, or reaches a disk in the clear.** Device keys
    live in the Secure Enclave; the paste history is in memory only (sdterm.md §2.5).
 6. **Take SiliconDesk's code before writing new code, and its decisions with it.** A file copied
@@ -93,7 +93,7 @@ sdTerm is two programs and one library:
   Secure Enclave and asks the user what only the user can answer (a password, a new host key, Face
   ID). It never parses terminal output and never opens a socket.
 - **spectashell-keeper** is a small Go program that holds a shell and its last output
-  (CONNECTIONS.md §3). The Mac app carries one for its local shells; SDCore uploads one to a host
+  (02-CONNECTIONS.md §3). The Mac app carries one for its local shells; SDCore uploads one to a host
   when the user lets it.
 
 ### 3.1 Decisions
@@ -126,7 +126,7 @@ characters, 23 KB — took 0.33 ms to build and encode in Go (`frame_bench_test.
 decode and apply in Swift, release build (`FrameCostTests`): under 1 ms of the 16 ms between frames.
 Because SDCore and the app are built together into one binary, the messages between them are not a
 frozen protocol: they change in one commit, both sides at once. Only the keeper protocol is frozen
-(CONNECTIONS.md §3), because keepers outlive builds.
+(02-CONNECTIONS.md §3), because keepers outlive builds.
 
 **The pacing moves from SiliconDesk's session into SDCore.** At most one frame per 16 ms per
 terminal, at most two the app has not applied, and frames held while a program holds synchronized
@@ -303,35 +303,36 @@ replay, input, resize, hang up, detach — with three kinds behind it.
 
 | Link | Where | Outlives a lost connection | What it knows besides the stream |
 |---|---|---|---|
-| Local keeper | Mac only | Yes, and the app quitting or updating | What runs in the shell (CONNECTIONS.md §1) |
+| Local keeper | Mac only | Yes, and the app quitting or updating | What runs in the shell (02-CONNECTIONS.md §1) |
 | SSH shell | Any SSH host | No | Nothing |
-| SSH keeper | A host where spectashell-keeper may be put | Yes | What runs in the shell (CONNECTIONS.md §3) |
+| SSH keeper | A host where spectashell-keeper may be put | Yes | What runs in the shell (02-CONNECTIONS.md §3) |
 
 What travels inside the stream — titles, the working directory (OSC 7), shell integration's marks,
 notifications, agent status — works on every link alike, because the emulator in SDCore reads it.
 
 The links, and what each part of a connection does, are in two documents of their own,
-[CONNECTIONS.md](CONNECTIONS.md) and [FILES.md](FILES.md), with their decisions and evidence:
+[02-CONNECTIONS.md](02-CONNECTIONS.md) and [03-FILES.md](03-FILES.md), with their decisions and
+evidence:
 
-- **Local shells on the Mac** (CONNECTIONS.md §1): every local shell runs in a keeper the app
+- **Local shells on the Mac** (02-CONNECTIONS.md §1): every local shell runs in a keeper the app
   carries, so quitting the app, updating it or a crash leaves the shell running, and the next launch
   gives it back with its screen.
-- **A plain SSH shell** (CONNECTIONS.md §2): the shell any SSH server gives. When the connection
+- **A plain SSH shell** (02-CONNECTIONS.md §2): the shell any SSH server gives. When the connection
   drops, the pane keeps its last screen and offers Reconnect: nothing on the host kept the shell.
-- **The keeper on a host** (CONNECTIONS.md §3): where the user allows it, the core puts
+- **The keeper on a host** (02-CONNECTIONS.md §3): where the user allows it, the core puts
   `spectashell-keeper` on the host and every shell there runs in a keeper, which outlives a dropped
   connection, a sleeping device and the app; its protocol is `engine/Docs/KEEPER.md`.
-- **The iPad and iPhone in the background** (CONNECTIONS.md §4): iOS suspends the app and its
+- **The iPad and iPhone in the background** (02-CONNECTIONS.md §4): iOS suspends the app and its
   connections; a shell in a keeper loses nothing, and the core learns at once that a connection
   died rather than waiting for TCP.
-- **Port forwarding** (CONNECTIONS.md §5): a port of a host opens on the device, over the host's
+- **Port forwarding** (02-CONNECTIONS.md §5): a port of a host opens on the device, over the host's
   SSH connection (`ssh -L`).
-- **Telnet and serial ports** (CONNECTIONS.md §6): consoles of equipment without SSH — telnet on
+- **Telnet and serial ports** (02-CONNECTIONS.md §6): consoles of equipment without SSH — telnet on
   every device, a serial port through the keeper of the machine it is plugged into.
-- **Files** (FILES.md §1): SFTP lives in the core, and the terminal uses it first, where files meet
-  a shell.
-- **The file manager** (FILES.md §2): a window for a host's files, made from SiliconDesk's sdfile,
-  and the SFTP page's two places side by side (FILES.md §2.1).
+- **Files** (03-FILES.md §1): SFTP lives in the core, and the terminal uses it first, where files
+  meet a shell.
+- **The file manager** (03-FILES.md §2): a window for a host's files, made from SiliconDesk's
+  sdfile, and the SFTP page's two places side by side (03-FILES.md §2.1).
 
 ## 6. The app
 
@@ -342,28 +343,28 @@ and the rules behind them (sdterm.md §2.3).
 
 The app's parts are in documents of their own, with their decisions and evidence:
 
-- **The screens** (APP.md §1): the design handoff and its rounds as built — the sidebar, Hosts with
-  Running (a line per machine, a card per shell with its last lines) and the host cards, the
+- **The screens** (04-APP.md §1): the design handoff and its rounds as built — the sidebar, Hosts
+  with Running (a line per machine, a card per shell with its last lines) and the host cards, the
   colours, and the icon.
-- **Windows, desks, panes and tabs** (WINDOWS.md §1): a window holds desks, a desk panes, a pane
+- **Windows, desks, panes and tabs** (05-WINDOWS.md §1): a window holds desks, a desk panes, a pane
   tabs; the layout is saved at every change.
-- **Pages beside a shell** (WINDOWS.md §2): a page a shell serves opens in a pane beside it, over a
-  forward of its port.
-- **Pages an agent uses** (WINDOWS.md §3): a coding agent in a kept shell opens and drives those
+- **Pages beside a shell** (05-WINDOWS.md §2): a page a shell serves opens in a pane beside it, over
+  a forward of its port.
+- **Pages an agent uses** (05-WINDOWS.md §3): a coding agent in a kept shell opens and drives those
   pages, through the keeper program's `page` commands and its MCP server.
-- **Menus and keys** (APP.md §2), **Settings** (APP.md §3) and **the iPad and iPhone** (APP.md §4):
-  the platform's own, with sdterm's commands, keys and options.
-- **Attention and notifications** (APP.md §5): a pane whose program waits for the user is marked
+- **Menus and keys** (04-APP.md §2), **Settings** (04-APP.md §3) and **the iPad and iPhone**
+  (04-APP.md §4): the platform's own, with sdterm's commands, keys and options.
+- **Attention and notifications** (04-APP.md §5): a pane whose program waits for the user is marked
   until it is looked at, and told in the system's notifications.
-- **Coming back** (APP.md §6): windows and panes are restored, each pane by its shell's keeper.
-- **Syncing through iCloud** (SYNC.md §1): the host book, snippets, triggers and trusted host keys
-  follow the user through CloudKit; keys and passwords never leave the device.
-- **Hosts from elsewhere** (SYNC.md §2): hosts imported from an ssh config file and listed from
+- **Coming back** (04-APP.md §6): windows and panes are restored, each pane by its shell's keeper.
+- **Syncing through iCloud** (06-SYNC.md §1): the host book, snippets, triggers and trusted host
+  keys follow the user through CloudKit; keys and passwords never leave the device.
+- **Hosts from elsewhere** (06-SYNC.md §2): hosts imported from an ssh config file and listed from
   DigitalOcean and AWS.
-- **Teams** (TEAMS.md §1): a group of hosts shared through iCloud, each member with their own key,
-  and a shell watched or taken by a teammate.
-- **Help** (APP.md §7): the user help in `Docs/help`, shown as SiliconDesk's Help Viewer shows its
-  documents.
+- **Teams** (07-TEAMS.md §1): a group of hosts shared through iCloud, each member with their own
+  key, and a shell watched or taken by a teammate.
+- **Help** (04-APP.md §7): the user help in `Docs/help`, shown as SiliconDesk's Help Viewer shows
+  its documents.
 
 ## 7. What comes from SiliconDesk
 
@@ -377,16 +378,16 @@ what it is written against (the widget tree, the session) does not exist here.
 |---|---|---|
 | `host/internal/term` | 5,001 | **Copy.** The emulator. Change XTVERSION's `SiliconDesk` and keep `sdterm_started` (the shell scripts' option) |
 | `host/internal/termhost` | 819 | **Adapt.** Reads a `Link` (§3.2) instead of `*keeper.Conn`; `TERM_PROGRAM` given by its user, not built in; frames unchanged |
-| `host/internal/keeper` protocol, keeper, tests | 937 | **Copy**, then grow: the `Info` frame, the description file beside the socket, directory refresh (CONNECTIONS.md §3) |
+| `host/internal/keeper` protocol, keeper, tests | 937 | **Copy**, then grow: the `Info` frame, the description file beside the socket, directory refresh (02-CONNECTIONS.md §3) |
 | `host/internal/keeper/client.go` | 203 | **Adapt.** A connection over any stream (an SSH channel), not only a Unix socket |
 | `host/internal/shellinteg` and its scripts | 768 | **Copy.** Paths become `sdterm`'s |
-| `host/internal/paneinfo` | 642 | **Copy** for Linux hosts, into the keeper; a Mac reader is new (CONNECTIONS.md §1) |
+| `host/internal/paneinfo` | 642 | **Copy** for Linux hosts, into the keeper; a Mac reader is new (02-CONNECTIONS.md §1) |
 | `host/internal/ports` | 449 | **Copy**, into the keeper (Linux) |
 | `host/internal/sshconfig` | 366 | **Copy.** The Mac's host book |
-| `host/internal/paths` `EnsurePrivateDir` | ~30 | **Copy**, into the keeper: the socket folder must be the user's own (CONNECTIONS.md §3) |
+| `host/internal/paths` `EnsurePrivateDir` | ~30 | **Copy**, into the keeper: the socket folder must be the user's own (02-CONNECTIONS.md §3) |
 | `host/internal/session/terminal.go` pacing | ~40 | **Adapt** into SDCore (§3.1) |
 | `apps/terminal/restart.go` resume, `termpaths.go` path reading | ~150 | **Adapt.** Claude Code's resume command, printed paths |
-| `apps/terminal/layout.go`, `attention.go`, `hosts.go`, `snippets.go`, `triggers.go`, `settings.go` | 1,693 | **Reference.** Rules for the app in Swift — layout (WINDOWS.md §1), attention (APP.md §5), hosts, snippets and triggers (SYNC.md §1), settings (APP.md §3); `hosts.go`'s scripts copied |
+| `apps/terminal/layout.go`, `attention.go`, `hosts.go`, `snippets.go`, `triggers.go`, `settings.go` | 1,693 | **Reference.** Rules for the app in Swift — layout (05-WINDOWS.md §1), attention (04-APP.md §5), hosts, snippets and triggers (06-SYNC.md §1), settings (04-APP.md §3); `hosts.go`'s scripts copied |
 | The rest of `apps/terminal` and `session` | ~3,700 | Not taken: widget tree and desktop session |
 
 ### 7.2 Swift
@@ -404,13 +405,13 @@ what it is written against (the widget tree, the session) does not exist here.
 | `TerminalDrop` | 68 | **Adapt.** Quoting kept; drops are local files (Mac) or uploaded to the host's Downloads over SSH |
 | `TerminalWidget` | 411 | **Reference.** Its `configure` wiring and the two representables are the template for sdTerm's pane view |
 | `DeviceIdentity`, `DeviceOwner` | 307 | **Copy.** Keychain names become sdTerm's |
-| `KnownHosts` | 81 | **Reference.** Its rules move to SDCore (CONNECTIONS.md §2), the file format kept |
-| `SessionInstaller` | 239 | **Reference.** Its install steps, rewritten in Go for the keeper (CONNECTIONS.md §3) |
+| `KnownHosts` | 81 | **Reference.** Its rules move to SDCore (02-CONNECTIONS.md §2), the file format kept |
+| `SessionInstaller` | 239 | **Reference.** Its install steps, rewritten in Go for the keeper (02-CONNECTIONS.md §3) |
 | `HostBook` | 174 | **Adapt.** Gains the login and jump fields |
 | `ConnectView`'s fingerprint text, `HostKeySheet`, `PasswordSheet` | — | **Adapt** to native sheets |
 | `SSHConnection`, `Tunnel`, `BrowserProxy`, `SSHTransport` | 1,284 | Not taken: SSH is SDCore's (§3.1) |
 | `KeyboardFocus`, `DeskCursorHold`, `StyleManager` (except its Terminal section) | — | Not taken |
-| For M7: `NativeCollection`, `NativeCollectionUIKit`, `HostQuickLook`, `DragAndDrop` | 2,451 | **Adapt** for the file manager (FILES.md §2); `apps/sdfile` and `folders.py` are **Reference** |
+| For M7: `NativeCollection`, `NativeCollectionUIKit`, `HostQuickLook`, `DragAndDrop` | 2,451 | **Adapt** for the file manager (03-FILES.md §2); `apps/sdfile` and `folders.py` are **Reference** |
 
 The tests come with their code: the emulator's, the keeper's and shell integration's in Go;
 `TerminalModelTests`, `TerminalRenderTests`, `TerminalFindTests`, `TerminalPathLinksTests`,
@@ -427,8 +428,12 @@ windows, tabs, settings, the host book and the iPhone's layout.
 ```text
 sdTerm/
 ├── AGENTS.md, CLAUDE.md, README.md, CHANGELOG.md
-├── Docs/                      this design, and a document per part: CONNECTIONS.md, FILES.md,
-│                              WINDOWS.md, APP.md, SYNC.md, TEAMS.md; USERS.md; help/
+├── Docs/
+│   ├── design/                this design, numbered in reading order: 01-DESIGN.md (the whole in
+│   │                          brief), 02-CONNECTIONS.md, 03-FILES.md, 04-APP.md, 05-WINDOWS.md,
+│   │                          06-SYNC.md, 07-TEAMS.md
+│   ├── USERS.md, TEAM-ACCOUNTS.md
+│   └── help/                  the user help, bundled with the app
 ├── engine/                    THE TERMINAL ENGINE AND THE KEEPER — submodule kennss/spectashell-keeper,
 │   │                          Go module github.com/kennss/spectashell-keeper (§3.2)
 │   ├── proto/terminal.proto   frames, input, events (shapes from SiliconDesk, the engine's package)
@@ -516,7 +521,7 @@ Checked on 2026-10-23, for what §3 to §7 name:
 | `github.com/pkg/sftp` and its `github.com/kr/fs` | BSD-2-Clause, BSD-3-Clause |
 | `github.com/BurntSushi/toml` (only if sdterm's TOML files are imported) | MIT |
 | `apple/swift-protobuf` | Apache 2.0 |
-| `swiftlang/swift-markdown` (Help's Markdown, APP.md §7) | Apache 2.0 |
+| `swiftlang/swift-markdown` (Help's Markdown, 04-APP.md §7) | Apache 2.0 |
 | `swiftlang/swift-cmark`, swift-markdown's parser | BSD-2-Clause and MIT, both in its COPYING; the CommonMark spec in its tests, not built into the app, is CC-BY-SA 4.0 |
 | Sparkle 2 (Mac updates) | MIT; inside it bsdiff (BSD-2-Clause), sais-lite (MIT), orlp/ed25519 (zlib) |
 | D2Coding | SIL OFL 1.1 (font) |
@@ -530,7 +535,7 @@ Checked on 2026-10-23, for what §3 to §7 name:
   SiliconScope does: an EdDSA-signed appcast, its `SUFeedURL` and `SUPublicEDKey` in Info.plist.
   sdTerm's repository is private, so its GitHub releases are not public: the appcast and the disk
   images are served from calidalab.ai, behind Cloudflare like the other sites. The CloudKit
-  entitlement needs a Developer ID provisioning profile in the app (SYNC.md §1).
+  entitlement needs a Developer ID provisioning profile in the app (06-SYNC.md §1).
 - **The iPad and iPhone app** goes through TestFlight, then the App Store.
 - **When:** M6, and only when Kennt calls it.
 
@@ -590,20 +595,21 @@ Each is done when what it names works on a real device, and its tests pass.
 | | What | Done when |
 |---|---|---|
 | **M0** | The skeleton: the repository as in §8, the engine and the app layer as separate modules and packages (§3.2); the engine's emulator, termhost, `Link` and local keeper, with `engine/Docs/KEEPER.md`; the xcframework; the model and views copied into `TerminalKit`; the licence check (§8.1); a Mac window with one local shell | zsh runs in it, Korean input composes, the window survives quitting the app and comes back with its screen; frame cost measured (§3.1); a Go panic and a nil dereference leave named Go frames and the runtime's report (§4.4) |
-| **M1** | The Mac terminal: tabs, splits, menus and keys, Settings, find, links, drops, paste history, scroll bar, shell integration, attention and notifications, coming back after a restart | Kennt works in it in place of sdterm for a day; `ssh` to the NAS on the LAN works from a local shell, and still after an update (CONNECTIONS.md §2) |
+| **M1** | The Mac terminal: tabs, splits, menus and keys, Settings, find, links, drops, paste history, scroll bar, shell integration, attention and notifications, coming back after a restart | Kennt works in it in place of sdterm for a day; `ssh` to the NAS on the LAN works from a local shell, and still after an update (02-CONNECTIONS.md §2) |
 | **M2** | SSH in SDCore: host book (with `~/.ssh/config`), login chain, host keys, jumps, plain shells | The GPU box, the NAS and a host with an RSA key and a one-time code all open from the Mac |
 | **M3** | Keepers on hosts: install, start, attach, list, take-over, `Info`, shell integration, Claude Code's resume after a reboot | A Claude Code session on the box survives Wi-Fi off and on, the Mac sleeping, and the app being replaced by a new build |
-| **M4** | The iPad: scenes, tab strip, splits, key row, hardware keyboard, device key with Face ID, background and return; iCloud sync (SYNC.md §1) | On the iPad Pro (2nd generation; Kennt, 2026-10-23: sdTerm is tested there, the iPad Pro M5 runs SiliconDesk's UI tests), the box's keeper opened from the Mac carries on, and a host added on the Mac is there; a keeper's pane is back within 3 seconds of returning to the app (CONNECTIONS.md §4) |
+| **M4** | The iPad: scenes, tab strip, splits, key row, hardware keyboard, device key with Face ID, background and return; iCloud sync (06-SYNC.md §1) | On the iPad Pro (2nd generation; Kennt, 2026-10-23: sdTerm is tested there, the iPad Pro M5 runs SiliconDesk's UI tests), the box's keeper opened from the Mac carries on, and a host added on the Mac is there; a keeper's pane is back within 3 seconds of returning to the app (02-CONNECTIONS.md §4) |
 | **M5** | The iPhone: one pane at a time, the switcher, the scrolling key row, find, text size | Claude Code is usable on an iPhone held upright |
 | **M6** | Distribution: the Mac's notarized build and its updates (§8.2); TestFlight for iOS; the purchase and the trial (§8.3) | When Kennt calls it |
-| **M7** | The file manager for hosts, from sdfile (FILES.md §2) | Kennt sorts ComfyUI's outputs on the box from the iPad, and drags one to Photos |
+| **M7** | The file manager for hosts, from sdfile (03-FILES.md §2) | Kennt sorts ComfyUI's outputs on the box from the iPad, and drags one to Photos |
 
 ## 10. Open questions
 
-For Kennt. Settled on 2026-10-23: SSH in Go (§3.1), syncing through iCloud (SYNC.md §1), the
-system's tabs on the Mac (WINDOWS.md §1), Sparkle (§8.2), the engine's independence (§3.2) and
+For Kennt. Settled on 2026-10-23: SSH in Go (§3.1), syncing through iCloud (06-SYNC.md §1), the
+system's tabs on the Mac (05-WINDOWS.md §1), Sparkle (§8.2), the engine's independence (§3.2) and
 permissive licences only (§8.1); SFTP in the terminal first and a file manager from sdfile in M7
-(FILES.md §1, FILES.md §2); the Mac free and iOS $24 per major version after a 14-day trial (§8.3).
+(03-FILES.md §1, 03-FILES.md §2); the Mac free and iOS $24 per major version after a 14-day trial
+(§8.3).
 
 1. **SiliconDesk's keepers and sdTerm's on the same box.** On a box running SiliconDesk, its keepers
    (`/tmp/silicondesk-<uid>/keepers`) and sdTerm's (`/tmp/spectashell-<uid>/keepers`) speak the same
@@ -620,7 +626,7 @@ permissive licences only (§8.1); SFTP in the terminal first and a file manager 
    and mosh would need its server on every host. Noted because Blink and Termius users ask for it.
 3. **Family Sharing of the $24 purchase** (§8.3). *Recommended: on.* Once on it cannot be turned
    off, so Kennt says yes before M6.
-4. **Teams** (TEAMS.md §1). Joining a shell to watch and taking its keyboard, and a group shared
+4. **Teams** (07-TEAMS.md §1). Joining a shell to watch and taking its keyboard, and a group shared
    with a team by invitation, with its roles, and its members' keys let in host by host, are built
    (2026-10-26); a team's snippets come next. Open until a team asks: whether members on accounts of
    their own must join each other's shells, which needs keepers that let other users in.
@@ -640,5 +646,5 @@ permissive licences only (§8.1); SFTP in the terminal first and a file manager 
   [team management](https://docs.termius.com/team-collaboration/team-management) and
   [plans](https://www.termius.com/plans).
 
-[sdterm2]: ../../SiliconDesk/Docs/SDTERM-2.md
-[sdfile]: ../../SiliconDesk/Docs/apps/sdfile.md
+[sdterm2]: ../../../SiliconDesk/Docs/SDTERM-2.md
+[sdfile]: ../../../SiliconDesk/Docs/apps/sdfile.md

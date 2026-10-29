@@ -7,12 +7,12 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-20
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalScrollBar.swift on 2026-10-23.
-//  Changed: drawn as the platform's overlay scroller (Docs/DESIGN.md §6: the look is the platform's), not as dtterm's
-//  bevelled bar with arrows at both ends (SiliconDesk's Docs/SDTERM-2.md §5.2), so it has no line arrows; its state,
-//  geometry and behaviours are kept. The knob is the terminal's text colour, so it reads on every colour scheme
+//  Changed: drawn as the platform's overlay scroller (Docs/design/01-DESIGN.md §6: the look is the platform's), not as
+//  dtterm's bevelled bar with arrows at both ends (SiliconDesk's Docs/SDTERM-2.md §5.2), so it has no line arrows; its
+//  state, geometry and behaviours are kept. The knob is the terminal's text colour, so it reads on every colour scheme
 //  whatever the system's appearance.
 //
 //  The view core reports where it is scrolled (TerminalScrollState): only the bar observes it, so output that moves the

@@ -1,9 +1,9 @@
 //
 //  @file        Devices.swift
-//  @description The user's devices in the host book (Docs/CONNECTIONS.md §3, SYNC.md §1): each as its public keys,
-//               published by the device itself; which of them are approved, so the others put their listing keys on
-//               hosts; and the keys taken off the user's hosts for good, a lost device's — each a record of its own,
-//               synced.
+//  @description The user's devices in the host book (Docs/design/02-CONNECTIONS.md §3, 06-SYNC.md §1): each as its
+//               public keys, published by the device itself; which of them are approved, so the others put their
+//               listing keys on hosts; and the keys taken off the user's hosts for good, a lost device's — each a
+//               record of its own, synced.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27

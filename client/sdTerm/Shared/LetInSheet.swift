@@ -1,6 +1,6 @@
 //
 //  @file        LetInSheet.swift
-//  @description Who may log in to a team's host with their own key (Docs/TEAMS.md §1), as the host says: each
+//  @description Who may log in to a team's host with their own key (Docs/design/07-TEAMS.md §1), as the host says: each
 //               member's device whose key the team holds, on or off the host's authorized_keys; the team's other lines
 //               there (someone no longer in the team, a device no longer theirs, a key someone sent); and a key someone
 //               sent (a member the team is shared with to view only, who cannot publish one). Saving puts on and takes
@@ -27,8 +27,8 @@
 //  release trusts them with all of it, and the sheet says so at its top (teamTrustNote; a review of 2026-10-26).
 //
 //  A member let in gets their listing key too, restricted by the host to listing its kept shells, so their device shows
-//  them in Running with no connection of its own (CONNECTIONS.md §3); one let in before their device published it gets
-//  it at the next save, which the sheet offers.
+//  them in Running with no connection of its own (02-CONNECTIONS.md §3); one let in before their device published it
+//  gets it at the next save, which the sheet offers.
 //
 
 import Hosts

@@ -2,9 +2,9 @@
 // Author: Kennt Kim
 // Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: Compress and Extract for the file manager (Docs/FILES.md §2, after SiliconDesk's
-// sdfile): items put in one zip beside them, and a zip or tar archive taken apart beside itself —
-// both run on the host, so an archive never travels through the device.
+// Purpose: Compress and Extract for the file manager (Docs/design/03-FILES.md §2, after
+// SiliconDesk's sdfile): items put in one zip beside them, and a zip or tar archive taken apart
+// beside itself — both run on the host, so an archive never travels through the device.
 //
 // Notes:
 // - sdfile wrote and read archives in Python on the host; sdTerm has nothing of its own there, so

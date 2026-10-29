@@ -1,18 +1,18 @@
 //
 //  @file        SyncedItem.swift
-//  @description What syncs through iCloud (Docs/SYNC.md §1) — the app's hosts and their groups, the choices of
-//               keeping shells on a host, the trusted host keys with when and where each was trusted, the snippets,
+//  @description What syncs through iCloud (Docs/design/06-SYNC.md §1) — the app's hosts and their groups, the choices
+//               of keeping shells on a host, the trusted host keys with when and where each was trusted, the snippets,
 //               triggers, saved port forwards, the file manager's favourite folders, the user's devices' public keys,
-//               their approvals and the keys taken off the hosts, the cloud inventories and a team's members' device keys — one CloudKit record each, and how each is
-//               written to its record and read back.
-//               A cloud's credentials are never one: they sync through iCloud Keychain (SYNC.md §2).
+//               their approvals and the keys taken off the hosts, the cloud inventories and a team's members' device
+//               keys — one CloudKit record each, and how each is written to its record and read back. A cloud's
+//               credentials are never one: they sync through iCloud Keychain (06-SYNC.md §2).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-30
 //
 //  Records live in the user's own zone of the private database (SyncZone.personal), so CKSyncEngine follows its
-//  changes — or, for a group shared with a team and its hosts, in the team's zone (SyncZone.team, TEAMS.md §1),
+//  changes — or, for a group shared with a team and its hosts, in the team's zone (SyncZone.team, 07-TEAMS.md §1),
 //  under the same names. A record's name says what it is, the same on every device: a host, a group and a snippet by its id ("host-<uuid>"), a choice and a
 //  key by a SHA-256 of
 //  what they are about ("keep-<hex>", "key-<hex>"), since a host as ssh names it ("[nas]:2222") or a key can hold
@@ -20,7 +20,7 @@
 //
 //  A host key is never changed, only added or forgotten: its record's name is made from its host and key together,
 //  so the same key trusted on two devices is one record. It records when and on which device it was first trusted
-//  (KeyTrust; APP.md §1, round 3), which a known_hosts line has no room for; a key trusted before that carries
+//  (KeyTrust; 04-APP.md §1, round 3), which a known_hosts line has no room for; a key trusted before that carries
 //  neither. A device's approval and a revoked key are the same: added, never changed ("approval-", "revoked-" and a
 //  SHA-256 of the device and key, or of the key). Hosts, groups, choices and snippets carry `modified`, and of two devices' changes the later wins
 //  (SyncLedger).
@@ -80,23 +80,23 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     /// A favourite folder of the file manager, with its host's id.
     case favourite(SavedFavourite)
     /// One of the user's devices, as its public keys: its listing key, restricted on hosts to listing their keepers, and
-    /// its login key, so a lost device can be taken off every host from another (SYNC.md §1). Its record was a
+    /// its login key, so a lost device can be taken off every host from another (06-SYNC.md §1). Its record was a
     /// "ListingKey" until 2026-10-27 — before CloudKit's production schema was deployed, so the name could be put right.
     case device(UserDevice)
     /// A device's listing key approved by an approved device (Devices.swift): never changed, only added.
     case approval(DeviceApproval)
     /// A key of a device taken off the user's hosts (Devices.swift): never changed, only added.
     case revokedKey(RevokedKey)
-    /// A cloud whose machines are hosts (SYNC.md §2), without its credentials.
+    /// A cloud whose machines are hosts (06-SYNC.md §2), without its credentials.
     case cloud(CloudInventory)
-    /// A team member's device key, in the team's zone (TEAMS.md §1); who published it is read from the record's
+    /// A team member's device key, in the team's zone (07-TEAMS.md §1); who published it is read from the record's
     /// creator and last changer, which iCloud sets.
     case memberKey(TeamMemberKey)
 
     /// The fields this build reads, as a number: raised whenever a record gains a field, so a record an earlier build
     /// read without it is read again (SyncLedger.catchUp). 1: up to 2026-10-24; 2: a host's platform, os and cloud
     /// machine, listing keys and clouds (2026-10-25); 3: devices, with their login keys (2026-10-27); 4: a host's
-    /// connection, serial port and the machine it runs on (2026-10-29, CONNECTIONS.md §6). A kind of record
+    /// connection, serial port and the machine it runs on (2026-10-29, 02-CONNECTIONS.md §6). A kind of record
     /// added needs no raise: an earlier build keeps no record of a kind it does not know, so a later one takes it as new.
     public static let schema = 4
 
@@ -183,7 +183,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["cloudName"] = host.cloud?.name
             record["cloudUser"] = host.cloud?.user
             record["cloudAdopted"] = host.cloud?.adopted
-            // A console (CONNECTIONS.md §6): how it is reached, its port's settings and the machine it runs on.
+            // A console (02-CONNECTIONS.md §6): how it is reached, its port's settings and the machine it runs on.
             record["connection"] = host.connection == .ssh ? nil : host.connection.rawValue
             record["serialDevice"] = host.serial?.device
             record["serialSpeed"] = host.serial?.speed

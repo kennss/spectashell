@@ -2,7 +2,7 @@
 // Author: Kennt Kim
 // Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: this device's own files as a Host's (Docs/FILES.md §2.1): Go's os, so the file
+// Purpose: this device's own files as a Host's (Docs/design/03-FILES.md §2.1): Go's os, so the file
 // manager shows the Mac, or what iOS lets the app reach on the iPad, as it shows a host.
 //
 // Notes:

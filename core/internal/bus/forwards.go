@@ -2,10 +2,10 @@
 // Author: Kennt Kim
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: Port Forwarding (Docs/CONNECTIONS.md §5, design ROUND3.md §5): a port of a host opened
-// on this device — connections to 127.0.0.1:<local> here go, over the host's SSH connection, to
-// localhost:<remote> there (ssh -L), for a web app on a GPU box (ComfyUI's 8188, TensorBoard's
-// 6006) to open in this device's browser.
+// Purpose: Port Forwarding (Docs/design/02-CONNECTIONS.md §5, design ROUND3.md §5): a port of a
+// host opened on this device — connections to 127.0.0.1:<local> here go, over the host's SSH
+// connection, to localhost:<remote> there (ssh -L), for a web app on a GPU box (ComfyUI's 8188,
+// TensorBoard's 6006) to open in this device's browser.
 //
 // Notes:
 //   - Only 127.0.0.1 is listened on: the port is the user's, never offered to the network.

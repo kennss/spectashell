@@ -1,6 +1,6 @@
 //
 //  @file        HostSourcesWalkthrough.swift
-//  @description A walk through hosts from elsewhere on a real iPad (Docs/SYNC.md §2): a cloud's group another
+//  @description A walk through hosts from elsewhere on a real iPad (Docs/design/06-SYNC.md §2): a cloud's group another
 //               device added, arrived through iCloud with its logo, and how its listing goes here — listed with the
 //               credentials iCloud Keychain brought, or saying they are not on this device; then New Host's menu, the
 //               Import sheet and AWS's sheet, each cancelled.

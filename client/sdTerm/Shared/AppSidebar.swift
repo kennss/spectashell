@@ -7,10 +7,10 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-30
 //
-//  A row is shown only once its screen exists (APP.md §1): Hosts, Running, SFTP (the file manager, M7), Port
+//  A row is shown only once its screen exists (04-APP.md §1): Hosts, Running, SFTP (the file manager, M7), Port
 //  Forwarding, Snippets, Keys, Known Hosts and History. The trial card waits for the purchase (§8.3) and is never on
 //  the Mac. While SFTP shows a host, the host's places follow, after Library so that the rows above never move
-//  (FilesPlaces.swift, FILES.md §2). Rows take the size chosen on the Mac (SidebarMetrics); the colour is the
+//  (FilesPlaces.swift, 03-FILES.md §2). Rows take the size chosen on the Mac (SidebarMetrics); the colour is the
 //  design's `side` on every device, its edge a line of the cards' border colour, as a terminal's colour scheme may be
 //  near the sidebar's. Running is a section of Hosts, so its row is set in under Hosts' title, as a part of
 //  it (Kennt, 2026-10-25: level with the others it read as a page of its own).
@@ -232,7 +232,7 @@ struct AppSidebar: View {
                     .foregroundStyle(syncLine.colour)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("iCloud, " + syncLine.text)
-                    // Until iCloud is read in this run, no key goes on any host by itself (TEAMS.md §1).
+                    // Until iCloud is read in this run, no key goes on any host by itself (07-TEAMS.md §1).
                     if sync?.keysWaitForICloud == true {
                         HStack(spacing: 4) {
                             Image(systemName: "key").font(.system(size: 10))

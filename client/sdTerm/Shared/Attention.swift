@@ -1,9 +1,9 @@
 //
 //  @file        Attention.swift
-//  @description Which panes want the user (Docs/APP.md §5): a program's notifications, bells and status — Claude
-//               Code asking for permission, a run that finished — and long commands' ends become marks on the pane and
-//               its tab, and notifications in the system's notification centre, which open the pane; Go to Next Waiting
-//               does the same from the menu.
+//  @description Which panes want the user (Docs/design/04-APP.md §5): a program's notifications, bells and status —
+//               Claude Code asking for permission, a run that finished — and long commands' ends become marks on the
+//               pane and its tab, and notifications in the system's notification centre, which open the pane; Go to
+//               Next Waiting does the same from the menu.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

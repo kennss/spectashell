@@ -38,10 +38,10 @@
 //  one leaves the rest blank.
 //
 //  Fitting the screen (`fitsScreen`, 2026-10-26): while the terminal watches a shell another client holds, the screen
-//  keeps that client's size, which no report of this view's changes (Docs/TEAMS.md §1). The view then shows the
-//  whole screen, scaled down to fit when it is larger (`zoom`), so an iPhone watching a Mac's wide shell sees all of
-//  it; its points are mapped through the same scale, so selecting and links work as before. It still reports the grid
-//  that fits it, for when the terminal takes the keyboard.
+//  keeps that client's size, which no report of this view's changes (Docs/design/07-TEAMS.md §1). The view then shows
+//  the whole screen, scaled down to fit when it is larger (`zoom`), so an iPhone watching a Mac's wide shell sees all
+//  of it; its points are mapped through the same scale, so selecting and links work as before. It still reports the
+//  grid that fits it, for when the terminal takes the keyboard.
 //
 //  Input rules (SiliconDesk's PROTOCOL.md §7.5): committed text and special keys go to the emulator; marked text never
 //  does. Mouse

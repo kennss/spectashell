@@ -1,13 +1,13 @@
 // swift-tools-version: 6.0
 //
 //  @file        Package.swift
-//  @description sdTermKit — sdTerm's app layer below its user interface (Docs/DESIGN.md §3.2): SDCoreBridge, which
-//               links SDCore (the Go core, SDCore.xcframework) and speaks its messages; Layout, the windows' tabs and
-//               panes and how they are saved; Identity, this device's SSH key; Hosts, the hosts the app keeps;
+//  @description sdTermKit — sdTerm's app layer below its user interface (Docs/design/01-DESIGN.md §3.2): SDCoreBridge,
+//               which links SDCore (the Go core, SDCore.xcframework) and speaks its messages; Layout, the windows' tabs
+//               and panes and how they are saved; Identity, this device's SSH key; Hosts, the hosts the app keeps;
 //               Snippets, the user's saved commands; Triggers, the patterns looked for in what shells print; Sync,
-//               which syncs the hosts, snippets, triggers and trusted host keys through iCloud (SYNC.md §1);
-//               Cloud, which lists a cloud's machines (DigitalOcean, AWS) with credentials kept in the Keychain
-//               (SYNC.md §2); and HelpBook, the user help of Docs/help as the Help page reads it (APP.md §7).
+//               which syncs the hosts, snippets, triggers and trusted host keys through iCloud (06-SYNC.md §1); Cloud,
+//               which lists a cloud's machines (DigitalOcean, AWS) with credentials kept in the Keychain (06-SYNC.md
+//               §2); and HelpBook, the user help of Docs/help as the Help page reads it (04-APP.md §7).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

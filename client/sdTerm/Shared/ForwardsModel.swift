@@ -1,10 +1,10 @@
 //
 //  @file        ForwardsModel.swift
-//  @description Port Forwarding in the app (Docs/CONNECTIONS.md §5, design ROUND3.md §5): the ports of hosts open on
-//               this device now — each with its host and port there, the port here, what listens there, how long it has
-//               run and what went wrong — started from the Info panel, the status line, a saved forward, or the host's
-//               first connection; stopped; and, on the iPad and iPhone, closed while the app is away and opened again
-//               when it comes back.
+//  @description Port Forwarding in the app (Docs/design/02-CONNECTIONS.md §5, design ROUND3.md §5): the ports of hosts
+//               open on this device now — each with its host and port there, the port here, what listens there, how
+//               long it has run and what went wrong — started from the Info panel, the status line, a saved forward, or
+//               the host's first connection; stopped; and, on the iPad and iPhone, closed while the app is away and
+//               opened again when it comes back.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -15,8 +15,9 @@
 //  The saved forwards are the host book's (synced with their hosts); one that starts with the connection is opened
 //  when a terminal on its host opens (`hostOpened`).
 //
-//  A page beside a shell (Docs/WINDOWS.md §2) holds the forward of its port (`hold`): it takes the one running, or
-//  starts one, which then stops when the last page holding it lets go (`release`); a forward started otherwise runs on.
+//  A page beside a shell (Docs/design/05-WINDOWS.md §2) holds the forward of its port (`hold`): it takes the one
+//  running, or starts one, which then stops when the last page holding it lets go (`release`); a forward started
+//  otherwise runs on.
 //
 //  iOS suspends an app away from the screen, and its listening sockets with it (ROUND3.md §5's banner): the forwards
 //  are stopped when the app goes to the background (`suspend`) and started again, at the ports they had, when it

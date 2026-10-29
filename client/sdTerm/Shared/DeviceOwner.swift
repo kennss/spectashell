@@ -1,7 +1,7 @@
 //
 //  @file        DeviceOwner.swift
-//  @description Asking the device's owner before this device's key signs for a connection (Docs/DESIGN.md §4.3): Face
-//               ID, Touch ID or Optic ID, else the device's password, through LocalAuthentication.
+//  @description Asking the device's owner before this device's key signs for a connection (Docs/design/01-DESIGN.md
+//               §4.3): Face ID, Touch ID or Optic ID, else the device's password, through LocalAuthentication.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-22
@@ -16,8 +16,8 @@
 //  fails at once: at launch the restored tabs connect to two hosts together, the second host's check failed while the
 //  first was still scanning, and the login went on to a password (the old iPad Pro and the M5 iPad, 2026-10-24).
 //
-//  A host the agent is forwarded to asking for the device key's signature (askAlone, CONNECTIONS.md §2) gets a check of
-//  its own: never shared with a login's, or a login's with it. Shared, a request the host timed with the user's own
+//  A host the agent is forwarded to asking for the device key's signature (askAlone, 02-CONNECTIONS.md §2) gets a check
+//  of its own: never shared with a login's, or a login's with it. Shared, a request the host timed with the user's own
 //  login would be signed on the user's answer to "connect to nas", never shown (a review of 2026-10-29). It waits for
 //  the check on screen to end, and a login asked meanwhile waits for it, since LocalAuthentication shows one at a time.
 //

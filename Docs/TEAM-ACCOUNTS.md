@@ -3,12 +3,12 @@
 > Author: Kennt Kim · Created: 2026-10-26 · Last updated: 2026-10-30
 >
 > Status: proposed, for Kennt's review. Nothing here is built. Decided first, on 2026-10-26: this
-> release trusts a member let in on a host with its whole account (TEAMS.md §1), and keeping
+> release trusts a member let in on a host with its whole account (07-TEAMS.md §1), and keeping
 > members apart is designed here, then reviewed, then built.
 
 ## 1. The problem
 
-Who May Log In… (TEAMS.md §1) lets a teammate in on a host by putting their device key in the
+Who May Log In… (07-TEAMS.md §1) lets a teammate in on a host by putting their device key in the
 owner's own `authorized_keys`. They then log in as the owner, and an account cannot tell two people
 apart. On 2026-10-26 Robin's iPad, let in on the GPU box as kennt, watched Kennt's shell and took
 its keyboard; with the same login it could equally read `~/.ssh`, list every kept shell with its
@@ -40,7 +40,7 @@ member has on a host.
   checked against the peer's id; the socket's file permissions still have to let them connect.
   GNU screen's multiuser mode does the same through a setuid binary.
 - **What a client says about itself is a claim.** Who (KEEPER.md §2.1) names a connection for
-  showing; it lets no one in (TEAMS.md §1).
+  showing; it lets no one in (07-TEAMS.md §1).
 - **Making an account takes root.** On a NAS (Synology DSM), in a container or on a router, the user
   may not have it, and some systems make accounts their own way.
 
@@ -67,10 +67,10 @@ from anyone with root on the host:
 ### 4.1 Each member logs in as their own account
 
 A team's host is saved with no user, and each person already logs in as their own user there
-(TEAMS.md §1): the first login does not write one in for everyone. A member with an account of
+(07-TEAMS.md §1): the first login does not write one in for everyone. A member with an account of
 their own on the host lets their device in on it the way any device is let in — one password login,
-then the device key (CONNECTIONS.md §2) — or through whoever runs the host. Nothing of the owner's
-account is touched.
+then the device key (02-CONNECTIONS.md §2) — or through whoever runs the host. Nothing of the
+owner's account is touched.
 
 **Which account a member has on a host is published by the member, in the team's zone.** A record
 `MemberAccount` (host id, Unix user name), named after the member and the host, is written by the
@@ -83,7 +83,7 @@ checks the user id the kernel gives (§4.2).
 note of 2026-10-26). A host gets a choice in its team settings, *Members log in as: their own
 accounts / this account*, default their own. With their own accounts the sheet is not offered, and
 a member's lines left in the owner's `authorized_keys` from before are listed there to take off
-(they are tagged, TEAMS.md §1).
+(they are tagged, 07-TEAMS.md §1).
 
 ### 4.2 A keeper shares one shell with named accounts, checked by the kernel
 

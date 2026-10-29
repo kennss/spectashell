@@ -1,8 +1,9 @@
 //
 //  @file        SyncZone.swift
-//  @description The zones records sync in (Docs/SYNC.md §1, TEAMS.md §1): the user's own, `sdTerm`, and one per team —
-//               a group shared with other people — named after its group, in its owner's private database; the people
-//               it is shared with find it in their shared database. And a team's share as the app shows it (TeamShare).
+//  @description The zones records sync in (Docs/design/06-SYNC.md §1, 07-TEAMS.md §1): the user's own, `sdTerm`, and
+//               one per team — a group shared with other people — named after its group, in its owner's private
+//               database; the people it is shared with find it in their shared database. And a team's share as the app
+//               shows it (TeamShare).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26

@@ -1,8 +1,8 @@
 //
 //  @file        HostQuestions.swift
-//  @description What a connection asks the user, on the Mac (Docs/CONNECTIONS.md §2): a host key never seen, a
-//               password, a key's passphrase, a host's prompt (a one-time code), and whether to put this Mac's key on a
-//               host that took a password — each a sheet on the window of the pane connecting, one at a time.
+//  @description What a connection asks the user, on the Mac (Docs/design/02-CONNECTIONS.md §2): a host key never seen,
+//               a password, a key's passphrase, a host's prompt (a one-time code), and whether to put this Mac's key on
+//               a host that took a password — each a sheet on the window of the pane connecting, one at a time.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

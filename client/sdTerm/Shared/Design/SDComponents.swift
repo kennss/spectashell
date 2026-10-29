@@ -188,7 +188,7 @@ extension HostKind {
 struct GroupTile: View {
     let colour: TileColour
     var size: CGFloat = 32
-    /// The cloud whose machines the group holds (SYNC.md §2): its logo on its brand's colour is the tile.
+    /// The cloud whose machines the group holds (06-SYNC.md §2): its logo on its brand's colour is the tile.
     var provider: CloudProvider?
 
     var body: some View {

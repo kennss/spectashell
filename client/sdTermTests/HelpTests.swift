@@ -1,9 +1,9 @@
 //
 //  @file        HelpTests.swift
-//  @description The Help page (Docs/APP.md §7): the help the app carries is Docs/help, opening on its start page;
-//               Back and Forward keep the heading as well as the document, a link goes to a heading, another document,
-//               the system's browser, or is said not to be in the help; and the keys the help writes are the menu
-//               bar's — Keyboard shortcuts lists every item that has one, each as the menu has it, and wherever a
+//  @description The Help page (Docs/design/04-APP.md §7): the help the app carries is Docs/help, opening on its start
+//               page; Back and Forward keep the heading as well as the document, a link goes to a heading, another
+//               document, the system's browser, or is said not to be in the help; and the keys the help writes are the
+//               menu bar's — Keyboard shortcuts lists every item that has one, each as the menu has it, and wherever a
 //               document names a menu item with its keys, they are its keys.
 //  @author      Kennt Kim
 //  @company     Calida Lab

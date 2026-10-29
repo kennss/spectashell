@@ -6,14 +6,15 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskClient/TerminalModel.swift on 2026-10-23. Changed:
 //  a terminal is named by its terminal_id alone (TerminalID; SiliconDesk keyed it by app instance too), and `apply` and
-//  `markClosed` are public, since the engine's user feeds the frames (Docs/DESIGN.md §7.2).
+//  `markClosed` are public, since the engine's user feeds the frames (Docs/design/01-DESIGN.md §7.2).
 //
 //  The views never parse terminal output; the model only applies frames, so after each frame the screen equals the
-//  emulator's. Section numbers name SiliconDesk's PROTOCOL.md, whose frames the engine's are (Docs/DESIGN.md §3.1).
+//  emulator's. Section numbers name SiliconDesk's PROTOCOL.md, whose frames the engine's are (Docs/design/01-DESIGN.md
+//  §3.1).
 //
 //  Lines are stored as the runs the emulator sent (text + style + width), each annotated with its first column, so a
 //  line costs about as much as its text. A non-cluster run has one cell per Unicode scalar; a cluster run is one cell.

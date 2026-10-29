@@ -1,8 +1,8 @@
 //
 //  @file        SDDialog.swift
 //  @description The one dialog of design round 3 (ROUND3.md §2.6), used for the keep-shells question, a connection's
-//               questions (§7), Rename Tab (§1.4), the file manager's name taken (FILES.md §2) and later the trial and
-//               purchase (ROUND3.md §10): an icon tile, a title with a kicker, paragraphs, a block of details, an
+//               questions (§7), Rename Tab (§1.4), the file manager's name taken (03-FILES.md §2) and later the trial
+//               and purchase (ROUND3.md §10): an icon tile, a title with a kicker, paragraphs, a block of details, an
 //               optional field, an optional check ("Apply to All"), buttons and a foot note.
 //  @author      Kennt Kim
 //  @company     Calida Lab

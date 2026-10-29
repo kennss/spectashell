@@ -1,9 +1,9 @@
 //
 //  @file        Notices.swift
-//  @description The app's notices, under the bell at the right of every window's tab strip (Docs/APP.md §5): what
-//               Attention would announce — a program waiting for the user, a run or a long command finished or failed,
-//               a trigger's match, a connection that ended or could not be made — kept newest first, unread until its
-//               pane is looked at; the bell counts them, and a notice opens its pane.
+//  @description The app's notices, under the bell at the right of every window's tab strip (Docs/design/04-APP.md §5):
+//               what Attention would announce — a program waiting for the user, a run or a long command finished or
+//               failed, a trigger's match, a connection that ended or could not be made — kept newest first, unread
+//               until its pane is looked at; the bell counts them, and a notice opens its pane.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25

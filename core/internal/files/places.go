@@ -2,7 +2,7 @@
 // Author: Kennt Kim
 // Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: the places of a host for the file manager's sidebar (Docs/FILES.md §2), as
+// Purpose: the places of a host for the file manager's sidebar (Docs/design/03-FILES.md §2), as
 // SiliconDesk's folders.py finds them: the home, the user's Desktop, Documents and Downloads, the
 // ComfyUI folders in the home, the computer's root, and the disks and shares mounted there.
 //

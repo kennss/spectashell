@@ -6,7 +6,7 @@
 // (sshtest): a host from ~/.ssh/config opened, its key asked about, its password asked, the device
 // key put on it with the user's yes, and the app told why when it could not be; a second terminal on the host asking nothing; a terminal
 // closed at its password prompt going away with its question withdrawn; the host book listed; and
-// the trusted host keys sent to the app as they change, and taken from it (SYNC.md §1).
+// the trusted host keys sent to the app as they change, and taken from it (06-SYNC.md §1).
 
 //go:build unix
 

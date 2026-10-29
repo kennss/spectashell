@@ -1,10 +1,11 @@
 //
 //  @file        IPadTeamSyncWalkthrough.swift
-//  @description What another device of the same user sees on a real iPad, with no login of its own (Docs/CONNECTIONS.md
-//               §3, SYNC.md §1, TEAMS.md §1): a snippet made on the Mac, arrived through iCloud; a shell the Mac keeps
-//               on a host, in Running with its last lines, listed with the listing key; keys no longer waiting for
-//               iCloud once it is read; and the team's group this user shares — who it is shared with, the sharing
-//               sheet that says what a member let in may do, and Stop Sharing… asking before anything is done.
+//  @description What another device of the same user sees on a real iPad, with no login of its own
+//               (Docs/design/02-CONNECTIONS.md §3, 06-SYNC.md §1, 07-TEAMS.md §1): a snippet made on the Mac, arrived
+//               through iCloud; a shell the Mac keeps on a host, in Running with its last lines, listed with the
+//               listing key; keys no longer waiting for iCloud once it is read; and the team's group this user shares —
+//               who it is shared with, the sharing sheet that says what a member let in may do, and Stop Sharing…
+//               asking before anything is done.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27

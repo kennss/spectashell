@@ -2,9 +2,10 @@
 // Author: Kennt Kim
 // Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: Compress and Extract where no command runs (the iPad's own files; Docs/FILES.md
-// §2.1): a zip made with Go's archive/zip, and a zip or a tar — plain, gzip or bzip2, which Go
-// reads — taken apart into the staging folder archives.go then checks and moves into place.
+// Purpose: Compress and Extract where no command runs (the iPad's own files;
+// Docs/design/03-FILES.md §2.1): a zip made with Go's archive/zip, and a zip or a tar — plain, gzip
+// or bzip2, which Go reads — taken apart into the staging folder archives.go then checks and moves
+// into place.
 //
 // Notes:
 // - A zip keeps a link as a link (zip -y's), a folder as its "name/" entry, each file's bits and

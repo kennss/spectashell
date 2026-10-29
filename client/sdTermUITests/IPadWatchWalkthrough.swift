@@ -1,8 +1,8 @@
 //
 //  @file        IPadWatchWalkthrough.swift
-//  @description A teammate joins a shell on a real iPad (Docs/TEAMS.md §1, KEEPER.md §2.1): a shell another device
-//               holds, found in Running by a line it printed, opened with Watch from its menu — watched, with Take
-//               Keyboard — then its keyboard taken and a command typed into it.
+//  @description A teammate joins a shell on a real iPad (Docs/design/07-TEAMS.md §1, KEEPER.md §2.1): a shell another
+//               device holds, found in Running by a line it printed, opened with Watch from its menu — watched, with
+//               Take Keyboard — then its keyboard taken and a command typed into it.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27

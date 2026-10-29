@@ -2,9 +2,10 @@
 // Author: Kennt Kim
 // Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: an item copied, or removed, file by file through a Host's file system (Docs/FILES.md
-// §2.1): what `cp -a` and `rm -rf` do on a host, done in Go where no command runs (the iPad's own
-// files), and the copy between two places, each a host or this device (between.go).
+// Purpose: an item copied, or removed, file by file through a Host's file system
+// (Docs/design/03-FILES.md §2.1): what `cp -a` and `rm -rf` do on a host, done in Go where no
+// command runs (the iPad's own files), and the copy between two places, each a host or this device
+// (between.go).
 //
 // Notes:
 // - A copy is cp -a's: a folder with all below it, each file with its permission bits and time, a

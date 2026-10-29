@@ -3,9 +3,9 @@
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
 // Purpose: the environment a local shell starts from: the app's own, with a LANG, which an app
-// started from the Finder lacks (Docs/CONNECTIONS.md §1). The engine keeps only its login session's
-// variables of it (termhost.TerminalEnv), so nothing of the app's process, nor of whatever started
-// the app, reaches the shell.
+// started from the Finder lacks (Docs/design/02-CONNECTIONS.md §1). The engine keeps only its login
+// session's variables of it (termhost.TerminalEnv), so nothing of the app's process, nor of
+// whatever started the app, reaches the shell.
 //
 // Notes:
 // - LANG is the first of the user's preferred languages that the Mac has a UTF-8 locale for: the

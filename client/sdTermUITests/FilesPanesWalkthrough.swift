@@ -1,8 +1,8 @@
 //
 //  @file        FilesPanesWalkthrough.swift
-//  @description A walk through the SFTP page's two panes on a real iPad (Docs/FILES.md §2.1): This iPad opened (the
-//               app's Documents), a second pane beside it opened on the GPU box, and a file of the iPad copied into the
-//               box's home with its menu's Copy to, the report saying the original stays.
+//  @description A walk through the SFTP page's two panes on a real iPad (Docs/design/03-FILES.md §2.1): This iPad
+//               opened (the app's Documents), a second pane beside it opened on the GPU box, and a file of the iPad
+//               copied into the box's home with its menu's Copy to, the report saying the original stays.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25

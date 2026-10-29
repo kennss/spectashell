@@ -1,10 +1,10 @@
 //
 //  @file        TeamControls.swift
-//  @description Sharing a group with a team (Docs/TEAMS.md §1), as a group's page offers it: Share… — the system's
-//               sheet, which invites people by email or phone number through Messages, Mail or a link — and, once
-//               shared, Manage Sharing… (the same sheet, on the group's share) and Stop Sharing…; for a group someone
-//               else shares, Leave Team…, and Send My Key… to one shared to view only, whose key cannot be published in
-//               it. And the line that says who a group is shared with.
+//  @description Sharing a group with a team (Docs/design/07-TEAMS.md §1), as a group's page offers it: Share… — the
+//               system's sheet, which invites people by email or phone number through Messages, Mail or a link — and,
+//               once shared, Manage Sharing… (the same sheet, on the group's share) and Stop Sharing…; for a group
+//               someone else shares, Leave Team…, and Send My Key… to one shared to view only, whose key cannot be
+//               published in it. And the line that says who a group is shared with.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
@@ -85,7 +85,7 @@ struct TeamActions: View {
                     Button("Stop Sharing…", systemImage: "person.2.slash", role: .destructive) { presenting = .stop }
                 }
             } else {
-                // Viewing only, this device cannot publish its key in the team: it is sent instead (TEAMS.md §1).
+                // Viewing only, this device cannot publish its key in the team: it is sent instead (07-TEAMS.md §1).
                 if team?.canEdit == false, let line = sync.deviceKeyLine {
                     ShareLink(item: line, subject: Text("My key for \(group.name)"),
                               message: Text("This is my device's key for \(group.name) in \(AppName.shown). In "
@@ -156,7 +156,7 @@ struct TeamPresentations: ViewModifier {
 
 /// What sharing a group with a team lets people do, said before the system's sheet invites them or changes who is in
 /// it (Share…, Manage Sharing…): a member let in on a host logs in as its account, so this release trusts them with
-/// all of it (TEAMS.md §1).
+/// all of it (07-TEAMS.md §1).
 struct TeamShareSheet: View {
     let group: HostGroup
     let team: GroupTeam?
@@ -196,7 +196,7 @@ struct TeamShareSheet: View {
     }
 }
 
-/// What a member let in on a team's host may do there: this release trusts them with all of its account (TEAMS.md
+/// What a member let in on a team's host may do there: this release trusts them with all of its account (07-TEAMS.md
 /// §1), and the sheets that share a group and let people in say so.
 let teamTrustNote = "A member you let in on a host logs in as that host's account: they can see and control every "
     + "shell of that account there, yours too, and do anything the account may."
@@ -216,7 +216,7 @@ struct TeamInvitationAlert: ViewModifier {
 }
 
 /// A warning for the owner of a team's group whose link anyone may open — the system's Copy Link offers that, though
-/// the app shares with the people invited only (TEAMS.md §1); nil otherwise.
+/// the app shares with the people invited only (07-TEAMS.md §1); nil otherwise.
 @MainActor
 func teamWarning(_ team: GroupTeam?) -> String? {
     guard let team, team.isMine, team.share?.openLink == true else { return nil }

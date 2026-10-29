@@ -3,10 +3,10 @@
 // Created: 2026-10-26 · Last updated: 2026-10-30
 //
 // Purpose: how a shell's keeper ended, for a device whose shell is gone (engine/Docs/KEEPER.md §7,
-// Docs/CONNECTIONS.md §3): every hangup names this device to the keeper (who), and a keeper found
-// gone is told to the app with the end it left (keeperEnd) and written in the connection's log
-// (endSentence). Kennt, 2026-10-26: the Mac closed two shells, and the iPads' tabs said only that
-// their programs had ended.
+// Docs/design/02-CONNECTIONS.md §3): every hangup names this device to the keeper (who), and a
+// keeper found gone is told to the app with the end it left (keeperEnd) and written in the
+// connection's log (endSentence). Kennt, 2026-10-26: the Mac closed two shells, and the iPads' tabs
+// said only that their programs had ended.
 //
 // Notes:
 // - The log line is the core's, in the device's local time; the pane's words are the app's.

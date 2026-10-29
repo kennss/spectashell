@@ -1,9 +1,9 @@
 //
 //  @file        PaneMenu.swift
-//  @description The ⋯ menu of the pane in use, the Mac's, the iPad's and the iPhone's (Docs/WINDOWS.md §1; ROUND3.md
-//               §1.4): Rename Desk…, Send File to Host… (and on the iPad and iPhone Send Photo to Host…), Open Folder in
-//               SFTP, Find…, a serial console's Release Port, Reopen Port and Send Break, Close Tab (the tab in use, its
-//               pane with its last; 2026-10-29).
+//  @description The ⋯ menu of the pane in use, the Mac's, the iPad's and the iPhone's (Docs/design/05-WINDOWS.md §1;
+//               ROUND3.md §1.4): Rename Desk…, Send File to Host… (and on the iPad and iPhone Send Photo to Host…),
+//               Open Folder in SFTP, Find…, a serial console's Release Port, Reopen Port and Send Break, Close Tab (the
+//               tab in use, its pane with its last; 2026-10-29).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
@@ -42,7 +42,7 @@ struct PaneMenu: View {
             Button("Find…", systemImage: "magnifyingglass", action: find)
             Button("Equalize Splits", systemImage: "square.split.2x2") { model.equalizeSplits() }
                 .disabled(!model.canEqualize)
-            // A serial console's own (CONNECTIONS.md §6): its keeper's bridge reads them from what the app types.
+            // A serial console's own (02-CONNECTIONS.md §6): its keeper's bridge reads them from what the app types.
             if let console = model.serialConsoleInUse {
                 Divider()
                 Button("Release Port", systemImage: "eject") { model.session.control(console, .release) }

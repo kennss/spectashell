@@ -9,10 +9,10 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-30
 //
-//  The states and their actions are the design's (CONNECTIONS.md §2, §3); their words follow round 3 §8 where the app
-//  knows what they say. The transfer line is hidden while a state line shows.
+//  The states and their actions are the design's (02-CONNECTIONS.md §2, §3); their words follow round 3 §8 where the
+//  app knows what they say. The transfer line is hidden while a state line shows.
 //
-//  A pane that watches a shell another client holds (TEAMS.md §1) says who holds it, with Take Keyboard, and does
+//  A pane that watches a shell another client holds (07-TEAMS.md §1) says who holds it, with Take Keyboard, and does
 //  not dim: the screen is what it is there for. A pane whose shell another device took over offers Watch beside Take
 //  Back, to follow it there without taking it.
 //
@@ -246,7 +246,7 @@ struct StatusLine: View {
     let open: (URL) -> Void
     /// Opens a port of the pane's host here (Port Forwarding).
     var forward: (TKTerminalPort) -> Void = { _ in }
-    /// Opens a port's page in a pane beside (WINDOWS.md §2), from the port's menu; nil: not offered.
+    /// Opens a port's page in a pane beside (05-WINDOWS.md §2), from the port's menu; nil: not offered.
     var openPage: ((TKTerminalPort) -> Void)?
 
     var body: some View {

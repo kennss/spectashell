@@ -1,10 +1,10 @@
 //
 //  @file        WindowTabsTests.swift
-//  @description A window's tabs, the Mac's and the iPad's (WindowModel, WindowTabStrip, Docs/WINDOWS.md §1): a tab
-//               opened comes to the front, the next and previous tab go round the strip with the page first, closing
-//               tabs keeps one in front until the page is left, Close Ended Tabs closes those whose shells ended,
-//               another page starts with an empty search, Equalize Splits evens the tab in front, a shell behind the
-//               page is not in view, a shell is named after the host it was opened from, a new shell in a folder is
+//  @description A window's tabs, the Mac's and the iPad's (WindowModel, WindowTabStrip, Docs/design/05-WINDOWS.md §1):
+//               a tab opened comes to the front, the next and previous tab go round the strip with the page first,
+//               closing tabs keeps one in front until the page is left, Close Ended Tabs closes those whose shells
+//               ended, another page starts with an empty search, Equalize Splits evens the tab in front, a shell behind
+//               the page is not in view, a shell is named after the host it was opened from, a new shell in a folder is
 //               named by it before it says anything; and on the Mac, a window opens with its sidebar open, its content
 //               starts at its top, under the transparent title bar, where the strip is (MacChrome.split's
 //               `underTitlebar`), and the strip's row is the title bar's, its clicks the strip's.

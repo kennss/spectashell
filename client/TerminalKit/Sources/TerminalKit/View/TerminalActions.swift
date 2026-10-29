@@ -9,10 +9,10 @@
 //  @created     2026-10-23
 //  @lastUpdated 2026-10-30
 //
-//  Why the menus hold the keys, not the views: the app's menu bar (Mac) and key commands (iPad, UIMenuBuilder) show
-//  and own the shortcuts (Docs/APP.md §2); a view that also took them itself would answer before the menu and keep
-//  a key the app gave to something else. A menu item sends `selector` to the first responder; the terminal view that
-//  holds the keyboard answers it and validates it (enabled only when it has something to act on).
+//  Why the menus hold the keys, not the views: the app's menu bar (Mac) and key commands (iPad, UIMenuBuilder) show and
+//  own the shortcuts (Docs/design/04-APP.md §2); a view that also took them itself would answer before the menu and
+//  keep a key the app gave to something else. A menu item sends `selector` to the first responder; the terminal view
+//  that holds the keyboard answers it and validates it (enabled only when it has something to act on).
 //
 //  The shortcuts are sdterm's (SiliconDesk's apps/sdterm.md §2.7, §2.9, §2.5): Command-F; Command-G goes up to older
 //  output and Shift-Command-G down to newer, since a terminal is searched from the bottom up; Shift-Command-Up and Down

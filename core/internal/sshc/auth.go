@@ -2,8 +2,8 @@
 // Author: Kennt Kim
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: logging in to a host (Docs/CONNECTIONS.md §2), in OpenSSH's order: what the host allows
-// with "none" (Tailscale SSH), the agent's keys, the key files, this device's key, then
+// Purpose: logging in to a host (Docs/design/02-CONNECTIONS.md §2), in OpenSSH's order: what the
+// host allows with "none" (Tailscale SSH), the agent's keys, the key files, this device's key, then
 // keyboard-interactive (a one-time code) and password — asked of the user each time, never stored.
 //
 // Notes:
@@ -74,7 +74,7 @@ type Prompter interface {
 	// TrustHostKey asks whether to trust a key never seen for the host q names.
 	TrustHostKey(ctx context.Context, q KeyQuestion) (bool, error)
 	Secret(ctx context.Context, host string, q Secret) (string, error)
-	// SignWithDeviceKey signs data with the device key (DESIGN.md §4.3).
+	// SignWithDeviceKey signs data with the device key (01-DESIGN.md §4.3).
 	SignWithDeviceKey(ctx context.Context, host string, data []byte) ([]byte, error)
 	// SignForwarded signs data with the device key for host, to which the agent is forwarded
 	// (forward.go): the host asks, for purpose ("log in as kennt on another host"). The owner is
@@ -352,7 +352,7 @@ func (s *lazySigner) SignWithAlgorithm(rand io.Reader, data []byte, algorithm st
 // Algorithms are the signature algorithms the key can make: all three for RSA, else its type.
 func (s *lazySigner) Algorithms() []string { return algorithmsFor(s.public) }
 
-// deviceSigner is this device's key, which the app signs with (DESIGN.md §4.3).
+// deviceSigner is this device's key, which the app signs with (01-DESIGN.md §4.3).
 type deviceSigner struct {
 	public ssh.PublicKey
 	login  *Login

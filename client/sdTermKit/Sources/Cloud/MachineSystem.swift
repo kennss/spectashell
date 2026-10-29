@@ -1,7 +1,7 @@
 //
 //  @file        MachineSystem.swift
-//  @description What a cloud machine runs and whom it logs in as, from what its provider says (Docs/SYNC.md §2):
-//               DigitalOcean's image distribution ("Ubuntu", "Rocky Linux"), AWS's image name ("ubuntu/images/…",
+//  @description What a cloud machine runs and whom it logs in as, from what its provider says (Docs/design/06-SYNC.md
+//               §2): DigitalOcean's image distribution ("Ubuntu", "Rocky Linux"), AWS's image name ("ubuntu/images/…",
 //               "al2023-ami-…") — as the names SDCore's probe gives (/etc/os-release's ID), so the logo is the one the
 //               probe would show, and the image's login user by its maker's custom.
 //  @author      Kennt Kim

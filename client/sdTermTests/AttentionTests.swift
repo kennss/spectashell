@@ -1,10 +1,10 @@
 //
 //  @file        AttentionTests.swift
-//  @description The rules of Attention.swift (Docs/APP.md §5): a bell marks a pane out of view and nothing in view;
-//               a notification marks it; blocked waits until looked at and is announced at once, done is announced
-//               and marks only out of view, a restored status is never announced; a burst is one notification per
-//               interval; a long command's end is announced, a short one's not; the notes read as sdterm's; Go to Next
-//               Waiting picks the pane that waited last; a connection that failed is announced, a shell found gone
+//  @description The rules of Attention.swift (Docs/design/04-APP.md §5): a bell marks a pane out of view and nothing in
+//               view; a notification marks it; blocked waits until looked at and is announced at once, done is
+//               announced and marks only out of view, a restored status is never announced; a burst is one notification
+//               per interval; a long command's end is announced, a short one's not; the notes read as sdterm's; Go to
+//               Next Waiting picks the pane that waited last; a connection that failed is announced, a shell found gone
 //               is not. Also how printed paths are found (PrintedPaths.swift).
 //  @author      Kennt Kim
 //  @company     Calida Lab

@@ -1,9 +1,9 @@
 //
 //  @file        MarkdownDocument.swift
-//  @description A Help document's Markdown (Docs/APP.md §7), parsed by swift-markdown (CommonMark with GitHub's
-//               tables, task lists, strikethrough and autolinks) into blocks of styled runs that the app's Help page
-//               draws. Nothing here is SwiftUI: swift-markdown's node types share SwiftUI's names (Text, Image, Table),
-//               so the two are kept apart.
+//  @description A Help document's Markdown (Docs/design/04-APP.md §7), parsed by swift-markdown (CommonMark with
+//               GitHub's tables, task lists, strikethrough and autolinks) into blocks of styled runs that the app's
+//               Help page draws. Nothing here is SwiftUI: swift-markdown's node types share SwiftUI's names (Text,
+//               Image, Table), so the two are kept apart.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-16

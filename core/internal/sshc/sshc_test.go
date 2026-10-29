@@ -210,8 +210,8 @@ func TestAHostKeyIsAskedOnceAndAChangedOneRefused(t *testing.T) {
 	}
 }
 
-// What syncs between devices (Docs/SYNC.md §1): sdTerm's file is listed; keys from another
-// device are added once, without asking, and a key added there is trusted here; one key is
+// What syncs between devices (Docs/design/06-SYNC.md §1): sdTerm's file is listed; keys from
+// another device are added once, without asking, and a key added there is trusted here; one key is
 // forgotten and the host's other stays. OnChange tells only of a key the user trusted on a
 // connection: the caller of Trust and Forget knows of their changes.
 func TestTrustedKeysAreListedAddedAndForgottenOneByOne(t *testing.T) {

@@ -3,15 +3,15 @@
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
-// stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md §4.2).
-// The terminal's own messages are the engine's (terminal.v1); this file wraps them with what is
-// sdTerm's: starting the core, which link a terminal opens on, keepers to come back to, connecting
-// to hosts over SSH and the questions that asks (DESIGN.md §4.2, CONNECTIONS.md §2), and what the
-// core reports about itself.
+// stream each way through sdcore_send and the callback given to sdcore_start
+// (Docs/design/01-DESIGN.md §4.2). The terminal's own messages are the engine's (terminal.v1); this
+// file wraps them with what is sdTerm's: starting the core, which link a terminal opens on, keepers
+// to come back to, connecting to hosts over SSH and the questions that asks (01-DESIGN.md §4.2,
+// 02-CONNECTIONS.md §2), and what the core reports about itself.
 //
 // Notes:
 // - SDCore and the app are built together into one binary, so these messages are not a frozen
-//   protocol: both sides change in one commit (DESIGN.md §3.1). Field numbers are still never
+//   protocol: both sides change in one commit (01-DESIGN.md §3.1). Field numbers are still never
 //   reused, so that a message written to disk by one build would never be read as another's.
 // - A terminal is named by its terminal_id, chosen by the app: non-zero, never reused while the
 //   core runs.
@@ -42,7 +42,7 @@ message AppToCore {
     terminal.v1.TerminalColors colors = 9;
     // The views of a terminal were rebuilt and hold nothing: its next frame starts over.
     StartOver start_over = 10;
-    // Open a terminal on a host: a shell over SSH (CONNECTIONS.md §2). Close, input and the rest
+    // Open a terminal on a host: a shell over SSH (02-CONNECTIONS.md §2). Close, input and the rest
     // are as for a local terminal; Detach is Close, since nothing on the host keeps the shell.
     OpenHost open_host = 11;
     // The answer to a Question.
@@ -54,15 +54,15 @@ message AppToCore {
     ForgetHostKey forget_host_key = 14;
     // The app came back to the front, the Mac woke, or the network changed: every connection is
     // asked at once whether it still answers, and one that does not is closed — its terminals in
-    // keepers then connect again (CONNECTIONS.md §4).
+    // keepers then connect again (02-CONNECTIONS.md §4).
     CheckConnections check_connections = 15;
     // List the shells kept on a host (its keepers), without taking any over; answered with
     // KeptOnHost. Questions it asks have no terminal (Question.terminal_id 0).
     ListKept list_kept = 16;
-    // Trust host keys another device trusted (SYNC.md §1): each is added to sdTerm's
+    // Trust host keys another device trusted (06-SYNC.md §1): each is added to sdTerm's
     // known_hosts unless it is there already, without asking; answered with TrustedHostKeys.
     TrustHostKeys trust_host_keys = 17;
-    // Upload a file of this device into the user's Downloads on a terminal's host (FILES.md
+    // Upload a file of this device into the user's Downloads on a terminal's host (03-FILES.md
     // §1); its progress and its end come as Transfer.
     Upload upload = 18;
     // Download a file of a terminal's host to this device; its progress and its end come as
@@ -82,11 +82,11 @@ message AppToCore {
     // Whether a trigger's pattern is one RE2 reads, before the app keeps it: a pattern that is not
     // would fail every terminal it is given to. Answered with PatternChecked.
     CheckPattern check_pattern = 24;
-    // Open a port of a host on this device (Port Forwarding, CONNECTIONS.md §5); Forward follows,
-    // and again when it stops. Stop it with StopForward.
+    // Open a port of a host on this device (Port Forwarding, 02-CONNECTIONS.md §5); Forward
+    // follows, and again when it stops. Stop it with StopForward.
     StartForward start_forward = 25;
     StopForward stop_forward = 26;
-    // A folder of a host, for the file manager (FILES.md §2); answered with Folder. Connects
+    // A folder of a host, for the file manager (03-FILES.md §2); answered with Folder. Connects
     // when no connection to the host is there, asking what a connection asks (no terminal's).
     ListFolder list_folder = 27;
     // Change a host's files: a new folder, a rename, Move to Trash, a copy or a move; answered with
@@ -117,38 +117,38 @@ message AppToCore {
     RemoveKept remove_kept = 37;
     // This device was renamed (Settings): the name keepers are told from now on.
     SetDeviceName set_device_name = 38;
-    // The listing keys of the user's other devices, as synced (CONNECTIONS.md §3): put on a host
+    // The listing keys of the user's other devices, as synced (02-CONNECTIONS.md §3): put on a host
     // with this device's own whenever a key logs in there.
     SetListingKeys set_listing_keys = 39;
     // The answer to a PageCommand.
     PageReply page_reply = 40;
-    // Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join; TEAMS.md
-    // §1); the terminal's Present follows.
+    // Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join;
+    // 07-TEAMS.md §1); the terminal's Present follows.
     terminal.v1.TerminalTake take = 41;
-    // Put teammates' keys on a host, take them off, and say which are there (TEAMS.md §1);
+    // Put teammates' keys on a host, take them off, and say which are there (07-TEAMS.md §1);
     // answered with HostKeysDone. Connects when no connection to the host is there, asking what a
     // connection asks (no terminal's).
     HostKeys host_keys = 42;
-    // The hosts of teams someone else shares (TEAMS.md §1), whose accounts this device changes
+    // The hosts of teams someone else shares (07-TEAMS.md §1), whose accounts this device changes
     // no keys on by itself: no device key offered at a login there, no listing key put on. Replaces
     // the last; sent before any terminal opens, and again when they change or become whole.
     SetTeamHosts set_team_hosts = 43;
-    // Take a lost device's keys off a host (SYNC.md §1): every line holding one, whatever its
+    // Take a lost device's keys off a host (06-SYNC.md §1): every line holding one, whatever its
     // comment, tags or options; answered with KeysRemoved. Connects as HostKeys does.
     RemoveKeys remove_keys = 44;
-    // The keys taken off the user's hosts (SYNC.md §1), at launch and at each change: a login by
+    // The keys taken off the user's hosts (06-SYNC.md §1), at launch and at each change: a login by
     // any device takes them off the host it logs in to, and none goes on a host again.
     SetRevokedKeys set_revoked_keys = 45;
     // This device's new keys, made after its old ones were taken off the hosts: they replace Start's.
     SetDeviceKeys set_device_keys = 46;
-    // A telnet session the app connects itself (Docs/CONNECTIONS.md §6).
+    // A telnet session the app connects itself (Docs/design/02-CONNECTIONS.md §6).
     OpenTelnet open_telnet = 47;
-    // The serial ports a host has, for the host editor (Docs/CONNECTIONS.md §6).
+    // The serial ports a host has, for the host editor (Docs/design/02-CONNECTIONS.md §6).
     ListSerialPorts list_serial_ports = 48;
   }
 }
 
-// A folder of a host (the file manager, FILES.md §2).
+// A folder of a host (the file manager, 03-FILES.md §2).
 message ListFolder {
   uint64 request_id = 1;
   Destination destination = 2;
@@ -192,13 +192,13 @@ message FileOp {
     KIND_NEW_FOLDER = 1;
     // paths[0] renamed to target, in its folder.
     KIND_RENAME = 2;
-    // paths moved into the user's freedesktop.org Trash (FILES.md §2).
+    // paths moved into the user's freedesktop.org Trash (03-FILES.md §2).
     KIND_TRASH = 3;
     // paths copied, or moved, into the folder target (a move within one disk is a rename).
     KIND_COPY = 4;
     KIND_MOVE = 5;
     // paths into the folder target as the Finder drops them: moved within one disk, copied from
-    // another, the original kept (FILES.md §2).
+    // another, the original kept (03-FILES.md §2).
     KIND_PLACE = 6;
     // Items in the Trash put back where they were — their Trash Info's path, or exact — their
     // folder made again when gone, their Trash Info removed.
@@ -239,7 +239,7 @@ message FileOp {
   // KIND_SET_MODE's permission bits.
   uint32 mode = 8;
   // Another place the folder target is in (KIND_COPY, KIND_PLACE): the items are copied there from
-  // destination, read and written as they come, never moved (FILES.md §2.1); FileOpProgress
+  // destination, read and written as they come, never moved (03-FILES.md §2.1); FileOpProgress
   // says how far. Unset: target is on destination.
   Destination to = 9;
 }
@@ -375,8 +375,8 @@ message Start {
   // sources), recorded in each keeper's description; on a host, the folder its keeper is in.
   string build = 8;
   // A file the Go runtime writes a fatal error's report to (runtime/debug.SetCrashOutput), so a
-  // crash in Go is never only a signal in the system's report (DESIGN.md §4.4). The previous run's
-  // report, if any, comes back in Ready.
+  // crash in Go is never only a signal in the system's report (01-DESIGN.md §4.4). The previous
+  // run's report, if any, comes back in Ready.
   string crash_file = 9;
   // How much memory the core's Go heap may use, in bytes (runtime/debug.SetMemoryLimit); 0: no
   // limit.
@@ -386,7 +386,7 @@ message Start {
   string ssh_dir = 11;
   // sdTerm's own known_hosts file, which the core reads and writes (OpenSSH's format).
   string known_hosts = 12;
-  // This device's key (DESIGN.md §4.3) as an authorized_keys line ("ecdsa-sha2-nistp256 AAAA…
+  // This device's key (01-DESIGN.md §4.3) as an authorized_keys line ("ecdsa-sha2-nistp256 AAAA…
   // comment"); the app signs with it when asked (SignQuestion). Empty: no device key.
   string device_key = 13;
   // The base64 blobs of the keys this device had before, taken out of a host's authorized_keys when
@@ -403,9 +403,9 @@ message Start {
   string device_id = 17;
   // This device's listing key, as an authorized_keys line: put on a host beside the device key,
   // restricted there to listing the keepers, and signed with without asking (SignQuestion.listing;
-  // CONNECTIONS.md §3). Empty: none.
+  // 02-CONNECTIONS.md §3). Empty: none.
   string listing_key = 18;
-  // This device's own files for the file manager (Destination.this_device; FILES.md §2.1): the
+  // This device's own files for the file manager (Destination.this_device; 03-FILES.md §2.1): the
   // user's home and Downloads here (on the iPad and iPhone, the app's Documents), and, where no
   // command can run (the iPad and iPhone), the folder its Trash is kept in. Empty: the device's
   // files are not offered.
@@ -427,18 +427,19 @@ message Destination {
   // Forward the SSH agent to this host. Off unless asked here or by ForwardAgent in
   // ~/.ssh/config: the host's root could log in anywhere with the user's keys meanwhile.
   bool forward_agent = 5;
-  // Hold the host's shells in keepers there (CONNECTIONS.md §3), putting spectashell-keeper on it
-  // when it is not: a shell then outlives its connection, and its terminal connects again by
+  // Hold the host's shells in keepers there (02-CONNECTIONS.md §3), putting spectashell-keeper on
+  // it when it is not: a shell then outlives its connection, and its terminal connects again by
   // itself.
   bool keeper = 6;
-  // This device's own files, reached without SSH (FILES.md §2.1; Start.device_home): the other
+  // This device's own files, reached without SSH (03-FILES.md §2.1; Start.device_home): the other
   // fields are not read. Only the file manager's messages take it.
   bool this_device = 7;
 }
 
 // A telnet session the app connects itself, on an iPad or iPhone with no host to go through
-// (Docs/CONNECTIONS.md §6): no keeper holds it, so it ends with its connection, as a plain SSH
-// shell does. Its progress and failure are told as a host's are (ConnectProgress, OpenFailed).
+// (Docs/design/02-CONNECTIONS.md §6): no keeper holds it, so it ends with its connection, as a
+// plain SSH shell does. Its progress and failure are told as a host's are (ConnectProgress,
+// OpenFailed).
 message OpenTelnet {
   terminal.v1.TerminalOpen terminal = 1;
   string host = 2;
@@ -447,7 +448,7 @@ message OpenTelnet {
 }
 
 // The serial ports of a host, as its keeper program lists them (spectashell-keeper serial-ports), for
-// the host editor's menu (Docs/CONNECTIONS.md §6). Connecting may ask what a login needs.
+// the host editor's menu (Docs/design/02-CONNECTIONS.md §6). Connecting may ask what a login needs.
 message ListSerialPorts {
   uint64 request_id = 1;
   Destination destination = 2;
@@ -523,9 +524,9 @@ message ListKept {
   Destination destination = 2;
   // Ask the user nothing: list over the connection there is, or one that logs in without the user
   // (an agent's key, a key file without a passphrase), else answer with an error. For the Hosts
-  // view's Running section, which must not start a login by being shown (APP.md §1).
+  // view's Running section, which must not start a login by being shown (04-APP.md §1).
   bool quiet = 3;
-  // List this Mac's own keepers, the local shells (APP.md §1), instead of a host's: the
+  // List this Mac's own keepers, the local shells (04-APP.md §1), instead of a host's: the
   // destination is not used, and nothing connects. An error on a device without local shells.
   bool here = 4;
 }
@@ -547,7 +548,7 @@ message Answer {
 
 message ListHosts {
   // A config file to read instead of the Mac's ~/.ssh/config: one the user picked to import hosts
-  // from (SYNC.md §2), its Include lines relative to its folder. Empty: ~/.ssh/config.
+  // from (06-SYNC.md §2), its Include lines relative to its folder. Empty: ~/.ssh/config.
   string path = 1;
   // Named again by the Hosts that answers; 0 for ~/.ssh/config's list.
   uint64 request_id = 2;
@@ -611,7 +612,7 @@ message CoreToApp {
     KeeperGone keeper_gone = 13;
     // The shells kept on a host, after ListKept.
     KeptOnHost kept_on_host = 14;
-    // Every key in sdTerm's known_hosts, for the app to sync (SYNC.md §1): after Ready, after
+    // Every key in sdTerm's known_hosts, for the app to sync (06-SYNC.md §1): after Ready, after
     // the user trusted a key, and as the answer to TrustHostKeys and ForgetHostKey.
     TrustedHostKeys trusted_host_keys = 15;
     // A transfer's progress, sent at most every quarter of a second, and its end.
@@ -664,7 +665,7 @@ message CoreToApp {
 }
 
 // Other people's keys on a host: a team's members' device keys, put in the login's authorized_keys
-// by someone who logs in there (TEAMS.md §1).
+// by someone who logs in there (07-TEAMS.md §1).
 message HostKeys {
   uint64 request_id = 1;
   Destination destination = 2;
@@ -676,7 +677,7 @@ message HostKeys {
   // Keys (base64 blobs) to say whether they are on the host, under any line, after the changes.
   repeated string check = 5;
   // Members' listing keys, the same with sdterm-kind=listing, put on restricted as this device's own
-  // listing key is (CONNECTIONS.md §3): they list the host's kept shells and do nothing else.
+  // listing key is (02-CONNECTIONS.md §3): they list the host's kept shells and do nothing else.
   repeated string add_listing = 6;
   // The team (its group's id). Only lines tagged with it are taken off or read back
   // (HostKeysDone.tagged): the owner's own keys, and any line put on by hand, never are.
@@ -699,7 +700,7 @@ message HostKeysDone {
   repeated TaggedKey tagged = 4;
 }
 
-// The keys of the user's devices taken off their hosts (SYNC.md §1), as base64 blobs. A login
+// The keys of the user's devices taken off their hosts (06-SYNC.md §1), as base64 blobs. A login
 // to a host takes off every line holding one, on a team's host someone else shares too: taking a
 // key off grants no one anything. While one of this device's own keys is among them, the core puts
 // no key on any host: the device was taken off, and the user must make it new keys first.
@@ -722,7 +723,7 @@ message RevokedTakenOff {
   uint32 removed = 2;
 }
 
-// A lost device's keys taken off a host (SYNC.md §1).
+// A lost device's keys taken off a host (06-SYNC.md §1).
 message RemoveKeys {
   uint64 request_id = 1;
   Destination destination = 2;
@@ -906,7 +907,7 @@ message FileText {
   string error = 7;
 }
 
-// A file's new contents (FILES.md §2): written beside it under a hidden name, its mode kept,
+// A file's new contents (03-FILES.md §2): written beside it under a hidden name, its mode kept,
 // and renamed over it — only when it is as it was read: its size, time and SHA-256 as the viewer
 // had them, unless force.
 message WriteFile {
@@ -972,7 +973,7 @@ message PatternChecked {
 
 // The device key was put in a host's authorized_keys (the user said yes to InstallKeyQuestion),
 // and the keys Start.retired_device_keys names were taken out of it: for the Keys screen, which
-// lists the hosts each of this device's keys is on (APP.md §1, round 3).
+// lists the hosts each of this device's keys is on (04-APP.md §1, round 3).
 message DeviceKeyInstalled {
   // The terminal whose connection asked; 0 for a connection of no terminal (a listing).
   uint64 terminal_id = 1;
@@ -1158,7 +1159,7 @@ message SignQuestion {
   // The host, to which the agent is forwarded (Destination.forward_agent), asks this device's key
   // to sign — not a login of this device's. The owner is asked on its own check, never one shared
   // with a login's, saying the host (Question.host) and what for (purpose: "log in as kennt on
-  // another host", "sign a git commit or tag", "sign data"; CONNECTIONS.md §2).
+  // another host", "sign a git commit or tag", "sign data"; 02-CONNECTIONS.md §2).
   bool forwarded = 3;
   string purpose = 4;
 }
@@ -1207,11 +1208,11 @@ message HostKeyChanged {
   string trusted_fingerprint = 5;
 }
 
-// How far a terminal's connection to its host has come (CONNECTIONS.md §2), sent as it goes on: the
-// stage it is in, for the pane to show, and a line saying what happened, for its log. An attempt
-// begins with `first` — the first connecting, and each connecting again — and ends with Opened, or
-// with a last line saying why it failed before open_failed or Lost. A terminal that shares a
-// connection another pane is making is told so, not that connection's steps.
+// How far a terminal's connection to its host has come (02-CONNECTIONS.md §2), sent as it goes on:
+// the stage it is in, for the pane to show, and a line saying what happened, for its log. An
+// attempt begins with `first` — the first connecting, and each connecting again — and ends with
+// Opened, or with a last line saying why it failed before open_failed or Lost. A terminal that
+// shares a connection another pane is making is told so, not that connection's steps.
 message ConnectProgress {
   enum Stage {
     STAGE_UNSPECIFIED = 0;
@@ -1234,7 +1235,7 @@ message ConnectProgress {
   bool first = 5;
 }
 
-// A coding agent's command to a page beside its shell (WINDOWS.md §3), from the keeper program
+// A coding agent's command to a page beside its shell (05-WINDOWS.md §3), from the keeper program
 // in the shell (`spectashell-keeper page`, `mcp`), through the device's socket on the shell's machine:
 // the core's own on the Mac, a relay's on a host. The core sends it only for a terminal attached
 // over a connection to that machine; the app answers every one with PageReply of the same id.
@@ -1283,13 +1284,13 @@ message Opened {
   // For a keeper on a host: the host's boot (OpenHost.host_boot).
   string host_boot = 3;
   // For a terminal on a host: its system as `uname -s` names it ("Linux", "Darwin"), for the host's
-  // kind (APP.md §1); empty when it could not be read.
+  // kind (04-APP.md §1); empty when it could not be read.
   string host_system = 4;
   // For a terminal on a host: the login's home folder there ($HOME), for the app to write the
   // host's folders from ~; empty when it could not be read.
   string host_home = 5;
   // For a terminal on a host: the kind of machine it is beyond its system, as one of the app's host
-  // kinds ("nas", "router", "container", "raspberryPi", "gpu", "cloud"; APP.md §1); empty when
+  // kinds ("nas", "router", "container", "raspberryPi", "gpu", "cloud"; 04-APP.md §1); empty when
   // none is recognised or it could not be read.
   string host_platform = 6;
   // For a terminal on a host: its operating system, for its logo ("ubuntu", "debian", "synology",
@@ -1302,7 +1303,7 @@ message Opened {
   string host_machine = 8;
   // For a terminal on a host: the user it logged in as — the destination's, ~/.ssh/config's, or, for
   // none, this device's own name for its user — for the app to write into a host saved without one
-  // (APP.md §1): an empty user is each device's own, and an iPad's is not the Mac's.
+  // (04-APP.md §1): an empty user is each device's own, and an iPad's is not the Mac's.
   string login_user = 9;
   // For a terminal in a keeper: where the app that started it opened it from (TerminalOpen.origin,
   // the saved host's id), whichever address this device reached it by; empty when it was given none.
@@ -1321,7 +1322,7 @@ message Ready {
   string previous_crash = 3;
   // This Mac, as hosts are named (Opened.host_machine: a digest of its IOPlatformUUID), so a serial
   // port on it is opened by another device through the book's host that is this Mac
-  // (Docs/CONNECTIONS.md §6); empty on the iPad and iPhone.
+  // (Docs/design/02-CONNECTIONS.md §6); empty on the iPad and iPhone.
   string machine = 4;
 }
 

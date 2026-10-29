@@ -13,8 +13,8 @@
 //  Changed: the Snippets and Hosts buttons show the items the engine's user gives (TerminalViewCore.rowMenu), not the
 //  menus of a SiliconDesk window; the keys and whether the row shows with a hardware keyboard come with the settings
 //  (TerminalSettings, TerminalUIView.setKeyRow) instead of being read from UserDefaults; the row scrolls sideways when
-//  its keys do not fit (Docs/APP.md §4: eleven keys do not fit across a phone held upright), and a row with no
-//  keys is not shown. The Snippets button opens the engine's user's own view instead of a menu when it gives one
+//  its keys do not fit (Docs/design/04-APP.md §4: eleven keys do not fit across a phone held upright), and a row with
+//  no keys is not shown. The Snippets button opens the engine's user's own view instead of a menu when it gives one
 //  (TerminalHooks.openSnippets: the iPhone's snippets sheet, design ROUND3.md §3.3).
 //
 //  The keys are kept in palette order whatever order they were chosen in, so the row always reads the same way: the

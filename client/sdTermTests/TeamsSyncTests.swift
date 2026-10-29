@@ -1,15 +1,16 @@
 //
 //  @file        TeamsSyncTests.swift
-//  @description A group shared with a team, as the app syncs it (AppSync, ConnectModel, Docs/TEAMS.md §1), without
-//               iCloud: the group and its hosts are its team's zone's items and nothing else is; a team shared with
-//               this user comes with its zone's records, takes only a group and hosts from there, and leaves with its
-//               zone; a group moving into a team's zone is heard of by the user's other devices in either order — its
-//               hosts' forwards and the snippets that name them stay; a team ended comes back as the user's own;
+//  @description A group shared with a team, as the app syncs it (AppSync, ConnectModel, Docs/design/07-TEAMS.md §1),
+//               without iCloud: the group and its hosts are its team's zone's items and nothing else is; a team shared
+//               with this user comes with its zone's records, takes only a group and hosts from there, and leaves with
+//               its zone; a group moving into a team's zone is heard of by the user's other devices in either order —
+//               its hosts' forwards and the snippets that name them stay; a team ended comes back as the user's own;
 //               whoever it is shared with to view only changes nothing; a group someone else shares is not theirs to
 //               delete; its line names the people invited who have not accepted by where they were invited; and its
-//               owner is warned while its link is open to anyone; its members' device keys are its zone's items; and the
-//               core is told the hosts of teams someone else shares, not whole until iCloud was read or nothing syncs;
-//               and a team's page or Who May Log In… asks for its zone to be read now, a group of no team's for nothing.
+//               owner is warned while its link is open to anyone; its members' device keys are its zone's items; and
+//               the core is told the hosts of teams someone else shares, not whole until iCloud was read or nothing
+//               syncs; and a team's page or Who May Log In… asks for its zone to be read now, a group of no team's for
+//               nothing.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26

@@ -2,12 +2,12 @@
 // Author: Kennt Kim
 // Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: the file manager's work on a host's files (Docs/FILES.md §2, after SiliconDesk's
-// sdfile): a folder listed (the Trash's with where each item came from), a new folder, a rename,
-// Move to Trash, Put Back, Delete Immediately and Empty Trash, permissions set, and copies, moves
-// and the Finder's drops between folders, with the user's answer to a name taken — done on the
-// host, so a large copy never travels through the device. Each change says what each item
-// became (Change), which is what the app's undo reverses.
+// Purpose: the file manager's work on a host's files (Docs/design/03-FILES.md §2, after
+// SiliconDesk's sdfile): a folder listed (the Trash's with where each item came from), a new
+// folder, a rename, Move to Trash, Put Back, Delete Immediately and Empty Trash, permissions set,
+// and copies, moves and the Finder's drops between folders, with the user's answer to a name taken
+// — done on the host, so a large copy never travels through the device. Each change says what each
+// item became (Change), which is what the app's undo reverses.
 //
 // Notes:
 // - Listing needs SFTP (one round trip for a folder, its entries' sizes, times and modes); a host

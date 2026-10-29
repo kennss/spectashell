@@ -2,12 +2,13 @@
 // Author: Kennt Kim
 // Created: 2026-10-26 · Last updated: 2026-10-30
 //
-// Purpose: a team's members' keys on a host (otherkeys.go, Docs/TEAMS.md §1), against the test
-// SSH server, whose home is a folder of the test's: members' lines go on tagged, once each, and are
-// read back by their tags; a member comes out by every line tagged with them, leaving no line of a
-// device replaced or a key made anew; nothing untagged, of another team or of the device's own key
-// ever comes out; a listing key goes on restricted; a line with options, with no key or not tagged
-// is refused before the host is asked anything; a name holding a tag's text is not taken for one.
+// Purpose: a team's members' keys on a host (otherkeys.go, Docs/design/07-TEAMS.md §1), against the
+// test SSH server, whose home is a folder of the test's: members' lines go on tagged, once each,
+// and are read back by their tags; a member comes out by every line tagged with them, leaving no
+// line of a device replaced or a key made anew; nothing untagged, of another team or of the
+// device's own key ever comes out; a listing key goes on restricted; a line with options, with no
+// key or not tagged is refused before the host is asked anything; a name holding a tag's text is
+// not taken for one.
 
 package sshc
 

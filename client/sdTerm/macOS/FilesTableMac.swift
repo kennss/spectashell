@@ -1,7 +1,7 @@
 //
 //  @file        FilesTableMac.swift
-//  @description The file manager's table on the Mac (Docs/FILES.md §2): an AppKit table view of a folder's items,
-//               a search's or the Trash's, whose cells draw SwiftUI content (FileCell) — selection, opening, the
+//  @description The file manager's table on the Mac (Docs/design/03-FILES.md §2): an AppKit table view of a folder's
+//               items, a search's or the Trash's, whose cells draw SwiftUI content (FileCell) — selection, opening, the
 //               items' menu, sorting by the header, dragging items out, dropping items in, typing a name, Quick Look's
 //               Space, and the Edit menu's commands while it holds the keyboard.
 //  @author      Kennt Kim

@@ -1,17 +1,17 @@
 // swift-tools-version: 6.0
 //
 //  @file        Package.swift
-//  @description TerminalKit — the terminal engine's Swift side (Docs/DESIGN.md §3.2): the engine's
+//  @description TerminalKit — the terminal engine's Swift side (Docs/design/01-DESIGN.md §3.2): the engine's
 //               messages, the terminal model that applies frames, and the views that draw it on the Mac,
 //               the iPad and the iPhone, with their renderer, fonts, themes, find, links and key row.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
-//  The engine depends on nothing above it: this package knows neither sdTerm's app layer nor SiliconDesk, and its
-//  only dependency is swift-protobuf, for the generated messages (Apache 2.0, Docs/DESIGN.md §8.1). swift-protobuf is
-//  pinned exactly: it must match the protoc-gen-swift version in buf.gen.yaml.
+//  The engine depends on nothing above it: this package knows neither sdTerm's app layer nor SiliconDesk, and its only
+//  dependency is swift-protobuf, for the generated messages (Apache 2.0, Docs/design/01-DESIGN.md §8.1). swift-protobuf
+//  is pinned exactly: it must match the protoc-gen-swift version in buf.gen.yaml.
 //
 
 import PackageDescription

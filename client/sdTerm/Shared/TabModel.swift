@@ -1,9 +1,9 @@
 //
 //  @file        TabModel.swift
-//  @description One tab's panes, which a window draws on the Mac and on the iPad (Docs/WINDOWS.md §1): the tree of
-//               panes split side by side or stacked, the pane in use, the requests that give a pane the keyboard, and
-//               the tab's name — the user's, or its pane in use's. A pane is a terminal or a page beside one
-//               (WINDOWS.md §2).
+//  @description One tab's panes, which a window draws on the Mac and on the iPad (Docs/design/05-WINDOWS.md §1): the
+//               tree of panes split side by side or stacked, the pane in use, the requests that give a pane the
+//               keyboard, and the tab's name — the user's, or its pane in use's. A pane is a terminal or a page beside
+//               one (05-WINDOWS.md §2).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -60,7 +60,7 @@ final class TabModel {
     var focusRequests: [PaneID: Int] = [:]
     /// The name the user gave the tab; empty: it is named after its pane in use.
     var name = ""
-    /// The pages beside the tab's shells (WINDOWS.md §2), by id.
+    /// The pages beside the tab's shells (05-WINDOWS.md §2), by id.
     var pages: [UInt64: WebPage] = [:]
     /// The panes holding several tabs (Kennt, 2026-10-29: tabs in each pane, as cmux has them), by the tab each shows
     /// in the tree: all their tabs, in order. A pane of one tab has no entry.
@@ -176,7 +176,7 @@ final class TabModel {
     }
 
     /// The tree without `pane`, and the pane that takes the keyboard if it held it; nil when no terminal would be left —
-    /// the tab closes with its last shell, its pages with it (WINDOWS.md §2).
+    /// the tab closes with its last shell, its pages with it (05-WINDOWS.md §2).
     func without(_ pane: PaneID) -> (tree: PaneTree<PaneID>, neighbour: PaneID)? {
         guard let rest = tree.removing(pane), rest.leaves.flatMap(tabs(of:)).contains(where: { $0.terminal != nil }),
               let neighbour = tree.neighbour(of: pane) else { return nil }

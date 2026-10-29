@@ -127,7 +127,7 @@ struct SavedLayoutTests {
         #expect(old.host == nil && old.hostBoot.isEmpty && old.origin.isEmpty)
     }
 
-    /// A page beside a shell (WINDOWS.md §2) is saved with its host, port and path, and comes back with its tab,
+    /// A page beside a shell (05-WINDOWS.md §2) is saved with its host, port and path, and comes back with its tab,
     /// which only a shell brings back.
     @Test func aPageComesBackBesideItsShellAndNeverAlone() throws {
         let page = SavedPage(id: "page-1", host: SavedDestination(host: "box"), port: 8188, path: "/lab?x=1")

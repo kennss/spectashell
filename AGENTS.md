@@ -50,29 +50,32 @@ Decided with Kennt on 2026-10-23, after the direction:
 - **The look is the platform's own.** Windows, tabs, menus and settings are native macOS, iPadOS
   and iOS; SiliconDesk's CDE colours stay as one of the terminal's colour schemes. The screens
   follow the design handoff in `Docs/design_handoff_sdterm_app/` — the platform's controls in
-  sdTerm's own colours (APP.md §1).
+  sdTerm's own colours (04-APP.md §1).
 - **The code is copied from SiliconDesk, not shared.** sdTerm takes the files it needs and they
   evolve here on their own; SiliconDesk is not changed for sdTerm. A bug fixed here that the
   SiliconDesk original also has is pointed out to Kennt, so he can decide about the other copy.
 - **SSH is Go's** (`golang.org/x/crypto/ssh`, in the core), not SiliconDesk's Swift SSH, which has
-  no RSA, keyboard-interactive, agent or jump hosts ([Docs/DESIGN.md](Docs/DESIGN.md) §3.1).
+  no RSA, keyboard-interactive, agent or jump hosts
+  ([Docs/design/01-DESIGN.md](Docs/design/01-DESIGN.md) §3.1).
 - **The host book, snippets, triggers and trusted host keys sync through iCloud** (CloudKit);
-  device keys and passwords never do (SYNC.md §1).
+  device keys and passwords never do (06-SYNC.md §1).
 
-The design is [Docs/DESIGN.md](Docs/DESIGN.md), the whole in brief, and the documents it points to
-for each part — [CONNECTIONS.md](Docs/CONNECTIONS.md), [FILES.md](Docs/FILES.md),
-[WINDOWS.md](Docs/WINDOWS.md), [APP.md](Docs/APP.md), [SYNC.md](Docs/SYNC.md) and
-[TEAMS.md](Docs/TEAMS.md); read the section for the part you change.
+The design is in [Docs/design](Docs/design), numbered in the order to read it:
+[01-DESIGN.md](Docs/design/01-DESIGN.md), the whole in brief, then a document for each part —
+[02-CONNECTIONS.md](Docs/design/02-CONNECTIONS.md), [03-FILES.md](Docs/design/03-FILES.md),
+[04-APP.md](Docs/design/04-APP.md), [05-WINDOWS.md](Docs/design/05-WINDOWS.md),
+[06-SYNC.md](Docs/design/06-SYNC.md) and [07-TEAMS.md](Docs/design/07-TEAMS.md); read the section
+for the part you change.
 
 | Directory | What | Language |
 |---|---|---|
-| `engine/` | A Git submodule, its own repository `kennss/spectashell-keeper` (DESIGN.md §3.2): the terminal engine — the emulator (`term`), a terminal on a link with its frames and pacing (`termhost`), the keeper (`keeper`, its protocol in `engine/Docs/KEEPER.md`), shell integration (`shellinteg`), what runs in a shell (`paneinfo`), telnet; its messages in `proto/terminal/v1` — and the keeper program (`cmd/spectashell-keeper`, its packages in `host/`, its build `scripts/build-keeper.sh`) | Go |
+| `engine/` | A Git submodule, its own repository `kennss/spectashell-keeper` (01-DESIGN.md §3.2): the terminal engine — the emulator (`term`), a terminal on a link with its frames and pacing (`termhost`), the keeper (`keeper`, its protocol in `engine/Docs/KEEPER.md`), shell integration (`shellinteg`), what runs in a shell (`paneinfo`), telnet; its messages in `proto/terminal/v1` — and the keeper program (`cmd/spectashell-keeper`, its packages in `host/`, its build `scripts/build-keeper.sh`) | Go |
 | `core/` | The app layer's Go: SDCore's message layer (`internal/bus`), SSH (`internal/sshc`), the keeper's commands on a host over SSH (`internal/keeperssh`), its C interface (`cmd/sdcore`); its messages in `proto/sdterm/core/v1` | Go |
 | `client/TerminalKit/` | The engine's Swift side: the terminal model and views, renderer, fonts, themes, find, links, key row | Swift 6 |
-| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, SYNC.md §1), `Cloud` (a cloud's machines and their credentials, SYNC.md §2) | Swift 6 |
+| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, 06-SYNC.md §1), `Cloud` (a cloud's machines and their credentials, 06-SYNC.md §2) | Swift 6 |
 | `client/sdTerm/` | The app: Mac and iOS targets (XcodeGen, `client/project.yml`) | Swift 6 |
 | `scripts/` | Builds (`build-core.sh`; the keeper's is `engine/scripts/build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
-| `Docs/` | The design: the whole in brief (`DESIGN.md`) and each part (`CONNECTIONS.md`, `FILES.md`, `WINDOWS.md`, `APP.md`, `SYNC.md`, `TEAMS.md`); how people use a terminal (`USERS.md`); proposals under review (`TEAM-ACCOUNTS.md`); the user help (`help/`) | Markdown |
+| `Docs/` | The design in `design/`, numbered in reading order: the whole in brief (`01-DESIGN.md`), then each part (`02-CONNECTIONS.md`, `03-FILES.md`, `04-APP.md`, `05-WINDOWS.md`, `06-SYNC.md`, `07-TEAMS.md`); how people use a terminal (`USERS.md`); proposals under review (`TEAM-ACCOUNTS.md`); the user help (`help/`) | Markdown |
 
 ## Build and test
 
@@ -80,7 +83,7 @@ Run the checks of every part you touched, and say which ones you ran. `scripts/c
 all but the Swift ones; `--client` adds those (a Mac with Xcode).
 
 ```sh
-# A fresh clone: the engine is a submodule (DESIGN.md §3.2)
+# A fresh clone: the engine is a submodule (01-DESIGN.md §3.2)
 git submodule update --init
 
 # Go (1.26+): the engine and the app layer
@@ -101,7 +104,7 @@ cd client && xcodegen generate && xcodebuild -project sdTerm.xcodeproj -scheme s
 # trigger and delete it; they cancel what restored tabs ask at launch): only when asked. The iPad's
 # (PhaseTwoWalkthrough, PhaseThreeWalkthrough) on the iPad Pro M5 (Kennt, 2026-10-23) once no
 # SiliconDesk UI test runs there; the iPhone's (PhoneWalkthrough) on the iPhone, unlocked, with
-# Face ID for the device key. A team's (TEAMS.md §1), given what to look for in TEST_RUNNER_SDTERM_*:
+# Face ID for the device key. A team's (07-TEAMS.md §1), given what to look for in TEST_RUNNER_SDTERM_*:
 # IPadTeamSyncWalkthrough on the owner's other iPad, IPadMemberWalkthrough and IPadWatchWalkthrough
 # on a member's iPad of another Apple ID (Watch needs its Face ID), PhoneTeamWalkthrough on the
 # owner's iPhone. Docs/USERS.md's patterns: UserPatternsWalkthrough on the M5, with
@@ -123,7 +126,7 @@ Two things the build relies on, both learned the hard way:
 - The bundle's keepers are the "Bundle" phases' declared outputs, so the app is signed again when
   only they change.
 - The keeper in the app bundle is replaced by a rename, never written over: a keeper running the
-  old file is killed by the system at its next page-in (CONNECTIONS.md §1).
+  old file is killed by the system at its next page-in (02-CONNECTIONS.md §1).
 
 ## Generated files
 
@@ -162,6 +165,8 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
   the cause, then fix it, with a test that fails without the fix where that is possible.
 - **Tests are not flaky.** Never wait on a wall-clock deadline for work you can await directly; a
   test that fails one run in N is a bug to find, in the test or in the code.
+- **The user help's one source is `Docs/help`.** The website's manual is made from it by
+  `scripts/build-manual.py`, never edited there (04-APP.md §7).
 - **Documentation moves with the code.** A change to behaviour updates the documents it
   contradicts, in the same change. A design decision is written down with its evidence, so the next
   change starts from what was learned.
@@ -183,7 +188,7 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
 - **The engine depends on nothing above it.** The terminal engine (`engine/`, `client/TerminalKit/`)
   knows neither sdTerm's app layer nor SiliconDesk: no imports of them, no names from them, no
   protocol of theirs. Everything depends on the engine, never the reverse, so it can be taken out
-  whole (DESIGN.md §3.2; it is not sold on its own, Kennt 2026-10-29). A link to a shell is the
+  whole (01-DESIGN.md §3.2; it is not sold on its own, Kennt 2026-10-29). A link to a shell is the
   engine's `Link` interface; the keeper's protocol is the engine's own (`engine/Docs/KEEPER.md`).
   The keeper program (`engine/host/`, `engine/cmd/spectashell-keeper`) may name sdTerm and
   SpectaShell; nothing else in the engine imports it.
@@ -192,11 +197,11 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
   Kennt, 2026-10-29): no real machine, address, user name or key goes into it — examples only
   (`example.com`, `/home/sam`) — and it holds nothing a host does not run; SSH and the rest of the
   app stay in `core/`. A change to it is committed there first, then here with the submodule's new
-  commit (DESIGN.md §3.2).
-- **Permissive licences only.** Every dependency is MIT, BSD, Apache 2.0, ISC, zlib or public
-  domain (fonts: SIL OFL 1.1); never GPL, LGPL, AGPL, SSPL or no-selling terms, and nothing
-  without a licence. Adding one adds its licence to the list in DESIGN.md §8.1 in the same commit,
-  and `scripts/check-licences.py` must pass. Code from GPL projects (kitty, iTerm2) is never copied;
+  commit (01-DESIGN.md §3.2).
+- **Permissive licences only.** Every dependency is MIT, BSD, Apache 2.0, ISC, zlib or public domain
+  (fonts: SIL OFL 1.1); never GPL, LGPL, AGPL, SSPL or no-selling terms, and nothing without a
+  licence. Adding one adds its licence to the list in 01-DESIGN.md §8.1 in the same commit, and
+  `scripts/check-licences.py` must pass. Code from GPL projects (kitty, iTerm2) is never copied;
   their behaviour may be followed.
 - **Security.** sdTerm runs no network service of its own: a host is reached over the user's SSH
   login, and a keeper's socket stays private to the user (0700). Nothing secret is written to disk

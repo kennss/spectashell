@@ -9,7 +9,7 @@
 //  @lastUpdated 2026-10-30
 //
 //  A window holds its tabs, in a strip of the app's own in its title bar's row (`tabbedWindow`, MacWindowController,
-//  WINDOWS.md §1; until 2026-10-25 they were the system's window tabs, each a window with its own sidebar and
+//  05-WINDOWS.md §1; until 2026-10-25 they were the system's window tabs, each a window with its own sidebar and
 //  toolbar). The sidebar is
 //  the design's `side` colour, as on the iPad (AppSidebar), not the system's sidebar material the README asked for,
 //  which took the desktop picture's colour (Kennt, 2026-10-25: the Mac's and the iPad's colours differed). The
@@ -35,15 +35,15 @@ final class MacContext {
     let history: CommandHistory
     let records: KeyRecords
     let forwards: ForwardsModel
-    /// The pages beside shells (WINDOWS.md §2).
+    /// The pages beside shells (05-WINDOWS.md §2).
     let pages: WebPages
-    /// Agents' commands to those pages (WINDOWS.md §3).
+    /// Agents' commands to those pages (05-WINDOWS.md §3).
     let pageAgents: PageAgents
     /// Connects to a host in a new tab beside `window` (asking about keeping shells the first time).
     var connectTo: (SCDestination, NSWindow?) -> Void = { _, _ in }
     /// Shows a running shell: its pane here, or takes it from its host into a new tab beside `window`.
     var openRunning: (RunningShell, NSWindow?) -> Void = { _, _ in }
-    /// Opens a console (CONNECTIONS.md §6) in a new tab beside `window`.
+    /// Opens a console (02-CONNECTIONS.md §6) in a new tab beside `window`.
     var openConsole: (SavedHost, NSWindow?) -> Void = { _, _ in }
     /// Connects a running shell open here whose link is lost again, in its pane.
     var reconnectRunning: (RunningShell) -> Void = { _ in }

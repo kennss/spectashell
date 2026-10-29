@@ -4,7 +4,7 @@
 //               space, as macOS Terminal types dropped files, and sent to the terminal as a paste — ready for a command
 //               line or a coding assistant running in it. What a drop takes and which paths it types are the engine's
 //               user's (TerminalDropHandler): a Mac file dropped on a local shell is its own path, one dropped on a
-//               remote shell is uploaded first (Docs/FILES.md §1).
+//               remote shell is uploaded first (Docs/design/03-FILES.md §1).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-16

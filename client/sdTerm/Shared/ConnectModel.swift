@@ -1,8 +1,9 @@
 //
 //  @file        ConnectModel.swift
-//  @description The app's hosts and how to reach them (Docs/CONNECTIONS.md §2, DESIGN.md §6): the host book with its
-//               groups, the hosts of ~/.ssh/config on the Mac, the choice of keeping shells on each host, and where a
-//               host or a typed "user@host" goes — for the Hosts view, the host editor and every connection.
+//  @description The app's hosts and how to reach them (Docs/design/02-CONNECTIONS.md §2, 01-DESIGN.md §6): the host
+//               book with its groups, the hosts of ~/.ssh/config on the Mac, the choice of keeping shells on each host,
+//               and where a host or a typed "user@host" goes — for the Hosts view, the host editor and every
+//               connection.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -12,17 +13,17 @@
 //  Connection.
 //
 //  The app's hosts are kept in Application Support/sdTerm/hosts.json (Hosts' HostBookStore) and sync through iCloud
-//  (SYNC.md §1, AppSync): a change made here is told to `onChange`; one from another device comes to `receive`.
+//  (06-SYNC.md §1, AppSync): a change made here is told to `onChange`; one from another device comes to `receive`.
 //  ~/.ssh/config is the Mac's file: read through SDCore, never written, never synced.
 //
-//  Whether a host's shells are kept running there (a keeper, CONNECTIONS.md §3) is asked the first time the host is
+//  Whether a host's shells are kept running there (a keeper, 02-CONNECTIONS.md §3) is asked the first time the host is
 //  connected to (keepShells) and kept in the book; the host's menu and editor change it.
 //
-//  The book also holds each of the user's devices as its public keys (CONNECTIONS.md §3, SYNC.md §1), synced like the
-//  rest: this device puts its own there (`shareDeviceKeys`), and the session hands the core every device's listing key,
-//  which it puts on a host whenever a key logs in there — so a shell started on the Mac is listed on the iPad with no
-//  Face ID (Kennt, 2026-10-25). A lost device is taken off the hosts from another (DeviceRemoval): its record says so,
-//  and its listing key goes on no host after.
+//  The book also holds each of the user's devices as its public keys (02-CONNECTIONS.md §3, 06-SYNC.md §1), synced like
+//  the rest: this device puts its own there (`shareDeviceKeys`), and the session hands the core every device's listing
+//  key, which it puts on a host whenever a key logs in there — so a shell started on the Mac is listed on the iPad with
+//  no Face ID (Kennt, 2026-10-25). A lost device is taken off the hosts from another (DeviceRemoval): its record says
+//  so, and its listing key goes on no host after.
 //
 //  A host saved without a user is reached as each device's own user — the Mac's login name, an iPad's "mobile", which is
 //  no one's on a host — so its first connection writes in the user it logged in as (`noteLogin`), and every device
@@ -30,11 +31,11 @@
 //  is what the core logs in as. MacbookPro, saved on the Mac with no user, named none of its shells on the iPad, opened
 //  as kennt@ (2026-10-25).
 //
-//  Whether a host's agents may use the pages beside their shells here (WINDOWS.md §3) is this device's choice, kept in
-//  its UserDefaults by the host's key, not synced: a page and its website data are the device's. It is on unless turned
-//  off.
+//  Whether a host's agents may use the pages beside their shells here (05-WINDOWS.md §3) is this device's choice, kept
+//  in its UserDefaults by the host's key, not synced: a page and its website data are the device's. It is on unless
+//  turned off.
 //
-//  A group shared with a team (TEAMS.md §1) and its hosts sync in the team's zone (`shareGroup`, `receiveTeam`);
+//  A group shared with a team (07-TEAMS.md §1) and its hosts sync in the team's zone (`shareGroup`, `receiveTeam`);
 //  whoever it is shared with to view only changes none of them (`book.canEdit`), and a team's host saved with no user
 //  keeps none: each person logs in as their own user, so the first login does not write one in for everyone. The hosts
 //  of teams someone else shares go to the core (`shareTeamHosts`), which then changes no keys on their accounts by
@@ -46,7 +47,7 @@
 //  that removed it removes them too, and those removals sync of their own; a host that moved into a team's zone looks
 //  removed from the user's own, and took them along until 2026-10-26.
 //
-//  Hosts also come from elsewhere (SYNC.md §2): copied from an ssh config file (`importable`, `importHosts`), and
+//  Hosts also come from elsewhere (06-SYNC.md §2): copied from an ssh config file (`importable`, `importHosts`), and
 //  listed from a cloud (`clouds`, CloudInventories.swift), whose inventory and machines are kept here like the rest.
 //
 
@@ -115,7 +116,7 @@ final class ConnectModel {
         agentPagesOff = Set(defaults.stringArray(forKey: Self.agentPagesOffKey) ?? [])
     }
 
-    /// Whether agents in shells on `destination`'s host may use the pages beside them here (WINDOWS.md §3).
+    /// Whether agents in shells on `destination`'s host may use the pages beside them here (05-WINDOWS.md §3).
     func agentsUsePages(_ destination: SCDestination) -> Bool {
         !agentPagesOff.contains(Self.key(destination))
     }
@@ -127,7 +128,8 @@ final class ConnectModel {
     }
 
     func save(_ host: SavedHost) {
-        // A team's host or group shared to view only is not changed (TEAMS.md §1): sent, the change would be refused.
+        // A team's host or group shared to view only is not changed (07-TEAMS.md §1): sent, the change would be
+        // refused.
         if let old = book[host.id], !book.canEdit(old) { return }
         if let group = host.groupID, !book.canEdit(group: group) { return }
         book.add(host)
@@ -191,7 +193,7 @@ final class ConnectModel {
         persist()
     }
 
-    // MARK: Teams (TEAMS.md §1)
+    // MARK: Teams (07-TEAMS.md §1)
 
     /// Shares `group` with a team: it and its hosts sync in the team's zone from now on.
     func shareGroup(_ group: UUID) {
@@ -251,7 +253,7 @@ final class ConnectModel {
         persist()
     }
 
-    // MARK: Importing (SYNC.md §2)
+    // MARK: Importing (06-SYNC.md §2)
 
     /// A host of an ssh config file as a host of the book: what ssh would take for it, not its alias, which means
     /// nothing on a device without the file.
@@ -296,7 +298,7 @@ final class ConnectModel {
         onChange?()
     }
 
-    // MARK: Clouds (SYNC.md §2)
+    // MARK: Clouds (06-SYNC.md §2)
 
     /// Adds an inventory with its group, or keeps a changed one.
     func save(_ cloud: CloudInventory, group: HostGroup? = nil) {
@@ -359,7 +361,7 @@ final class ConnectModel {
 
     // MARK: Devices
 
-    /// The listing keys hosts get, as authorized_keys lines: the approved devices' (SYNC.md §1).
+    /// The listing keys hosts get, as authorized_keys lines: the approved devices' (06-SYNC.md §1).
     var listingKeyLines: [String] { book.listingKeyLines }
 
     /// This device, as the book holds it.
@@ -383,7 +385,7 @@ final class ConnectModel {
     }
 
     /// Whether this device may approve another or take one off the hosts: only an approved device may, so a device
-    /// signed in to the user's iCloud by someone else gets nothing by itself (SYNC.md §1).
+    /// signed in to the user's iCloud by someone else gets nothing by itself (06-SYNC.md §1).
     var mayApprove: Bool {
         if case .approved = thisStanding { true } else { false }
     }
@@ -466,7 +468,7 @@ final class ConnectModel {
     // MARK: Teams' hosts
 
     /// The hosts of teams someone else shares, as the core reaches them: the core changes no keys on their accounts by
-    /// itself (TEAMS.md §1) — their owner says who may log in there.
+    /// itself (07-TEAMS.md §1) — their owner says who may log in there.
     var teamHosts: [SCDestination] {
         book.hosts.filter { book.team(of: $0).map { !$0.isMine } ?? false }.map(destination)
     }
@@ -721,7 +723,7 @@ final class ConnectModel {
     /// is none.
     func origin(of destination: SCDestination) -> String { savedHost(destination)?.id.uuidString ?? "" }
 
-    // MARK: Consoles (CONNECTIONS.md §6)
+    // MARK: Consoles (02-CONNECTIONS.md §6)
 
     /// This Mac as hosts are named (Ready.machine), which a serial port made on it keeps; empty on the iPad and iPhone.
     var thisMachine = ""
@@ -784,7 +786,7 @@ final class ConnectModel {
         }
     }
 
-    /// What a console's card says under its name (CONNECTIONS.md §6): "telnet · not encrypted", or a serial port's
+    /// What a console's card says under its name (02-CONNECTIONS.md §6): "telnet · not encrypted", or a serial port's
     /// speed and framing, and the host it runs on; nil for an SSH host.
     func consoleSubtitle(_ host: SavedHost) -> String? {
         let on = host.through.flatMap { id in book.hosts.first { $0.id == id } }.map { "on " + $0.title }
@@ -905,7 +907,7 @@ final class ConnectModel {
     }
 
     /// Deletes a group; its hosts stay, without one. A group this user shared ends its team with it; a team's group
-    /// someone else shares is not theirs to delete (TEAMS.md §1).
+    /// someone else shares is not theirs to delete (07-TEAMS.md §1).
     func removeGroup(_ id: UUID) {
         let team = book.teams[id]
         guard team?.isMine ?? true else { return }

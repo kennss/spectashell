@@ -1,9 +1,9 @@
 //
 //  @file        QuestionCenter.swift
-//  @description What connections ask the user, on the iPad and iPhone (Docs/CONNECTIONS.md §2): a host key never seen,
-//               a password, a key's passphrase, a host's prompt (a one-time code), and whether to put this device's key
-//               on a host that took a password — one at a time, as sdTerm's dialog in the window of the pane
-//               connecting.
+//  @description What connections ask the user, on the iPad and iPhone (Docs/design/02-CONNECTIONS.md §2): a host key
+//               never seen, a password, a key's passphrase, a host's prompt (a one-time code), and whether to put this
+//               device's key on a host that took a password — one at a time, as sdTerm's dialog in the window of the
+//               pane connecting.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

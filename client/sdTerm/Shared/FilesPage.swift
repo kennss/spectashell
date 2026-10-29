@@ -1,7 +1,8 @@
 //
 //  @file        FilesPage.swift
-//  @description The SFTP page of a window (Docs/FILES.md §2.1): one pane, or two side by side, each a place — a host
-//               or this device — so items dragged from one to the other are copied there, after Termius's SFTP page.
+//  @description The SFTP page of a window (Docs/design/03-FILES.md §2.1): one pane, or two side by side, each a place —
+//               a host or this device — so items dragged from one to the other are copied there, after Termius's SFTP
+//               page.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25

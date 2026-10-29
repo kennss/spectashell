@@ -2,9 +2,9 @@
 
 > Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
 >
-> Part of SpectaShell's design, [DESIGN.md](DESIGN.md) §6, moved out of it on 2026-10-30 as
+> Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
-> (`DESIGN.md §3.2`); a bare `§2` is this document's.
+> (`01-DESIGN.md §3.2`); a bare `§2` is this document's.
 
 ## 1. The screens
 
@@ -13,16 +13,16 @@
 and host cards, a terminal with a right-hand panel (Snippets, History, Info), and a status line;
 the platform's controls with sdTerm's own colours (its tokens, dark and light), and two signal
 colours only — tint for a shell alive in a keeper, amber for one waiting for the user. Where the
-handoff and the design (DESIGN.md and the documents of its parts) disagree on behaviour, the
+handoff and the design (01-DESIGN.md and the documents of its parts) disagree on behaviour, the
 design wins. Settled with Kennt the same
 day, against the handoff's round 2:
 
-- **A window's first tab is the sidebar's page, always there** (WINDOWS.md §1): Hosts, or the page
-  the sidebar shows, then the terminal tabs, each with its host's tile, its title and its marks. The
-  app opens on it (Kennt, 2026-10-24), the restored tabs behind it (`WindowModel.restore`; the iPad
-  and iPhone opened on the last tab in front until 2026-10-25). Until 2026-10-25 the Mac's tabs were
-  the system's window tabs, Hosts an ordinary one of them, closed like the others; WINDOWS.md §1
-  says why they are the iPad's strip now.
+- **A window's first tab is the sidebar's page, always there** (05-WINDOWS.md §1): Hosts, or the
+  page the sidebar shows, then the terminal tabs, each with its host's tile, its title and its
+  marks. The app opens on it (Kennt, 2026-10-24), the restored tabs behind it
+  (`WindowModel.restore`; the iPad and iPhone opened on the last tab in front until 2026-10-25).
+  Until 2026-10-25 the Mac's tabs were the system's window tabs, Hosts an ordinary one of them,
+  closed like the others; 05-WINDOWS.md §1 says why they are the iPad's strip now.
 - **Running is a line per machine, opened to its shells** (Kennt, 2026-10-29). A line names the
   machine — the book's host the shells are named after, else the place ("this Mac") — how many
   shells run there and how many wait or need the user, with the dot of the most pressing one; open,
@@ -94,8 +94,8 @@ day, against the handoff's round 2:
   read "this Mac ~", two tabs "kennt"). Running cards that would read alike — one host, the same
   program, the same folder — are numbered from the second on by their ids, "this Mac · 2"
   (`RunningShells.numbered`), so a number stays with its shell. Tabs of this device alike are told
-  apart as a host's are (WINDOWS.md §1, A tab can be named), by what runs, then the folder, then a
-  number, and a word a title says already is not said again. Ended shells stay to be seen until
+  apart as a host's are (05-WINDOWS.md §1, A tab can be named), by what runs, then the folder, then
+  a number, and a word a title says already is not said again. Ended shells stay to be seen until
   removed, or until their keeper goes by itself a day after (KEEPER.md); Running's heading offers
   Remove Ended (n) when two or more are there. *Turned down:* the last command in a title, which
   changes at every command and is on the card already.
@@ -119,7 +119,7 @@ day, against the handoff's round 2:
   first word is Korean, a line under the pane offers it as the Latin letters its keys carry on the
   two-set (두벌식) keyboard, `HangulKeys`, with Run. Only then: a warning while typing would catch
   Korean meant as Korean (`echo 안녕`, `cd 문서`), and a command found is never second-guessed.
-- **A narrow table keeps its names readable** (2026-10-25, two panes on the iPad, FILES.md §2.1):
+- **A narrow table keeps its names readable** (2026-10-25, two panes on the iPad, 03-FILES.md §2.1):
   the file table drops the columns that leave the name under 180 points, permissions first, then the
   size, then the date (`FilesColumns.columns(fitting:gap:)`), on the iPad and, since a review of the
   Mac's two panes the same day ("Calida...Brain"), on the Mac. A half's path bar is laid out before
@@ -147,8 +147,8 @@ day, against the handoff's round 2:
   "gpu" are one machine, and the Mac listed each of its shells twice, 13 for 7 (2026-10-24); a
   keeper is one by its id and its host's boot, under the book's name. Every device lists every host
   whose shells the user keeps: with the connection it has there, else with its listing key
-  (CONNECTIONS.md §3), which asks no one; a host the listing key is not on yet, and that needs Face
-  ID, is listed once a pane has connected to it. A host leaves its group from its menu (Move to
+  (02-CONNECTIONS.md §3), which asks no one; a host the listing key is not on yet, and that needs
+  Face ID, is listed once a pane has connected to it. A host leaves its group from its menu (Move to
   Group) or by being dropped on the group page's way back, as it joins one by being dropped on the
   group.
 - **A host is edited in a panel beside the hosts** (the Mac, and the iPad at a regular width; a
@@ -156,7 +156,7 @@ day, against the handoff's round 2:
   was the weaker way): the address first beside the host's tile, which follows what is typed;
   General, SSH, Shells and Appearance in cards of fields with their icons; Save, and Connect, which
   saves and opens the host. A new host's card shows among the hosts as it is typed. There is no
-  password field: a password is never kept (CONNECTIONS.md §2).
+  password field: a password is never kept (02-CONNECTIONS.md §2).
 - **A host's card continues the shell kept there**, rather than starting another (Kennt, 2026-10-25:
   "the MacBook's lid closes, the work goes on on the iPad"): with one shell running there, its tap
   brings that pane forward on this device or takes the shell over from the device that holds it, as
@@ -184,10 +184,10 @@ day, against the handoff's round 2:
 - **The Mac lists its own kept shells in Running**, from the keepers' folder (ListKept.here): no
   login and nothing to ask, under "this Mac", and opened by adopting the keeper as a pane. A local
   shell not open in a pane — one another device started through a host of the book that is this Mac,
-  whose keepers share the folder (CONNECTIONS.md §1) — was listed nowhere (2026-10-24). That host's
-  listing finds the same keepers, so this Mac's listing comes first, with its boot written as the
-  keeper program writes a host's (`engine/host/hostboot`; the app's `BootID` wrote the microseconds
-  without their leading zeros).
+  whose keepers share the folder (02-CONNECTIONS.md §1) — was listed nowhere (2026-10-24). That
+  host's listing finds the same keepers, so this Mac's listing comes first, with its boot written as
+  the keeper program writes a host's (`engine/host/hostboot`; the app's `BootID` wrote the
+  microseconds without their leading zeros).
 - **A host's kind is what it is seen to be, beyond its system**: on connecting, besides `uname -s`,
   SDCore runs a probe in sh (`platformProbe`, hosts.go) that names a container (`/.dockerenv`), a
   NAS (Synology, QNAP, Unraid, OpenMediaVault, TrueNAS), a router (OpenWrt, EdgeOS, pfSense,
@@ -214,13 +214,13 @@ day, against the handoff's round 2:
   probe is known by `uname -s` alone. A first version kept the kind's icon for GPU servers and NAS
   boxes, with the logo as a badge, and the logo was what Kennt looked for (2026-10-25). SDCore's
   probe reads the system — /etc/os-release's ID, or a NAS or hypervisor system by its own files —
-  and the app keeps it with the host, synced. The logos are Simple Icons' (CC0 1.0, DESIGN.md §8.1),
-  kept in `client/Icon/OS/`; CC0 frees the drawings, not the marks, which stay their owners' and are
-  shown only to say what a host runs. Apple's logo stands for macOS there too, at Kennt's word,
-  though Apple's guidelines keep its logo out of apps: if App Review objects, the macOS entry leaves
-  the table and the laptop alone shows a Mac. Synology's and QNAP's logos are their names written
-  out, unreadable in a badge, so those systems show none. Simple Icons writes an arc's flags run
-  together, which CoreSVG misreads, so the script spells every path out.
+  and the app keeps it with the host, synced. The logos are Simple Icons' (CC0 1.0, 01-DESIGN.md
+  §8.1), kept in `client/Icon/OS/`; CC0 frees the drawings, not the marks, which stay their owners'
+  and are shown only to say what a host runs. Apple's logo stands for macOS there too, at Kennt's
+  word, though Apple's guidelines keep its logo out of apps: if App Review objects, the macOS entry
+  leaves the table and the laptop alone shows a Mac. Synology's and QNAP's logos are their names
+  written out, unreadable in a badge, so those systems show none. Simple Icons writes an arc's flags
+  run together, which CoreSVG misreads, so the script spells every path out.
 - **A host whose shells are not kept says so, before it is clicked** (Kennt, 2026-10-25: the
   MacbookPro card opened a plain shell, and only a missing check mark in its menu told why). Its
   card reads "not kept" before its address, faint, as a host keeping shells reads "2 shells kept";
@@ -236,8 +236,8 @@ day, against the handoff's round 2:
   the green"): Hosts has the search field that takes user@host and the green New Host button at its
   top, as the iPad's has and as Termius puts its connect field first, and every other page its own
   search and button; the sidebar's toggle, drawn in the green, is in the sidebar's header (the
-  window has no toolbar since 2026-10-25, WINDOWS.md §1). The toolbar's search and "+" had been the
-  Mac's own way, which made the two apps look like two.
+  window has no toolbar since 2026-10-25, 05-WINDOWS.md §1). The toolbar's search and "+" had been
+  the Mac's own way, which made the two apps look like two.
 - **The Mac's sidebar has the iPad's colour** (`side`), not the system's sidebar material the
   handoff asked for, which took the desktop picture's colour and made the two apps look different
   (Kennt, 2026-10-25).
@@ -254,7 +254,7 @@ it the same day — what it shows that the app did not know, and what it cannot 
   program's exit code. So a Running card says "on Mac", a taken-over pane says which device took
   it, and an ended shell says "exit 0". The protocol only grows, as it always does.
 - **A trusted host key records when and on which device it was trusted**, in its synced record
-  (SYNC.md §1); the known_hosts line has no room for it. Keys trusted before carry neither.
+  (06-SYNC.md §1); the known_hosts line has no room for it. Keys trusted before carry neither.
 - **The device key's hosts are recorded on the device** when sdTerm puts it in a host's
   authorized_keys, and so is where an earlier key was taken out, for the Keys screen.
 - **A refused host key is recorded on the device** (host, time, both fingerprints), for Known
@@ -268,7 +268,7 @@ it the same day — what it shows that the app did not know, and what it cannot 
 - **The colour schemes keep the terminal's own names** (Automatic, Basic Dark, Basic Light, CDE,
   Solarized Dark, Solarized Light), drawn as round 3's swatches.
 - **A group may name a host to go through**, which its hosts use when their own Through is empty.
-- **Saved port forwards sync through iCloud** with the hosts they belong to (SYNC.md §1).
+- **Saved port forwards sync through iCloud** with the hosts they belong to (06-SYNC.md §1).
 - **The colours are tokens in Swift** (`SDColors`, dynamic for light and dark), not an asset
   catalog: one reviewed file, the oklch values converted exactly once, and the tile hues computed
   from the formula rather than stored per hue. They are Display P3 colours, as a browser draws the
@@ -350,8 +350,8 @@ new `SettingsView.swift` and the Mac's `MacSettings.swift`, `ForwardsModel.swift
 `PortForwardingView.swift`, and the core's `forwards.go`, CheckPattern and TerminalTriggers.
 Settled while building it:
 
-- **The file manager stays M7** (FILES.md §2): the design's SFTP view is that file manager's, not a
-  phase of round 3.
+- **The file manager stays M7** (03-FILES.md §2): the design's SFTP view is that file manager's, not
+  a phase of round 3.
 - **Triggers are records like snippets, with sdterm's four built in** (CUDA out of memory, a Python
   traceback, Killed, Segmentation fault) under fixed ids and dated 1970, so every device makes the
   same ones and any change on any device wins; a default is turned off, never removed, since a new
@@ -450,7 +450,7 @@ with Korean among its languages — installed fonts on the Mac, fonts added from
 iPhone), text size, colour scheme (Automatic follows the system's light and dark; CDE stays as a
 scheme), Option as Meta, the bell, the scroll bar, the key row, shell integration, notify when a
 command ends, triggers, snippets, and Agents: the commands that add the pages beside a shell to
-Claude Code or Codex, to copy (WINDOWS.md §3). Snippets and triggers keep sdterm's fields (name,
+Claude Code or Codex, to copy (05-WINDOWS.md §3). Snippets and triggers keep sdterm's fields (name,
 text, enter, hosts; pattern, highlight, notify) and are edited in the app, since an iPhone has no
 text file to open.
 
@@ -492,7 +492,7 @@ sdterm's attention rules (`attention.go`) come as logic: a pane whose program wa
 Waiting jumps to it; a command that ran longer than the setting says "Finished — 2 h 13 min"; a
 burst of notifications is one. A notification for a pane not in front, or while sdTerm is not the
 front app, goes to the system's notification centre; on the iPad and iPhone only while the app
-still runs (CONNECTIONS.md §4).
+still runs (02-CONNECTIONS.md §4).
 
 **A tab shows what its programs are doing, as cmux and sdterm show it** (Kennt, 2026-10-24: "cmux's
 features are all missing"; `TabMarks.swift`, sdterm's `tabMarks`): an amber dot while a pane of it
@@ -542,11 +542,11 @@ without one.
 At launch the app rebuilds its windows from the saved layout, and every pane reattaches to its
 keeper at once, on this device and on hosts (Kennt, 2026-10-24): a tab in the background keeps its
 marks and the Dock's and Home Screen's badge (§5), which a pane not attached cannot have. The hosts'
-logins asking at the same moment take one Face ID (CONNECTIONS.md §2). A pane whose keeper is gone
-after a restart of its machine is offered to be reopened (CONNECTIONS.md §1, CONNECTIONS.md §3).
-*Turned down:* attaching a host's panes only when their tab is first shown, which this section said
-until then and the app never did — it would ask for Face ID tab by tab, and leave the background
-tabs' marks empty.
+logins asking at the same moment take one Face ID (02-CONNECTIONS.md §2). A pane whose keeper is
+gone after a restart of its machine is offered to be reopened (02-CONNECTIONS.md §1,
+02-CONNECTIONS.md §3). *Turned down:* attaching a host's panes only when their tab is first shown,
+which this section said until then and the app never did — it would ask for Face ID tab by tab, and
+leave the background tabs' marks empty.
 
 ## 7. Help
 
@@ -583,3 +583,14 @@ Mac's SpectaShell Help and the iPad's, Command-? on both. The window keeps its p
 *Turned down:* the first build's topics written as Swift strings, with the shortcuts read from the
 menu bar as the page was drawn (2026-10-27): a page of cards, not documents a reader can follow,
 link between and find a paragraph in, and help that only the app could show.
+
+**`Docs/help` is the help's one source; the website's manual is made from it** (Kennt, 2026-10-30).
+`scripts/build-manual.py` writes the manual's pages (`/spectashell/manual/` on calidalab.ai) from
+these documents and `contents.md`, and a page there is never edited by hand. *Why:* the help
+changes in the commit that changes the app, where the tests above keep it true; the app's help must
+open with no network and describe the version installed; and an app that fetched its help from the
+website would reach a place the security page does not list. A manual made from the release's
+commit is the help of the app people download. The manual is in English only, as the help is; the
+Korean pages link to it and say so (Kennt, 2026-10-30).
+*Turned down:* the website as the source, which can be corrected without a release but then
+describes an app other than the one installed.

@@ -1,8 +1,8 @@
 //
 //  @file        PhoneWalkthrough.swift
-//  @description A walk through the iPhone's screens on a real device (Docs/WINDOWS.md §1, APP.md §4; M5): the Hosts
-//               tab, a running shell's terminal with its tab switcher and snippets sheet when the device has one open,
-//               the Snippets tab, and Settings with each of its Connections pages.
+//  @description A walk through the iPhone's screens on a real device (Docs/design/05-WINDOWS.md §1, 04-APP.md §4; M5):
+//               the Hosts tab, a running shell's terminal with its tab switcher and snippets sheet when the device has
+//               one open, the Snippets tab, and Settings with each of its Connections pages.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23

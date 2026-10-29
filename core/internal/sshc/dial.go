@@ -2,10 +2,10 @@
 // Author: Kennt Kim
 // Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: one SSH connection along a route (Docs/CONNECTIONS.md §2): each hop reached over the one
-// before it (a direct-tcpip channel, as ProxyJump does), the first over TCP or a ProxyCommand, each
-// host key checked and each login made (auth.go); and keepalives, so a connection that died is
-// noticed and its terminals are told.
+// Purpose: one SSH connection along a route (Docs/design/02-CONNECTIONS.md §2): each hop reached
+// over the one before it (a direct-tcpip channel, as ProxyJump does), the first over TCP or a
+// ProxyCommand, each host key checked and each login made (auth.go); and keepalives, so a
+// connection that died is noticed and its terminals are told.
 //
 // Notes:
 // - A connection's handshake stops when its context ends: the context closes the connection under

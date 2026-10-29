@@ -2,7 +2,7 @@
 // Author: Kennt Kim
 // Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: part of a host's file for the file manager's text viewer (Docs/FILES.md §2): a
+// Purpose: part of a host's file for the file manager's text viewer (Docs/design/03-FILES.md §2): a
 // script or a config file read whole, a log's end, and what a followed log grew by — over SFTP.
 //
 // Notes:

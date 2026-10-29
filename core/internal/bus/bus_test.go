@@ -506,8 +506,8 @@ func TestARenamedDeviceIsTheHolderByItsNewName(t *testing.T) {
 // from that program's: none of its variables reach the shell, which names sdTerm as its terminal
 // (2026-10-27: Claude Code in a SpectaShell shell said "inherited CLAUDE_CODE_CHILD_SESSION
 // marker", the app having been opened from a Claude Code session). A console on this Mac
-// (Docs/CONNECTIONS.md §6): spectashell-keeper, as a program's first word, is the app's own keeper
-// program, run in a keeper as a shell is.
+// (Docs/design/02-CONNECTIONS.md §6): spectashell-keeper, as a program's first word, is the app's
+// own keeper program, run in a keeper as a shell is.
 func TestALocalProgramNamedSdtermKeeperIsTheAppsKeeperProgram(t *testing.T) {
 	_, keepers := testKeepers(t)
 	a := newApp(t)

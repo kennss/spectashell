@@ -1,13 +1,14 @@
 # buf.yaml
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-23
+# Created: 2026-10-23 · Last updated: 2026-10-30
 #
 # Purpose: the workspace of sdTerm's protobuf modules, for `buf lint` and for generating the app
 # layer's messages (core/proto), which import the engine's (engine/proto).
 #
 # Notes:
 # - The engine also has a buf.yaml of its own (engine/buf.yaml), so it builds and generates alone
-#   when it is taken out (Docs/DESIGN.md §3.2); this file only adds the app layer beside it.
+#   when it is taken out (Docs/design/01-DESIGN.md §3.2); this file only adds the app layer beside
+#   it.
 version: v2
 modules:
   - path: engine/proto

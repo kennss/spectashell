@@ -1,8 +1,8 @@
 //
 //  @file        HostBook.swift
-//  @description The hosts the app keeps (Docs/CONNECTIONS.md §2, SYNC.md §1): each one's address, account, port, the
-//               hosts to go through and whether the agent goes with it, under a name the user gave it — the only host
-//               book on the iPad and iPhone, and on the Mac beside ~/.ssh/config, which SDCore reads.
+//  @description The hosts the app keeps (Docs/design/02-CONNECTIONS.md §2, 06-SYNC.md §1): each one's address, account,
+//               port, the hosts to go through and whether the agent goes with it, under a name the user gave it — the
+//               only host book on the iPad and iPhone, and on the Mac beside ~/.ssh/config, which SDCore reads.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-21
@@ -11,34 +11,34 @@
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskSSH/HostBook.swift on 2026-10-23. Changed: the
 //  fields a terminal's connection needs (jump, forward agent) in place of SiliconDesk's desktop ones (resume, last
 //  shown, guests); the address may be left to ~/.ssh/config (an alias); and the book is a file of its own
-//  (HostBookStore), each host a record with its id, as it will sync through iCloud record by record (SYNC.md §1).
+//  (HostBookStore), each host a record with its id, as it will sync through iCloud record by record (06-SYNC.md §1).
 //
 //  An empty field is ssh's default or ~/.ssh/config's: no user is the local one, port 0 is 22, no jump goes directly.
-//  Passwords are never kept (CONNECTIONS.md §2).
+//  Passwords are never kept (02-CONNECTIONS.md §2).
 //
-//  A host is reached over SSH unless the user chose telnet or a serial port (`connection`, CONNECTIONS.md §6): telnet
-//  at the address and port (23 by default); a serial port by its device and settings (`serial`), on the Mac named by
-//  `through` — a host of the book — or `throughMachine` — this Mac, as its machine digest, so another device opens it
-//  through the book's host that is that Mac.
+//  A host is reached over SSH unless the user chose telnet or a serial port (`connection`, 02-CONNECTIONS.md §6):
+//  telnet at the address and port (23 by default); a serial port by its device and settings (`serial`), on the Mac
+//  named by `through` — a host of the book — or `throughMachine` — this Mac, as its machine digest, so another device
+//  opens it through the book's host that is that Mac.
 //
-//  Whether a host's shells are kept running there (a keeper, CONNECTIONS.md §3) is the user's choice, asked the first
-//  time and kept per host — for the app's hosts and for any other, such as ~/.ssh/config's — under the host as the app
-//  connects to it ([user@]host[:port]).
+//  Whether a host's shells are kept running there (a keeper, 02-CONNECTIONS.md §3) is the user's choice, asked the
+//  first time and kept per host — for the app's hosts and for any other, such as ~/.ssh/config's — under the host as
+//  the app connects to it ([user@]host[:port]).
 //
-//  Syncing (SYNC.md §1): each host and each choice carries when it was last changed (`modified`), so that of two
+//  Syncing (06-SYNC.md §1): each host and each choice carries when it was last changed (`modified`), so that of two
 //  devices changing one host the later change wins; a change made here stamps it (`add`, `setKeepsShells`), one from
 //  another device keeps its own (`receive`). Hosts are in the order they were created (`created`), the same on every
 //  device. A book saved before these were kept reads them as the start of 1970, its order kept.
 //
-//  Saved port forwards (CONNECTIONS.md §5) belong to a host and sync with it: a host's port opened on a device, by its
-//  number there and the one wanted here, started with the host's first connection when the user says so. A host
-//  removed takes its forwards with it. The file manager's favourite folders (FILES.md §2) do the same: a folder of
-//  a host, by its path there, in the order they were added.
+//  Saved port forwards (02-CONNECTIONS.md §5) belong to a host and sync with it: a host's port opened on a device, by
+//  its number there and the one wanted here, started with the host's first connection when the user says so. A host
+//  removed takes its forwards with it. The file manager's favourite folders (03-FILES.md §2) do the same: a folder of a
+//  host, by its path there, in the order they were added.
 //
-//  Clouds (SYNC.md §2, CloudInventory.swift): an inventory of a provider's machines, synced like a group, whose
+//  Clouds (06-SYNC.md §2, CloudInventory.swift): an inventory of a provider's machines, synced like a group, whose
 //  machines are hosts of the book with ids made from the inventory's and the machine's (`cloud` on each).
 //
-//  Kinds, colours and groups (round 3 of the design, APP.md §1): a host's kind gives its tile's icon and default
+//  Kinds, colours and groups (round 3 of the design, 04-APP.md §1): a host's kind gives its tile's icon and default
 //  hue; left automatic, it follows what the host was last seen to be (set after a connection): its platform beyond its
 //  system — a NAS, a router, a container, a Raspberry Pi, a GPU server, a cloud machine (`platform`, SDCore's probe) —
 //  else its system (`system`, `uname -s`); its operating system (`os`: "ubuntu", "synology", "macos"…) gives its
@@ -187,7 +187,7 @@ public struct HostGroup: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// How a host is reached (CONNECTIONS.md §6).
+/// How a host is reached (02-CONNECTIONS.md §6).
 public enum HostConnection: String, Codable, Hashable, Sendable, CaseIterable {
     /// SSH: a shell, plain or kept.
     case ssh
@@ -206,7 +206,7 @@ public enum HostConnection: String, Codable, Hashable, Sendable, CaseIterable {
     }
 }
 
-/// A serial port's settings, as spectashell-keeper serial takes them (CONNECTIONS.md §6).
+/// A serial port's settings, as spectashell-keeper serial takes them (02-CONNECTIONS.md §6).
 public struct SerialSettings: Codable, Hashable, Sendable {
     /// Its path on the machine it is on: /dev/cu.usbserial-110, /dev/ttyUSB0, /dev/serial/by-id/….
     public var device: String
@@ -259,11 +259,11 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     /// Hosts to go through, as ProxyJump takes them ("[user@]host[:port],…"); empty: ~/.ssh/config's.
     public var jump: String
     /// Forward the SSH agent: the host's root could log in anywhere with the user's keys while connected
-    /// (CONNECTIONS.md §2).
+    /// (02-CONNECTIONS.md §2).
     public var forwardAgent: Bool
     /// When it was added, on whichever device: the book's order.
     public var created: Date
-    /// When it was last changed, on whichever device: of two changes, the later wins (SYNC.md §1).
+    /// When it was last changed, on whichever device: of two changes, the later wins (06-SYNC.md §1).
     public var modified: Date
     /// The kind the user chose; nil: automatic, from `system`.
     public var kind: HostKind?
@@ -280,9 +280,9 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     public var colour: TileColour?
     /// The group it is in; nil: none.
     public var groupID: UUID?
-    /// The cloud machine it is (SYNC.md §2); nil: a host the user added.
+    /// The cloud machine it is (06-SYNC.md §2); nil: a host the user added.
     public var cloud: CloudOrigin?
-    /// How it is reached: SSH, unless the user chose telnet or a serial port (CONNECTIONS.md §6).
+    /// How it is reached: SSH, unless the user chose telnet or a serial port (02-CONNECTIONS.md §6).
     public var connection: HostConnection
     /// A serial port's settings; nil unless `connection` is serial.
     public var serial: SerialSettings?
@@ -395,7 +395,7 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// A port of one of the app's hosts, kept to be opened on a device (Port Forwarding, CONNECTIONS.md §5).
+/// A port of one of the app's hosts, kept to be opened on a device (Port Forwarding, 02-CONNECTIONS.md §5).
 public struct SavedForward: Codable, Hashable, Identifiable, Sendable {
     public let id: UUID
     public var hostID: UUID
