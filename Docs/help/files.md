@@ -272,6 +272,9 @@ or the dev server and the shell that runs it, side by side, on the Mac, the iPad
 - **Open Location…** (Command-L) puts you in the address field of the page you are using, or opens a
   blank Web Page beside the pane you are in.
 
+The address field takes an address, or words to search for: those go to the engine chosen in
+Settings under **Shell ▸ Search With** — Google at first, or DuckDuckGo, Bing or Ecosia.
+
 A page of a host comes over a forward of its port, which the page starts if none runs, and stops
 when its last page closes; a forward you started yourself runs on. A page of your Mac's own shell
 loads the address as printed. A page is a pane like any other: it splits, resizes and comes back

@@ -1,14 +1,14 @@
 //
 //  @file        BrowserPageTests.swift
 //  @description The page pane as a browser (Docs/DESIGN.md §6.1.1, Kennt 2026-10-27): what the address field makes of
-//               what is typed, where a page's navigations go — the web stays in the pane, a loopback address is the
+//               what is typed, and the engine it searches with (Google until another is chosen), where a page's navigations go — the web stays in the pane, a loopback address is the
 //               page's host's, its own port over its forward (a login coming back to the dev server) — a page of the
 //               web opened beside the pane in use and saved and restored as one, Open Location, and another port of
 //               the host opened in the page's place.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  The core is not started: a forward's state is given to ForwardsModel as the core would say it.
 //
@@ -57,14 +57,38 @@ struct BrowserPageTests {
     }
 
     @Test func theAddressFieldTakesAnAddressOrWordsToSearchFor() {
-        #expect(WebPage.typedURL("https://github.com/kennss")?.absoluteString == "https://github.com/kennss")
-        #expect(WebPage.typedURL("  calidalab.ai/specta ")?.absoluteString == "https://calidalab.ai/specta")
-        #expect(WebPage.typedURL("nas.local:5000")?.absoluteString == "https://nas.local:5000")
-        #expect(WebPage.typedURL("localhost:3000/login")?.absoluteString == "http://localhost:3000/login")
-        #expect(WebPage.typedURL("127.0.0.1:8188")?.absoluteString == "http://127.0.0.1:8188")
-        let search = WebPage.typedURL("swiftui focus state")
+        #expect(WebPage.typedURL("https://github.com/kennss", search: .google)?.absoluteString == "https://github.com/kennss")
+        #expect(WebPage.typedURL("  calidalab.ai/specta ", search: .google)?.absoluteString == "https://calidalab.ai/specta")
+        #expect(WebPage.typedURL("nas.local:5000", search: .google)?.absoluteString == "https://nas.local:5000")
+        #expect(WebPage.typedURL("localhost:3000/login", search: .google)?.absoluteString == "http://localhost:3000/login")
+        #expect(WebPage.typedURL("127.0.0.1:8188", search: .google)?.absoluteString == "http://127.0.0.1:8188")
+        let search = WebPage.typedURL("swiftui focus state", search: .google)
         #expect(search?.host() == "www.google.com" && search?.query()?.contains("swiftui") == true)
-        #expect(WebPage.typedURL("   ") == nil)
+        #expect(WebPage.typedURL("   ", search: .google) == nil)
+    }
+
+    /// Words go to the engine chosen in Settings ▸ Shell, each at its own results page; an address goes where it says
+    /// whatever the engine.
+    @Test func wordsAreSearchedWithTheEngineChosen() {
+        for (engine, host) in [(SearchEngine.google, "www.google.com"), (.duckDuckGo, "duckduckgo.com"),
+                               (.bing, "www.bing.com"), (.ecosia, "www.ecosia.org")] {
+            let url = WebPage.typedURL("swiftui focus state", search: engine)
+            #expect(url?.host() == host, "\(engine)")
+            #expect(URLComponents(url: url!, resolvingAgainstBaseURL: false)?.queryItems?
+                .first(where: { $0.name == "q" })?.value == "swiftui focus state", "\(engine)")
+            #expect(WebPage.typedURL("calidalab.ai", search: engine)?.absoluteString == "https://calidalab.ai")
+        }
+    }
+
+    /// Google until another is chosen, and the choice is kept on the device.
+    @MainActor @Test func googleIsTheEngineUntilAnotherIsChosen() throws {
+        let suite = "BrowserPageTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = TerminalSettingsStore(defaults: defaults)
+        #expect(store.searchEngine == .google)
+        store.searchEngine = .duckDuckGo
+        #expect(TerminalSettingsStore(defaults: defaults).searchEngine == .duckDuckGo)
     }
 
     /// A page of a port stays in the pane wherever it goes — a login at another site included — and a loopback address

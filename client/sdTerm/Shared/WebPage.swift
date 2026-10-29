@@ -227,8 +227,8 @@ final class WebPage: NSObject {
     }
 
     /// The address typed in the field: a loopback one goes to the page's host (`route`), any other loads here.
-    func submit(_ text: String) {
-        guard let typed = Self.typedURL(text) else { return }
+    func submit(_ text: String, search: SearchEngine) {
+        guard let typed = Self.typedURL(text, search: search) else { return }
         switch route(typed) {
         case .stay: load(typed)
         case .ownPort(let path): go(to: path)
@@ -238,8 +238,9 @@ final class WebPage: NSObject {
     }
 
     /// What the address field's `text` asks for: an address as typed when it has a scheme; a loopback one, or one that
-    /// looks like a name ("calidalab.ai", "nas.local:5000"), with http or https put before it; else a search.
-    static func typedURL(_ text: String) -> URL? {
+    /// looks like a name ("calidalab.ai", "nas.local:5000"), with http or https put before it; else a search with
+    /// `search`, the engine the user chose (Settings ▸ Shell).
+    static func typedURL(_ text: String, search: SearchEngine) -> URL? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         if text.contains("://"), let url = URL(string: text), url.scheme != nil { return url }
@@ -249,9 +250,7 @@ final class WebPage: NSObject {
             if LocalPage.hosts.contains(name) || name.hasPrefix("[") { return URL(string: "http://" + text) }
             if name.contains("."), let url = URL(string: "https://" + text) { return url }
         }
-        var search = URLComponents(string: "https://www.google.com/search")!
-        search.queryItems = [URLQueryItem(name: "q", value: text)]
-        return search.url
+        return search.url(for: text)
     }
 
     /// Where a navigation of the page to `url` goes.
@@ -784,5 +783,38 @@ final class WebPages {
         bytes[8] = (bytes[8] & 0x3F) | 0x80
         return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
                            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+}
+
+/// The engine a page's address field searches with when what is typed is not an address (Settings ▸ Shell): Google by
+/// default, as the system's browsers have it, and the others Safari offers but Yahoo (Kennt, 2026-10-29; the security
+/// page names it among the places SpectaShell reaches, so it is the user's to choose).
+enum SearchEngine: String, CaseIterable, Identifiable {
+    case google, duckDuckGo, bing, ecosia
+
+    static let key = "web.searchEngine"
+    static let `default` = SearchEngine.google
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .google: "Google"
+        case .duckDuckGo: "DuckDuckGo"
+        case .bing: "Bing"
+        case .ecosia: "Ecosia"
+        }
+    }
+
+    /// The engine's results for `query`.
+    func url(for query: String) -> URL? {
+        var search = switch self {
+        case .google: URLComponents(string: "https://www.google.com/search")!
+        case .duckDuckGo: URLComponents(string: "https://duckduckgo.com/")!
+        case .bing: URLComponents(string: "https://www.bing.com/search")!
+        case .ecosia: URLComponents(string: "https://www.ecosia.org/search")!
+        }
+        search.queryItems = [URLQueryItem(name: "q", value: query)]
+        return search.url
     }
 }

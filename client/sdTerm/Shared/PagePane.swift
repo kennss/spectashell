@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  While a coding agent uses the page (DESIGN.md §6.1.2, PageAgents), the bar names it, so the user knows the clicks and
 //  typing on the page are not their own.
@@ -28,6 +28,7 @@ import WebKit
 struct PagePane: View {
     let page: WebPage
     /// What the address field holds while it is edited.
+    @Environment(TerminalSettingsStore.self) private var settings
     @State private var typed = ""
     @FocusState private var addressFocused: Bool
     /// Each new value makes the page take the keyboard once.
@@ -116,7 +117,7 @@ struct PagePane: View {
                 .autocorrectionDisabled()
                 #endif
                 .onSubmit {
-                    page.submit(typed)
+                    page.submit(typed, search: settings.searchEngine)
                     addressFocused = false
                 }
                 .accessibilityIdentifier("page.address")

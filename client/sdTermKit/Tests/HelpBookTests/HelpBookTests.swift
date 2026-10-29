@@ -23,7 +23,7 @@ struct HelpBookTests {
         return url
     }
 
-    private static let line = "> Author: Kennt Kim · Created: 2026-10-20 · Last updated: 2026-10-29"
+    private static let line = "> Author: Kennt Kim · Created: 2026-10-20 · Last updated: 2026-10-27"
 
     @Test func aFolderIsReadAsItsContentsListsIt() throws {
         let url = try folder([

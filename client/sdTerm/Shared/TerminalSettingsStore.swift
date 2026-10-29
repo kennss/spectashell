@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  The engine reads no UserDefaults (TerminalKit's TerminalPaneView takes its settings); the keys are its conventions,
 //  so the app and the engine name each setting the same way. Settings stay on the device: fonts and sizes differ by
@@ -14,7 +14,8 @@
 //
 //  `shellIntegration` and `commandNotice` are the app's own: whether new local shells start with shell integration, and
 //  after how long a command's end is announced (sdterm's Options ▸ Shell Integration, Notify When a Command Ends); and
-//  `webLinksBeside`, whether a link of the web a shell prints opens in a page beside it (DESIGN.md §6.1.1).
+//  `webLinksBeside`, whether a link of the web a shell prints opens in a page beside it (DESIGN.md §6.1.1); and
+//  `searchEngine`, what a page's address field searches with.
 //
 //  `appearance` is the app's light or dark, or the system's (Settings ▸ Colours): the windows and sheets take it, and the
 //  terminal's Automatic scheme follows it, since that scheme follows the view's appearance (TerminalKit's TerminalTheme).
@@ -67,6 +68,8 @@ final class TerminalSettingsStore {
     /// off on the Mac, whose browser is a window beside.
     var webLinksBeside: Bool { didSet { defaults.set(webLinksBeside, forKey: Self.webLinksBesideKey) } }
     static let webLinksBesideKey = "terminal.webLinksBeside"
+    /// What a page's address field searches with (WebPage.typedURL).
+    var searchEngine: SearchEngine { didSet { defaults.set(searchEngine.rawValue, forKey: SearchEngine.key) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -84,6 +87,7 @@ final class TerminalSettingsStore {
         keyRow = TerminalRowKey.resolved(defaults.string(forKey: TerminalPreferences.keyRowKey))
         keyRowWithKeyboard = defaults.bool(forKey: TerminalPreferences.keyRowWithKeyboardKey)
         appearance = defaults.string(forKey: AppAppearance.key).flatMap(AppAppearance.init(rawValue:)) ?? .system
+        searchEngine = defaults.string(forKey: SearchEngine.key).flatMap(SearchEngine.init(rawValue:)) ?? .default
         #if os(macOS)
         webLinksBeside = defaults.object(forKey: Self.webLinksBesideKey) as? Bool ?? false
         #else

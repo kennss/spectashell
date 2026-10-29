@@ -133,8 +133,9 @@ window; on the iPhone it is the Settings tab.
   sidebar's size.
 - **Keyboard**: **Use Option as Meta**, and on the iPad and iPhone the key row above the on-screen
   keyboard.
-- **Shell**: the bell, the scroll bar, **Shell Integration**, **Open Web Links Beside the Shell**
-  and **Notify When a Command Ends**.
+- **Shell**: the bell, the scroll bar, **Shell Integration**, **Open Web Links Beside the Shell**,
+  **Search With** (the engine a page's address field searches, Google at first) and **Notify When a
+  Command Ends**.
 - **Triggers**: patterns in what shells print, highlighted or notified.
 - **Agents**: how a coding agent in a kept shell can use the pages beside it.
 - **This Device**: the name your other devices call this one, and syncing through iCloud, with

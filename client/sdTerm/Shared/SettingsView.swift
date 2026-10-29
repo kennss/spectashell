@@ -193,6 +193,9 @@ struct SettingsView<Leading: View>: View {
         Section {
             Toggle("Shell Integration", isOn: $store.shellIntegration)
             Toggle("Open Web Links Beside the Shell", isOn: $store.webLinksBeside)
+            Picker("Search With", selection: $store.searchEngine) {
+                ForEach(SearchEngine.allCases) { Text($0.name).tag($0) }
+            }
             Picker("Notify When a Command Ends", selection: $store.commandNotice) {
                 ForEach(CommandNotice.allCases) { Text($0.name).tag($0) }
             }
@@ -201,7 +204,8 @@ struct SettingsView<Leading: View>: View {
             Text("Shell")
         } footer: {
             Text("Marks prompts and commands and reports the folder. It is injected when a shell starts; your shell files "
-                 + "are not changed.")
+                 + "are not changed. Search With is what a page's address bar searches when what you type is not an "
+                 + "address.")
         }
     }
 }
