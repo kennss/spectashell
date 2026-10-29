@@ -1,6 +1,6 @@
 // ends.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-26
+// Created: 2026-10-26 · Last updated: 2026-10-29
 //
 // Purpose: how a shell's keeper ended, for a device whose shell is gone (Docs/KEEPER.md §7,
 // Docs/DESIGN.md §5.3): every hangup names this device to the keeper (who), and a keeper found
@@ -43,6 +43,8 @@ func keeperEnd(end *keeper.End) *cpb.KeeperEnd {
 		out.How = cpb.KeeperEnd_HOW_EXPIRED
 	case keeper.EndLost:
 		out.How = cpb.KeeperEnd_HOW_LOST
+	case keeper.EndSignalled:
+		out.How, out.KeeperSignal = cpb.KeeperEnd_HOW_SIGNALLED, end.Signal
 	}
 	if end.By != nil {
 		out.By, out.ById = end.By.Client, end.By.ClientID
@@ -79,6 +81,8 @@ func endSentence(end *keeper.End) string {
 		return exit + "no device opened it for a day; it ended" + at
 	case keeper.EndLost:
 		return exit + "its keeper stopped without a word (killed, or the machine went down); found" + at
+	case keeper.EndSignalled:
+		return exit + "its keeper was ended by " + end.Signal + at
 	}
 	if exit != "" {
 		return exit[:len(exit)-len(", then ")] + at // its keeper still holds the ended program

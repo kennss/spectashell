@@ -10,7 +10,7 @@
 
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-27
+// Created: 2026-10-14 · Last updated: 2026-10-29
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/DESIGN.md §3.1, §3.2). They are the
@@ -820,6 +820,20 @@ public nonisolated struct TKKeptTerminal: @unchecked Sendable {
   public var origin: String {
     get {_storage._origin}
     set {_uniqueStorage()._origin = newValue}
+  }
+
+  /// What its program says it is doing (KEEPER.md §4, `status`, `status_kind`): its most pressing
+  /// OSC 7501 state ("blocked", "error", "working", "done", "idle") and, with blocked, why
+  /// ("permission", "question", "auth"); empty while it says nothing, or from a keeper before
+  /// 2026-10-29.
+  public var status: String {
+    get {_storage._status}
+    set {_uniqueStorage()._status = newValue}
+  }
+
+  public var statusKind: String {
+    get {_storage._statusKind}
+    set {_uniqueStorage()._statusKind = newValue}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -2067,7 +2081,7 @@ nonisolated extension TKTerminalTriggered: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".KeptTerminal"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0\u{1}preview\0\u{3}held_by_id\0\u{3}full_screen\0\u{3}screen_title\0\u{1}watchers\0\u{1}origin\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}keeper_id\0\u{1}title\0\u{3}working_directory\0\u{1}exited\0\u{3}restoration_id\0\u{1}program\0\u{1}started\0\u{3}held_by\0\u{1}attached\0\u{3}exit_code\0\u{3}exit_signal\0\u{1}preview\0\u{3}held_by_id\0\u{3}full_screen\0\u{3}screen_title\0\u{1}watchers\0\u{1}origin\0\u{1}status\0\u{3}status_kind\0")
 
   fileprivate class _StorageClass {
     var _keeperID: String = String()
@@ -2087,6 +2101,8 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
     var _screenTitle: String = String()
     var _watchers: [TKTerminalPeer] = []
     var _origin: String = String()
+    var _status: String = String()
+    var _statusKind: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -2114,6 +2130,8 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
       _screenTitle = source._screenTitle
       _watchers = source._watchers
       _origin = source._origin
+      _status = source._status
+      _statusKind = source._statusKind
     }
   }
 
@@ -2149,6 +2167,8 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
         case 15: try { try decoder.decodeSingularStringField(value: &_storage._screenTitle) }()
         case 16: try { try decoder.decodeRepeatedMessageField(value: &_storage._watchers) }()
         case 17: try { try decoder.decodeSingularStringField(value: &_storage._origin) }()
+        case 18: try { try decoder.decodeSingularStringField(value: &_storage._status) }()
+        case 19: try { try decoder.decodeSingularStringField(value: &_storage._statusKind) }()
         default: break
         }
       }
@@ -2208,6 +2228,12 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
       if !_storage._origin.isEmpty {
         try visitor.visitSingularStringField(value: _storage._origin, fieldNumber: 17)
       }
+      if !_storage._status.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._status, fieldNumber: 18)
+      }
+      if !_storage._statusKind.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._statusKind, fieldNumber: 19)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -2234,6 +2260,8 @@ nonisolated extension TKKeptTerminal: SwiftProtobuf.Message, SwiftProtobuf._Mess
         if _storage._screenTitle != rhs_storage._screenTitle {return false}
         if _storage._watchers != rhs_storage._watchers {return false}
         if _storage._origin != rhs_storage._origin {return false}
+        if _storage._status != rhs_storage._status {return false}
+        if _storage._statusKind != rhs_storage._statusKind {return false}
         return true
       }
       if !storagesAreEqual {return false}

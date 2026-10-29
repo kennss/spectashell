@@ -1,6 +1,6 @@
 // describe_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: what sdTerm grew the keeper by (Docs/KEEPER.md): a client taken over is told so
 // (ErrTakenOver) instead of seeing its connection simply end; List reads each keeper's
@@ -9,7 +9,8 @@
 // program ended; a connection is any stream (NewConn), as a relay over SSH is; and the folder of
 // keepers must be the user's own (EnsurePrivateDir); a keeper whose folder was removed makes its
 // socket and description again, and its shell is reached as before; a keeper describes its screen's
-// last lines, as its emulator draws them, for a device that lists it without connecting.
+// last lines, as its emulator draws them, for a device that lists it without connecting, and what
+// its program says it is doing (OSC 7501), ended once the shell is back in front.
 
 //go:build unix
 
@@ -198,6 +199,54 @@ func TestADescriptionSaysAFullScreenProgramAndItsTitle(t *testing.T) {
 		return len(found) == 1 && found[0].FullScreen && found[0].ScreenTitle == "Review the panes"
 	})
 	c.Hangup(Who{})
+	waitFor(t, "the keeper to end", func() bool { return len(List(dir)) == 0 })
+}
+
+// A program that says it waits for the user (OSC 7501 blocked) is said to, with why, so a device that has not opened
+// the shell marks it waiting; a program that says it is done is said to, and the blocked record is gone.
+func TestADescriptionSaysTheProgramWaitsForTheUser(t *testing.T) {
+	dir := shortDir(t)
+	c := startKeeper(t, dir, "w1", []string{"/bin/sh"})
+	r := record(c)
+	r.wait(t, "the replay", func(_ string, replayEnd int, _ *Exit) bool { return replayEnd >= 0 })
+	_ = c.Input([]byte("printf '\\033]7501;state=blocked:id=main:kind=permission\\007'; sleep 30\n"))
+	var found []Description
+	waitFor(t, "the status blocked", func() bool {
+		found = List(dir)
+		return len(found) == 1 && found[0].Status == "blocked"
+	})
+	if found[0].StatusKind != "permission" {
+		t.Fatalf("status kind = %q", found[0].StatusKind)
+	}
+	c.Hangup(Who{})
+	waitFor(t, "the keeper to end", func() bool { return len(List(dir)) == 0 })
+}
+
+// With no client connected, a blocked record ends once the shell is back in front: the program that set it ended
+// without clearing it, and no prompt mark came (a shell without shell integration).
+func TestAWaitingStatusEndsWhenTheShellIsBackInFront(t *testing.T) {
+	dir := shortDir(t)
+	c := startKeeper(t, dir, "w2", []string{"/bin/sh"})
+	r := record(c)
+	r.wait(t, "the replay", func(_ string, replayEnd int, _ *Exit) bool { return replayEnd >= 0 })
+	// A program in front of the shell says it waits, and ends without saying more once it is answered — after the
+	// client has gone.
+	_ = c.Input([]byte("sh -c \"printf '\\033]7501;state=blocked:id=main:kind=question\\007'; read answer\"\n"))
+	waitFor(t, "the status blocked", func() bool {
+		found := List(dir)
+		return len(found) == 1 && found[0].Status == "blocked"
+	})
+	_ = c.Input([]byte("\n"))
+	c.Close()
+	waitFor(t, "the status to end", func() bool {
+		found := List(dir)
+		return len(found) == 1 && found[0].Status == "" && !found[0].Attached
+	})
+	again, err := Dial(SocketPath(dir, "w2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.Hangup(Who{})
 	waitFor(t, "the keeper to end", func() bool { return len(List(dir)) == 0 })
 }
 

@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-22
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-29
 //
 //  Taken from SiliconDesk's client/SiliconDesk/App/DeviceOwner.swift on 2026-10-23. Changed: the owner is asked for each
 //  signature SDCore asks for — one per login with the device key — since a shell's connection is not made again
@@ -15,6 +15,11 @@
 //  Face ID covers the connections made at that moment. A second LocalAuthentication check started while one is shown
 //  fails at once: at launch the restored tabs connect to two hosts together, the second host's check failed while the
 //  first was still scanning, and the login went on to a password (the old iPad Pro and the M5 iPad, 2026-10-24).
+//
+//  A host the agent is forwarded to asking for the device key's signature (askAlone, DESIGN.md §5.2) gets a check of its
+//  own: never shared with a login's, or a login's with it. Shared, a request the host timed with the user's own login
+//  would be signed on the user's answer to "connect to nas", never shown (a review of 2026-10-29). It waits for the
+//  check on screen to end, and a login asked meanwhile waits for it, since LocalAuthentication shows one at a time.
 //
 //  The context it returns is handed to the key (KeychainIdentityStore.loadOrCreate), which signs with it without asking
 //  again. A device without a passcode cannot ask: then nothing is asked and the key does not ask either
@@ -51,6 +56,13 @@ enum DeviceOwner {
         try await check.run { Approval(context: try await evaluate(reason: reason)) }.context
     }
 
+    /// Asks the owner on a check of its own, after the one on screen, saying the app wants to `reason` ("let gpu-box
+    /// log in as kennt on another host with this device's key"): no other caller shares it, and it shares none.
+    @MainActor
+    static func askAlone(reason: String) async throws -> LAContext? {
+        try await check.run(alone: true) { Approval(context: try await evaluate(reason: reason)) }.context
+    }
+
     @MainActor
     private static func evaluate(reason: String) async throws -> LAContext? {
         let context = LAContext()
@@ -81,23 +93,35 @@ enum DeviceOwner {
 }
 
 /// Work that whoever asks while it runs shares: the first caller starts it, the others wait for its result, and the next
-/// caller after it ended starts it again.
+/// caller after it ended starts it again. A caller `alone` shares no one's: it waits for the work running to end and
+/// starts its own, which no caller shares either; one at a time runs.
 @MainActor
 final class SharedCheck<Value: Sendable> {
     private static var log: Logger { Logger(subsystem: Bundle.main.bundleIdentifier ?? "sdTerm", category: "owner") }
-    private var running: Task<Value, any Error>?
-    /// How many callers took a running check's result rather than starting one (what the tests wait on).
+    /// The work running, and whether callers may share it. Cleared by the work itself as it ends, before any caller
+    /// waiting on it resumes, so a caller waiting for it never finds it again.
+    private var running: (id: UUID, task: Task<Value, any Error>, shared: Bool)?
+    /// How many callers took a running check's result rather than starting one, and how many waited for one to end to
+    /// start their own (what the tests wait on).
     private(set) var joined = 0
+    private(set) var waited = 0
 
-    func run(_ work: @escaping @MainActor () async throws -> Value) async throws -> Value {
-        if let running {
-            joined += 1
-            Self.log.notice("a check on screen is shared")
-            return try await running.value
+    func run(alone: Bool = false, _ work: @escaping @MainActor () async throws -> Value) async throws -> Value {
+        while let current = running {
+            if !alone && current.shared {
+                joined += 1
+                Self.log.notice("a check on screen is shared")
+                return try await current.task.value
+            }
+            waited += 1
+            _ = try? await current.task.value
         }
-        let task = Task { @MainActor in try await work() }
-        running = task
-        defer { if running == task { running = nil } }
+        let id = UUID()
+        let task = Task { @MainActor in
+            defer { if running?.id == id { running = nil } }
+            return try await work()
+        }
+        running = (id, task, !alone)
         return try await task.value
     }
 }

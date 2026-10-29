@@ -1,6 +1,6 @@
 # Teams
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 A team is a group of hosts you share with other people. Everyone you invite sees the group and its
 hosts in their own SpectaShell and connects to them, and one let in on the same account as you can
@@ -43,7 +43,9 @@ Under the group's name, its page says who has it:
   yet, or "Shared · no one has joined yet".
 - To a member: "Kennt Kim's team", and "· view only" when they may only view it.
 
-On the Hosts page, the group says "· shared" after its number of hosts.
+On the Hosts page, the group says "· shared" after its number of hosts, and each of its hosts,
+wherever its card or row is, carries the team's mark: two people and the group's name. Hold the
+pointer over it on the Mac to read whose team it is, and "view only" when you may not change it.
 
 ### When anyone with the link may join
 

@@ -1,6 +1,6 @@
 // hostkeeper_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-27
+// Created: 2026-10-26 · Last updated: 2026-10-29
 //
 // Purpose: the keeper program's commands on a host when the program is gone from it (hostkeeper.go),
 // over SSH to the test server, whose commands run on this machine: each command says so in its own
@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
 )
@@ -30,8 +29,11 @@ import (
 type trustAll struct{}
 
 func (trustAll) TrustHostKey(context.Context, sshc.KeyQuestion) (bool, error) { return true, nil }
-func (trustAll) Secret(context.Context, string, sshc.Secret) (string, error)       { return "pw", nil }
+func (trustAll) Secret(context.Context, string, sshc.Secret) (string, error)  { return "pw", nil }
 func (trustAll) SignWithDeviceKey(context.Context, string, []byte) ([]byte, error) {
+	return nil, sshc.ErrCancelled
+}
+func (trustAll) SignForwarded(context.Context, string, []byte, string) ([]byte, error) {
 	return nil, sshc.ErrCancelled
 }
 
@@ -88,7 +90,7 @@ func TestACommandFindingItsProgramGonePutsItBackAndRunsAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	var released atomic.Int32
-	_, err = Attach(client, p, "0123456789abcdef", func() { released.Add(1) })
+	_, err = Attach(client, p, "0123456789abcdef", func() { released.Add(1) }, nil)
 	if err == nil || errors.As(err, &gone) || restored.Load() != 2 || released.Load() != 1 {
 		t.Fatalf("Attach: %v, restored %d times, released %d times", err, restored.Load(), released.Load())
 	}

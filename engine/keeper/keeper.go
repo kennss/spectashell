@@ -1,6 +1,6 @@
 // keeper.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-26
+// Created: 2026-10-14 · Last updated: 2026-10-29
 //
 // Purpose: the keeper process (`sdterm-keeper keep`, Docs/KEEPER.md): it holds one terminal
 // program on its pseudo-terminal, keeps the program's recent output, and serves its clients over
@@ -29,6 +29,12 @@
 //   every Running card its last lines, not only those of shells open on the device). Earlier the
 //   last screen came only from a pane open on the device, and an emulator in every keeper had been
 //   turned down for that one preview.
+// - The description says what the program says it is doing too (its OSC 7501 status, as that
+//   emulator reads it), so every device's Running marks a shell waiting for the user, not only the
+//   device whose pane it is (a review of 2026-10-29: a Claude Code waiting showed amber on its tab
+//   and green in Running). A shell's status ends when the shell is back in front, as a session ends
+//   it on a pane (watchInfo); a keeper whose program is not a shell never ends it so, since its
+//   program is always in front.
 // - Where these notes say "session", read the client: whoever is connected.
 // - Joining (2026-10-26, Docs/DESIGN.md §6.9): a connection on the second socket (JoinPath)
 //   watches; one connection at most holds the keyboard (holder), the rest watch (watchers), and a
@@ -155,6 +161,7 @@ type keeper struct {
 	preview    []string       // the preview last described
 	fullScreen bool           // the alternate screen was on when the preview was taken
 	title      string         // the title the program had set then
+	status     term.Status    // what the program said it was doing then (OSC 7501)
 	fed        int
 	sizes      []sizeMark // the size in effect from each offset of kept on; the first is at 0
 	holder     *peer      // the connection that holds the keyboard; nil when none does
@@ -164,6 +171,7 @@ type keeper struct {
 	meta       Meta
 	idle       *time.Timer
 	infoNow    chan struct{} // asks watchInfo to read at once (a client connected)
+	events     *eventLog     // what happened to it, for an end that leaves no End (events.go)
 }
 
 // endpoint is a socket the keeper listens on.
@@ -186,6 +194,8 @@ func Main() int {
 		fmt.Println("error:", err)
 		return 1
 	}
+	k.events.note("started: keeper %d, program %d (%s), build %q", os.Getpid(), k.cmd.Process.Pid, cfg.Path, cfg.Build)
+	go k.endOnSignals()
 	k.out.Lock()
 	k.describe()
 	k.out.Unlock()
@@ -241,7 +251,7 @@ func start(cfg Config) (*keeper, error) {
 		cols: cfg.Columns, rows: cfg.Rows, meta: cfg.Meta, modes: newModes(cfg.Columns, cfg.Rows),
 		screen:  newModes(cfg.Columns, cfg.Rows),
 		sizes:   []sizeMark{{cols: cfg.Columns, rows: cfg.Rows}},
-		infoNow: make(chan struct{}, 1)}, nil
+		infoNow: make(chan struct{}, 1), events: &eventLog{path: EventsPath(cfg.Socket)}}, nil
 }
 
 // listen listens on a Unix socket at path that only the user may use.
@@ -329,13 +339,32 @@ func (k *keeper) writePreviews() {
 		if k.drawn {
 			k.drawn = false
 			lines, full, title := lastLines(k.screen, previewLines), k.screen.AltScreen(), k.screen.Title()
-			if !slices.Equal(lines, k.preview) || full != k.fullScreen || title != k.title {
-				k.preview, k.fullScreen, k.title = lines, full, title
+			status := k.screen.Status()
+			if !slices.Equal(lines, k.preview) || full != k.fullScreen || title != k.title ||
+				!sameStatus(status, k.status) {
+				k.preview, k.fullScreen, k.title, k.status = lines, full, title, status
 				k.describe()
 			}
 		}
 		k.out.Unlock()
 	}
+}
+
+// sameStatus says whether two statuses say the same in a description: its state and its kind.
+func sameStatus(a, b term.Status) bool { return a.State == b.State && a.Kind == b.Kind }
+
+// active says the program said it is working or waiting for the user: what ends when the shell is
+// back in front (watchInfo).
+func active(s term.Status) bool { return s.State == "working" || s.State == "blocked" }
+
+// shells are the programs a keeper may start that are shells: at their prompt nothing they ran is
+// in front any more.
+var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "fish": true, "dash": true, "ksh": true,
+	"tcsh": true, "csh": true}
+
+// runsAShell says whether argv starts a shell, a login shell's leading '-' aside.
+func runsAShell(argv []string) bool {
+	return len(argv) > 0 && shells[strings.TrimPrefix(filepath.Base(argv[0]), "-")]
 }
 
 // lastLines is the text of the last count lines of t's screen that are not blank at its bottom,
@@ -560,6 +589,7 @@ func (k *keeper) waitProgram(readDone <-chan struct{}) {
 	case <-readDone:
 	case <-time.After(200 * time.Millisecond):
 	}
+	k.events.note("program ended: code %d %s", exit.Code, exit.Signal)
 	k.out.Lock()
 	defer k.out.Unlock()
 	k.exit = &exit
@@ -608,8 +638,10 @@ func (k *keeper) session(conn net.Conn, join bool) {
 	p.push(frames...)
 	if join {
 		k.watchers = append(k.watchers, p)
+		k.events.note("a client joined to watch")
 	} else {
 		k.holder = p
+		k.events.note("a client attached")
 	}
 	k.describe() // attached, or watched, now
 	k.tellPresent()
@@ -678,6 +710,7 @@ func (k *keeper) session(conn net.Conn, join bool) {
 		case frameWho:
 			var who Who
 			if json.Unmarshal(payload, &who) == nil {
+				k.events.note("the client is %q (%s)", who.Client, who.ClientID)
 				k.out.Lock()
 				p.who, p.aware = who, true
 				k.describe()
@@ -784,6 +817,7 @@ func (k *keeper) take(p *peer) {
 // client knows its program still runs. A client that stopped reading must not hold the keeper up
 // (closeWithin). Out is held.
 func (k *keeper) takenOver(p *peer) {
+	k.events.note("client %q taken over", p.who.Client)
 	f, _ := encodeFrame(frameTakenOver, nil)
 	p.push(f)
 	p.closeAfter()
@@ -827,6 +861,7 @@ func (k *keeper) dropConn(p *peer) {
 	default:
 		return // forgotten already
 	}
+	k.events.note("client %q gone", p.who.Client)
 	k.describe() // no longer attached, or watched
 	k.tellPresent()
 	if k.exit != nil && k.idle == nil && !k.connected() {
@@ -875,15 +910,26 @@ func signalGroupUntilGone(pgid int, sig syscall.Signal, wait time.Duration) bool
 // finish hangs up the program and ends the keeper, leaving its End: how, and by whom when a client
 // named itself.
 func (k *keeper) finish(how string, by *Who) {
+	k.finishWith(End{How: how, By: by})
+}
+
+// finishWith is finish with end's How, By and Signal.
+func (k *keeper) finishWith(end End) {
 	// Under out, so a description being written ends first and none is written after the file goes: the program's
 	// end, which the hangup brings, wrote it back, and every keeper hung up left its description behind (2026-10-25).
 	k.out.Lock()
+	if k.ending {
+		k.out.Unlock()
+		return // ending already, for another reason
+	}
 	running := k.exit == nil
 	k.ending = true
-	end := End{Version: Version, KeeperID: k.cfg.KeeperID, Ended: time.Now().Unix(), How: how, By: by, Exit: k.exit}
+	end.Version, end.KeeperID, end.Ended, end.Exit = Version, k.cfg.KeeperID, time.Now().Unix(), k.exit
 	peers := k.peers()
 	k.out.Unlock()
+	k.events.note("ending: %s", end.How)
 	writeEnd(EndPath(k.cfg.Socket), end, true)
+	k.events.remove()
 	if p := k.cmd.Process; p != nil && running {
 		_ = syscall.Kill(-p.Pid, syscall.SIGHUP)
 	}
@@ -895,6 +941,7 @@ func (k *keeper) finish(how string, by *Who) {
 	}
 	k.lnMu.Unlock()
 	_ = os.Remove(DescriptionPath(k.cfg.Socket))
+	removeAgent(k.cfg.Socket)
 	// What was queued — a stopped program's Exit — reaches the clients before the keeper ends.
 	deadline := time.Now().Add(closeWithin)
 	for _, p := range peers {
@@ -915,7 +962,8 @@ func (k *keeper) describe() {
 	}
 	d := Description{Version: Version, KeeperID: k.cfg.KeeperID, KeeperPID: os.Getpid(), PID: k.cmd.Process.Pid,
 		Started: k.started.Unix(), Meta: k.meta, Exited: k.exit != nil, Build: k.cfg.Build, Attached: k.holder != nil,
-		Exit: k.exit, Preview: k.preview, FullScreen: k.fullScreen, ScreenTitle: k.title, Watchers: k.watcherNames()}
+		Exit: k.exit, Preview: k.preview, FullScreen: k.fullScreen, ScreenTitle: k.title, Watchers: k.watcherNames(),
+		Status: k.status.State, StatusKind: k.status.Kind}
 	b, err := json.Marshal(d)
 	if err != nil {
 		return
@@ -953,9 +1001,13 @@ func writeEnd(path string, end End, replace bool) {
 }
 
 // watchInfo reads what runs in the shell while a client is connected, and sends it to each when it
-// changed for it, until the program ends.
+// changed for it, until the program ends. While the program in the shell says it is working or
+// waiting for the user, it reads with no client too: once the shell is back in front, whatever said
+// so has ended, and the description says so (a client's session ends the same records itself, on
+// the Info it is sent).
 func (k *keeper) watchInfo() {
 	reader := paneinfo.NewReader()
+	shell := runsAShell(k.cmd.Args)
 	timer := time.NewTimer(infoEvery)
 	for {
 		select {
@@ -966,16 +1018,26 @@ func (k *keeper) watchInfo() {
 		timer.Reset(infoEvery)
 		k.out.Lock()
 		connected, directory, ended := k.connected(), k.meta.Directory, k.exit != nil
+		busy := shell && active(k.screen.Status())
 		k.out.Unlock()
 		if ended {
 			return
 		}
-		if !connected {
+		if !connected && !busy {
 			continue
 		}
 		read, err := reader.Read(k.cmd.Process.Pid, directory)
 		if err != nil {
 			continue
+		}
+		if busy && read.ProgramPID == k.cmd.Process.Pid {
+			k.out.Lock()
+			k.screen.EndActive()
+			if status := k.screen.Status(); !sameStatus(status, k.status) {
+				k.status = status
+				k.describe()
+			}
+			k.out.Unlock()
 		}
 		info := infoOf(read)
 		f, err := encodeJSON(frameInfo, info)

@@ -153,6 +153,9 @@ struct PaneState {
         case .lost:
             let down = remote ? "\(host) shut down" : "this Mac shut down"
             return ("This shell \(place) has ended", "Its keeper stopped without a word: it was killed, or \(down).")
+        case .signalled:
+            let signal = end.keeperSignal.isEmpty ? "a signal" : end.keeperSignal
+            return ("This shell \(place) has ended", "Its keeper was ended by \(signal)\(when).")
         default:
             return ("This shell \(place) has ended", when.isEmpty ? "" : "It ended\(when).")
         }

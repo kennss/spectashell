@@ -3,12 +3,12 @@
 //  @description What a pane says of its shell found gone (PaneState.ended), from how its keeper ended: closed, and on
 //               which device — this one, another of the same name, or one that named none — and when; its program's
 //               exit, before a device removed it or after a day with no one; its keeper stopped without a word; and
-//               no word at all. Kennt, 2026-10-26: the Mac closed two shells, and the iPads' tabs said their programs
+//               no word at all; a signal that ended its keeper, named. Kennt, 2026-10-26: the Mac closed two shells, and the iPads' tabs said their programs
 //               had ended.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-29
 //
 
 import Foundation
@@ -76,5 +76,14 @@ struct ShellEndTests {
         let none = PaneState.ended(nil, host: "box", remote: true)
         #expect(none.title == "This shell on box has ended")
         #expect(none.detail == "Its keeper is gone and left no word of how.")
+    }
+
+    /// A keeper a signal ended says which (KEEPER.md §7, 2026-10-29): before, it went without a word.
+    @Test func aKeeperEndedByASignalNamesIt() {
+        var signalled = end(.signalled)
+        signalled.keeperSignal = "SIGTERM"
+        let said = PaneState.ended(signalled, host: "This Mac", remote: false)
+        #expect(said.title == "This shell here has ended")
+        #expect(said.detail.hasPrefix("Its keeper was ended by SIGTERM at "))
     }
 }

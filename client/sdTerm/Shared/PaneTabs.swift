@@ -1,16 +1,18 @@
 //
 //  @file        PaneTabs.swift
-//  @description A pane's own tabs (Docs/DESIGN.md §6.1, Kennt 2026-10-29, as cmux has them): a pane may hold several
-//               shells and pages, one shown; while it holds more than one, a thin bar above it names each — what runs
-//               in a shell, a page's title — with the mark of one that waits for the user, and switches, closes,
-//               renames and adds them.
+//  @description A pane's own tabs (Docs/DESIGN.md §6.1, Kennt 2026-10-29, as cmux has them): every pane of a desk has
+//               a thin bar above it naming its tabs — what runs in a shell, a page's title — with the mark of one that
+//               waits for the user, which switches, closes and renames them; and at its right the pane's own buttons:
+//               New Tab, a page (a port of its shell, or the web) as a tab, and its two splits.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-29
 //  @lastUpdated 2026-10-29
 //
-//  A pane of one tab draws no bar, so nothing changes for whoever never adds one. The tab that waits is marked here, and
-//  its desk's tab and Running's dot are marked as they always were: the tab's handle is the desk's, shown or not.
+//  The bar is there with one tab too (Kennt, 2026-10-29: "each split gets its tabs, as in cmux"; the first build showed
+//  it from two tabs on, so it was not seen). Its buttons first make their pane the one in use, then act as the menus
+//  do on it; until then the splits and the globe were the desk strip's, about whichever pane was in use. The tab that
+//  waits is marked here, and its desk and Running's dot are marked as they always were.
 //
 //  Rename Tab… asks in an alert of the bar's own; an empty name gives the tab back its automatic one
 //  (WindowModel.tabTitle). New Tab (+) opens a shell beside the one in use, on its host.
@@ -18,7 +20,7 @@
 
 import SwiftUI
 
-/// A pane of a desk with its tabs' bar above it, when it holds more than one.
+/// A pane of a desk with the bar of its tabs above it.
 struct PaneStack<Content: View>: View {
     let model: WindowModel
     let tab: WindowTab
@@ -27,9 +29,8 @@ struct PaneStack<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let tabs = tab.tab.tabs(of: shown)
         VStack(spacing: 0) {
-            if tabs.count > 1 { PaneTabBar(model: model, tab: tab, tabs: tabs, shown: shown) }
+            PaneTabBar(model: model, tab: tab, tabs: tab.tab.tabs(of: shown), shown: shown)
             content()
         }
     }
@@ -58,14 +59,24 @@ struct PaneTabBar: View {
                 }
                 .padding(.horizontal, 4)
             }
-            Button { model.newTabInPane() } label: {
-                Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(SD.sub)
+            paneButton("plus", "New Tab") { model.newTabInPane() }
+            SwiftUI.Menu { pageMenu } label: {
+                Image(systemName: "globe").font(.system(size: 12)).foregroundStyle(SD.sub)
                     .frame(width: 26, height: height - 6).contentShape(Rectangle())
             }
+            .menuStyle(.button)
             .buttonStyle(.plain)
-            .help("New Tab")
-            .accessibilityLabel("New Tab")
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .simultaneousGesture(TapGesture().onEnded { model.usePane(shown, in: tab) })
+            .help("Open a Page as a Tab")
+            .accessibilityLabel("Open a Page as a Tab")
+            if model.canSplit {
+                paneButton("rectangle.split.2x1", "Split Left and Right") { model.split(along: .horizontal) }
+                paneButton("rectangle.split.1x2", "Split Top and Bottom") { model.split(along: .vertical) }
+            }
         }
+        .padding(.trailing, 4)
         .frame(height: height)
         .background(SD.chrome)
         .overlay(alignment: .bottom) { Rectangle().fill(SD.sep).frame(height: 1) }
@@ -76,6 +87,39 @@ struct PaneTabBar: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("An empty name names it after what it shows.")
+        }
+    }
+
+    /// A button of the pane's own: it makes the pane the one in use, then does `action` there.
+    private func paneButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button {
+            model.usePane(shown, in: tab)
+            action()
+        } label: {
+            Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(SD.sub)
+                .frame(width: 26, height: height - 6).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    /// A page as a tab of this pane: a port its shell listens on, or the web.
+    @ViewBuilder private var pageMenu: some View {
+        let shell = tabs.compactMap(\.terminal).compactMap { tab.handles[$0] }.first
+        if let shell, !shell.info.ports.isEmpty {
+            Section("Ports of This Shell") {
+                ForEach(shell.info.ports, id: \.port) { port in
+                    Button(port.process.isEmpty ? ":\(port.port)" : ":\(port.port) · \(port.process)") {
+                        model.usePane(shown, in: tab)
+                        model.openPage(port: Int(port.port), path: "/", beside: shell, in: tab, asTab: true)
+                    }
+                }
+            }
+        }
+        Button("Web Page", systemImage: "globe") {
+            model.usePane(shown, in: tab)
+            model.openWebTab(in: tab, pane: shown)
         }
     }
 

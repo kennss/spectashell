@@ -10,8 +10,10 @@ itself.
 
 A window holds **desks**, named in the strip along its top: each desk is a place to work on one
 thing, as CDE's desktops were. A desk holds **panes**, side by side or stacked, and a pane can hold
-several **tabs**, shells and pages, one shown at a time. A pane of one tab looks as it always has;
-a pane of more shows a thin bar of its tabs above it.
+several **tabs**, shells and pages, one shown at a time. Every pane has a thin bar above it with
+its tabs, and at its right the pane's own buttons: **New Tab** (+), the globe (**Open a Page as a
+Tab**), and, where panes can be split, **Split Left and Right** and **Split Top and Bottom**. A
+button of a pane's bar acts on that pane, whichever pane you were working in.
 
 The Mac's **Shell** menu opens more. An iPad with a keyboard has the same keys, but for New Window
 and Close Window.
@@ -22,16 +24,17 @@ and Close Window.
   the host of the pane you are working in. On the Mac, beside a shell on the Mac, the new one is on
   the Mac too, in the same folder; from a page such as Hosts, it is a shell on the Mac in your home
   folder. On the iPad, with no pane to follow, it shows Hosts, to choose one.
-- **New Tab** (Command-T), or the + at the end of a pane's bar of tabs, opens a shell as a new tab
-  of the pane you are working in, on the same host.
+- **New Tab** (Command-T), or the + in a pane's bar, opens a shell as a new tab of that pane, on
+  the same host.
 - **Split Left and Right** (Command-D) puts a new pane beside the one you are working in;
-  **Split Top and Bottom** (Shift-Command-D) puts one under it. The two split buttons at the right
-  of the strip do the same. The new pane opens on the same host — or, beside a shell on the Mac, a
-  shell on the Mac in the same folder. Split again to make more panes. The iPhone shows one pane at
-  a time and has no splits (see [On the iPad and iPhone](ipad-iphone.md)).
+  **Split Top and Bottom** (Shift-Command-D) puts one under it. The two split buttons in a pane's
+  bar do the same for that pane. The new pane opens on the same host — or, beside a shell on the
+  Mac, a shell on the Mac in the same folder. Split again to make more panes. The iPhone shows one
+  pane at a time and has no splits (see [On the iPad and iPhone](ipad-iphone.md)).
 - A page opened from a shell — a port it listens on, a link it prints — opens as a tab of that
   shell's pane on the iPad and iPhone, so each has the whole width in turn; on the Mac it opens in
-  a pane beside the shell.
+  a pane beside the shell. The globe in a pane's bar opens one as a tab of that pane on every
+  device: a port its shell listens on, or **Web Page**.
 - Drag the line between two panes to change their sizes. Double-click it (double-tap it on the
   iPad) to give the two panes beside it the same size.
 - **Equalize Splits** (Control-Command-=), also in the ⋯ menu, gives every pane of the desk its

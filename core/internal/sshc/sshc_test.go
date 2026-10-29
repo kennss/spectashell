@@ -1,6 +1,6 @@
 // sshc_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: the SSH client against the test server (sshtest): a host key asked about once,
 // then trusted, and a changed one refused until forgotten; a key file's passphrase asked only for
@@ -89,6 +89,17 @@ func (p *prompter) Secret(_ context.Context, _ string, q Secret) (string, error)
 // SignWithDeviceKey signs as the app does with CryptoKit: SHA-256, P-256, raw r and s.
 func (p *prompter) SignWithDeviceKey(_ context.Context, _ string, data []byte) ([]byte, error) {
 	p.note("sign")
+	return p.signDevice(data)
+}
+
+// SignForwarded signs as SignWithDeviceKey does, noting the host that asked and what for.
+func (p *prompter) SignForwarded(_ context.Context, host string, data []byte, purpose string) ([]byte, error) {
+	p.note("forwarded:" + host + ":" + purpose)
+	return p.signDevice(data)
+}
+
+// signDevice is the device key's signature, or ErrCancelled when the owner turns it down.
+func (p *prompter) signDevice(data []byte) ([]byte, error) {
 	if p.device == nil {
 		return nil, ErrCancelled // the owner turned Face ID down
 	}

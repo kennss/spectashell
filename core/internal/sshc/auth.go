@@ -1,6 +1,6 @@
 // auth.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: logging in to a host (Docs/DESIGN.md §5.2), in OpenSSH's order: what the host allows
 // with "none" (Tailscale SSH), the agent's keys, the key files, this device's key, then
@@ -76,6 +76,10 @@ type Prompter interface {
 	Secret(ctx context.Context, host string, q Secret) (string, error)
 	// SignWithDeviceKey signs data with the device key (DESIGN.md §4.3).
 	SignWithDeviceKey(ctx context.Context, host string, data []byte) ([]byte, error)
+	// SignForwarded signs data with the device key for host, to which the agent is forwarded
+	// (forward.go): the host asks, for purpose ("log in as kennt on another host"). The owner is
+	// asked each time, and turning it down is ErrCancelled.
+	SignForwarded(ctx context.Context, host string, data []byte, purpose string) ([]byte, error)
 }
 
 // Login is what happened while logging in to a hop.

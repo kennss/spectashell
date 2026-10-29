@@ -430,7 +430,7 @@ struct HostsView: View {
             }
             if let cloud { CloudStatusLine(clouds: model.clouds, cloud: cloud) }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
-                ForEach(hosts) { host in hostCard(host) }
+                ForEach(hosts) { host in hostCard(host, onItsGroupsPage: true) }
                 Text("Drag hosts here")
                     .font(.system(size: 12.5)).foregroundStyle(SD.faint)
                     .frame(maxWidth: .infinity).frame(height: 60)
@@ -489,12 +489,14 @@ struct HostsView: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SD.tint, lineWidth: 1.5))
     }
 
-    private func hostCard(_ host: SavedHost) -> some View {
+    /// A host's card; `onItsGroupsPage`, under its group's heading, which names its team already.
+    private func hostCard(_ host: SavedHost, onItsGroupsPage: Bool = false) -> some View {
         let destination = model.destination(host)
         let keeps = model.keepsShells(destination) == true
         let shells = running.shells(on: destination, hostID: host.id.uuidString).count
         return HostCard(tile: HostTile(host: host, keeps: keeps), title: host.title,
                         subtitle: hostSubtitle(host), kept: shells, notKept: model.keepsShells(destination) == false,
+                        team: TeamMark.of(host, in: model.book, named: !onItsGroupsPage),
                         connect: { open(host, destination) }) {
             if host.connection == .ssh {
                 Button("New Shell") { actions.connect(destination) }
@@ -657,6 +659,8 @@ struct HostCard<Menu: View>: View {
     var notKept = false
     var monoTitle = false
     var tag = ""
+    /// The mark of a host shared with a team (TeamMark); nil for one that is not.
+    var team: TeamMark?
     var dashed = false
     let connect: () -> Void
     @ViewBuilder var menu: () -> Menu
@@ -686,6 +690,7 @@ struct HostCard<Menu: View>: View {
                 Self.subtitleText(subtitle, kept: kept, notKept: notKept).font(.system(size: 11.5)).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if let team { team }
             if !tag.isEmpty {
                 Text(tag)
                     .font(.system(size: 9.5, design: .monospaced))
@@ -711,6 +716,46 @@ struct HostCard<Menu: View>: View {
         .onHover { hovering = $0 }
         .onTapGesture(perform: connect)
         .contextMenu { menu() }
+    }
+}
+
+/// A host shared with a team, as its card or row says it (a review of 2026-10-29: two hosts in the Team Test group
+/// looked like any other on the Hosts page): the people symbol with the team's name — its group's — tinted; the symbol
+/// alone where its group's heading names the team already. Its tooltip and VoiceOver say who shares it.
+struct TeamMark: View {
+    let name: String
+    /// Whose team it is: empty when this user shared it.
+    let owner: String
+    /// Shared with this user to view only.
+    let viewOnly: Bool
+    var named = true
+
+    /// `host`'s mark in `book`; nil when its group is shared with no team.
+    @MainActor static func of(_ host: SavedHost, in book: HostBook, named: Bool = true) -> TeamMark? {
+        guard let id = host.groupID, let team = book.team(of: host) else { return nil }
+        return TeamMark(name: book.group(id)?.name ?? "Team", owner: team.owner, viewOnly: !team.canEdit,
+                        named: named)
+    }
+
+    /// The words of its tooltip and VoiceOver: "Shared with the team Team Test", "Kennt's team Team Test, view only".
+    var words: String {
+        let whose = owner.isEmpty ? "Shared with the team \(name)" : "\(owner)'s team \(name)"
+        return viewOnly ? whose + ", view only" : whose
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "person.2.fill").font(.system(size: 9.5))
+            if named { Text(name).font(.system(size: 10.5, weight: .medium)).lineLimit(1) }
+            if viewOnly { Image(systemName: "eye").font(.system(size: 9)) }
+        }
+        .foregroundStyle(SD.tint)
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .background(Capsule().fill(SD.tintSoft))
+        .fixedSize()
+        .help(words)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
     }
 }
 
@@ -930,23 +975,39 @@ extension RunningShell {
         return lines
     }
 
-    /// Its card's title under its machine's line: what runs in it, else its folder's last name, else "shell" — with
-    /// its number when another there reads alike.
+    /// Its card's title under its machine's line: its folder's last name — the project it works on ("sdterm",
+    /// "ktop"), "~" for its home — else what runs in it, else "shell"; with its number when another there reads alike.
+    /// What runs was the title until a review of 2026-10-29: five cards all read "claude --resume …" in bold, and the
+    /// session id after it means nothing to a person.
     var titleInGroup: String {
         let last = (folder as NSString).lastPathComponent
-        let title = program ?? (last.isEmpty ? "shell" : last)
+        let title = last.isEmpty ? (command ?? "shell") : last
         return number > 1 ? "\(title) · \(number)" : title
     }
 
-    /// The detail line under its machine's line: its folder and time, what runs being its title.
+    /// The detail line under its title, longest first: what runs and its time; then what runs alone. The folder is the
+    /// title, so it is said only when the title had to be something else.
     var detailLinesInGroup: [String] {
-        let line = { (folder: String?) in [program == nil ? nil : folder, duration].compactMap { $0 }
-            .joined(separator: " · ") }
-        let last = (folder as NSString).lastPathComponent
-        var lines = [line(folder.isEmpty ? nil : folder)]
-        if last != folder, !last.isEmpty { lines.append(line("…/" + last)) }
-        lines.append(line(nil))
-        return lines
+        let what = (folder as NSString).lastPathComponent.isEmpty ? nil : command
+        let full = [what, duration].compactMap { $0 }.joined(separator: " · ")
+        return what == nil || duration == nil ? [full] : [full, what!]
+    }
+
+    /// What runs in it as a person reads it: its command line without the arguments that are ids — a session's
+    /// UUID, a long hex digest — which tell one run from another to a program, not to the user ("claude --resume").
+    var command: String? { program.map(Self.readable) }
+
+    /// `commandLine` with its id-like arguments left out.
+    static func readable(_ commandLine: String) -> String {
+        commandLine.split(separator: " ").filter { !isID($0) }.joined(separator: " ")
+    }
+
+    /// Whether `word` is an id: a UUID, or 12 or more hex digits (dashes aside) with a digit among them, so a word
+    /// such as "deadbeefcafe" spelled in letters only stays.
+    private static func isID(_ word: Substring) -> Bool {
+        if UUID(uuidString: String(word)) != nil { return true }
+        let digits = word.filter { $0 != "-" }
+        return digits.count >= 12 && digits.allSatisfy(\.isHexDigit) && digits.contains(where: \.isNumber)
     }
 
     /// How long a shell elsewhere has run (one open here shows it on the right instead).

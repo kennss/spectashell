@@ -78,13 +78,13 @@ From left to right:
 
 While a desk is in front, the strip's right end has more:
 
-- The two split buttons, **Split Left and Right** and **Split Top and Bottom**, which put a new
-  pane beside the one you are working in, or under it.
-- The globe, **Open a Page Beside**: a web page next to the pane — one of the ports the shell is
-  listening on, under "Ports of This Shell", or **Web Page**. See [Files, ports and
-  pages](files.md).
 - The ⋯ button, **More**: the menu of the pane you are working in.
 - **Show Side Panel**, the right-hand panel beside the terminal, where it fits.
+
+Each pane of a desk has a thin bar of its own above it: its tabs, then **New Tab** (+), the globe
+(**Open a Page as a Tab**: one of the ports its shell is listening on, under "Ports of This Shell",
+or **Web Page**; see [Files, ports and pages](files.md)), and the two split buttons, **Split Left
+and Right** and **Split Top and Bottom**, which put a new pane beside that pane, or under it.
 
 The bell, on every page and tab, holds the notifications: a shell waiting for you, a long command
 that finished, a trigger's match, a connection that ended or could not be made. Its number is how

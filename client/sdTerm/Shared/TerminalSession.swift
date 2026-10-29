@@ -31,7 +31,9 @@
 //
 //  Questions: a connection's questions go to `onQuestion` for the window to show, except the device key's signature,
 //  which is answered here — the owner is asked (Face ID, DeviceOwner) and the key signs (DESIGN.md §4.3). The device
-//  key's public half goes to the core at start; loading it asks nothing.
+//  key's public half goes to the core at start; loading it asks nothing. A host the agent is forwarded to asking for
+//  the key's signature is asked about on a check of its own, which names the host and what the signature is for
+//  (SignQuestion.forwarded, DESIGN.md §5.2).
 //
 
 import Foundation
@@ -1188,10 +1190,14 @@ final class TerminalSession {
             return
         }
         let store = identityStore
-        Self.log.notice("the device key is asked to sign for \(question.host, privacy: .public)")
+        let forwarded = question.sign.forwarded
+        Self.log.notice("the device key is asked to sign \(forwarded ? "by" : "for", privacy: .public) \(question.host, privacy: .public)")
         Task { @MainActor in
             do {
-                let context = try await DeviceOwner.ask(reason: "connect to \(question.host)")
+                // A host the agent is forwarded to asks on a check of its own, saying what for (DESIGN.md §5.2).
+                let context = forwarded
+                    ? try await DeviceOwner.askAlone(reason: Self.forwardedReason(question))
+                    : try await DeviceOwner.ask(reason: "connect to \(question.host)")
                 let signature = try store.loadOrCreate(authenticationContext: context).sign(question.sign.data)
                 answer(question.id) { $0.signature = signature }
             } catch {
@@ -1199,6 +1205,14 @@ final class TerminalSession {
                 answer(question.id) { $0.cancel = true }
             }
         }
+    }
+
+    /// What the owner is told a forwarded agent's request is for: "let gpu-box log in as kennt on another host with this
+    /// device's key". The system puts it after "SpectaShell is trying to" (Touch ID, a Mac's password) or under the app's
+    /// name (Face ID's password).
+    nonisolated static func forwardedReason(_ question: SCQuestion) -> String {
+        let purpose = question.sign.purpose.isEmpty ? "sign data" : question.sign.purpose
+        return "let \(question.host) \(purpose) with this device's key"
     }
 
     /// Types `text` into the terminal at its shell's first prompt, without running it — when shell integration reports

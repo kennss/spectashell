@@ -137,8 +137,10 @@ Running lists.
 | Amber | A shell waits for you: a coding agent asking, a long command that finished, a bell. |
 | Red, with ! | A shell needs you: its connection was lost, its host has not been reached for over a minute, or its program crashed or was killed. |
 
-Amber comes only from shells open in a pane on this device, since only they can tell you they are
-waiting (see [Working in the terminal](terminal.md)). While the dot is red, an amber number before
+A shell elsewhere — open on another device, or in no pane at all — is amber while its program says
+it waits for you, as Claude Code does when it asks for permission or a question: its keeper reads
+it, and every device shows it. A finished command or a bell is known only on the device whose pane
+saw it (see [Working in the terminal](terminal.md)). While the dot is red, an amber number before
 the count says how many shells wait for you behind it. Hold the pointer over the row on the Mac to
 read it in words, such as "Running: 1 waiting for you, 2 running".
 
@@ -154,8 +156,9 @@ fills the whole screen — Claude Code, an editor, `top` — shows the title it 
 screen", rather than a piece of its screen. A shell whose keeper came from an earlier SpectaShell
 has a short card, without lines.
 
-Under the screen are the host, what runs in the shell, its folder and how long it has run, and at
-the right its state:
+Under the screen are the shell's project — the last name of its folder, such as `sdterm` — in bold,
+and under it, small, what runs in it and how long it has run, with the ids a program is given
+(a session's UUID) left out: `claude --resume`. At the right is its state:
 
 - **Waiting**, in amber: it waits for you.
 - How long it has run, for a shell open here; **at prompt** when nothing runs in it.
@@ -166,7 +169,7 @@ the right its state:
 
 The dot on the card's tile is the shell's own: green while it runs, amber while it waits, grey once
 it ended or while it reconnects, and red with ! while it needs you. When two shells would read the
-same — the same host, the same program, the same folder — the second is numbered: "gpu-box · 2".
+same — the same host, the same program, the same folder — the second is numbered: "sdterm · 2".
 
 What you can do with a card:
 

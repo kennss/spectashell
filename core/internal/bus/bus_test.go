@@ -1,6 +1,6 @@
 // bus_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: SDCore's message layer driven as the app drives it, with real keepers (this test binary
 // re-run as `keep`): Start answers Ready; a local shell opens and its frames show what it prints;
@@ -404,6 +404,25 @@ func TestThisMacsOwnShellsAreListed(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+
+	// With what its program says it is doing: a program in front that waits for the user is listed so, with why.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "sh -c \"printf '\\033]7501;state=blocked:id=t:kind=permission\\007'; read x\"\n"}}}})
+	deadline = time.Now().Add(5 * time.Second)
+	for id := uint64(200); ; id++ {
+		a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListKept{ListKept: &cpb.ListKept{RequestId: id, Here: true}}})
+		kept := a.find("KeptOnHost", func(m *cpb.CoreToApp) bool { return m.GetKeptOnHost().GetRequestId() == id }).GetKeptOnHost()
+		if k := kept.GetKept()[0]; k.GetStatus() == "blocked" && k.GetStatusKind() == "permission" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not listed as waiting: %v", kept.GetKept()[0])
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	// Answered, the program ends, so the shell is closed at its prompt as the other tests close theirs.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "\n"}}}})
 
 	// A device without local shells answers so.
 	b := newApp(t)

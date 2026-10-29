@@ -91,9 +91,10 @@ shows it again. Each window remembers whether its sidebar was hidden.
 ### The tab strip
 
 Along the top of the content are the page you chose in the sidebar, such as Hosts, then your
-desks, and **+** for a new desk. With a terminal in front, the buttons at its right are
-**Split Left and Right**, **Split Top and Bottom**, the globe (**Open a Page Beside**) and ⋯, the
-pane's menu:
+desks, and **+** for a new desk. Each pane of a desk has a bar of its own above it, with its tabs,
+**New Tab** (+), the globe (**Open a Page as a Tab**), **Split Left and Right** and **Split Top
+and Bottom**. With a terminal in front, the button at the strip's right is ⋯, the menu of the pane
+you are working in:
 
 - **Rename Desk…**
 - **Send File to Host…** and **Send Photo to Host…**: the files or photos you pick go to your

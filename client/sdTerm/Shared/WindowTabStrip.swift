@@ -1,10 +1,11 @@
 //
 //  @file        WindowTabStrip.swift
-//  @description A window's tab strip, the iPad's and the Mac's (Docs/DESIGN.md §6.1; design README §1): the sidebar's
-//               toggle while the sidebar is closed, the sidebar's page first (Hosts, Snippets, …), always there, then a
-//               pill per terminal tab — its host's tile, its title, its marks — then "+", and at the right, while a
-//               terminal tab is in front, the splits and the ⋯ menu of the pane in use (PaneMenu), then the bell of
-//               the app's notices (Notices.swift) and the right-hand panel's toggle.
+//  @description A window's strip of desks, the iPad's and the Mac's (Docs/DESIGN.md §6.1; design README §1): the
+//               sidebar's toggle while the sidebar is closed, the sidebar's page first (Hosts, Snippets, …), always
+//               there, then a pill per desk — its host's tile, its name, its marks — then "+" (New Desk), and at the
+//               right, while a desk is in front, the ⋯ menu of the pane in use (PaneMenu), then the bell of the app's
+//               notices (Notices.swift) and the right-hand panel's toggle. Each pane's splits and page globe are in its
+//               own bar of tabs (PaneTabs.swift).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
@@ -82,29 +83,8 @@ struct WindowTabStrip<Menu: View>: View {
                 }
             }
             if !model.hostsInFront {
-                // The splits, beside the pane in use, one click each, as cmux has them (Kennt, 2026-10-25).
-                button("rectangle.split.2x1", "Split Left and Right", tint: false) { model.split(along: .horizontal) }
-                    .disabled(!model.canSplit)
-                    .accessibilityIdentifier("tab.splitRight")
-                button("rectangle.split.1x2", "Split Top and Bottom", tint: false) { model.split(along: .vertical) }
-                    .disabled(!model.canSplit)
-                    .accessibilityIdentifier("tab.splitDown")
-                // A page beside the pane in use: a port the shell listens on, or the web (Kennt, 2026-10-27: on the
-                // iPad the shell and the browser could not be used together).
-                SwiftUI.Menu { pageMenu } label: {
-                    Image(systemName: "globe").font(.system(size: metrics.text + 1, weight: .medium))
-                        .foregroundStyle(SD.sub)
-                        .frame(width: metrics.button + 4, height: metrics.button)
-                        .contentShape(Rectangle())
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .disabled(!model.canOpenWeb)
-                .help("Open a Page Beside")
-                .accessibilityLabel("Open a Page Beside")
-                .accessibilityIdentifier("tab.openPage")
+                // The splits and the page globe are each pane's own, in its bar (PaneTabs.swift, 2026-10-29), as cmux
+                // has them; the desk keeps its ⋯ menu.
                 SwiftUI.Menu { menu() } label: {
                     Image(systemName: "ellipsis").font(.system(size: metrics.text + 2, weight: .semibold))
                         .foregroundStyle(SD.sub)
@@ -197,19 +177,6 @@ struct WindowTabStrip<Menu: View>: View {
     }
 
     /// The globe's menu: the ports the shell in use listens on, each its page beside it; then a page of the web.
-    @ViewBuilder private var pageMenu: some View {
-        if let handle = model.focused, let tab = model.currentTab, !handle.info.ports.isEmpty {
-            Section("Ports of This Shell") {
-                ForEach(handle.info.ports, id: \.port) { port in
-                    Button(port.process.isEmpty ? ":\(port.port)" : ":\(port.port) · \(port.process)") {
-                        model.openPage(port: Int(port.port), path: "/", beside: handle, in: tab)
-                    }
-                }
-            }
-        }
-        Button("Web Page", systemImage: "globe") { model.openWeb() }
-    }
-
     private func button(_ symbol: String, _ label: String, tint: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: metrics.text + 2))

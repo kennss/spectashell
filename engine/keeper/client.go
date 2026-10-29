@@ -1,6 +1,6 @@
 // client.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-26
+// Created: 2026-10-14 · Last updated: 2026-10-29
 //
 // Purpose: a client's side of the keeper protocol (Docs/KEEPER.md): starting a keeper for a new
 // terminal, connecting to one (new or left from before), reading its output and exit, sending
@@ -347,12 +347,16 @@ func List(dir string) []Description {
 		if json.Unmarshal(b, &d) != nil || d.KeeperPID <= 0 || !alive(d.KeeperPID) {
 			// Gone without a word — killed, or its machine went down — unless it said how as it ended.
 			if ValidID(d.KeeperID) && d.KeeperID+".json" == name {
+				// What it last did, from its event log: all that is left to say why it went.
+				events := EventsPath(strings.TrimSuffix(path, ".json") + ".sock")
 				writeEnd(filepath.Join(dir, d.KeeperID+".end"), End{Version: Version, KeeperID: d.KeeperID,
-					Ended: time.Now().Unix(), How: EndLost, Exit: d.Exit}, false)
+					Ended: time.Now().Unix(), How: EndLost, Exit: d.Exit, Events: lastEvents(events, lostEvents)}, false)
+				_ = os.Remove(events)
 			}
 			_ = os.Remove(path)
 			_ = os.Remove(strings.TrimSuffix(path, ".json") + ".sock")
 			_ = os.Remove(strings.TrimSuffix(path, ".json") + ".join")
+			removeAgent(strings.TrimSuffix(path, ".json") + ".sock")
 			continue
 		}
 		out = append(out, d)

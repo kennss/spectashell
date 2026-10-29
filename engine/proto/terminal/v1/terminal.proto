@@ -1,6 +1,6 @@
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-27
+// Created: 2026-10-14 · Last updated: 2026-10-29
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/DESIGN.md §3.1, §3.2). They are the
@@ -136,6 +136,12 @@ message KeptTerminal {
   repeated TerminalPeer watchers = 16;
   // TerminalOpen.origin of the terminal; empty when it had none, or from a keeper before 2026-10-27.
   string origin = 17;
+  // What its program says it is doing (KEEPER.md §4, `status`, `status_kind`): its most pressing
+  // OSC 7501 state ("blocked", "error", "working", "done", "idle") and, with blocked, why
+  // ("permission", "question", "auth"); empty while it says nothing, or from a keeper before
+  // 2026-10-29.
+  string status = 18;
+  string status_kind = 19;
 }
 
 // A client of a kept terminal, as it named itself to the keeper (KEEPER.md §2.1).

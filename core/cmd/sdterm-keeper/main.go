@@ -10,8 +10,11 @@
 //   sdterm-keeper keep         the keeper itself: a keeper.Config on standard input (keeper.Main)
 //   sdterm-keeper start        a StartRequest (JSON) on standard input; starts a keeper for it in a
 //                              session of its own and prints {"keeper_id": …} — or {"error": …}
-//   sdterm-keeper attach <id>  copies standard input and output to that keeper's socket, unchanged:
-//                              the keeper protocol travels through an exec channel
+//   sdterm-keeper attach <id> [--agent]
+//                              copies standard input and output to that keeper's socket, unchanged:
+//                              the keeper protocol travels through an exec channel; with --agent,
+//                              points the keeper's agent link at SSH_AUTH_SOCK, the agent forwarded
+//                              to this channel, while it holds the keeper
 //   sdterm-keeper join <id>    the same through the keeper's socket for joining, to watch without
 //                              taking it over (Docs/DESIGN.md §6.9); exits 3, saying so, when the
 //                              keeper is from a build that cannot be joined
@@ -40,6 +43,10 @@
 // - start prepares the program as the Mac app's core does for a local shell (termhost.Prepare):
 //   the login shell with the terminal's variables, LANG from the request, and shell integration,
 //   whose scripts it writes beside this binary (shell-integration/), from the binary itself.
+// - A shell started with the agent forwarded (StartRequest.Agent) has SSH_AUTH_SOCK name the
+//   keeper's agent link, which `attach <id> --agent` points at the agent forwarded to its channel
+//   while it holds the keeper (keeper/agent.go): a kept shell outlives every connection, and each
+//   forwards an agent of its own (Docs/DESIGN.md §5.3).
 // - start puts the new keeper's id in the shell's environment (SDTERM_KEEPER_ID), so a page
 //   command run in it, or in a program the shell started and its parents no longer lead to (a
 //   tmux server), finds its shell (pages/shell.go); and the keepers' folder, when SDTERM_RUNTIME_DIR
@@ -94,10 +101,11 @@ func main() {
 			os.Exit(1)
 		}
 	case "attach":
-		if len(os.Args) != 3 {
+		agent := len(os.Args) == 4 && os.Args[3] == hostkeeper.AgentFlag
+		if len(os.Args) != 3 && !agent {
 			usage()
 		}
-		if err := attach(os.Args[2], os.Stdin, os.Stdout); err != nil {
+		if err := attach(os.Args[2], agent, os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "sdterm-keeper attach:", err)
 			os.Exit(1)
 		}
@@ -164,7 +172,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: sdterm-keeper start | attach <id> | join <id> | list | version | builds | keep | page <command> | mcp | "+
+	fmt.Fprintln(os.Stderr, "usage: sdterm-keeper start | attach <id> [--agent] | join <id> | list | version | builds | keep | page <command> | mcp | "+
 		"serial [options] <device> | telnet <host> [port] | serial-ports")
 	os.Exit(2)
 }
@@ -198,6 +206,11 @@ func start(in io.Reader) StartAnswer {
 	for k, v := range req.Env {
 		extra[k] = v
 	}
+	// The agent forwarded to whichever device holds the shell, through the keeper's agent link: a
+	// path that stays, pointed by each attach (keeper.AgentPath).
+	if req.Agent {
+		extra["SSH_AUTH_SOCK"] = keeper.AgentPath(keeper.SocketPath(dir, id))
+	}
 	launch := termhost.Launch{Argv: hostkeeper.KeeperProgram(req.Argv, self), Dir: req.Dir, Env: os.Environ(),
 		TermProgram: req.TermProgram,
 		Extra:       extra}
@@ -221,8 +234,10 @@ func start(in io.Reader) StartAnswer {
 // exitCannotJoin is join's exit status for a keeper that cannot be joined (keeper.ErrCannotJoin).
 const exitCannotJoin = 3
 
-// attach joins in and out to keeper id's socket until either side ends.
-func attach(id string, in io.Reader, out io.Writer) error {
+// attach joins in and out to keeper id's socket until either side ends. With agent, the agent
+// forwarded to this channel (SSH_AUTH_SOCK, which sshd set) is the keeper's agent while it holds
+// it: its agent link points there, and is taken back as it leaves unless another took it since.
+func attach(id string, agent bool, in io.Reader, out io.Writer) error {
 	if !keeper.ValidID(id) {
 		return fmt.Errorf("%q is not a keeper id", id)
 	}
@@ -230,7 +245,15 @@ func attach(id string, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return relay(keeper.SocketPath(dir, id), id, in, out)
+	socket := keeper.SocketPath(dir, id)
+	if forwarded := os.Getenv("SSH_AUTH_SOCK"); agent && forwarded != "" {
+		// Pointed before the keeper is taken over, so the device it was taken from finds the link
+		// already another's and leaves it.
+		if err := keeper.PointAgent(socket, forwarded); err == nil {
+			defer keeper.UnpointAgent(socket, forwarded)
+		}
+	}
+	return relay(socket, id, in, out)
 }
 
 // join joins in and out to keeper id's socket for joining (keeper.JoinPath) until either side

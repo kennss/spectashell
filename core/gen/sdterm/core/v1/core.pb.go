@@ -446,6 +446,8 @@ const (
 	KeeperEnd_HOW_EXPIRED KeeperEnd_How = 3
 	// It was found gone without a word: killed, or its machine went down.
 	KeeperEnd_HOW_LOST KeeperEnd_How = 4
+	// A signal ended it (keeper_signal): the system, or someone with kill (KEEPER.md §7).
+	KeeperEnd_HOW_SIGNALLED KeeperEnd_How = 5
 )
 
 // Enum value maps for KeeperEnd_How.
@@ -456,6 +458,7 @@ var (
 		2: "HOW_STOPPED",
 		3: "HOW_EXPIRED",
 		4: "HOW_LOST",
+		5: "HOW_SIGNALLED",
 	}
 	KeeperEnd_How_value = map[string]int32{
 		"HOW_UNSPECIFIED": 0,
@@ -463,6 +466,7 @@ var (
 		"HOW_STOPPED":     2,
 		"HOW_EXPIRED":     3,
 		"HOW_LOST":        4,
+		"HOW_SIGNALLED":   5,
 	}
 )
 
@@ -7414,9 +7418,12 @@ type KeeperEnd struct {
 	By   string `protobuf:"bytes,3,opt,name=by,proto3" json:"by,omitempty"`
 	ById string `protobuf:"bytes,4,opt,name=by_id,json=byId,proto3" json:"by_id,omitempty"`
 	// Its program had ended by itself before the keeper did, with this exit.
-	Exited        bool   `protobuf:"varint,5,opt,name=exited,proto3" json:"exited,omitempty"`
-	ExitCode      int32  `protobuf:"varint,6,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
-	Signal        string `protobuf:"bytes,7,opt,name=signal,proto3" json:"signal,omitempty"`
+	Exited   bool   `protobuf:"varint,5,opt,name=exited,proto3" json:"exited,omitempty"`
+	ExitCode int32  `protobuf:"varint,6,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	Signal   string `protobuf:"bytes,7,opt,name=signal,proto3" json:"signal,omitempty"`
+	// The signal that ended the keeper itself, for HOW_SIGNALLED ("SIGTERM"); signal is its
+	// program's.
+	KeeperSignal  string `protobuf:"bytes,8,opt,name=keeper_signal,json=keeperSignal,proto3" json:"keeper_signal,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7496,6 +7503,13 @@ func (x *KeeperEnd) GetExitCode() int32 {
 func (x *KeeperEnd) GetSignal() string {
 	if x != nil {
 		return x.Signal
+	}
+	return ""
+}
+
+func (x *KeeperEnd) GetKeeperSignal() string {
+	if x != nil {
+		return x.KeeperSignal
 	}
 	return ""
 }
@@ -7793,7 +7807,13 @@ type SignQuestion struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Data  []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
 	// Sign with the listing key, not the device key: the app asks no one (Start.listing_key).
-	Listing       bool `protobuf:"varint,2,opt,name=listing,proto3" json:"listing,omitempty"`
+	Listing bool `protobuf:"varint,2,opt,name=listing,proto3" json:"listing,omitempty"`
+	// The host, to which the agent is forwarded (Destination.forward_agent), asks this device's key
+	// to sign — not a login of this device's. The owner is asked on its own check, never one shared
+	// with a login's, saying the host (Question.host) and what for (purpose: "log in as kennt on
+	// another host", "sign a git commit or tag", "sign data"; DESIGN.md §5.2).
+	Forwarded     bool   `protobuf:"varint,3,opt,name=forwarded,proto3" json:"forwarded,omitempty"`
+	Purpose       string `protobuf:"bytes,4,opt,name=purpose,proto3" json:"purpose,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7840,6 +7860,20 @@ func (x *SignQuestion) GetListing() bool {
 		return x.Listing
 	}
 	return false
+}
+
+func (x *SignQuestion) GetForwarded() bool {
+	if x != nil {
+		return x.Forwarded
+	}
+	return false
+}
+
+func (x *SignQuestion) GetPurpose() string {
+	if x != nil {
+		return x.Purpose
+	}
+	return ""
 }
 
 // The host took a password: put the device key in its authorized_keys, so the next login needs
@@ -9490,7 +9524,7 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12%\n" +
 	"\x0ehost_restarted\x18\x02 \x01(\bR\rhostRestarted\x12+\n" +
-	"\x03end\x18\x03 \x01(\v2\x19.sdterm.core.v1.KeeperEndR\x03end\"\xa0\x02\n" +
+	"\x03end\x18\x03 \x01(\v2\x19.sdterm.core.v1.KeeperEndR\x03end\"\xd8\x02\n" +
 	"\tKeeperEnd\x12/\n" +
 	"\x03how\x18\x01 \x01(\x0e2\x1d.sdterm.core.v1.KeeperEnd.HowR\x03how\x12\x14\n" +
 	"\x05ended\x18\x02 \x01(\x03R\x05ended\x12\x0e\n" +
@@ -9498,14 +9532,16 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\x05by_id\x18\x04 \x01(\tR\x04byId\x12\x16\n" +
 	"\x06exited\x18\x05 \x01(\bR\x06exited\x12\x1b\n" +
 	"\texit_code\x18\x06 \x01(\x05R\bexitCode\x12\x16\n" +
-	"\x06signal\x18\a \x01(\tR\x06signal\"Z\n" +
+	"\x06signal\x18\a \x01(\tR\x06signal\x12#\n" +
+	"\rkeeper_signal\x18\b \x01(\tR\fkeeperSignal\"m\n" +
 	"\x03How\x12\x13\n" +
 	"\x0fHOW_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"HOW_CLOSED\x10\x01\x12\x0f\n" +
 	"\vHOW_STOPPED\x10\x02\x12\x0f\n" +
 	"\vHOW_EXPIRED\x10\x03\x12\f\n" +
-	"\bHOW_LOST\x10\x04\"\xca\x02\n" +
+	"\bHOW_LOST\x10\x04\x12\x11\n" +
+	"\rHOW_SIGNALLED\x10\x05\"\xca\x02\n" +
 	"\bQuestion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x1f\n" +
 	"\vterminal_id\x18\x02 \x01(\x04R\n" +
@@ -9531,10 +9567,12 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rKIND_PASSWORD\x10\x01\x12\x13\n" +
 	"\x0fKIND_PASSPHRASE\x10\x02\x12\x0f\n" +
-	"\vKIND_PROMPT\x10\x03\"<\n" +
+	"\vKIND_PROMPT\x10\x03\"t\n" +
 	"\fSignQuestion\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12\x18\n" +
-	"\alisting\x18\x02 \x01(\bR\alisting\"6\n" +
+	"\alisting\x18\x02 \x01(\bR\alisting\x12\x1c\n" +
+	"\tforwarded\x18\x03 \x01(\bR\tforwarded\x12\x18\n" +
+	"\apurpose\x18\x04 \x01(\tR\apurpose\"6\n" +
 	"\x12InstallKeyQuestion\x12 \n" +
 	"\vfingerprint\x18\x01 \x01(\tR\vfingerprint\"#\n" +
 	"\x11QuestionWithdrawn\x12\x0e\n" +

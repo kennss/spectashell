@@ -1,6 +1,6 @@
 // dial.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: one SSH connection along a route (Docs/DESIGN.md §5.2): each hop reached over the one
 // before it (a direct-tcpip channel, as ProxyJump does), the first over TCP or a ProxyCommand, each
@@ -16,8 +16,8 @@
 // - A connection is marked ended the moment a read from under it fails (watchedConn) — before x/crypto
 //   tells its channels — so a terminal that saw its shell's channel end never gets the dead
 //   connection again from the pool.
-// - The agent of the last hop is kept for forwarding (shell.go); every agent connection made
-//   while logging in is closed with the connection.
+// - The agent of the last hop is kept for forwarding (shell.go), with this device's key beside it
+//   (forward.go); every agent connection made while logging in is closed with the connection.
 // - Each hop's steps are traced (trace.go): reaching it and how long that took, its key, its
 //   banner, and how it was logged in to.
 // - A first hop reached over TCP that answers "no route to host" at once is tried again, a few
@@ -75,8 +75,9 @@ type Client struct {
 	// Hop is the last hop; Login how it was logged in to.
 	Hop   Hop
 	Login *Login
-	// Agent is the agent the last hop's login used, for forwarding; nil: none.
-	Agent agent.ExtendedAgent
+	// forwarding is the agent forwarded to the last hop when a shell asks for it (forward.go): the
+	// agent its login used and this device's key; nil: nothing to forward.
+	forwarding *forwardedAgent
 
 	// mu guards chain and closers: a connection under them can end while Dial still adds to them.
 	mu        sync.Mutex
@@ -173,7 +174,10 @@ func (d *Dialer) dial(ctx context.Context, hops []Hop, p Prompter, listing ssh.S
 		c.mu.Lock()
 		c.chain = append(c.chain, client)
 		c.mu.Unlock()
-		c.Client, c.Hop, c.Login, c.Agent = client, hop, login, ag
+		c.Client, c.Hop, c.Login = client, hop, login
+		if i == len(hops)-1 && listing == nil {
+			c.forwarding = newForwardedAgent(c.lifetime(), ag, d.Keys.Device, hop.Label(), p)
+		}
 	}
 	go func() {
 		_ = c.Client.Wait()
@@ -314,13 +318,33 @@ func (c *Client) Check(timeout time.Duration) {
 // forwardAgent serves the agent's channels the host opens, once per connection.
 func (c *Client) forwardAgent() error {
 	c.forward.Do(func() {
-		if c.Agent == nil {
+		if c.forwarding == nil {
 			c.forwardOK = errors.New("no agent to forward")
 			return
 		}
-		c.forwardOK = agent.ForwardToAgent(c.Client, c.Agent)
+		c.forwardOK = agent.ForwardToAgent(c.Client, c.forwarding)
 	})
 	return c.forwardOK
+}
+
+// ForwardAgentTo forwards the connection's agent (forward.go) to the program session runs: the host
+// gives it SSH_AUTH_SOCK. An error when there is nothing to forward, or the host refused.
+func (c *Client) ForwardAgentTo(session *ssh.Session) error {
+	if err := c.forwardAgent(); err != nil {
+		return err
+	}
+	return agent.RequestAgentForwarding(session)
+}
+
+// lifetime is a context that ends when the connection does: a question a forwarded agent asked
+// is withdrawn then.
+func (c *Client) lifetime() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-c.done
+		cancel()
+	}()
+	return ctx
 }
 
 // dialAgain dials with dial, and again after each of noRouteWaits while the answer is a "no route

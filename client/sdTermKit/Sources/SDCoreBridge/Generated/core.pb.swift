@@ -3380,6 +3380,10 @@ public nonisolated struct SCKeeperEnd: Sendable {
 
   public var signal: String = String()
 
+  /// The signal that ended the keeper itself, for HOW_SIGNALLED ("SIGTERM"); signal is its
+  /// program's.
+  public var keeperSignal: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum How: SwiftProtobuf.Enum, Swift.CaseIterable {
@@ -3397,6 +3401,9 @@ public nonisolated struct SCKeeperEnd: Sendable {
 
     /// It was found gone without a word: killed, or its machine went down.
     case lost // = 4
+
+    /// A signal ended it (keeper_signal): the system, or someone with kill (KEEPER.md §7).
+    case signalled // = 5
     case UNRECOGNIZED(Int)
 
     public init() {
@@ -3410,6 +3417,7 @@ public nonisolated struct SCKeeperEnd: Sendable {
       case 2: self = .stopped
       case 3: self = .expired
       case 4: self = .lost
+      case 5: self = .signalled
       default: self = .UNRECOGNIZED(rawValue)
       }
     }
@@ -3421,6 +3429,7 @@ public nonisolated struct SCKeeperEnd: Sendable {
       case .stopped: return 2
       case .expired: return 3
       case .lost: return 4
+      case .signalled: return 5
       case .UNRECOGNIZED(let i): return i
       }
     }
@@ -3432,6 +3441,7 @@ public nonisolated struct SCKeeperEnd: Sendable {
       .stopped,
       .expired,
       .lost,
+      .signalled,
     ]
 
   }
@@ -3599,6 +3609,14 @@ public nonisolated struct SCSignQuestion: Sendable {
 
   /// Sign with the listing key, not the device key: the app asks no one (Start.listing_key).
   public var listing: Bool = false
+
+  /// The host, to which the agent is forwarded (Destination.forward_agent), asks this device's key
+  /// to sign — not a login of this device's. The owner is asked on its own check, never one shared
+  /// with a login's, saying the host (Question.host) and what for (purpose: "log in as kennt on
+  /// another host", "sign a git commit or tag", "sign data"; DESIGN.md §5.2).
+  public var forwarded: Bool = false
+
+  public var purpose: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -9186,7 +9204,7 @@ nonisolated extension SCKeeperGone: SwiftProtobuf.Message, SwiftProtobuf._Messag
 
 nonisolated extension SCKeeperEnd: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".KeeperEnd"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}how\0\u{1}ended\0\u{1}by\0\u{3}by_id\0\u{1}exited\0\u{3}exit_code\0\u{1}signal\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}how\0\u{1}ended\0\u{1}by\0\u{3}by_id\0\u{1}exited\0\u{3}exit_code\0\u{1}signal\0\u{3}keeper_signal\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9201,6 +9219,7 @@ nonisolated extension SCKeeperEnd: SwiftProtobuf.Message, SwiftProtobuf._Message
       case 5: try { try decoder.decodeSingularBoolField(value: &self.exited) }()
       case 6: try { try decoder.decodeSingularInt32Field(value: &self.exitCode) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.signal) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.keeperSignal) }()
       default: break
       }
     }
@@ -9228,6 +9247,9 @@ nonisolated extension SCKeeperEnd: SwiftProtobuf.Message, SwiftProtobuf._Message
     if !self.signal.isEmpty {
       try visitor.visitSingularStringField(value: self.signal, fieldNumber: 7)
     }
+    if !self.keeperSignal.isEmpty {
+      try visitor.visitSingularStringField(value: self.keeperSignal, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -9239,13 +9261,14 @@ nonisolated extension SCKeeperEnd: SwiftProtobuf.Message, SwiftProtobuf._Message
     if lhs.exited != rhs.exited {return false}
     if lhs.exitCode != rhs.exitCode {return false}
     if lhs.signal != rhs.signal {return false}
+    if lhs.keeperSignal != rhs.keeperSignal {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 nonisolated extension SCKeeperEnd.How: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0HOW_UNSPECIFIED\0\u{1}HOW_CLOSED\0\u{1}HOW_STOPPED\0\u{1}HOW_EXPIRED\0\u{1}HOW_LOST\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0HOW_UNSPECIFIED\0\u{1}HOW_CLOSED\0\u{1}HOW_STOPPED\0\u{1}HOW_EXPIRED\0\u{1}HOW_LOST\0\u{1}HOW_SIGNALLED\0")
 }
 
 nonisolated extension SCQuestion: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -9460,7 +9483,7 @@ nonisolated extension SCSecretQuestion.Kind: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension SCSignQuestion: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SignQuestion"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}data\0\u{1}listing\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}data\0\u{1}listing\0\u{1}forwarded\0\u{1}purpose\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9470,6 +9493,8 @@ nonisolated extension SCSignQuestion: SwiftProtobuf.Message, SwiftProtobuf._Mess
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBytesField(value: &self.data) }()
       case 2: try { try decoder.decodeSingularBoolField(value: &self.listing) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.forwarded) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.purpose) }()
       default: break
       }
     }
@@ -9482,12 +9507,20 @@ nonisolated extension SCSignQuestion: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if self.listing != false {
       try visitor.visitSingularBoolField(value: self.listing, fieldNumber: 2)
     }
+    if self.forwarded != false {
+      try visitor.visitSingularBoolField(value: self.forwarded, fieldNumber: 3)
+    }
+    if !self.purpose.isEmpty {
+      try visitor.visitSingularStringField(value: self.purpose, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: SCSignQuestion, rhs: SCSignQuestion) -> Bool {
     if lhs.data != rhs.data {return false}
     if lhs.listing != rhs.listing {return false}
+    if lhs.forwarded != rhs.forwarded {return false}
+    if lhs.purpose != rhs.purpose {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -32,7 +32,12 @@
 //  whichever of its listings came first by address, and a teammate's iPad that did not reach the Tailscale address named
 //  the Mac's "GPU Box TEST team" shell "GPU Box LAN" (2026-10-27).
 //
-//  Waiting (amber) is known only for a pane here (Attention.swift); a shell elsewhere is never amber.
+//  Waiting (amber) is a pane's here (Attention.swift: a notification not seen, or its program blocked and not looked
+//  at); a shell elsewhere waits while its program says it is blocked, as its keeper reads it (KEEPER.md §4, `status`,
+//  2026-10-29). Until then a shell elsewhere was never amber: a Claude Code waiting in a pane of the iPad was green in
+//  the Mac's Running, and so was its machine's line, which therefore never opened by itself (a review of 2026-10-29).
+//  Whether the user looked at it is the pane's device's to know, so a shell elsewhere stays amber until it is answered.
+//  Waiting comes before held by another device: what the program asks matters more than who holds it.
 //
 //  A shell that needs the user is red (a review of 2026-10-27): a pane here whose link to its keeper ended for good —
 //  not taken over by another device — which waits for Reconnect, and which Running left out until then, so a shell in
@@ -463,6 +468,19 @@ final class RunningShells {
         }
     }
 
+    /// The state Running shows a shell kept elsewhere in, as its host listed it: ended; waiting while its program says
+    /// it is blocked; held by another device; at its prompt; or running, since it started.
+    static func state(of kept: TKKeptTerminal) -> RunningShell.State {
+        let started = kept.started > 0 ? Date(timeIntervalSince1970: TimeInterval(kept.started)) : nil
+        if kept.exited { return .ended(code: kept.exitCode, signal: kept.exitSignal) }
+        if kept.status == "blocked" { return .waiting }
+        if kept.attached && !kept.heldBy.isEmpty && !TerminalSession.holdsHere(kept) {
+            return .heldElsewhere(TerminalSession.holder(of: kept))
+        }
+        return shells.contains(shown(program: kept.program, title: kept.title)) ? .atPrompt(since: started)
+            : .running(since: started)
+    }
+
     private func openHere(_ handle: TerminalHandle, _ state: RunningShell.State) -> RunningShell {
         let program = Self.shown(program: handle.info.program, title: handle.title)
         let (name, look) = place(handle.destination, seen: handle.seen, origin: handle.origin)
@@ -476,18 +494,8 @@ final class RunningShells {
 
     private func elsewhere(_ kept: TKKeptTerminal, destination: SCDestination?, boot: String, home: String,
                            now: Date) -> RunningShell {
-        let started = kept.started > 0 ? Date(timeIntervalSince1970: TimeInterval(kept.started)) : nil
         let program = Self.shown(program: kept.program, title: kept.title)
-        let state: RunningShell.State
-        if kept.exited {
-            state = .ended(code: kept.exitCode, signal: kept.exitSignal)
-        } else if kept.attached && !kept.heldBy.isEmpty && !TerminalSession.holdsHere(kept) {
-            state = .heldElsewhere(TerminalSession.holder(of: kept))
-        } else if Self.shells.contains(program) {
-            state = .atPrompt(since: started)
-        } else {
-            state = .running(since: started)
-        }
+        let state = Self.state(of: kept)
         let (name, look) = place(destination, origin: kept.origin)
         return RunningShell(id: kept.keeperID, name: program.isEmpty ? "shell" : program, host: name,
                             folder: TerminalHandle.tilde(kept.workingDirectory, home: home), state: state, preview: kept.preview, handle: nil,

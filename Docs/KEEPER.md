@@ -1,6 +1,6 @@
 # The keeper protocol
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-29
 >
 > Status: **version 1, forever.** It only grows: any later build must talk to a keeper an earlier
 > build started. Code: `engine/keeper/protocol.go` (the format), `keeper.go` (the keeper),
@@ -141,6 +141,7 @@ to a temporary name and renamed, so a reader never sees half of one.
 | `preview` | *(2026-10-25)* The last lines of the terminal's screen, at most 4, as the keeper's own emulator draws the output: blank lines at the bottom left out, and each line's trailing spaces. Written at most every 2 seconds, when they changed; absent from earlier keepers |
 | `full_screen` | *(2026-10-25)* The program draws its whole screen (the alternate screen: an editor, `top`, an agent's interface), so `preview` is a piece of that interface rather than output; absent while it does not |
 | `screen_title` | *(2026-10-25)* The title the program set (OSC 0 or 2), as the keeper's emulator holds it: Claude Code names its task in it; absent while it set none |
+| `status`, `status_kind` | *(2026-10-29)* What the program says it is doing, as the keeper's emulator reads its OSC 7501 records: the most pressing state (`blocked`, `error`, `working`, `done`, `idle`) and, with `blocked`, why (`permission`, `question`, `auth`). Written with the preview, when it changed. A `working` or `blocked` record ends when the shell is back in front (the keeper reads what runs while one is there, with no client too) or at the next prompt mark; absent while the program says nothing, and from earlier keepers |
 | `watchers` | *(2026-10-26)* The connections watching (§2.1), each `{client, client_id}` as it named itself; absent while none does. `attached` and `meta.client` stay the holder's |
 
 A keeper touches its sockets, its description and the two folders above them every hour, so that
@@ -165,6 +166,13 @@ server another user could create the folder first, or a link in its place; then 
 and the client says why. An environment variable the application names (`SDTERM_RUNTIME_DIR` for
 sdTerm) can name another folder.
 
+*(sdTerm, 2026-10-29.)* Beside a keeper's socket may be its agent link, `<id>.agent`: a symbolic
+link to the SSH agent forwarded to the client holding the keeper, which a terminal started with the
+agent forwarded names as SSH_AUTH_SOCK. A client points it as it attaches (replacing it in one
+rename, under the lock of `<id>.agentlock`) and takes it back as it leaves, unless another client
+pointed it meanwhile; a client watching never points it. The keeper removes both as it ends, and a
+listing removes them with a dead keeper's socket.
+
 ## 6. What runs in the shell
 
 *(sdTerm, 2026-10-23.)* While a client is connected, the keeper reads what runs in its shell every
@@ -183,8 +191,10 @@ changed.
 
 ## 7. How a keeper ends
 
-After Hangup; after Stop; or 24 hours after its program ended with no client connected. A client
-that only disconnects never ends it, so the next client can still show the program's exit.
+After Hangup; after Stop; 24 hours after its program ended with no client connected; or on
+SIGTERM, SIGINT, SIGQUIT or SIGHUP, as it would on Hangup (sdTerm, 2026-10-29: before, any of them
+ended it at once, without an end). A client that only disconnects never ends it, so the next
+client can still show the program's exit.
 
 *(sdTerm, 2026-10-26.)* Ending, a keeper writes `<keeper id>.end` beside its socket, mode 0600, by
 a temporary name renamed, before it removes its socket and description: a device whose shell
@@ -195,11 +205,22 @@ closed two shells, and the iPads' tabs said their programs had ended).
 |---|---|
 | `version`, `keeper_id` | As in Hello |
 | `ended` | When it ended, Unix seconds; for `lost`, when a reader found it gone |
-| `how` | `closed` (Hangup), `stopped` (Stop), `expired` (its program had ended and no client came within 24 hours), or `lost`: a reader found its description with no keeper — it was killed, or its machine went down — and wrote this, unless an end was already there |
+| `how` | `closed` (Hangup), `stopped` (Stop), `expired` (its program had ended and no client came within 24 hours), `signalled` (a signal, `signal`; 2026-10-29), or `lost`: a reader found its description with no keeper — it was killed, or its machine went down — and wrote this, unless an end was already there |
 | `by` | For `closed`, the client the Hangup named (`client`, `client_id`); absent when it named none, as a client from before does |
 | `exit` | How its program ended, when it did before the keeper (as in the description): the program ended by itself, and the keeper was closed or left after |
+| `signal` | *(2026-10-29)* For `signalled`, the signal that ended the keeper (`SIGTERM`) |
+| `events` | *(2026-10-29)* For `lost`, the last lines of the keeper's event log: what it last did before it was killed |
 
 A reader removes ends older than 30 days, and files named `.end` that are not one.
+
+*(sdTerm, 2026-10-29.)* A keeper keeps an event log, `<keeper id>.log` beside its socket, mode
+0600: a line with its time for each thing that happens to it — started, a client attached, joined,
+named itself, taken over or gone, its program's end, a signal, its own end — cut to its newest half
+past 64 KiB. A keeper that writes its end removes it; a reader that writes `lost` for a keeper puts
+the log's last 12 lines in that end, as `events`, and removes the log. A SIGKILL, which no program
+can catch, then still leaves what the keeper last did. *Why:* a local shell's keeper ended at the
+moment the app quit, leaving no end, no crash report and no line in the system's log, and the same
+steps did not end another.
 
 ## 8. History
 

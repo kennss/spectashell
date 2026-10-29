@@ -1084,6 +1084,8 @@ message KeeperEnd {
     HOW_EXPIRED = 3;
     // It was found gone without a word: killed, or its machine went down.
     HOW_LOST = 4;
+    // A signal ended it (keeper_signal): the system, or someone with kill (KEEPER.md §7).
+    HOW_SIGNALLED = 5;
   }
   How how = 1;
   // When it ended, Unix seconds; for HOW_LOST, when it was found gone.
@@ -1096,6 +1098,9 @@ message KeeperEnd {
   bool exited = 5;
   int32 exit_code = 6;
   string signal = 7;
+  // The signal that ended the keeper itself, for HOW_SIGNALLED ("SIGTERM"); signal is its
+  // program's.
+  string keeper_signal = 8;
 }
 
 // Something the core needs to go on connecting a terminal's link.
@@ -1149,6 +1154,12 @@ message SignQuestion {
   bytes data = 1;
   // Sign with the listing key, not the device key: the app asks no one (Start.listing_key).
   bool listing = 2;
+  // The host, to which the agent is forwarded (Destination.forward_agent), asks this device's key
+  // to sign — not a login of this device's. The owner is asked on its own check, never one shared
+  // with a login's, saying the host (Question.host) and what for (purpose: "log in as kennt on
+  // another host", "sign a git commit or tag", "sign data"; DESIGN.md §5.2).
+  bool forwarded = 3;
+  string purpose = 4;
 }
 
 // The host took a password: put the device key in its authorized_keys, so the next login needs

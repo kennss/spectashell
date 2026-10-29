@@ -305,6 +305,7 @@ struct PhoneHostsView: View {
                         .font(.system(size: 12.5)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if let team = TeamMark.of(host, in: connect.book) { team }
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(SD.faint)
             }
             .contentShape(Rectangle())

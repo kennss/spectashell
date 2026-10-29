@@ -6,7 +6,8 @@
 //               pane; two machines' keepers stay apart; this Mac's own shells, which a host of the book that is this
 //               Mac lists too, are this Mac's; a device of this one's name, another by its id, holds its shells.
 //               Remove is offered for an ended shell only; a host's card continues its shells that run. One machine
-//               saved twice shows, opens and continues a shell under the host it was opened from.
+//               saved twice shows, opens and continues a shell under the host it was opened from. A shell elsewhere whose
+//               program is blocked waits; a card's title is its project folder; a team's host is marked so.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
@@ -16,6 +17,7 @@
 import Foundation
 import Testing
 import SDCoreBridge
+import Hosts
 import TerminalKit
 @testable import sdTerm
 
@@ -282,4 +284,67 @@ struct ContinueTests {
         choices.toggle(quiet)
         #expect(!choices.isOpen(quiet))
     }
+
+    /// A shell kept elsewhere waits while its program says it is blocked, as its keeper reads it (KEEPER.md §4) — before
+    /// it is held by another device, which matters less than what it asks — so its machine's line opens by itself and
+    /// the sidebar's dot is amber on every device, not only the one whose pane it is (a review of 2026-10-29).
+    @MainActor @Test func aShellElsewhereWhoseProgramIsBlockedWaits() {
+        let blocked = TKKeptTerminal.with {
+            $0.keeperID = "k1"; $0.program = "claude"; $0.status = "blocked"; $0.statusKind = "permission"
+            $0.attached = true; $0.heldBy = "Someone's iPad"; $0.heldByID = "another-device"
+        }
+        #expect(RunningShells.state(of: blocked) == .waiting)
+        var working = blocked
+        working.status = "working"
+        #expect(RunningShells.state(of: working) == .heldElsewhere("Someone's iPad"))
+        var ended = blocked
+        ended.exited = true
+        #expect(RunningShells.state(of: ended) == .ended(code: 0, signal: ""))
+        let group = RunningShells.groups([shell("a", host: "MacbookPro", hostID: "mac", state: .running(since: nil)),
+                                          shell("b", host: "MacbookPro", hostID: "mac",
+                                                state: RunningShells.state(of: blocked))])[0]
+        #expect(group.mark == .waiting && group.summary == "2 shells · 1 waiting" && group.opensByItself)
+    }
 }
+
+/// A Running card's words under its machine's line (a review of 2026-10-29): the project it works on in bold, what runs
+/// small under it, without the ids a person cannot read.
+struct RunningCardWordsTests {
+    private func shell(_ name: String, folder: String) -> RunningShell {
+        RunningShell(id: "k1", name: name, host: "MacbookPro", folder: folder, state: .running(since: nil), preview: [],
+                     handle: nil, destination: nil, kept: nil, hostBoot: "", look: .glyph("M", .gray))
+    }
+
+    @Test func theTitleIsTheFolderAndTheCommandLosesItsIDs() {
+        let claude = shell("claude --resume 3f2a9c1e-7b4d-4e8a-9c0f-1d2e3f4a5b6c", folder: "~/Desktop/Developments/ktop")
+        #expect(claude.titleInGroup == "ktop")
+        #expect(claude.command == "claude --resume")
+        #expect(claude.detailLinesInGroup == ["claude --resume"])
+        #expect(RunningShell.readable("git checkout 9fceb02d0ae598e95dc970b74767f19372d61af8") == "git checkout")
+        #expect(RunningShell.readable("python train.py --epochs 12") == "python train.py --epochs 12")
+        #expect(RunningShell.readable("printf deadbeefcafe") == "printf deadbeefcafe", "letters alone are a word")
+        // At its prompt the folder alone says it; with no folder known, what runs is the title.
+        #expect(shell("zsh", folder: "~").titleInGroup == "~")
+        #expect(shell("zsh", folder: "~").detailLinesInGroup == [""])
+        #expect(shell("btop", folder: "").titleInGroup == "btop")
+        #expect(shell("btop", folder: "").detailLinesInGroup == [""])
+    }
+}
+
+/// A host shared with a team says so on its card and row (a review of 2026-10-29), with whose team it is.
+struct TeamMarkTests {
+    @MainActor @Test func aTeamsHostIsMarkedWithItsTeamAndAnotherIsNot() {
+        let mine = HostGroup(name: "Team Test"), theirs = HostGroup(name: "Lab")
+        let shared = SavedHost(address: "192.168.1.120", groupID: mine.id)
+        let viewed = SavedHost(address: "10.0.0.2", groupID: theirs.id)
+        let plain = SavedHost(address: "nas.local")
+        let book = HostBook(hosts: [shared, viewed, plain], groups: [mine, theirs],
+                            teams: [mine.id: GroupTeam(), theirs.id: GroupTeam(owner: "Kennt Kim")])
+        let mark = TeamMark.of(shared, in: book)
+        #expect(mark?.name == "Team Test" && mark?.words == "Shared with the team Team Test")
+        #expect(TeamMark.of(viewed, in: book)?.words == "Kennt Kim's team Lab, view only")
+        #expect(TeamMark.of(plain, in: book) == nil)
+        #expect(TeamMark.of(shared, in: book, named: false)?.named == false)
+    }
+}
+

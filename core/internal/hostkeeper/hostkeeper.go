@@ -5,7 +5,8 @@
 // Purpose: sdterm-keeper on a host, driven over SSH (Docs/DESIGN.md §5.3): what its start and list
 // commands read and print, and running them — start a keeper for a terminal, list the keepers
 // there with the host's boot, and attach to one — or join it to watch (2026-10-26) — the keeper
-// protocol carried by an exec channel running `sdterm-keeper attach <id>` (or `join <id>`).
+// protocol carried by an exec channel running `sdterm-keeper attach <id>` (or `join <id>`), with
+// the connection's agent forwarded to it when the user forwards it to the host (Attach).
 //
 // Notes:
 // - The binary is at ~/.local/share/sdterm/<build>/sdterm-keeper (install.Ensure). Commands name
@@ -76,6 +77,9 @@ type StartRequest struct {
 	TermProgram string `json:"term_program,omitempty"`
 	// ShellIntegration injects the scripts into a login shell.
 	ShellIntegration bool `json:"shell_integration,omitempty"`
+	// Agent gives the terminal the keeper's agent link as SSH_AUTH_SOCK (keeper.AgentPath), which
+	// each client attaching with the agent forwarded points at its own (Attach; added 2026-10-29).
+	Agent bool `json:"agent,omitempty"`
 	Columns          int  `json:"columns,omitempty"`
 	Rows             int  `json:"rows,omitempty"`
 	// Meta is what the keeper remembers and describes itself with.
@@ -357,37 +361,51 @@ func ParseList(out []byte) (ListAnswer, error) {
 
 // Attach connects to keeper id on the host, taking it over from whoever held it. done is called
 // once the link is closed (the connection's release, sshc.Pool), or at once when it fails.
-func Attach(r Runner, p Program, id string, done func()) (*keeper.Conn, error) {
-	return relay(r, p, "attach", id, done)
+//
+// forward, when not nil, forwards the connection's agent to the relay's session (sshc's
+// Client.ForwardAgentTo): the relay then points the keeper's agent link at it for as long as it
+// holds the keeper (`attach <id> --agent`, keeper.PointAgent). A host that refuses forwarding gets
+// the plain attach.
+func Attach(r Runner, p Program, id string, done func(), forward func(*ssh.Session) error) (*keeper.Conn, error) {
+	return relay(r, p, "attach", id, done, forward)
 }
 
 // Join connects to keeper id on the host to watch, taking nothing from whoever holds it
 // (Docs/KEEPER.md §2.1); keeper.ErrCannotJoin for a keeper from a build before joining. done is as
 // Attach's.
 func Join(r Runner, p Program, id string, done func()) (*keeper.Conn, error) {
-	return relay(r, p, "join", id, done)
+	return relay(r, p, "join", id, done, nil)
 }
 
 // relay runs the program's relay how ("attach" or "join") to keeper id, and connects through it.
-func relay(r Runner, p Program, how, id string, done func()) (*keeper.Conn, error) {
-	conn, err := again(p, func() (*keeper.Conn, error) { return attach(r, p.Build, how, id, done) })
+func relay(r Runner, p Program, how, id string, done func(), forward func(*ssh.Session) error) (*keeper.Conn, error) {
+	conn, err := again(p, func() (*keeper.Conn, error) { return attach(r, p.Build, how, id, done, forward) })
 	if err != nil {
 		done()
 	}
 	return conn, err
 }
 
+// AgentFlag is attach's word for a relay whose session the agent is forwarded to: it points the
+// keeper's agent link at it (SSH_AUTH_SOCK) while it holds the keeper.
+const AgentFlag = "--agent"
+
 // exitCannotJoin is `sdterm-keeper join`'s exit status for a keeper that cannot be joined.
 const exitCannotJoin = 3
 
 // attach is one attempt at relay; done is the channel's only once it is attached.
-func attach(r Runner, build, how, id string, done func()) (*keeper.Conn, error) {
-	cmd, err := command(build, how, id)
+func attach(r Runner, build, how, id string, done func(), forward func(*ssh.Session) error) (*keeper.Conn, error) {
+	s, err := r.NewSession()
 	if err != nil {
 		return nil, err
 	}
-	s, err := r.NewSession()
+	args := []string{how, id}
+	if forward != nil && forward(s) == nil {
+		args = append(args, AgentFlag)
+	}
+	cmd, err := command(build, args...)
 	if err != nil {
+		s.Close()
 		return nil, err
 	}
 	in, err := s.StdinPipe()

@@ -179,3 +179,15 @@ func TestARefusedLoginAsksTheListingKeyWhetherTheShellIsGone(t *testing.T) {
 		t.Fatal("the log did not say the shell still runs")
 	}
 }
+
+// A keeper a signal ended says which, to the app and in the connection's log (KEEPER.md §7,
+// 2026-10-29): before, it went without a word and was found lost.
+func TestAKeeperEndedByASignalIsToldSo(t *testing.T) {
+	end := &keeper.End{How: keeper.EndSignalled, Signal: "SIGTERM"}
+	if got := keeperEnd(end); got.GetHow() != cpb.KeeperEnd_HOW_SIGNALLED || got.GetKeeperSignal() != "SIGTERM" {
+		t.Fatalf("keeperEnd = %v", got)
+	}
+	if got := endSentence(end); got != "its keeper was ended by SIGTERM" {
+		t.Fatalf("endSentence = %q", got)
+	}
+}

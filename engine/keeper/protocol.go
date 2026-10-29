@@ -1,6 +1,6 @@
 // protocol.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-10-27
+// Created: 2026-10-14 · Last updated: 2026-10-29
 //
 // Purpose: the keeper protocol (Docs/KEEPER.md) — how a client talks to the keeper process that
 // holds a terminal program. It is version 1 forever: any later build must be able to talk to a
@@ -148,6 +148,9 @@ const (
 	EndExpired = "expired"
 	// EndLost: a listing found it gone without a word — killed, or its machine went down.
 	EndLost = "lost"
+	// EndSignalled: a signal ended it (End.Signal names it): the system, or someone with kill
+	// (added 2026-10-29; such a keeper was lost before).
+	EndSignalled = "signalled"
 )
 
 // End is what a keeper leaves beside its socket when it ends (<id>.end, mode 0600), its
@@ -164,6 +167,11 @@ type End struct {
 	// Exit is how its program ended, when it did before the keeper: then the program ended by
 	// itself, and the keeper was closed or left after it.
 	Exit *Exit `json:"exit,omitempty"`
+	// Signal is the signal that ended it, for EndSignalled ("SIGTERM").
+	Signal string `json:"signal,omitempty"`
+	// Events are the last lines of its event log (events.go), for EndLost: what it last did before
+	// it was killed. Both added 2026-10-29.
+	Events []string `json:"events,omitempty"`
 }
 
 // Present is who is connected to a keeper (sdTerm, 2026-10-26): sent to every connection that
@@ -212,6 +220,13 @@ type Description struct {
 	// added 2026-10-25; absent from earlier keepers.
 	FullScreen  bool   `json:"full_screen,omitempty"`
 	ScreenTitle string `json:"screen_title,omitempty"`
+	// Status is what the program says it is doing, as the keeper's emulator reads its OSC 7501
+	// records: its most pressing state ("blocked", "error", "working", "done", "idle") and, with
+	// blocked, why ("permission", "question", "auth"). sdTerm's, added 2026-10-29; absent while the
+	// program says nothing, and from earlier keepers. A device that has not opened the shell knows
+	// from it that the shell waits for the user.
+	Status     string `json:"status,omitempty"`
+	StatusKind string `json:"status_kind,omitempty"`
 	// Watchers are the connections watching the terminal, as they named themselves (sdTerm, added
 	// 2026-10-26; absent while none does, and from earlier keepers). Attached and Meta.Client stay
 	// the holder's.

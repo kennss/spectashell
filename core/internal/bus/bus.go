@@ -535,7 +535,8 @@ func keptTerminal(d keeper.Description, program string) *pb.KeptTerminal {
 	k := &pb.KeptTerminal{KeeperId: d.KeeperID, Title: d.Meta.Title, WorkingDirectory: d.Meta.Directory,
 		Exited: d.Exited, RestorationId: d.Meta.RestorationID, Program: program, Started: d.Started,
 		HeldBy: d.Meta.Client, HeldById: d.Meta.ClientID, Attached: d.Attached, Preview: d.Preview,
-		FullScreen: d.FullScreen, ScreenTitle: d.ScreenTitle, Watchers: peersOf(d.Watchers), Origin: d.Meta.Origin}
+		FullScreen: d.FullScreen, ScreenTitle: d.ScreenTitle, Watchers: peersOf(d.Watchers), Origin: d.Meta.Origin,
+		Status: d.Status, StatusKind: d.StatusKind}
 	if d.Exit != nil {
 		k.ExitCode, k.ExitSignal = int32(d.Exit.Code), d.Exit.Signal
 	}

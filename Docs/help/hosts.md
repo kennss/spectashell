@@ -1,6 +1,6 @@
 # Hosts and connections
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 A host is a machine you log in to over SSH: a server, a NAS, a router, a cloud machine, another Mac.
 SpectaShell keeps your hosts in a host book, shown on the Hosts page, and opens a shell on one when
@@ -80,9 +80,15 @@ The editor's fields, in its cards:
     user it logged in as is written in, so your other devices log in as that user too.
   - **Through**: the hosts to go through on the way, such as `stan@bastion` (see [Going through
     another host](#going-through-another-host)).
-  - **Agent Forwarding**: lets programs on the host use the keys of your Mac's SSH agent while you
-    are connected. As the editor says, anyone with root on that host can use your keys meanwhile,
-    so turn it on only for a host you trust.
+  - **Agent Forwarding**: lets programs on the host use your keys while you are connected — to
+    log in to another host from there, or to sign a git commit. On the Mac these are your SSH
+    agent's keys, and anyone with root on that host can use them meanwhile, so turn it on only for
+    a host you trust. This device's key goes along on every device, and it signs only when you say
+    so: each time the host asks for it, Face ID, Touch ID or your password is asked first, saying
+    which host asks and what for, such as "let gpu-box log in as kennt on another host". Cancel it
+    and that connection gets no more requests for it until you connect again. A shell the host
+    keeps running gets the agent of the device that has it open, and none while no device does; a
+    shell started before you turned this on gets it once it is started again.
 - **Shells**: **Ask First**, **Keep Running** or **Plain Shells** — whether the host keeps its
   shells running. **Ask First** asks the first time you connect.
 - **Appearance**: **Kind**, and the tile's colour, one of eight. **Automatic** is the kind the host
@@ -303,6 +309,8 @@ again.
   never synced. On the iPad and iPhone, this device's key, a password or a code logs in.
 - A host's ProxyCommand runs a program, so it works only on the Mac; an iPad or iPhone cannot run
   one.
-- Agent Forwarding forwards the Mac's SSH agent. An iPad or iPhone has no agent to forward.
+- Agent Forwarding forwards the Mac's SSH agent and this device's key. An iPad or iPhone has no SSH
+  agent, so it forwards this device's key alone. A shell the host keeps running uses the agent of
+  whichever device has it open; a device watching it lends none.
 - A host of a team's group, shared with you to view only, cannot be edited or removed (see
   [Teams](teams.md)).

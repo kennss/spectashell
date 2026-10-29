@@ -1,6 +1,6 @@
 # Security and privacy
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 SpectaShell has no server and no account of its own. It reaches your hosts over your own SSH login,
 syncs through your own iCloud, and runs no network service. This page says what stays on your
@@ -81,6 +81,13 @@ devices, keys and iCloud](devices.md#the-device-key).
 Your devices put a new device's listing key on your hosts only once one of them approves it, so
 someone signed in to your Apple Account on a device of theirs cannot list the shells on your hosts
 without logging in to them (see [Approving a new device](devices.md#approving-a-new-device)).
+
+With Agent Forwarding on for a host, that host can ask your device's key to sign — to log in
+elsewhere, or to sign a git commit — but never without you: each request asks Face ID, Touch ID or
+your password on its own, naming the host and what the signature is for, and is never approved by
+an answer you gave for something else. Cancel one and that connection asks no more. The host cannot
+add or remove keys through the forwarded agent. The keys of your Mac's SSH agent are forwarded as
+`ssh` forwards them: they sign without asking (see [Hosts and connections](hosts.md)).
 
 ## What SpectaShell puts on a host
 

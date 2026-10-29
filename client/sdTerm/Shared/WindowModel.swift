@@ -453,7 +453,8 @@ final class WindowModel {
     /// tab's page of that port, when there is one, goes to `path` instead. `focus`: the page takes the keyboard — not
     /// when an agent opens it (§6.1.2), as the user may be typing in its shell meanwhile.
     @discardableResult
-    func openPage(port: Int, path: String, beside handle: TerminalHandle, in tab: WindowTab, focus: Bool = true) -> WebPage {
+    func openPage(port: Int, path: String, beside handle: TerminalHandle, in tab: WindowTab, focus: Bool = true,
+                  asTab: Bool = false) -> WebPage {
         if let page = tab.tab.page(port: port, hostKey: handle.destination.map(ConnectModel.key) ?? "") {
             page.go(to: path)
             if focus { tab.tab.showTab(.page(page.id)) }
@@ -462,7 +463,7 @@ final class WindowModel {
         }
         let page = app.pages.open(on: handle.destination, port: port, path: path)
         tab.tab.pages[page.id] = page
-        place(.page(page.id), beside: .terminal(handle.id), in: tab, focus: focus)
+        place(.page(page.id), beside: .terminal(handle.id), in: tab, focus: focus, asTab: asTab)
         app.changed()
         return page
     }
@@ -470,16 +471,36 @@ final class WindowModel {
     /// Puts a new page beside `pane`: on the iPad and iPhone a tab of `pane`'s own pane, so the shell and its page take
     /// the whole width in turn (Kennt, 2026-10-29); on the Mac, wide enough for both, a pane beside it. With `focus`,
     /// the page takes the keyboard.
-    private func place(_ page: PaneID, beside pane: PaneID, in tab: WindowTab, focus: Bool) {
+    /// `asTab`: a tab of `pane`'s pane on the Mac too — asked for from that pane's own bar.
+    private func place(_ page: PaneID, beside pane: PaneID, in tab: WindowTab, focus: Bool, asTab: Bool = false) {
         guard let shown = tab.tab.shown(of: pane) else { return }
         #if os(macOS)
-        tab.tab.tree = tab.tab.tree.splitting(shown, with: page, along: .horizontal)
-        if focus { tab.tab.requestFocus(page) }
-        #else
+        if !asTab {
+            tab.tab.tree = tab.tab.tree.splitting(shown, with: page, along: .horizontal)
+            if focus { tab.tab.requestFocus(page) }
+            return
+        }
+        #endif
         let previous = tab.tab.focus
         tab.tab.addTab(page, to: shown)
         if !focus { tab.tab.showTab(shown == previous ? shown : previous) }
-        #endif
+    }
+
+    /// A blank page of the web as a tab of the pane showing `shown` in `tab`, its address field ready: the pane bar's
+    /// globe (2026-10-29).
+    @discardableResult
+    func openWebTab(in tab: WindowTab, pane shown: PaneID) -> WebPage {
+        let shell = tab.tab.tabs(of: shown).compactMap(\.terminal).compactMap { tab.handles[$0] }.first ?? tab.focused
+        let page = app.pages.openWeb(nil, near: shell?.destination)
+        tab.tab.pages[page.id] = page
+        place(.page(page.id), beside: shown, in: tab, focus: true, asTab: true)
+        app.changed()
+        return page
+    }
+
+    /// Makes the pane showing `shown` the pane in use, as a click in it does: what its bar's buttons act on.
+    func usePane(_ shown: PaneID, in tab: WindowTab) {
+        if tab.tab.focus != shown { tab.tab.requestFocus(shown) }
     }
 
     /// Whether a page of the web can be opened: a tab is in front.

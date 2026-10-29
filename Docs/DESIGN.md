@@ -372,6 +372,34 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
   `~/.ssh/config`, or the host book's switch, which says what it allows — as in OpenSSH. A
   forwarded agent lets that host's root log in anywhere with the user's keys while the connection
   lasts.
+- **The forwarded agent holds this device's key too, which signs only once its owner says so, each
+  time** (a review of 2026-10-29). What is forwarded is the core's own agent (`sshc/forward.go`):
+  the Mac's SSH agent's keys, which sign as OpenSSH forwards them, then the device key, offered as
+  "SpectaShell device key (asks on the device)". A signature the host asks of the device key is a
+  question to the app (`SignQuestion.forwarded`) naming the host and what the signature is for, read
+  from the data — "log in as kennt on another host" (a login's request names the user, never the
+  host it logs in to), "sign a git commit or tag" (SSHSIG's namespace), or "sign data" — and the app
+  asks Face ID, Touch ID or the device's password on a check of its own (`DeviceOwner.askAlone`):
+  never one shared with a login's, else a request timed with the user's own login would be signed on
+  the answer to "connect to nas". The owner turning one down takes the key off the connection: it is
+  listed no more and later requests are refused unasked, so a host cannot fill the screen with
+  checks. The host may not add, remove or lock keys, which OpenSSH's forwarded agent allows. An iPad
+  or iPhone, with no SSH agent, forwards the device key alone; until then its switch did nothing
+  there. *Why:* a host's root using a forwarded agent unseen is forwarding's known danger; a key
+  that cannot sign without the owner's face or finger, which says who asks, closes it for that key —
+  Termius and Prompt forward their keys as OpenSSH does.
+- **A kept shell gets the agent of the device holding it, through a link that never moves** (Kennt,
+  2026-10-29). Forwarding is a connection's — sshd makes a socket per connection, gone with it —
+  and a keeper's shell outlives every connection (§5.3), so a variable set as it started would name
+  a socket long gone. A shell started with forwarding on (`StartRequest.agent`) has SSH_AUTH_SOCK
+  name its keeper's agent link, `<id>.agent` beside its socket (KEEPER.md §5), and the attach of
+  the device that takes the keeper over forwards its agent to the relay's channel and points the
+  link at the socket sshd made for it (`sdterm-keeper attach <id> --agent`, `keeper.PointAgent`),
+  taking it back as it leaves while it is still its own — as tmux users point a fixed SSH_AUTH_SOCK
+  at the newest login's. A watcher never forwards: the agent is the holder's. A shell started before
+  the switch was turned on names no link, and gets no agent until it is started again. *Turned
+  down:* the agent's requests carried in the keeper's own protocol — a new kind of frame both sides
+  would have to keep forever, for what the link and sshd already do.
 - **Local Network permission.** Since macOS 15 a Mac app needs the user's permission to reach
   machines on its own network (`nas.local`, `192.168.x.x`), as an iOS app does, and the permission
   belongs to the app that started the process: every shell in sdTerm's keepers, and SDCore's own
@@ -1053,20 +1081,42 @@ day, against the handoff's round 2:
 - **Running is a line per machine, opened to its shells** (Kennt, 2026-10-29). A line names the
   machine — the book's host the shells are named after, else the place ("this Mac") — how many
   shells run there and how many wait or need the user, with the dot of the most pressing one; open,
-  it shows those shells' cards, named by what runs in them and their folder, the machine said
-  above. Lines needing the user come first and open by themselves; one the user opened or closed
-  stays so on the device (`RunningGroupChoices`, UserDefaults) until it asks more than when they
-  chose. *Why:* a card per shell grew to a dozen for a user who keeps a shell per project, and one
-  line per server with no cards would hide the one shell of five that waits (a brainstorm of
-  2026-10-29).
+  it shows those shells' cards, named by their folder — the project ("sdterm", "ktop") — with what
+  runs in them under it, small, the machine said above. Lines needing the user come first and open
+  by themselves; one the user opened or closed stays so on the device (`RunningGroupChoices`,
+  UserDefaults) until it asks more than when they chose. *Why:* a card per shell grew to a dozen for
+  a user who keeps a shell per project, and one line per server with no cards would hide the one
+  shell of five that waits (a brainstorm of 2026-10-29).
+- **A card's title is its project, what runs its small print** (a review of 2026-10-29). Named by
+  what runs, five cards of Claude Code all read "claude --resume …" in bold, the session's UUID
+  after it, which means nothing to a person; the folder's last name tells them apart at a glance.
+  What runs is said under it, its id-like arguments left out (a UUID, twelve or more hex digits
+  with a digit among them: `RunningShell.readable`); a shell with no folder known keeps what runs
+  as its title.
+- **A host shared with a team says so on its card** (a review of 2026-10-29): the people symbol and
+  the team's name, its group's, tinted, with whose team it is and "view only" in its tooltip
+  (`TeamMark`); on its group's own page the symbol alone, the heading naming the team. Until then
+  only the group's card and page said it, and two hosts of the Team Test group looked like any
+  other in the Hosts list.
 - **Running is set in under Hosts in the sidebar** (Kennt, 2026-10-25): it is a section of the Hosts
   page, and level with the other rows it read as a page of its own, so it was tapped as one.
 - **Running's dot says whether a shell runs or waits** (Kennt, 2026-10-27: green with nothing
   running): grey with none, green with some, amber while one waits for the user — the colours of a
   tab's marks and the bell (§6.5). Which device holds a shell is its card's to say. *Turned down:*
   amber for shells all held by other devices — the app's amber means "wants you", a shell held
-  elsewhere is how the app is used, and most run held by no device at all. Waiting is known only
-  for a pane here (§6.5), so amber is this device's.
+  elsewhere is how the app is used, and most run held by no device at all.
+- **A shell elsewhere waits while its program says it is blocked** (a review of 2026-10-29: a Claude
+  Code waiting was amber on its tab and green in Running and on its machine's closed line, which
+  therefore never opened by itself). Waiting was known only for a pane here (§6.5); now each keeper
+  writes what its program says it is doing — its OSC 7501 status, as the keeper's own emulator
+  reads it — into its description (KEEPER.md §4, `status`), and a listing carries it
+  (`KeptTerminal.status`), so every device marks the shell amber, its line opens and the sidebar's
+  dot is amber. Waiting comes before held by another device. Whether the user looked is the pane's
+  device's to know, so elsewhere the shell stays amber until the program is answered. A status
+  ends when the shell is back in front, as a session ends it on a pane (`EndActive`): the keeper
+  reads what runs while its program says it works or waits, with no client too, so a program that
+  ended without clearing it, in a shell without shell integration, leaves no amber behind. A
+  notification a pane has not seen stays this device's, since the keeper does not know who saw it.
 - **A shell that needs the user is red, with a mark of its own, and every dot says in words what it
   means** (a review of 2026-10-27). Red, before amber: a pane whose link to its keeper ended for
   good, not taken over by another device — Running left it out until then, so a shell in trouble
@@ -1428,10 +1478,14 @@ quit. The model is the app's, in Swift, since the platform's windows and tabs ho
 each pane, as cmux has them, and the window's tabs as CDE's desks). What the window's strip holds
 is a desk — "New Desk", "Close Desk", "Rename Desk…" — a place to work on one thing; its panes are
 split as before, and each pane may hold several tabs, shells and pages, one shown, the others kept
-with their handles, alive. A pane of one tab draws no bar, so nothing changes for whoever never adds
-one; a pane of more has a thin bar of its tabs (`PaneTabs.swift`), each named by what it shows — a
-shell by the program in front or, at its prompt, its folder; a page by its title — with the
-amber dot of one that waits, and Rename Tab… and Close Tab in its menu. The tree keeps the tab shown
+with their handles, alive. Every pane has a thin bar of its tabs (`PaneTabs.swift`), with one tab
+too: the first build drew it from two tabs on, and Kennt did not see it was there ("each split gets
+its tabs, as in cmux"). Each tab is named by what it shows — a shell by the program in front or, at
+its prompt, its folder; a page by its title — with the amber dot of one that waits, and Rename Tab…
+and Close Tab in its menu. The bar's right end has the pane's own buttons, New Tab, the globe (a
+port of its shell, or the web, as a tab of the pane) and the two splits; each first makes its pane
+the one in use. Until then the splits and the globe were the desk strip's, about whichever pane was
+in use, which a desk of several panes left the user to guess. The tree keeps the tab shown
 of each pane as its leaf, and the desk the rest (`TabModel.stacks`), so splitting, resizing and
 Equalize Splits are untouched; a pane of tabs is saved with its tabs and the one shown
 (`SavedPane.tabs`, `selected`, `tabName`), and a layout from before reads a tab a pane.

@@ -1,6 +1,6 @@
 // shell.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: a plain SSH shell as a terminal's link (the engine's termhost.Link; Docs/DESIGN.md
 // §5.2): a session channel with a pseudo-terminal of the pane's size, the terminal's variables
@@ -25,7 +25,6 @@ import (
 	"sync"
 
 	"golang.org/x/crypto/ssh"
-	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/kennss/sdTerm/engine/keeper"
 )
@@ -65,9 +64,7 @@ func OpenShell(c *Client, release func(), o ShellOptions) (*Shell, error) {
 		return nil, err
 	}
 	if o.ForwardAgent {
-		if err := c.forwardAgent(); err == nil {
-			_ = agent.RequestAgentForwarding(session)
-		}
+		_ = c.ForwardAgentTo(session)
 	}
 	for k, v := range o.Env {
 		_ = session.Setenv(k, v)

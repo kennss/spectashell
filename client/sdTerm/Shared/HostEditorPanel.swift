@@ -136,15 +136,13 @@ struct HostEditorFields: View {
                 Toggle("", isOn: $host.forwardAgent).labelsHidden().toggleStyle(.switch)
             }
             if host.forwardAgent {
-                Text("Anyone with root on this host can use your keys while you are connected.")
-                    .font(.system(size: 12)).foregroundStyle(SD.amber)
+                // What root on the host can do with it, and what it cannot: this device's key signs only once its
+                // owner says so, each time (DESIGN.md §5.2).
+                Text(Self.forwardingWarning).font(.system(size: 12)).foregroundStyle(SD.amber)
+                Text("A shell the host keeps running gets the agent of the device that has it open, once it is "
+                     + "started with this on.")
+                    .font(.system(size: 12)).foregroundStyle(SD.faint)
             }
-            #if os(iOS)
-            // The setting syncs, and a Mac connecting forwards its agent; this device has none to forward, so the
-            // toggle changed nothing here without saying so (2026-10-29).
-            Text("Used when you connect from a Mac. An iPad or iPhone has no SSH agent to forward.")
-                .font(.system(size: 12)).foregroundStyle(SD.faint)
-            #endif
             Text("Passwords are never kept: one is asked when you connect, or this device's key logs in.")
                 .font(.system(size: 12)).foregroundStyle(SD.faint)
         }
@@ -178,6 +176,18 @@ struct HostEditorFields: View {
                  + "\(AppName.shown) never types a saved password into it.")
                 .font(.system(size: 12)).foregroundStyle(SD.amber)
         }
+    }
+
+    /// What a forwarded agent lets root on the host do: on a Mac, use the SSH agent's keys as OpenSSH lets it; this
+    /// device's key, forwarded from every device, only with its owner's answer each time.
+    static var forwardingWarning: String {
+        #if os(macOS)
+        "Anyone with root on this host can use your SSH agent's keys while you are connected. This device's key is "
+            + "forwarded too, and asks for \(DeviceOwner.checkName) each time the host wants it."
+        #else
+        "Anyone with root on this host can ask to use this device's key while you are connected. Each time, "
+            + "\(DeviceOwner.checkName) is asked first, saying which host asks and what for."
+        #endif
     }
 
     /// Where telnet runs with no host to go through.

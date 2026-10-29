@@ -1,12 +1,14 @@
 // sshtest.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: an SSH server in the test process (x/crypto's server side) for tests of the SSH client
 // (sshc) and of the core's terminals on hosts (bus) to connect to: host keys of the test's choosing, logins by key, password, keyboard-interactive code,
 // a key and then a code (partial success), or none; shells on real pseudo-terminals with their size
 // and environment recorded; commands (exec) run by sh with a home of the test's; SFTP when asked
-// (pkg/sftp's server, from the home); and direct-tcpip, for a jump through it.
+// (pkg/sftp's server, from the home); direct-tcpip, for a jump through it; and agent forwarding,
+// whose forwarded agent the test reaches as a program on the host would (Agent), and which, as
+// sshd, a session's shell and commands reach through the socket SSH_AUTH_SOCK names.
 // A key put in the home's authorized_keys with `command="…"` runs that command whatever the client
 // asks, and with `restrict` gets no terminal, as OpenSSH's sshd does (the listing key, sshc).
 //
@@ -35,6 +37,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 )
 
 // Server is what the test sets and what it records.
@@ -53,11 +56,63 @@ type Server struct {
 	// Env is added to what shells and commands start with (PATH, SDTERM_RUNTIME_DIR).
 	Env []string
 
-	mu     sync.Mutex
-	logins int
-	env    map[string]string
-	size   [2]int // the last pty size: columns, rows
-	conns  []net.Conn
+	mu sync.Mutex
+	// forwarded is the connection whose shell asked for the agent (auth-agent-req@openssh.com).
+	forwarded *ssh.ServerConn
+	logins    int
+	env       map[string]string
+	size      [2]int // the last pty size: columns, rows
+	conns     []net.Conn
+}
+
+// Agent is the agent forwarded to this server, as a program on the host reaches it: a channel to
+// the client (auth-agent@openssh.com). It fails while no shell asked for one.
+func (s *Server) Agent() (agent.ExtendedAgent, io.Closer, error) {
+	s.mu.Lock()
+	conn := s.forwarded
+	s.mu.Unlock()
+	if conn == nil {
+		return nil, nil, errors.New("no agent was forwarded")
+	}
+	ch, reqs, err := conn.OpenChannel("auth-agent@openssh.com", nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	go ssh.DiscardRequests(reqs)
+	return agent.NewClient(ch), ch, nil
+}
+
+// agentSocket listens on a socket of its own, as sshd does for a session that forwards the agent,
+// and carries each connection to it through a channel to the client (auth-agent@openssh.com). stop
+// closes it and removes its folder, as the session ends.
+func agentSocket(conn *ssh.ServerConn) (path string, stop func(), err error) {
+	dir, err := os.MkdirTemp("/tmp", "sa")
+	if err != nil {
+		return "", nil, err
+	}
+	path = dir + "/agent.sock"
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", nil, err
+	}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			ch, reqs, err := conn.OpenChannel("auth-agent@openssh.com", nil)
+			if err != nil {
+				c.Close()
+				continue
+			}
+			go ssh.DiscardRequests(reqs)
+			go func() { io.Copy(ch, c); ch.CloseWrite() }()
+			go func() { io.Copy(c, ch); c.Close() }()
+		}
+	}()
+	return path, func() { ln.Close(); os.RemoveAll(dir) }, nil
 }
 
 // NewHostKey is a new Ed25519 host key.
@@ -235,7 +290,7 @@ func (s *Server) serve(c net.Conn) {
 		case "session":
 			ch, reqs, err := nc.Accept()
 			if err == nil {
-				go s.session(ch, reqs, conn.Permissions)
+				go s.session(ch, reqs, conn)
 			}
 		case "direct-tcpip":
 			if !s.Jumps || restricted(conn.Permissions) {
@@ -274,8 +329,9 @@ func (s *Server) serve(c net.Conn) {
 // restricted says a key's line had `restrict`: no terminal and no forwarding.
 func restricted(p *ssh.Permissions) bool { return p != nil && p.Extensions["restrict"] != "" }
 
-func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request, perms *ssh.Permissions) {
+func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request, conn *ssh.ServerConn) {
 	defer ch.Close()
+	perms := conn.Permissions
 	forced := ""
 	if perms != nil {
 		forced = perms.Extensions["force-command"]
@@ -322,6 +378,22 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request, perms *ssh.Pe
 			s.size = [2]int{cols, rows}
 			s.env["TERM"] = p.Term
 			s.mu.Unlock()
+			req.Reply(true, nil)
+		case "auth-agent-req@openssh.com":
+			if restricted(perms) {
+				req.Reply(false, nil)
+				continue
+			}
+			socket, stop, err := agentSocket(conn)
+			if err != nil {
+				req.Reply(false, nil)
+				continue
+			}
+			defer stop()
+			s.mu.Lock()
+			s.forwarded = conn
+			s.mu.Unlock()
+			env = append(env, "SSH_AUTH_SOCK="+socket)
 			req.Reply(true, nil)
 		case "env":
 			var kv struct{ Name, Value string }

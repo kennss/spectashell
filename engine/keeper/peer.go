@@ -1,6 +1,6 @@
 // peer.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-26
+// Created: 2026-10-26 · Last updated: 2026-10-29
 //
 // Purpose: one connection to a keeper (Docs/KEEPER.md §2): who it says it is, whether it can watch,
 // the size it asked for, and the frames waiting to be written to it, written by a goroutine of its
@@ -16,6 +16,11 @@
 // - Frames are encoded once and shared by every queue; nothing changes them after.
 // - closeAfter writes what is queued, within closeWithin, then closes: a connection taken over gets
 //   its TakenOver, and every connection the program's Exit, before the keeper ends.
+// - A write that fails — the client went, leaving output unread — ends only the writing: the frames
+//   the client sent before it went are still read, and the session's reader closes the connection
+//   at their end. Closing it at once lost them: a client that hung up and closed while output
+//   flowed to it left its shell running, detached (2026-10-29, found by a test whose client read
+//   nothing: the keeper described itself unattached and never ended).
 
 //go:build unix
 
@@ -129,6 +134,13 @@ func (p *peer) waitClosed(deadline time.Time) {
 	}
 }
 
+// shutWrite ends the writing half of conn, which the session's reader goes on reading.
+func shutWrite(conn net.Conn) {
+	if c, ok := conn.(interface{ CloseWrite() error }); ok {
+		_ = c.CloseWrite()
+	}
+}
+
 // write writes the queue to the connection until it is closed.
 func (p *peer) write() {
 	for {
@@ -166,7 +178,13 @@ func (p *peer) write() {
 		p.qcond.Broadcast()
 		p.qmu.Unlock()
 		if err != nil {
-			p.conn.Close()
+			if closing {
+				p.conn.Close()
+			} else {
+				// Only the writing ends: what the client sent before it went — a Hangup — is still to
+				// be read, and the session's reader closes the connection at its end (dropConn).
+				shutWrite(p.conn)
+			}
 			return
 		}
 	}

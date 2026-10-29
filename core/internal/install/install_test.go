@@ -1,6 +1,6 @@
 // install_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: putting the keeper on a host (install.go), over SSH to the test server, which runs its
 // commands on this machine: the binary for this system lands in ~/.local/share/sdterm/<build>/,
@@ -22,7 +22,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
 
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
@@ -55,8 +54,11 @@ func keepers(t *testing.T, build string) string {
 type trustAll struct{}
 
 func (trustAll) TrustHostKey(context.Context, sshc.KeyQuestion) (bool, error) { return true, nil }
-func (trustAll) Secret(context.Context, string, sshc.Secret) (string, error)       { return "pw", nil }
+func (trustAll) Secret(context.Context, string, sshc.Secret) (string, error)  { return "pw", nil }
 func (trustAll) SignWithDeviceKey(context.Context, string, []byte) ([]byte, error) {
+	return nil, sshc.ErrCancelled
+}
+func (trustAll) SignForwarded(context.Context, string, []byte, string) ([]byte, error) {
 	return nil, sshc.ErrCancelled
 }
 

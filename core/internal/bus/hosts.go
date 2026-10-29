@@ -220,7 +220,8 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 	}
 	if d.GetKeeper() {
 		rm := c.newRemote(id, d, open, start, triggers)
-		a, err := c.openKeeper(ctx, id, client, release, rm, open.GetAdopt(), hostBoot, asker)
+		a, err := c.openKeeper(ctx, id, client, release, rm, open.GetAdopt(), hostBoot, asker,
+			hops[len(hops)-1].ForwardAgent)
 		if err != nil {
 			c.forgetRemote(id, rm)
 			finish(err)
@@ -288,8 +289,12 @@ func (c *Core) forgetRemote(id uint64, rm *remote) {
 
 // openKeeper attaches to keeper adopt on client's host — or to a new one for rm's terminal when
 // adopt is empty — installing the keeper there first when needed. release lets go of client.
+//
+// forward: the user forwards the agent to the host (Destination.forward_agent, ForwardAgent): a new
+// shell names the keeper's agent link, and the attach points it at the agent this connection
+// forwards (hostkeeper.Attach) — never a watcher's join.
 func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, release func(), rm *remote,
-	adopt, hostBoot string, a *asker) (attachment, error) {
+	adopt, hostBoot string, a *asker, forward bool) (attachment, error) {
 	hk := c.hostKeeper(client, rm.start, a)
 	if hk.err != nil {
 		release()
@@ -321,7 +326,7 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		// the login shell. Until 2026-10-29 the argv was left out and every keeper ran the shell.
 		req := hostkeeper.StartRequest{Argv: open.GetArgv(), Dir: open.GetWorkingDirectory(),
 			TermProgram:      rm.start.GetAppName(),
-			ShellIntegration: open.GetShellIntegration(),
+			ShellIntegration: open.GetShellIntegration(), Agent: forward,
 			Columns:          int(open.GetColumns()), Rows: int(open.GetRows()), Env: remoteEnv(rm.start),
 			Meta: keeper.Meta{Owner: rm.start.GetAppName(), Persist: true, RestorationID: open.GetRestorationId(),
 				Origin: open.GetOrigin()}}
@@ -351,7 +356,11 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		conn, err = hostkeeper.Join(client, hk.program, keeperID, release)
 	} else {
 		a.shell("Attaching to keeper %s", shortKeeper(keeperID))
-		conn, err = hostkeeper.Attach(client, hk.program, keeperID, release)
+		var forwardTo func(*ssh.Session) error
+		if forward {
+			forwardTo = client.ForwardAgentTo
+		}
+		conn, err = hostkeeper.Attach(client, hk.program, keeperID, release, forwardTo)
 	}
 	if err != nil {
 		return attachment{}, err
@@ -543,7 +552,8 @@ func (c *Core) reattach(id uint64, rm *remote) error {
 		asker.progress(cpb.ConnectProgress_STAGE_LOGIN, "Using the connection to "+hops[len(hops)-1].Label()+
 			" another pane opened")
 	}
-	a, err := c.openKeeper(rm.ctx, id, client, release, rm, rm.keeperID, rm.hostBoot, asker)
+	a, err := c.openKeeper(rm.ctx, id, client, release, rm, rm.keeperID, rm.hostBoot, asker,
+		hops[len(hops)-1].ForwardAgent)
 	if err != nil {
 		asker.failed(err)
 		return err
@@ -639,7 +649,7 @@ func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
 		answer.Error = err.Error()
 		return
 	}
-	conn, err := hostkeeper.Attach(client, hk.program, id, release)
+	conn, err := hostkeeper.Attach(client, hk.program, id, release, nil)
 	if err != nil {
 		answer.Error = err.Error()
 		return
@@ -676,7 +686,7 @@ func (c *Core) hangUpLater(rm *remote) {
 		release()
 		return
 	}
-	conn, err := hostkeeper.Attach(client, hk.program, rm.keeperID, release)
+	conn, err := hostkeeper.Attach(client, hk.program, rm.keeperID, release, nil)
 	if err == nil {
 		conn.Hangup(who(start))
 	}
@@ -690,6 +700,9 @@ func (silent) Secret(context.Context, string, sshc.Secret) (string, error) {
 	return "", sshc.ErrCancelled
 }
 func (silent) SignWithDeviceKey(context.Context, string, []byte) ([]byte, error) {
+	return nil, sshc.ErrCancelled
+}
+func (silent) SignForwarded(context.Context, string, []byte, string) ([]byte, error) {
 	return nil, sshc.ErrCancelled
 }
 
@@ -1377,6 +1390,15 @@ func (a *asker) Secret(ctx context.Context, host string, s sshc.Secret) (string,
 
 func (a *asker) SignWithDeviceKey(ctx context.Context, host string, data []byte) ([]byte, error) {
 	answer, err := a.ask(ctx, host, &cpb.Question{Kind: &cpb.Question_Sign{Sign: &cpb.SignQuestion{Data: data}}})
+	if err != nil {
+		return nil, err
+	}
+	return answer.GetSignature(), nil
+}
+
+func (a *asker) SignForwarded(ctx context.Context, host string, data []byte, purpose string) ([]byte, error) {
+	answer, err := a.ask(ctx, host, &cpb.Question{Kind: &cpb.Question_Sign{Sign: &cpb.SignQuestion{Data: data,
+		Forwarded: true, Purpose: purpose}}})
 	if err != nil {
 		return nil, err
 	}
