@@ -22,8 +22,10 @@
 //  Key handling order (keyDown):
 //   1. Command shortcuts are left to the menus (Copy, Paste, ...).
 //   2. While the input method is composing, every key goes to it first: it commits (insertText) and then passes on
-//      keys it does not use (doCommand), e.g. Return after a finished syllable. Control-keys first commit what is
-//      composed, then go to the program.
+//      keys it does not use (doCommand), e.g. Return after a finished syllable. A key passed on keeps the modifiers it
+//      was pressed with (keyFlags): Shift-Return typed at the end of a Korean word is Shift-Return, a new line in
+//      Claude Code, where it went as a plain Return and sent the message (Kennt, 2026-10-30; a space typed first,
+//      ending the syllable, made it work). Control-keys first commit what is composed, then go to the program.
 //   3. Special keys (arrows, function keys, Return, Tab, Delete, Escape, ...) and Control combinations become
 //      TerminalKey; Option-Left/Right send ESC b / ESC f (word left/right in shells), as macOS Terminal does.
 //   4. With Option acting as Meta (TerminalPreferences), Option and a character key send the character (Shift applied)
@@ -269,7 +271,7 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
                 core.commitMarkedText()
                 inputContext?.discardMarkedText()
             } else {
-                inputContext?.handleEvent(event)
+                toInputMethod(event, flags: flags)
                 return
             }
         }
@@ -285,7 +287,23 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
             core.sendKey(.character, modifiers: UInt32(TKTerminalModifier.alt.rawValue), text: chars)
             return
         }
-        inputContext?.handleEvent(event)
+        toInputMethod(event, flags: flags)
+    }
+
+    /// The modifiers of the key the input method is handling, for the keys it passes back (doCommand); nil outside a
+    /// key's handling.
+    private var keyFlags: NSEvent.ModifierFlags?
+    /// Hands a key to the input method: the input context, or what a test puts in its place.
+    var inputMethod: ((NSEvent) -> Void)?
+
+    private func toInputMethod(_ event: NSEvent, flags: NSEvent.ModifierFlags) {
+        keyFlags = flags
+        defer { keyFlags = nil }
+        if let inputMethod {
+            inputMethod(event)
+        } else {
+            inputContext?.handleEvent(event)
+        }
     }
 
     /// Keys that are not text. Returns false for anything else.
@@ -350,11 +368,13 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
     }
 
     override func doCommand(by selector: Selector) {
+        // The key passed on is sent with the modifiers it was pressed with; none when no key is being handled.
+        let mods = keyFlags.map { Self.modifiers($0, optionIsAlt: core.optionAsMeta) } ?? 0
         switch selector {
         case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)):
-            core.sendKey(.enter, modifiers: 0)
+            core.sendKey(.enter, modifiers: mods)
         case #selector(insertTab(_:)), #selector(insertTabIgnoringFieldEditor(_:)):
-            core.sendKey(.tab, modifiers: 0)
+            core.sendKey(.tab, modifiers: mods)
         case #selector(insertBacktab(_:)):
             core.sendKey(.tab, modifiers: UInt32(TKTerminalModifier.shift.rawValue))
         case #selector(deleteBackward(_:)):

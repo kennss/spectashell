@@ -4,14 +4,15 @@
 //               and a stored size out of range is brought back into it; Option acting as Meta sends the character with
 //               Alt (Shift applied) — the key's own character, whatever the input source (a Korean one would make B ㅠ)
 //               — Option otherwise leaves the key to the input method, and Option-Left moves by word either way, with
-//               the numeric-pad flag a real arrow key carries; the bell offers what the device can do. The font: D2Coding
+//               the numeric-pad flag a real arrow key carries; a key the input method passes on (Return after a
+//               Korean syllable) keeps its modifiers; the bell offers what the device can do. The font: D2Coding
 //               by default on a device with Korean among its languages, SF Mono elsewhere; the choice kept as text; the bundled D2Coding loaded
 //               with its bold, an italic made by slanting; its Hangul exactly two cells wide; a missing font falling
 //               back to SF Mono.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-15
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalPreferencesTests.swift on 2026-10-23.
 //
@@ -67,6 +68,35 @@ import Testing
     #expect(sent.count == 1 && sent[0].code == .character && sent[0].text == "b" && sent[0].modifiers == alt)
     try press("ı", "B", keyCode: 11, [.option, .shift])
     #expect(sent.count == 2 && sent[1].text == "B" && sent[1].modifiers == alt)
+}
+
+/// Shift-Return at the end of a Korean word: the input method commits the syllable and passes Return on, and it goes to
+/// the program with its Shift — a new line in Claude Code, not the message sent (Kennt, 2026-10-30).
+@MainActor @Test func aKeyPassedOnByTheInputMethodKeepsItsModifiers() throws {
+    let view = TerminalNSView(fontSize: 13)
+    var sent: [TKTerminalKey] = []
+    view.core.send = { kind in if case .key(let key) = kind { sent.append(key) } }
+    // macOS's Korean input method: the key ends the syllable composed (insertText), then Return is passed on.
+    view.inputMethod = { event in
+        view.insertText("한", replacementRange: NSRange(location: NSNotFound, length: 0))
+        if event.keyCode == 36 { view.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+    }
+    func returnKey(_ flags: NSEvent.ModifierFlags) throws {
+        view.setMarkedText("한", selectedRange: NSRange(location: 1, length: 0),
+                           replacementRange: NSRange(location: NSNotFound, length: 0))
+        try #require(view.hasMarkedText())
+        view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                                          timestamp: 0, windowNumber: 0, context: nil,
+                                                          characters: "\r", charactersIgnoringModifiers: "\r",
+                                                          isARepeat: false, keyCode: 36)))
+    }
+    try returnKey(.shift)
+    #expect(sent.last?.code == .enter && sent.last?.modifiers == UInt32(TKTerminalModifier.shift.rawValue))
+    try returnKey([])
+    #expect(sent.last?.code == .enter && sent.last?.modifiers == 0, "a plain Return stays plain")
+    // A command no key sent (a menu's) carries none.
+    view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+    #expect(sent.last?.modifiers == 0)
 }
 #endif
 
