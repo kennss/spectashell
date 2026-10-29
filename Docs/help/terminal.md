@@ -245,6 +245,9 @@ or your answer, or a long command that finished — while you work elsewhere.
   at work, or how far along it is ("40%"); with none of these, its dot is green while a shell in
   it runs in a keeper, faint otherwise. On the Mac, the window's title in the Window menu starts
   with ●.
+- **A pane that needs you to act** — it could not connect, its connection ended, its host has not
+  been reached for a minute, or its program crashed — marks its tab and desk with a red ! instead,
+  as Running does, and its ring and status dot are red.
 - **A notification** says what happened ("Claude Code — Needs your permission", "build done").
   Click it to go straight to that pane: its window comes forward, its tab is chosen and you can
   type there. You get none about the pane you are looking at. SpectaShell asks to send
@@ -362,8 +365,8 @@ a token; your other devices keep their own.
 A line under each pane says what runs there: the program in front, where it runs ("this Mac",
 "keeper on GPU Box", "plain SSH on GPU Box · ends with the connection"), its folder and its git
 branch, the ports its programs listen on, such as `:8188`, and at the right the terminal's size in
-columns and rows (`120 × 40`). The dot at its start is green for a shell in a keeper, and amber
-while the pane waits for you.
+columns and rows (`120 × 40`). The dot at its start is green for a shell in a keeper, amber while
+the pane waits for you, and red while it needs you to act.
 
 - Click a port to open it: on the Mac, a port of a shell on the Mac opens in your browser; a port
   on a host is reached from this device through [Port Forwarding](files.md). Right-click it for

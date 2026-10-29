@@ -183,7 +183,7 @@ changed.
 | Key | Meaning |
 |---|---|
 | `program`, `program_pid` | The program in front of the terminal — its foreground group's leader — as its command line, and its process id; the shell's name and pid at its prompt |
-| `directory` | The folder the shell last reported (the client's `meta.directory`), else the program's own |
+| `directory` | The folder of the program in front (the shell's at its prompt), spelled as the shell last reported it (the client's `meta.directory`) when that names the same folder; the report alone when the program's cannot be read. A report goes stale while a program started on the line that changed folder runs (`cd ~/x && make`), as the shell reports at its next prompt (2026-10-29) |
 | `branch` | The git branch of that folder, read without running git |
 | `ports` | The TCP ports the shell's processes listen on: `port`, `everywhere` (bound to every address), `process` |
 | `remote` | The host when the program in front is `ssh` |

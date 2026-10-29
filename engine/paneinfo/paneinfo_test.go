@@ -1,16 +1,17 @@
 // paneinfo_test.go
 // Author: Kennt Kim
-// Created: 2026-10-20 · Last updated: 2026-10-23
+// Created: 2026-10-20 · Last updated: 2026-10-29
 //
 // Purpose: what runs in a terminal, read through Linux's /proc reader from a /proc made for the
 // test (paneinfo.go, procfs.go) — so it runs on any machine: a terminal's processes by session, a
 // detached `nohup` job among them and another terminal's left out; the program in front — the
 // foreground group's leader, a member when the leader is gone — as its command line, cut when long,
 // and a shell by its name alone (`-bash --posix` is "bash"); a command name holding spaces and
-// parentheses; the folder, the shell's reported one first; a shell that ended or is a zombie; ssh's
-// host. And the branch (branch.go): a repository found upward, a worktree's `gitdir:` followed, a
-// detached head, the cache kept until HEAD changes and bounded, mountinfo's types, escapes and
-// stacked mounts, a network share read off the caller once a minute.
+// parentheses; the folder — the program's own, spelled as the shell reported it when the same, the
+// program's when the report is stale; a shell that ended or is a zombie; ssh's host. And the branch
+// (branch.go): a repository found upward, a worktree's `gitdir:` followed, a detached head, the
+// cache kept until HEAD changes and bounded, mountinfo's types, escapes and stacked mounts, a
+// network share read off the caller once a minute.
 //
 // Notes:
 // - Taken from SiliconDesk's host/internal/paneinfo/paneinfo_test.go on 2026-10-23, and made to
@@ -75,9 +76,30 @@ func TestTheProgramInFront(t *testing.T) {
 	if err != nil || info.ProgramPID != 200 || info.Program != "python3 train.py --epochs 10" || info.Directory != runs {
 		t.Fatalf("front %+v %v", info, err)
 	}
-	// The folder the shell reported comes first.
-	if info, _ := r.Read(100, "/reported"); info.Directory != "/reported" {
-		t.Fatalf("reported %+v", info)
+	// The folder is where the program in front is: a folder the shell reported before it started
+	// (`cd runs && python train.py`, reported at the next prompt) is stale (2026-10-29).
+	if info, _ := r.Read(100, home); info.Directory != runs {
+		t.Fatalf("stale report %+v", info)
+	}
+	// The same folder reached through a link is spelled as the shell reported it.
+	link := filepath.Join(t.TempDir(), "runs-link")
+	if err := os.Symlink(runs, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(runs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := r.Read(100, link); info.Directory != link || info.ProgramPID != 200 {
+		t.Fatalf("reported spelling %+v", info)
+	}
+	// A program whose folder cannot be read (another user's): the folder the shell reported.
+	if got := where(home, "", nil); got != home {
+		t.Fatalf("unreadable %q", got)
+	}
+	// On a network share the two are not compared (a stat could block): the kernel's folder.
+	share := mounts{{point: "/", network: false}, {point: "/net/nas", network: true}}
+	if got := where("/net/nas/link", "/net/nas/runs", share); got != "/net/nas/runs" {
+		t.Fatalf("share %q", got)
 	}
 	// At its prompt: the shell, a login shell's '-' dropped.
 	if info, _ := r.Read(900, ""); info.ProgramPID != 900 || info.Program != "zsh" || info.Directory != home {
@@ -91,6 +113,19 @@ func TestTheProgramInFront(t *testing.T) {
 	// A command line that cannot be read: the kernel's name.
 	if name(nil, "sudo") != "sudo" || program(nil, "sudo") != "sudo" || program(nil, "") != "" {
 		t.Fatal("kernel name")
+	}
+	// A command installed as a script is shown as that command, not its interpreter and its path; a
+	// script run from a folder of the user's is shown as typed (2026-10-29).
+	for args, want := range map[string]string{
+		"node /Users/k/.nvm/versions/node/v20/bin/codex review": "codex review",
+		"/usr/bin/python3.12 /usr/local/bin/jupyter lab":        "jupyter lab",
+		"python3 train.py --epochs 3":                           "python3 train.py --epochs 3",
+		"node server.js":                                        "node server.js",
+		"node":                                                  "node",
+	} {
+		if got := program(strings.Fields(args), ""); got != want {
+			t.Errorf("program(%q) = %q, want %q", args, got, want)
+		}
 	}
 	// A long command line is cut.
 	long := program([]string{"python3", strings.Repeat("é", 200)}, "")

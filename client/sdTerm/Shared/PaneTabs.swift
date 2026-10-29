@@ -125,14 +125,20 @@ struct PaneTabBar: View {
 
     private func item(_ pane: PaneID) -> some View {
         let selected = pane == shown
-        let waiting = pane.terminal.flatMap { tab.handles[$0] }?.attention.waiting == true
+        let handle = pane.terminal.flatMap { tab.handles[$0] }
+        let waiting = handle?.attention.waiting == true
+        let trouble = handle?.needsUser == true
         let title = model.tabTitle(pane, in: tab)
         return HStack(spacing: 6) {
             Image(systemName: pane.page != nil ? "globe" : "terminal")
                 .font(.system(size: 10.5)).foregroundStyle(selected ? SD.tint : SD.faint)
             Text(title).font(.system(size: 12, weight: selected ? .semibold : .regular))
                 .foregroundStyle(selected ? SD.text : SD.sub).lineLimit(1)
-            if waiting { StatusDot(colour: SD.amber, size: 6) }
+            if trouble {
+                TroubleMark(size: 6)
+            } else if waiting {
+                StatusDot(colour: SD.amber, size: 6)
+            }
             if selected {
                 Button { model.close(pane) } label: {
                     Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold)).foregroundStyle(SD.sub)
@@ -158,7 +164,7 @@ struct PaneTabBar: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.showTab(pane, in: tab) }
-        .accessibilityLabel(waiting ? "\(title), waiting" : title)
+        .accessibilityLabel(trouble ? "\(title), needs you" : waiting ? "\(title), waiting" : title)
         .accessibilityIdentifier("paneTab.\(title)")
     }
 }

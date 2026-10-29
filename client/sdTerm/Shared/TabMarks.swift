@@ -7,7 +7,11 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-29
+//
+//  A pane that needs the user — its connection failed or ended for good, its host not reached, a crash — marks its tab
+//  red, before amber, as Running marks it (2026-10-29: a desk was amber for a pane that could not connect, from the
+//  unread notice of it, while Running was green).
 //
 //  The rules are SiliconDesk's (host/internal/apps/terminal/attention.go, tabMarks and refreshMarks): the dot when any
 //  pane waits, else the highest progress of its panes; busy when one is working or busy with no measure; the dot and
@@ -21,6 +25,8 @@ import SwiftUI
 struct TabMarks: Equatable {
     /// A pane waits for the user: an unread notification, or a program blocked (Attention.swift).
     var waiting = false
+    /// A pane needs the user to act on its link or its end (TerminalHandle.needsUser): red, before waiting.
+    var trouble = false
     /// The highest progress its panes report, 0-100.
     var progress: Int?
     /// A program in it is working (OSC 7501 working, OSC 9;4 with no measure).
@@ -34,6 +40,7 @@ struct TabMarks: Equatable {
         for pane in panes {
             let status = pane.attention.status
             if pane.attention.waiting { marks.waiting = true }
+            if pane.needsUser { marks.trouble = true }
             if status.state == "working" || status.indeterminate { marks.busy = true }
             if status.hasProgress { marks.progress = max(marks.progress ?? 0, Int(status.progress)) }
             if !pane.keeperID.isEmpty && pane.state == .running { marks.kept = true }
@@ -41,14 +48,27 @@ struct TabMarks: Equatable {
         return marks
     }
 
-    /// The percentage shown when no pane waits.
+    /// The percentage shown when no pane waits or needs the user.
     var progressText: String? {
-        guard !waiting, let progress else { return nil }
+        guard !waiting, !trouble, let progress else { return nil }
         return "\(progress)%"
     }
 }
 
-/// The marks drawn: the spinner while busy, then the amber dot, the progress, or the plain dot.
+/// The mark of a pane that needs the user: red, with a shape of its own — red and green are the pair most often told
+/// apart badly — as Running's (RunningTile).
+struct TroubleMark: View {
+    var size: CGFloat = 7
+
+    var body: some View {
+        Image(systemName: "exclamationmark.circle.fill")
+            .font(.system(size: size + 4, weight: .semibold))
+            .foregroundStyle(SD.red)
+            .accessibilityLabel("Needs you")
+    }
+}
+
+/// The marks drawn: the spinner while busy, then the red mark, the amber dot, the progress, or the plain dot.
 struct TabMarkView: View {
     let marks: TabMarks
     var dotSize: CGFloat = 7
@@ -60,7 +80,9 @@ struct TabMarkView: View {
                     .frame(width: dotSize * 2, height: dotSize * 2)
                     .accessibilityLabel("Working")
             }
-            if marks.waiting {
+            if marks.trouble {
+                TroubleMark(size: dotSize)
+            } else if marks.waiting {
                 StatusDot(colour: SD.amber, size: dotSize).accessibilityLabel("Waiting")
             } else if let text = marks.progressText {
                 Text(verbatim: text).font(.system(size: dotSize + 4, weight: .semibold, design: .monospaced))

@@ -1,13 +1,14 @@
 // live_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: what runs in real terminals on this machine (Linux or macOS), read by Reader.Read: a
 // shell on a pseudo-terminal with a program in front in a process group of its own and a server in
-// the background — the program and its process id, its folder and branch, the shell's reported
-// folder first, the server's ports on loopback and on every address; Claude Code's resume command
-// from a record in CLAUDE_CONFIG_DIR, and Codex's from the thread lock it holds open; a shell
-// without a terminal; and a shell that ended. Also what a read costs (BenchmarkRead).
+// the background — the program and its process id, its folder and branch (the shell's reported
+// folder when it is where the program is, the program's when the report is stale), the server's
+// ports on loopback and on every address; Claude Code's resume command from a record in
+// CLAUDE_CONFIG_DIR, and Codex's from the thread lock it holds open; a shell without a terminal;
+// and a shell that ended. Also what a read costs (BenchmarkRead).
 //
 // Notes:
 // - The test binary is its own shell and programs (TestMain, helperEnv): the "shell" starts its
@@ -254,12 +255,19 @@ func TestReadingARealTerminal(t *testing.T) {
 	} else if info.Directory != "" || info.Ports != nil {
 		t.Fatalf("not known without libproc: %+v", info)
 	}
-	// The folder the shell reported comes first.
+	// The folder as the shell reported it, when it is where the program is: macOS's temporary
+	// folder is a link (/var to /private/var), and the shell's spelling is kept.
 	if info, _ := r.Read(shell, dir); info.Directory != dir || info.Branch != "main" {
 		t.Fatalf("reported %+v", info)
 	}
-	if info, _ := r.Read(shell, "/"); info.Directory != "/" || info.Branch != "" {
-		t.Fatalf("reported root %+v", info)
+	// A folder the shell reported before the program started elsewhere is stale: the program's own
+	// (2026-10-29); without libproc only the report is known.
+	want := "/"
+	if readsProcessFiles {
+		want = canonical(t, dir)
+	}
+	if info, _ := r.Read(shell, "/"); info.Directory != want {
+		t.Fatalf("stale report %+v", info)
 	}
 }
 

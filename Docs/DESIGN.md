@@ -569,6 +569,16 @@ own small `main`:
   changes: the program in front and its process id, the directory, the git branch and the ports —
   SiliconDesk's `paneinfo` and `ports`, which read Linux's `/proc` and now run in the keeper beside
   the shell instead of in a session. An older SDCore skips the frame, as the protocol requires.
+- **The folder is where the program in front is, in the shell's spelling when the same**
+  (2026-10-29, `paneinfo.where`). SiliconDesk's rule took the folder the shell last reported (OSC 7)
+  first, the program's own only without a report. A shell reports at its prompt, so a program
+  started on the line that changed folder ran under the folder before: `cd ~/demo/vit-train &&
+  python3 train.py` named its desk "ledger-api · zsh 2" after the folder the shell had left, and
+  its status line said `~/demo/ledger-api`. The kernel's folder of the program in front (the
+  shell's at its prompt) is now the folder; the report is kept as its spelling when both name the
+  same folder (a link's name: `/tmp`, a project reached through a link), and alone when the
+  program's folder cannot be read (another user's process). On a network share the two are not
+  compared, as a stat there can block on a dead mount, and the kernel's folder is taken.
 - **The resume command reads a coding agent's record only for that agent's own process.** Claude
   Code's records (`sessions/<pid>.json`) outlive a restart, and a new process given an old record's
   pid — `python`, `vim` — would be offered that conversation; the program must be named claude, or
@@ -1870,6 +1880,14 @@ waits says so in its title ("● GPU Box"), for the Window menu and Mission Cont
 is the count of panes waiting — the Dock's on the Mac, the icon's on the iPad and iPhone, and the
 iPhone's Hosts tab. Until then the status reached the app and rang the pane, but a working agent and
 a run's progress showed nowhere.
+
+**A pane that needs the user marks its tab red, before amber, as Running does** (a review of
+2026-10-29). A pane that could not connect, whose link ended for good (not taken over), whose host
+has not been reached for a minute, or whose program a crash ended (`TerminalHandle.needsUser`) gives
+its pane's tab and its desk a red mark with a shape of its own, and its ring and status dot are red.
+*Why:* such a pane was said only through the unread notice of its end, in amber — the mark of a
+program that waits — so a desk was amber for a pane that could not connect while Running, which
+lists no failed pane, was green: the two said different things of one state.
 
 **Notices are under a bell at the top right of every window** (Kennt, 2026-10-25: put them where
 they are seen; `Notices.swift`). The bell is in the tab strip, left of the side panel's toggle, on

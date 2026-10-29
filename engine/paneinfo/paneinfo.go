@@ -1,6 +1,6 @@
 // paneinfo.go
 // Author: Kennt Kim
-// Created: 2026-10-20 · Last updated: 2026-10-23
+// Created: 2026-10-20 · Last updated: 2026-10-29
 //
 // Purpose: what runs in a terminal (Docs/DESIGN.md §5.1, §5.3) — the program in front and its
 // process id, its folder, the git branch, the ports the terminal's processes listen on, the host
@@ -21,6 +21,9 @@
 //   tpgid), as its command line (argv[0]'s base name, then the arguments, cut to maxProgram); when
 //   the leader has exited while its group runs on, the lowest member of the group. The shell itself
 //   at its prompt is its name alone (name).
+// - The folder is where the program in front is, as the kernel has it, in the shell's spelling when
+//   that is the same folder (where): the shell reports at its prompt, so its report is stale while
+//   a program started on the line that changed folder runs.
 // - Anything that cannot be read (a process of another user, run with sudo; macOS's libproc in a
 //   build without cgo) is left empty. Read fails only when the shell is not found: it ended (a
 //   zombie not yet reaped counts as ended).
@@ -29,7 +32,9 @@
 package paneinfo
 
 import (
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -48,7 +53,7 @@ type Port struct {
 type Info struct {
 	Program    string // the program in front as its command line ("claude", "python train.py", "ssh nas"); the shell's name at its prompt
 	ProgramPID int    // its process id; the shell's at its prompt
-	Directory  string // the folder the shell reported (reportedDir) when given, else the program's own
+	Directory  string // the program in front's folder (the shell's at its prompt), spelled as the shell reported it when the same (where)
 	Branch     string // the git branch of Directory; "" for none
 	Ports      []Port // lowest first
 	Remote     string // the destination host when the program in front is ssh, without a user; "" otherwise
@@ -73,7 +78,8 @@ func NewReader() *Reader {
 }
 
 // Read is what runs in the terminal whose shell is shellPID (the session leader the keeper started
-// on the pty). reportedDir is the folder the shell last reported (OSC 7), "" when it reported none.
+// on the pty). reportedDir is the folder the shell last reported (OSC 7), "" when it reported none:
+// it spells the folder when it is still where the terminal is (where).
 func (r *Reader) Read(shellPID int, reportedDir string) (Info, error) {
 	procs, err := r.sys.session(shellPID)
 	if err != nil {
@@ -90,17 +96,44 @@ func (r *Reader) Read(shellPID int, reportedDir string) (Info, error) {
 	} else {
 		info.Program = program(args, s.procs[front].comm)
 	}
-	if info.Directory == "" {
-		info.Directory = r.sys.directory(front)
-	}
+	mounts := r.sys.mounts()
+	info.Directory = where(reportedDir, r.sys.directory(front), mounts)
 	if info.Directory != "" {
-		info.Branch = r.branches.branch(info.Directory, r.sys.mounts())
+		info.Branch = r.branches.branch(info.Directory, mounts)
 	}
 	info.Ports = r.sys.ports(s)
 	if info.Remote == "" {
 		info.Resume = resumeCommand(r.sys, s, front)
 	}
 	return info, nil
+}
+
+// where is the terminal's folder: the one the program in front is in (the shell's at its prompt),
+// `actual` as the kernel has it, spelled as the shell reported it (OSC 7, `reported`) when that
+// names the same folder — a link's name, /tmp for /private/tmp, a project reached through a link.
+// The report alone went stale while a program started on the line that changed folder ran (`cd
+// ~/x && make`: the shell reports at its next prompt), so the desk and the status line named the
+// folder before (2026-10-29). A folder that cannot be read (another user's process, run with sudo)
+// leaves the report. On a network share the two are not compared, as a stat could block on a dead
+// mount (branch.go), and the kernel's folder is taken.
+func where(reported, actual string, m mounts) string {
+	switch {
+	case actual == "":
+		return reported
+	case reported == "" || reported == actual:
+		return actual
+	case m.remote(reported) || m.remote(actual):
+		return actual
+	}
+	a, err := os.Stat(reported)
+	if err != nil {
+		return actual
+	}
+	b, err := os.Stat(actual)
+	if err != nil || !os.SameFile(a, b) {
+		return actual
+	}
+	return reported
 }
 
 // process is what the process table says of one process of a session.
@@ -157,6 +190,12 @@ func (s *snapshot) foreground(shellPID int) int {
 // displayArgs is a command line as shown: argv[0] as its base name without a login shell's '-';
 // the kernel's name for the process alone when the command line cannot be read (a process of
 // another user, a zombie).
+//
+// A command installed as a script — npm's and pip's commands are scripts in a bin folder, run by
+// their interpreter (`node …/bin/codex review`) — is shown as that command (`codex review`): the
+// interpreter and the path to its bin folder say nothing of what runs, and a tab named
+// "node /Users/kennt/.nvm/versions/…" hid that it was Codex (2026-10-29). A script the user runs
+// from a folder of their own (`python3 train.py`) is shown as typed.
 func displayArgs(args []string, comm string) []string {
 	if len(args) == 0 {
 		if comm == "" {
@@ -166,8 +205,16 @@ func displayArgs(args []string, comm string) []string {
 	}
 	out := slices.Clone(args)
 	out[0] = strings.TrimPrefix(filepath.Base(out[0]), "-")
+	if len(out) > 1 && interpreters.MatchString(out[0]) && filepath.Base(filepath.Dir(out[1])) == "bin" {
+		out = out[1:]
+		out[0] = filepath.Base(out[0])
+	}
 	return out
 }
+
+// interpreters are the programs that run an installed command's script: Node's, Bun's, Python's,
+// Ruby's and Perl's ("python3.12" too).
+var interpreters = regexp.MustCompile(`^(node|nodejs|bun|python[0-9.]*|ruby|perl)$`)
 
 // program is a command line as shown: argv[0]'s base name (a login shell's '-' dropped), then the
 // arguments, cut to maxProgram characters.

@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskSSH/DeviceIdentity.swift on 2026-10-23. Changed:
 //  no swift-nio-ssh — the OpenSSH public key format (RFC 4253 §6.6, RFC 5656 §3.1) is written here, and a signature is
@@ -247,9 +247,15 @@ public struct KeychainIdentityStore: Sendable {
         return try Self.identity(made, comment: comment, context: nil)
     }
 
-    /// Whether the owner can be asked on this device: it has a passcode (or a Mac its login password).
+    /// Whether the owner can be asked on this device: it has a passcode (or a Mac its login password). Never in the iOS
+    /// Simulator: it says the owner can be asked, but a Secure Enclave key made to ask fails there ("This call is not
+    /// supported on iOS Simulator", LocalAuthentication -1020), and the app had no device key at all (2026-10-29).
     public static var ownerCanBeAsked: Bool {
+        #if targetEnvironment(simulator)
+        false
+        #else
         LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+        #endif
     }
 
     /// A Secure Enclave key that does not ask on a device where the owner can now be asked — or one that asks on a

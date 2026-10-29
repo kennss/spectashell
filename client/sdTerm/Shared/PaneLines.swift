@@ -251,7 +251,8 @@ struct StatusLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            StatusDot(colour: handle.attention.waiting ? SD.amber : (handle.keeperID.isEmpty ? SD.faint : SD.tint), size: 6)
+            StatusDot(colour: handle.needsUser ? SD.red : handle.attention.waiting ? SD.amber
+                      : (handle.keeperID.isEmpty ? SD.faint : SD.tint), size: 6)
             if handle.attention.waiting { Text("waiting").foregroundStyle(SD.amber) }
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
                 if index > 0 || handle.attention.waiting { Text("│").foregroundStyle(SD.faint) }

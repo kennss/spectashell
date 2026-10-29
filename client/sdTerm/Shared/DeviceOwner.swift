@@ -27,6 +27,7 @@
 //
 
 import Foundation
+import Identity
 import LocalAuthentication
 import OSLog
 
@@ -65,8 +66,9 @@ enum DeviceOwner {
 
     @MainActor
     private static func evaluate(reason: String) async throws -> LAContext? {
+        // The key's rule, so the two never disagree: a key made not to ask is signed with unasked (the iOS Simulator).
+        guard KeychainIdentityStore.ownerCanBeAsked else { return nil }
         let context = LAContext()
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return nil }
         do {
             try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
         } catch let error as LAError where [.userCancel, .appCancel, .systemCancel].contains(error.code) {

@@ -129,6 +129,21 @@ final class TerminalHandle: Identifiable {
     /// What the host was seen to be, for its kind and logo.
     var seen: SeenSystem { SeenSystem(system: hostSystem, platform: hostPlatform, os: hostOS, machine: hostMachine) }
 
+    /// The pane needs the user to act (red, as Running's trouble, DESIGN.md §6.5): it could not connect, its link ended
+    /// for good — not taken over by another device — its host has not been reached for over a minute, or a crash ended
+    /// its program (RunningShell.crashSignals). Until 2026-10-29 a tab said such a pane only through the unread notice of
+    /// its end, in amber, the mark of a program waiting: a desk was amber while Running, which lists no failed pane,
+    /// was green (a review of 2026-10-29).
+    var needsUser: Bool {
+        switch state {
+        case .failed: true
+        case .lost(let takenOver, _): !takenOver
+        case .reconnecting: stillTrying
+        case .exited(_, let signal): RunningShell.crashSignals.contains(signal)
+        default: false
+        }
+    }
+
     /// The link has been reconnecting since `reconnectingSince` for as long as a host may take to come back: it is
     /// marked still trying; a link that came back, or was lost again since, is left alone. `now` for the tests.
     func noteStillTrying(now: Date = .now) {

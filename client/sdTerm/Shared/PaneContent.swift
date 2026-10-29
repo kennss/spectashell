@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-28
+//  @lastUpdated 2026-10-29
 //
 //  The settings are the device's (TerminalSettingsStore, from the environment). Links open on this device: a page on
 //  the shell's own machine (`http://localhost:8188`) in a pane beside it (DESIGN.md §6.1.1, `openPage`), other web
@@ -83,10 +83,12 @@ struct PaneContent: View {
         VStack(spacing: 0) {
             TerminalPaneView(model: handle.model, settings: store.settings, find: find, focusRequest: focusRequest,
                              covered: covered, watching: handle.watching, hooks: hooks)
-                // A pane that wants the user is ringed in amber until it is looked at (DESIGN.md §6.5).
+                // A pane that wants the user is ringed in amber until it is looked at (DESIGN.md §6.5); in red when it
+                // needs them to act on its link or its end, as its tab is marked.
                 .overlay {
                     if handle.attention.waiting {
-                        Rectangle().strokeBorder(SD.amber, lineWidth: 2).allowsHitTesting(false)
+                        Rectangle().strokeBorder(handle.needsUser ? SD.red : SD.amber, lineWidth: 2)
+                            .allowsHitTesting(false)
                     }
                 }
                 // Behind a state line, the last screen dims (round 3 §8).
