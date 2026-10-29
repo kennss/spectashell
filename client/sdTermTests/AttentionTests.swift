@@ -1,6 +1,6 @@
 //
 //  @file        AttentionTests.swift
-//  @description The rules of Attention.swift (Docs/DESIGN.md §6.5): a bell marks a pane out of view and nothing in view;
+//  @description The rules of Attention.swift (Docs/APP.md §5): a bell marks a pane out of view and nothing in view;
 //               a notification marks it; blocked waits until looked at and is announced at once, done is announced
 //               and marks only out of view, a restored status is never announced; a burst is one notification per
 //               interval; a long command's end is announced, a short one's not; the notes read as sdterm's; Go to Next
@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-30
 //
 //  The note texts and burst rules follow SiliconDesk's host/internal/apps/terminal/attention_test.go. Nothing is posted
 //  to the real notification centre: every pane is out of view only where a test says so, and posting is observed

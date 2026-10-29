@@ -1,12 +1,12 @@
 //
 //  @file        ConsoleEditor.swift
-//  @description The host editor's fields for a console (Docs/DESIGN.md §5.8): where it runs — this Mac's keeper, the
+//  @description The host editor's fields for a console (Docs/CONNECTIONS.md §6): where it runs — this Mac's keeper, the
 //               keeper of a host of the book, or, for telnet on an iPad or iPhone, the app itself — and a serial port's
 //               device, speed, framing and flow control, with the Mac's own ports to choose from.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-29
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  A serial port made on a Mac names that Mac by its machine digest (SavedHost.throughMachine, Ready.machine), so an
 //  iPad opens it through the book's host that is that Mac; the picker says which host that is, or that there is none.

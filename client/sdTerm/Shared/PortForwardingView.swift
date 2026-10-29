@@ -9,9 +9,9 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
-//  Running forwards are ForwardsModel's; saved ones are the host book's, synced with their hosts (DESIGN.md §5.7). A
+//  Running forwards are ForwardsModel's; saved ones are the host book's, synced with their hosts (CONNECTIONS.md §5). A
 //  forward is made from the Info panel's ports and the status line's too; New Forward here saves one for a host of the
 //  book, and starts it.
 //

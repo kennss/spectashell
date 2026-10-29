@@ -1,11 +1,11 @@
 //
 //  @file        InAppSafari.swift
 //  @description Safari inside the app (SFSafariViewController), where Port Forwarding's Open in Browser opens a
-//               forwarded port on the iPad and iPhone (Docs/DESIGN.md §5.7).
+//               forwarded port on the iPad and iPhone (Docs/CONNECTIONS.md §5).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  Why not Safari itself: opening another app puts this one in the background, and the app stops its forwards there
 //  (iOS suspends an app away from the screen, and its listening sockets with it). Safari took the page's first

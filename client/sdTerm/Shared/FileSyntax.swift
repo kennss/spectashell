@@ -1,12 +1,12 @@
 //
 //  @file        FileSyntax.swift
-//  @description The text viewer's colours (Docs/DESIGN.md §5.6): which syntax a host's file is written in — shell,
+//  @description The text viewer's colours (Docs/FILES.md §2): which syntax a host's file is written in — shell,
 //               Python, JSON, YAML, a config file or a log — by its name or its first line, and the pieces of it to
 //               colour: comments, strings, numbers, keywords, keys, variables, and a log's levels and times.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-30
 //
 //  A small scanner per syntax, not a parser: it reads the text once, by UTF-16 unit (NSString's and TextKit's ranges),
 //  and never backtracks, so an 8 MiB log is scanned off the main thread in a fraction of a second (FileTextModel). What

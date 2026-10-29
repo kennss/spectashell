@@ -1,12 +1,12 @@
 //
 //  @file        HelpMarkdown.swift
-//  @description A Help document drawn (Docs/DESIGN.md §6.10): HelpBook's Markdown blocks — headings, paragraphs, lists,
+//  @description A Help document drawn (Docs/APP.md §7): HelpBook's Markdown blocks — headings, paragraphs, lists,
 //               quotes, code, tables, rules and pictures — in sdTerm's colours, its text drawn by the platform's text
 //               view so it can be selected and its links look and act as links do on the device.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client: DeskRender/Widgets/MarkdownWidget.swift (the blocks, the table, the pictures) and
 //  MarkdownText.swift (the platform text views), 2026-10-27 — in the design's tokens instead of the desktop's Motif

@@ -1,6 +1,6 @@
 //
 //  @file        CloudTests.swift
-//  @description Listing a cloud's machines (the Cloud module, DESIGN.md §6.8) without the clouds: Signature Version 4
+//  @description Listing a cloud's machines (the Cloud module, SYNC.md §2) without the clouds: Signature Version 4
 //               against the AWS signing test suite; DigitalOcean's droplets page by page, the token sent only to
 //               DigitalOcean; EC2's instances across regions and pages with their images' systems and users, a key
 //               that may not describe images listing without them, and a key turned down; a machine as a host of its
@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  The signing cases are from the AWS signing test suite (github.com/awslabs/aws-c-auth,
 //  tests/aws-signing-test-suite/v4: get-vanilla, get-vanilla-query-order-encoded, get-vanilla-query-unreserved,

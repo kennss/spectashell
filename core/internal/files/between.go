@@ -1,9 +1,9 @@
 // between.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: items copied from one place to another, each a host or this device (Docs/DESIGN.md
-// §5.6.1): what a drag from one pane of the file manager to the other does.
+// Purpose: items copied from one place to another, each a host or this device (Docs/FILES.md
+// §2.1): what a drag from one pane of the file manager to the other does.
 //
 // Notes:
 // - Between two places items are copied, never moved: the originals stay (the Finder's rule across

@@ -1,13 +1,13 @@
 //
 //  @file        FilesTableMac.swift
-//  @description The file manager's table on the Mac (Docs/DESIGN.md §5.6): an AppKit table view of a folder's items,
+//  @description The file manager's table on the Mac (Docs/FILES.md §2): an AppKit table view of a folder's items,
 //               a search's or the Trash's, whose cells draw SwiftUI content (FileCell) — selection, opening, the
 //               items' menu, sorting by the header, dragging items out, dropping items in, typing a name, Quick Look's
 //               Space, and the Edit menu's commands while it holds the keyboard.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Widgets/NativeCollection.swift on 2026-10-24
 //  (CollectionTableView, CollectionRowView, CollectionCellView, PassiveHostingView, HostItemDrag, HostFileSource).

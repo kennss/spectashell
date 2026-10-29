@@ -1,8 +1,8 @@
 // hostkeys.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: the host keys this device trusts (Docs/DESIGN.md §5.2), as OpenSSH trusts them: a key
+// Purpose: the host keys this device trusts (Docs/CONNECTIONS.md §2), as OpenSSH trusts them: a key
 // never seen is shown to the user (its fingerprint) and saved once trusted; a key other than the
 // one trusted for the host is refused, until the user forgets the old one.
 //
@@ -16,7 +16,7 @@
 //   host whose Ed25519 key is trusted and which picks its ECDSA key would look changed, so the
 //   handshake asks for the algorithms of the keys already trusted (algorithms), as OpenSSH does.
 // - Writes take mu, so two connections trusting keys at once both land.
-// - sdTerm's file syncs between the user's devices (Docs/DESIGN.md §6.7): Trusted lists it, Trust
+// - sdTerm's file syncs between the user's devices (Docs/SYNC.md §1): Trusted lists it, Trust
 //   adds what another device trusted, Forget takes one key or all of a host's, and OnChange says
 //   when the user trusted a key on a connection — the one change the caller did not ask for. The
 //   user's own files never sync.

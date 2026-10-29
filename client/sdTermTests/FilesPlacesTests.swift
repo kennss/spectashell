@@ -1,6 +1,6 @@
 //
 //  @file        FilesPlacesTests.swift
-//  @description Two places in the file manager (Docs/DESIGN.md §5.6.1): a change on the place shown runs there; items
+//  @description Two places in the file manager (Docs/FILES.md §2.1): a change on the place shown runs there; items
 //               of another place copied here run on that place with this one as FileOp.to, and their undo is this
 //               place's, so it takes the copies to this place's Trash and never touches the originals; this device's
 //               items are taken by any pane, another app's or an unknown place's come as files; a drop moves only
@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation

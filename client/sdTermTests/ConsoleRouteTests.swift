@@ -1,14 +1,14 @@
 //
 //  @file        ConsoleRouteTests.swift
-//  @description Where a console runs (Docs/DESIGN.md §5.8, ConnectModel.consoleRoute): a serial port made on this Mac
-//               in its own keeper; on another device through the book's host seen to be that Mac, or said to need one;
-//               through a host of the book when one is named, or said gone when it was removed; telnet in this Mac's
-//               keeper, or connected by the app on an iPad or iPhone. And the program a keeper runs for each, and what
-//               a console's card and its ended pane say.
+//  @description Where a console runs (Docs/CONNECTIONS.md §6, ConnectModel.consoleRoute): a serial port made on this
+//               Mac in its own keeper; on another device through the book's host seen to be that Mac, or said to need
+//               one; through a host of the book when one is named, or said gone when it was removed; telnet in this
+//               Mac's keeper, or connected by the app on an iPad or iPhone. And the program a keeper runs for each, and
+//               what a console's card and its ended pane say.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-29
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation

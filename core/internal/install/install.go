@@ -1,12 +1,12 @@
 // install.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: putting spectashell-keeper on a host (Docs/DESIGN.md §5.3), as SiliconDesk's SessionInstaller
-// puts its session there: `uname` for the system and machine, the matching binary from the app's
-// keepers (gzipped) sent over an exec channel's standard input into
-// ~/.local/share/spectashell/<build>/, written under a temporary name, its SHA-256 compared with the
-// app's binary's, renamed into place, its `version` checked, then a `.complete` marker. A build
+// Purpose: putting spectashell-keeper on a host (Docs/CONNECTIONS.md §3), as SiliconDesk's
+// SessionInstaller puts its session there: `uname` for the system and machine, the matching binary
+// from the app's keepers (gzipped) sent over an exec channel's standard input into
+// ~/.local/share/spectashell/<build>/, written under a temporary name, its SHA-256 compared with
+// the app's binary's, renamed into place, its `version` checked, then a `.complete` marker. A build
 // already complete there is used as it is.
 //
 // Notes:

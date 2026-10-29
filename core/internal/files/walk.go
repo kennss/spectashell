@@ -1,8 +1,8 @@
 // walk.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-25
+// Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: what the file manager reads below a folder (Docs/DESIGN.md §5.6, after SiliconDesk's
+// Purpose: what the file manager reads below a folder (Docs/FILES.md §2, after SiliconDesk's
 // sdfile): Get Info — an item's owner, group and last change, and a folder's size counted below
 // it — and the search of a folder and its subfolders by name.
 //

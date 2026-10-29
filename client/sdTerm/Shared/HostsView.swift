@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  Running cards come two ways (RunningShells.swift): a shell open here is a tall card with its last lines; one kept
 //  elsewhere is a short card with what runs in it. Two short cards stack beside one tall card, so a mix fills rows
@@ -15,7 +15,7 @@
 //  It replaces New Connection: typing "user@host" (or a name from ~/.ssh/config on the Mac) in the search field offers
 //  it as a card to connect to, as the old field did.
 //
-//  New Host has a menu beside it (HostSources.swift, DESIGN.md §6.8): New Group, Import from SSH Config, and the
+//  New Host has a menu beside it (HostSources.swift, SYNC.md §2): New Group, Import from SSH Config, and the
 //  clouds. A cloud's group wears its logo, says how its listing went, and offers Refresh and the cloud's sheet; its
 //  hosts, removed, are not listed again. The clouds are listed again when the page shows (CloudInventories.listStale).
 //
@@ -34,7 +34,7 @@ struct HostsActions {
     var openRunning: (RunningShell) -> Void
     /// Connect a shell open here whose link is lost again, in its pane, as the pane's Reconnect does.
     var reconnect: (RunningShell) -> Void
-    /// Open a console — a serial port or a telnet session (DESIGN.md §5.8) — in a new tab.
+    /// Open a console — a serial port or a telnet session (CONNECTIONS.md §6) — in a new tab.
     var openConsole: (SavedHost) -> Void = { _ in }
 }
 
@@ -291,7 +291,7 @@ struct HostsView: View {
         }
     }
 
-    /// Opens a saved host as its card's tap does: a console as a console (DESIGN.md §5.8), else its shells.
+    /// Opens a saved host as its card's tap does: a console as a console (CONNECTIONS.md §6), else its shells.
     private func open(_ host: SavedHost, _ destination: SCDestination) {
         if host.connection == .ssh {
             open(destination, hostID: host.id.uuidString)
@@ -373,7 +373,7 @@ struct HostsView: View {
 
     private func moveHosts(_ ids: [String], to group: UUID?) -> Bool {
         var moved = false
-        // A team's group, or its hosts, shared to view only, is not changed here (DESIGN.md §6.9).
+        // A team's group, or its hosts, shared to view only, is not changed here (TEAMS.md §1).
         guard group.map(model.book.canEdit(group:)) ?? true else { return false }
         for id in ids.compactMap(UUID.init(uuidString:)) {
             guard var host = model.book[id], model.book.canEdit(host) else { continue }
@@ -511,7 +511,7 @@ struct HostsView: View {
                 }
             }
             Divider()
-            // A team's host shared to view only is not changed here (DESIGN.md §6.9).
+            // A team's host shared to view only is not changed here (TEAMS.md §1).
             let editable = model.book.canEdit(host)
             Button("Edit…") { editing = HostEditorItem(host: host, isNew: false) }
                 .disabled(!editable)
@@ -530,7 +530,7 @@ struct HostsView: View {
             if host.connection == .ssh {
                 Button("Copy SSH Command") { Clipboard.copy(Self.sshCommand(destination)) }
             }
-            // A team's host: its members' keys, let in by whoever logs in there (DESIGN.md §6.9).
+            // A team's host: its members' keys, let in by whoever logs in there (TEAMS.md §1).
             if model.book.team(of: host) != nil && editable {
                 Button("Who May Log In…") { lettingIn = host }
             }
@@ -619,7 +619,7 @@ struct HostsView: View {
 
 /// The host menu's choice of keeping its shells, said as what it does — not a check mark, whose absence was all that
 /// told a host's shells were not kept (Kennt, 2026-10-25).
-/// A host's agents and this device's pages beside their shells (DESIGN.md §6.1.2), in the host's menu while its shells
+/// A host's agents and this device's pages beside their shells (WINDOWS.md §3), in the host's menu while its shells
 /// are kept: what the button does, as Keep Shells says it.
 struct AgentPagesButton: View {
     let on: Bool
@@ -815,7 +815,7 @@ struct RunningCard: View {
     let height: CGFloat
     /// Removes an ended shell (its keeper ends).
     var remove: () -> Void = {}
-    /// Opens a shell kept elsewhere to watch it, taking it from no one (DESIGN.md §6.9).
+    /// Opens a shell kept elsewhere to watch it, taking it from no one (TEAMS.md §1).
     var watch: () -> Void = {}
     /// Connects a pane here whose link is lost again, as its pane's Reconnect does.
     var reconnect: () -> Void = {}

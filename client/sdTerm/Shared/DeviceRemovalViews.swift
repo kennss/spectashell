@@ -1,6 +1,6 @@
 //
 //  @file        DeviceRemovalViews.swift
-//  @description Keys' part for the user's devices (Docs/DESIGN.md §6.7): each other device with its login key and
+//  @description Keys' part for the user's devices (Docs/SYNC.md §1): each other device with its login key and
 //               listing key and where it stands — approved, waiting, taken off — with Approve… for one waiting and
 //               Remove from Every Host… for one lost or sold, each asked first and then checked with Face ID; each
 //               host's outcome as a device is taken off, with Try Again for those it could not be done on; and this
@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  The review of 2026-10-27 asked for it as the answer to a lost device: until then no device could tell which line on a
 //  host was another's, and the Keys page showed this device alone. A second review that day had a device taken off give

@@ -6,9 +6,9 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
-//  The keep-shells question names no system or size: it is asked before connecting (DESIGN.md §6, decided 2026-10-23).
+//  The keep-shells question names no system or size: it is asked before connecting (APP.md §1, decided 2026-10-23).
 //  A secret is never stored; the dialogs say so.
 //
 
@@ -119,7 +119,7 @@ enum Dialogs {
                       .init(title: "Cancel", kind: .primary) { _ in }])
     }
 
-    /// A console that cannot be opened from this device, and why (DESIGN.md §5.8).
+    /// A console that cannot be opened from this device, and why (CONNECTIONS.md §6).
     static func consoleUnavailable(host: String, reason: String) -> DialogContent {
         DialogContent(icon: .glyph("!", .error), title: "\(host) cannot be opened here", paragraphs: [reason],
                       actions: [.init(title: "OK", kind: .primary) { _ in }])

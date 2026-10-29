@@ -1,18 +1,18 @@
 //
 //  @file        sdTermApp.swift
-//  @description The iPad and iPhone app (Docs/DESIGN.md §6.4): windows as scenes, each a WindowView, sharing one
+//  @description The iPad and iPhone app (Docs/APP.md §4): windows as scenes, each a WindowView, sharing one
 //               AppModel; and the commands a hardware keyboard reaches — New Tab, New Connection, the splits, closing a
 //               pane or a tab, moving between tabs; Edit's Paste from History, find, prompts and output; View's text
 //               size, status line, side panel and Go to Next Waiting; Help.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  AppDelegate is the app's UIKit delegate for what SwiftUI does not pass on: remote notifications, by which CloudKit
 //  says another device changed what syncs (AppSync) — a SwiftUI app receives none without a delegate (SpectaBooks
 //  measured it, 2026-09-17) — the scene sessions the system closed for good, whose windows AppModel forgets, and the
-//  invitations to a team the user accepted (DESIGN.md §6.9), which iOS hands to a scene's delegate only: SceneDelegate
+//  invitations to a team the user accepted (TEAMS.md §1), which iOS hands to a scene's delegate only: SceneDelegate
 //  is each scene's, SwiftUI still drawing its window.
 //
 //  The keys are the Mac's (MainMenu.swift; sdterm.md §2.3), in the Mac's menus. The terminal's own commands — Paste
@@ -38,7 +38,7 @@ struct SDTermApp: App {
                 .environment(app)
                 .environment(app.settings)
                 .environment(app.sync)
-                // sdTerm's own colour for every control and the sheets shown from here (DESIGN.md §6), not the
+                // sdTerm's own colour for every control and the sheets shown from here (APP.md §1), not the
                 // system's blue.
                 .tint(SD.tint)
         }
@@ -170,7 +170,7 @@ private struct TerminalCommands: Commands {
                 window?.showPage(.snippets)
             }
         }
-        // The Help page in the window in front (DESIGN.md §6.10), with the Mac's key.
+        // The Help page in the window in front (APP.md §7), with the Mac's key.
         CommandGroup(replacing: .help) {
             Button("\(AppName.shown) Help") { window?.showPage(.help) }
                 .keyboardShortcut("?")

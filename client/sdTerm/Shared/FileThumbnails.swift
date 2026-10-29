@@ -1,12 +1,12 @@
 //
 //  @file        FileThumbnails.swift
-//  @description The icon view's small pictures of a host's files (Docs/DESIGN.md §5.6): asked of the core
+//  @description The icon view's small pictures of a host's files (Docs/FILES.md §2): asked of the core
 //               (MakeThumbnail) for the items shown, kept in memory and on disk, and scaled here when the host could
 //               only send the file itself.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-30
 //
 //  The core makes a thumbnail on the host when the host has a tool for it, else sends a picture or a PDF of at most
 //  16 MiB whole (core/internal/files/thumbs.go); a whole file is scaled here (ImageIO for pictures, the first page of

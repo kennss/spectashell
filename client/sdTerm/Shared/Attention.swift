@@ -1,13 +1,13 @@
 //
 //  @file        Attention.swift
-//  @description Which panes want the user (Docs/DESIGN.md §6.5): a program's notifications, bells and status — Claude
+//  @description Which panes want the user (Docs/APP.md §5): a program's notifications, bells and status — Claude
 //               Code asking for permission, a run that finished — and long commands' ends become marks on the pane and
 //               its tab, and notifications in the system's notification centre, which open the pane; Go to Next Waiting
 //               does the same from the menu.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/attention.go, whose rules it keeps:
 //  - A bell is only a mark: the pane is unread while the user is not looking at it; nothing is posted (the pane already

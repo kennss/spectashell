@@ -1,13 +1,13 @@
 //
 //  @file        MarkdownDocument.swift
-//  @description A Help document's Markdown (Docs/DESIGN.md §6.10), parsed by swift-markdown (CommonMark with GitHub's
+//  @description A Help document's Markdown (Docs/APP.md §7), parsed by swift-markdown (CommonMark with GitHub's
 //               tables, task lists, strikethrough and autolinks) into blocks of styled runs that the app's Help page
 //               draws. Nothing here is SwiftUI: swift-markdown's node types share SwiftUI's names (Text, Image, Table),
 //               so the two are kept apart.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-16
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Widgets/MarkdownDocument.swift (2026-10-27), its
 //  types made public for the app.

@@ -4,11 +4,11 @@
 //               in front, the page shown (the sidebar's; on the iPhone its tab bar's, and the page pushed in Settings),
 //               and what the window's commands do — a new tab or split on the host of the pane in use (on the Mac,
 //               in its folder for a local shell), closing a pane or a tab, taking a shell back, reconnecting,
-//               reopening after a host restarted (Docs/DESIGN.md §6.1, §6.4).
+//               reopening after a host restarted (Docs/WINDOWS.md §1, APP.md §4).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  The Mac and the iPad share it (Kennt, 2026-10-25: the Mac's tabs as the iPad's, in a strip of the app's own): a
 //  split goes beside the pane in use and opens on its host, over the same connection, or for a local shell on the Mac
@@ -16,7 +16,7 @@
 //  shell that exits with 0 closes its pane. What it needs of the app is `WindowServices`: the iPad's AppModel, the
 //  Mac's MacWindows.
 //
-//  A pane may be a page beside a shell (DESIGN.md §6.1.1): a link to a loopback address in a pane's output opens it
+//  A pane may be a page beside a shell (WINDOWS.md §2): a link to a loopback address in a pane's output opens it
 //  to the right of that pane, over a forward of the host's port (`openPage`); the tab is still its shells'.
 //
 //  The strip's tabs (WindowTabStrip) are the page first, then the terminal tabs; the next and previous tab go round them
@@ -43,7 +43,7 @@ import TerminalKit
 protocol WindowServices: AnyObject {
     var session: TerminalSession { get }
     var connect: ConnectModel { get }
-    /// The pages beside shells (DESIGN.md §6.1.1).
+    /// The pages beside shells (WINDOWS.md §2).
     var pages: WebPages { get }
     /// The user looked at a pane (Attention).
     func paneSeen(_ handle: TerminalHandle)
@@ -92,7 +92,7 @@ final class WindowModel {
     }
     /// The page's search: the Hosts, Snippets, SFTP, Known Hosts, History and Help pages' field.
     var search = ""
-    /// Where the Help page is (DESIGN.md §6.10): kept with the window, so it is where it was left.
+    /// Where the Help page is (APP.md §7): kept with the window, so it is where it was left.
     let help = HelpNavigation()
     /// The find bar's state, the window's: one search over its tabs' terminals, so All Tabs finds in every tab, as
     /// SiliconDesk's window-wide group did (SDTERM-2.md §9.3). Until 2026-10-29 each tab kept its own, and All Tabs
@@ -101,7 +101,7 @@ final class WindowModel {
     /// The terminal's right-hand panel is open (the iPad in landscape, the Mac), and its segment.
     var panelOpen = false
     var panelSegment = SidePanelSegment.snippets
-    /// The window's file manager (the SFTP page, DESIGN.md §5.6): one pane or two (§5.6.1).
+    /// The window's file manager (the SFTP page, FILES.md §2): one pane or two (FILES.md §2.1).
     let filesPanes: FilesPanes
     /// The pane in focus, which the sidebar's places and Open Folder in SFTP act on.
     var files: FilesModel { filesPanes.focused }
@@ -236,7 +236,7 @@ final class WindowModel {
     }
 
     /// A new tab attached to a shell kept on a host, taking it over from whoever holds it — or, with `join`, watching it
-    /// (DESIGN.md §6.9). It is named after the host it was opened from (KeptTerminal.origin), whichever address
+    /// (TEAMS.md §1). It is named after the host it was opened from (KeptTerminal.origin), whichever address
     /// `destination` reaches it by.
     func adopt(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String, join: Bool = false) {
         let origin = kept.origin.isEmpty ? app.connect.origin(of: destination) : kept.origin
@@ -259,8 +259,9 @@ final class WindowModel {
         return true
     }
 
-    /// Opens `host`, a console (DESIGN.md §5.8), in a new tab: in the keeper of the machine it runs on, or, telnet on
-    /// an iPad or iPhone with no host to go through, connected by the app. Returns why it could not, if it could not.
+    /// Opens `host`, a console (CONNECTIONS.md §6), in a new tab: in the keeper of the machine it runs on, or, telnet
+    /// on an iPad or iPhone with no host to go through, connected by the app. Returns why it could not, if it could
+    /// not.
     @discardableResult
     func openConsole(_ host: SavedHost) -> String? {
         guard let console = ConnectModel.console(host) else { return ConnectModel.ConsoleProblem.notAConsole.sentence }
@@ -449,9 +450,9 @@ final class WindowModel {
         app.changed()
     }
 
-    /// A page of `port` beside terminal `handle` of `tab` — on its host, or this Mac — at `path` (DESIGN.md §6.1.1); the
+    /// A page of `port` beside terminal `handle` of `tab` — on its host, or this Mac — at `path` (WINDOWS.md §2); the
     /// tab's page of that port, when there is one, goes to `path` instead. `focus`: the page takes the keyboard — not
-    /// when an agent opens it (§6.1.2), as the user may be typing in its shell meanwhile.
+    /// when an agent opens it (WINDOWS.md §3), as the user may be typing in its shell meanwhile.
     @discardableResult
     func openPage(port: Int, path: String, beside handle: TerminalHandle, in tab: WindowTab, focus: Bool = true,
                   asTab: Bool = false) -> WebPage {
@@ -507,7 +508,7 @@ final class WindowModel {
     var canOpenWeb: Bool { !hostsInFront && currentTab != nil }
 
     /// A page of the web beside the pane in use of the tab in front, at `url`, or blank with its address field ready
-    /// (DESIGN.md §6.1.1): the pane is a browser, so on the iPad the shell and the web are used side by side.
+    /// (WINDOWS.md §2): the pane is a browser, so on the iPad the shell and the web are used side by side.
     @discardableResult
     func openWeb(_ url: URL? = nil) -> WebPage? {
         guard canOpenWeb, let tab = currentTab else { return nil }
@@ -666,8 +667,8 @@ final class WindowModel {
         return tab.tab.tree.hasSplit
     }
 
-    /// Equalize Splits: every split of the tab in front gives its children equal shares, level by level (DESIGN.md
-    /// §6.1). Each pane is then drawn at its new size, which goes to its program as a drag's does; the layout is saved
+    /// Equalize Splits: every split of the tab in front gives its children equal shares, level by level (WINDOWS.md
+    /// §1). Each pane is then drawn at its new size, which goes to its program as a drag's does; the layout is saved
     /// with the tab.
     func equalizeSplits() {
         guard canEqualize, let tab = currentTab else { return }
@@ -684,7 +685,7 @@ final class WindowModel {
         replace(id) { old in session.reattach(old, join: false) }
     }
 
-    /// Watches pane `id`'s shell, which another device took over, without taking it back (DESIGN.md §6.9).
+    /// Watches pane `id`'s shell, which another device took over, without taking it back (TEAMS.md §1).
     func watch(_ id: UInt64) {
         replace(id) { old in session.reattach(old, join: true) }
     }
@@ -737,7 +738,7 @@ final class WindowModel {
                 back[pane.keeper] = .terminal(handle.id)
                 handles[handle.id] = handle
             }
-            // A page comes back only beside a shell that did (DESIGN.md §6.1.1).
+            // A page comes back only beside a shell that did (WINDOWS.md §2).
             if !handles.isEmpty {
                 for saved in members.compactMap(\.page) {
                     let page = app.pages.restore(saved)

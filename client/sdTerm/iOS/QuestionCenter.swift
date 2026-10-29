@@ -1,12 +1,13 @@
 //
 //  @file        QuestionCenter.swift
-//  @description What connections ask the user, on the iPad and iPhone (Docs/DESIGN.md §5.2): a host key never seen, a
-//               password, a key's passphrase, a host's prompt (a one-time code), and whether to put this device's key on
-//               a host that took a password — one at a time, as sdTerm's dialog in the window of the pane connecting.
+//  @description What connections ask the user, on the iPad and iPhone (Docs/CONNECTIONS.md §2): a host key never seen,
+//               a password, a key's passphrase, a host's prompt (a one-time code), and whether to put this device's key
+//               on a host that took a password — one at a time, as sdTerm's dialog in the window of the pane
+//               connecting.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  The dialogs and their words are Dialogs.swift's, the Mac's too (HostQuestions.swift). A question the core withdraws
 //  (its pane closed) leaves at once. What is typed goes to the core in the answer and is dropped with the dialog.

@@ -1,6 +1,6 @@
 // bus_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
 // Purpose: SDCore's message layer driven as the app drives it, with real keepers (this test binary
 // re-run as `keep`): Start answers Ready; a local shell opens and its frames show what it prints;
@@ -505,9 +505,9 @@ func TestARenamedDeviceIsTheHolderByItsNewName(t *testing.T) {
 // transcripts), another terminal's, a multiplexer's — starts from the user's login session, not
 // from that program's: none of its variables reach the shell, which names sdTerm as its terminal
 // (2026-10-27: Claude Code in a SpectaShell shell said "inherited CLAUDE_CODE_CHILD_SESSION
-// marker", the app having been opened from a Claude Code session).
-// A console on this Mac (Docs/DESIGN.md §5.8): spectashell-keeper, as a program's first word, is the
-// app's own keeper program, run in a keeper as a shell is.
+// marker", the app having been opened from a Claude Code session). A console on this Mac
+// (Docs/CONNECTIONS.md §6): spectashell-keeper, as a program's first word, is the app's own keeper
+// program, run in a keeper as a shell is.
 func TestALocalProgramNamedSdtermKeeperIsTheAppsKeeperProgram(t *testing.T) {
 	_, keepers := testKeepers(t)
 	a := newApp(t)

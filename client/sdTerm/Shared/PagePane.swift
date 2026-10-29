@@ -1,14 +1,14 @@
 //
 //  @file        PagePane.swift
-//  @description What a window shows for a page beside a shell (Docs/DESIGN.md §6.1.1): a bar — Back, Forward, Reload,
+//  @description What a window shows for a page beside a shell (Docs/WINDOWS.md §2): a bar — Back, Forward, Reload,
 //               the address field (a port page's host before it), the last download, Open in Browser and Close — over
 //               the page's web view, and over the page what keeps it from showing, with Try Again.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
-//  While a coding agent uses the page (DESIGN.md §6.1.2, PageAgents), the bar names it, so the user knows the clicks and
+//  While a coding agent uses the page (WINDOWS.md §3, PageAgents), the bar names it, so the user knows the clicks and
 //  typing on the page are not their own.
 //
 //  The web view is the page's (WebPage.webView), so a pane laid out again (a split made around it) shows the same page

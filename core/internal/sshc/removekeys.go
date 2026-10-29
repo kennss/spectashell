@@ -1,8 +1,8 @@
 // removekeys.go
 // Author: Kennt Kim
-// Created: 2026-10-27 · Last updated: 2026-10-27
+// Created: 2026-10-27 · Last updated: 2026-10-30
 //
-// Purpose: a lost device taken off a host (Docs/DESIGN.md §6.7): every line of the login's
+// Purpose: a lost device taken off a host (Docs/SYNC.md §1): every line of the login's
 // ~/.ssh/authorized_keys that holds one of the device's keys — its login key and its listing key —
 // taken out, whatever its comment, tags or options, so whoever holds the device logs in there no
 // more.

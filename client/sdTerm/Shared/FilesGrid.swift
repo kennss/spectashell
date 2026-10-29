@@ -1,6 +1,6 @@
 //
 //  @file        FilesGrid.swift
-//  @description The file manager's icon view (Docs/DESIGN.md §5.6, after SiliconDesk's sdfile): a folder's items as
+//  @description The file manager's icon view (Docs/FILES.md §2, after SiliconDesk's sdfile): a folder's items as
 //               tiles — a picture's thumbnail, or its icon, over its name — in lines from the left; selection by click
 //               or tap (Command and Shift extend it), opening by a double click, the items' menu, dragging items out,
 //               dropping items onto folder tiles or the view, and the keyboard and the Edit menu's commands while it
@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Widgets/CollectionWidgets.swift on 2026-10-24
 //  (the IconGrid, GridTile, TileDrag, TileDragAnchor, TileDragSource) and DragAndDrop.swift (MacDrop). Changed: it

@@ -1,16 +1,16 @@
 //
 //  @file        EC2.swift
-//  @description An AWS account's EC2 instances (Docs/DESIGN.md §6.8), through EC2's Query API signed with Signature
+//  @description An AWS account's EC2 instances (Docs/SYNC.md §2), through EC2's Query API signed with Signature
 //               Version 4: DescribeRegions for the regions the account has enabled (unless the inventory names some),
 //               DescribeInstances in each, page by page, and DescribeImages for the images in use — what each runs
 //               and whom it logs in as.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  Each call is a POST of form fields (Action, Version 2016-11-15, and its own) to ec2.<region>.amazonaws.com, and its
-//  answer XML. The policy asked for (DESIGN.md §6.8) allows DescribeRegions, DescribeInstances and DescribeImages; a key
+//  answer XML. The policy asked for (SYNC.md §2) allows DescribeRegions, DescribeInstances and DescribeImages; a key
 //  allowed only the first two lists its instances without their systems (DescribeImages' UnauthorizedOperation is not
 //  an error). A key turned down is AuthFailure (401) or UnauthorizedOperation (403).
 //

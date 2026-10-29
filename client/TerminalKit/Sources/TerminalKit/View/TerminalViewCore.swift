@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalViewCore.swift on 2026-10-23.
 //  Changed: what SiliconDesk's widget and session did is the engine's user's, through the hooks the pane view sets
@@ -38,7 +38,7 @@
 //  one leaves the rest blank.
 //
 //  Fitting the screen (`fitsScreen`, 2026-10-26): while the terminal watches a shell another client holds, the screen
-//  keeps that client's size, which no report of this view's changes (Docs/DESIGN.md §6.9). The view then shows the
+//  keeps that client's size, which no report of this view's changes (Docs/TEAMS.md §1). The view then shows the
 //  whole screen, scaled down to fit when it is larger (`zoom`), so an iPhone watching a Mac's wide shell sees all of
 //  it; its points are mapped through the same scale, so selecting and links work as before. It still reports the grid
 //  that fits it, for when the terminal takes the keyboard.

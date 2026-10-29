@@ -1,9 +1,9 @@
 // ziptar.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: Compress and Extract where no command runs (the iPad's own files; Docs/DESIGN.md
-// §5.6.1): a zip made with Go's archive/zip, and a zip or a tar — plain, gzip or bzip2, which Go
+// Purpose: Compress and Extract where no command runs (the iPad's own files; Docs/FILES.md
+// §2.1): a zip made with Go's archive/zip, and a zip or a tar — plain, gzip or bzip2, which Go
 // reads — taken apart into the staging folder archives.go then checks and moves into place.
 //
 // Notes:

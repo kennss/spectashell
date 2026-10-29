@@ -1,14 +1,15 @@
 # USERS — how people use a terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
 >
 > Status: a working note, from a conversation with Kennt on 2026-10-27. It is drawn from how
 > terminals and their neighbours are used, and from this project's own use (the GPU box, Claude
 > Code, a teammate on an iPad) — not from a survey. Each pattern says what SpectaShell does for it
-> today, with the section of [DESIGN.md](DESIGN.md) that holds it, and what it does not.
+> today, with the section of the design that holds it ([DESIGN.md](DESIGN.md) and the documents it
+> points to), and what it does not.
 >
 > Played on 2026-10-27: 2.2 to 2.5 on the M5 iPad by `UserPatternsWalkthrough` (it found the
-> iPad keeping no notice for a shell behind Hosts, DESIGN.md §6.5); 2.1 and 2.4 on the Mac by
+> iPad keeping no notice for a shell behind Hosts, APP.md §5); 2.1 and 2.4 on the Mac by
 > hand; 2.6 with a shell the Mac held, watched and typed into from the M5 and from a teammate's
 > iPad of another Apple ID (`IPadWatchWalkthrough`).
 
@@ -57,13 +58,14 @@ What remains is losing the shells when the terminal or the Mac restarts, and fin
 needs them.
 
 **SpectaShell today.** Local shells live in keepers and outlive the app being quit or updated
-(§5.1); tabs, splits and the layout come back (§6.1, §6.6); shell integration, find, links, Korean
-input, paste history, the side panel's snippets and history (§1.2, §6.1); tab marks for a pane
-that waits or works (§6.5).
+(CONNECTIONS.md §1); tabs, splits and the layout come back (WINDOWS.md §1, APP.md §6); shell
+integration, find, links, Korean input, paste history, the side panel's snippets and history
+(DESIGN.md §1.2, WINDOWS.md §1); tab marks for a pane that waits or works (APP.md §5).
 
-**Gaps.** Pictures in the terminal (imgcat, kitty graphics, sixel) are out of scope (§1.2). Speed
-and polish are measured against Ghostty, which is very fast. This is the pattern where SpectaShell
-needs only to be as good as the others: the Mac app is free so that it is the way in (§8.3).
+**Gaps.** Pictures in the terminal (imgcat, kitty graphics, sixel) are out of scope (DESIGN.md
+§1.2). Speed and polish are measured against Ghostty, which is very fast. This is the pattern where
+SpectaShell needs only to be as good as the others: the Mac app is free so that it is the way in
+(DESIGN.md §8.3).
 
 ### 2.2 Server operator
 
@@ -88,15 +90,15 @@ from nothing. Termius solves it with a synced vault of hosts and keys, behind a 
 account. Teams share a login and its password, or nobody knows whose key is on a server.
 
 **SpectaShell today.** The host book, groups, snippets, triggers and trusted host keys sync through
-iCloud (§6.7); `~/.ssh/config` is read on the Mac and its hosts can be imported, and a cloud's
-machines listed (AWS, DigitalOcean; §6.8); one device key in the Secure Enclave, put on a host
-after one password login (§4.3, §5.2); SFTP and a two-pane file manager (§5.5, §5.6); port
-forwarding (§5.7); a group shared with a team, and Who May Log In… with each key tagged and its
-fingerprint shown (§6.9).
+iCloud (SYNC.md §1); `~/.ssh/config` is read on the Mac and its hosts can be imported, and a cloud's
+machines listed (AWS, DigitalOcean; SYNC.md §2); one device key in the Secure Enclave, put on a host
+after one password login (DESIGN.md §4.3, CONNECTIONS.md §2); SFTP and a two-pane file manager
+(FILES.md §1, FILES.md §2); port forwarding (CONNECTIONS.md §5); a group shared with a team, and Who
+May Log In… with each key tagged and its fingerprint shown (TEAMS.md §1).
 
-**Gaps.** Passwords and keys never sync (§6.7), so a new device logs in once by password before
-its key is on a host; that is by design. Members of a team share the host's account in this
-release (§6.9); accounts of their own are proposed in [TEAM-ACCOUNTS.md](TEAM-ACCOUNTS.md).
+**Gaps.** Passwords and keys never sync (SYNC.md §1), so a new device logs in once by password
+before its key is on a host; that is by design. Members of a team share the host's account in this
+release (TEAMS.md §1); accounts of their own are proposed in [TEAM-ACCOUNTS.md](TEAM-ACCOUNTS.md).
 
 ### 2.3 Long jobs on a host
 
@@ -119,13 +121,14 @@ app does not know which sessions exist. mosh keeps a link alive across networks 
 quit app, and only while the client runs.
 
 **SpectaShell today.** A keeper on the host holds the shell, so it outlives a dropped connection, a
-sleeping device and a quit app; the next connection replays its screen (§5.3). Running lists every
-kept shell on every host with its last lines, on every device, with the listing key and no login
-(§5.3); a long command's end is announced (§6.5); a pane's progress shows on its tab.
+sleeping device and a quit app; the next connection replays its screen (CONNECTIONS.md §3). Running
+lists every kept shell on every host with its last lines, on every device, with the listing key and
+no login (CONNECTIONS.md §3); a long command's end is announced (APP.md §5); a pane's progress shows
+on its tab.
 
-**Gaps.** Word of a job's end reaches an iPhone only while the app still runs (§5.4): a push
-service is out of scope. A host that runs no keeper (a router, some NAS) gets plain SSH, where a
-dropped connection ends the shell.
+**Gaps.** Word of a job's end reaches an iPhone only while the app still runs (CONNECTIONS.md §4): a
+push service is out of scope. A host that runs no keeper (a router, some NAS) gets plain SSH, where
+a dropped connection ends the shell.
 
 ### 2.4 AI coding agents
 
@@ -151,14 +154,15 @@ cannot see the Mac's sessions. tmux helps the session survive but not the person
 
 **SpectaShell today.** Tab marks: an amber dot while a pane waits, a spinner while an agent works,
 the Dock and app badge counting panes that wait, Go to Next Waiting, notices under the bell, the
-window's title (§6.5). Shells in keepers on the Mac and on hosts, back on any device (§5.1, §5.3);
-the iPad and iPhone list them in Running with their last lines (§5.3). Pages beside a shell for an
-agent's web page, over a forward (§6.1.1). Watching a shell from a second device without taking it
-(§6.9). Resuming Claude Code or Codex after a restart of the Mac, asked first (§6.6).
+window's title (APP.md §5). Shells in keepers on the Mac and on hosts, back on any device
+(CONNECTIONS.md §1, CONNECTIONS.md §3); the iPad and iPhone list them in Running with their last
+lines (CONNECTIONS.md §3). Pages beside a shell for an agent's web page, over a forward (WINDOWS.md
+§2). Watching a shell from a second device without taking it (TEAMS.md §1). Resuming Claude Code or
+Codex after a restart of the Mac, asked first (APP.md §6).
 
-**Gaps.** As in 2.3, a waiting agent reaches an iPhone only while the app runs (§5.4). This is the
-pattern where SpectaShell's parts add up most, and where a push of "your agent is waiting" would
-matter most.
+**Gaps.** As in 2.3, a waiting agent reaches an iPhone only while the app runs (CONNECTIONS.md §4).
+This is the pattern where SpectaShell's parts add up most, and where a push of "your agent is
+waiting" would matter most.
 
 ### 2.5 Checking in from a phone
 
@@ -180,12 +184,13 @@ few minutes, often with one hand.
 session is gone. Typing Ctrl-C or a pipe is slow. The phone does not know what runs on the Mac.
 
 **SpectaShell today.** Running shows every kept shell, its last lines and whether it waits, with no
-login (§5.3); a keeper's pane is back within seconds of returning to the app (§5.4); the key row
-with Esc, Ctrl, Tab and arrows, and snippets from it (§6.4); the iPhone's own layout (§6.4); Face
-ID for the device key, so a login is a glance (§4.3).
+login (CONNECTIONS.md §3); a keeper's pane is back within seconds of returning to the app
+(CONNECTIONS.md §4); the key row with Esc, Ctrl, Tab and arrows, and snippets from it (APP.md §4);
+the iPhone's own layout (APP.md §4); Face ID for the device key, so a login is a glance (DESIGN.md
+§4.3).
 
-**Gaps.** Each login asks Face ID, as the device key needs a person present (§4.3); listing does
-not. Notifications only while the app runs (§5.4).
+**Gaps.** Each login asks Face ID, as the device key needs a person present (DESIGN.md §4.3);
+listing does not. Notifications only while the app runs (CONNECTIONS.md §4).
 
 ### 2.6 Sharing a shell
 
@@ -206,27 +211,27 @@ was typed, what came out — and sometimes to type themselves. Then they hand it
 sessions (both people need an account and the same tmux), or sharing a login (everything is
 given away).
 
-**SpectaShell today.** Watch a shell another device holds and take its keyboard; the holder sees
-who watches (§6.9). A group shared with a team through iCloud, and members let in host by host
-(§6.9). Verified between two Apple IDs on 2026-10-26 and 2026-10-27.
+**SpectaShell today.** Watch a shell another device holds and take its keyboard; the holder sees who
+watches (TEAMS.md §1). A group shared with a team through iCloud, and members let in host by host
+(TEAMS.md §1). Verified between two Apple IDs on 2026-10-26 and 2026-10-27.
 
-**Gaps.** In this release a member let in logs in as the host's account and can do anything it
-may, every shell of it included (§6.9). Sharing one shell with a person on an account of their own
+**Gaps.** In this release a member let in logs in as the host's account and can do anything it may,
+every shell of it included (TEAMS.md §1). Sharing one shell with a person on an account of their own
 is proposed in [TEAM-ACCOUNTS.md](TEAM-ACCOUNTS.md).
 
 ## 3. Smaller groups
 
 - **Network and embedded engineers** reach routers and boards over a serial console, and lab
-  devices and console servers over telnet. Planned (Kennt, 2026-10-27; DESIGN.md §5.8): telnet on
+  devices and console servers over telnet. Planned (Kennt, 2026-10-27; CONNECTIONS.md §6): telnet on
   every device (`engine/telnet` is built), and a serial port of a Mac or Linux host held by its
   keeper, so a board's console stays open with the app closed and other devices open or watch it
   there. A USB adapter plugged straight into an iPad waits for a driver Apple approves.
 - **Keyboard purists** live in tmux and vim, with their own key maps. They need every key to reach
-  the program (the kitty keyboard protocol's first level is in, §1.2) and may keep their own tmux
-  inside a keeper.
+  the program (the kitty keyboard protocol's first level is in, DESIGN.md §1.2) and may keep their
+  own tmux inside a keeper.
 - **Data and ML people** use a terminal to start servers whose real interface is a web page
-  (Jupyter, ComfyUI, TensorBoard). Port forwarding and pages beside the shell serve them (§5.7,
-  §6.1.1); they overlap 2.3 heavily.
+  (Jupyter, ComfyUI, TensorBoard). Port forwarding and pages beside the shell serve them
+  (CONNECTIONS.md §5, WINDOWS.md §2); they overlap 2.3 heavily.
 
 ## 4. Reading
 
@@ -236,5 +241,6 @@ lines, the tab marks and the bell, Watch, and the iPhone's key row each serve on
 they are what no other terminal offers in one app. 2.1 is where SpectaShell needs only to be as
 good as the free terminals, and 2.2 is where it meets Termius head on.
 
-The largest gap these patterns share is word reaching a phone whose app is not running (§5.4): a
-finished job, a waiting agent. It is out of scope today because it needs a push service.
+The largest gap these patterns share is word reaching a phone whose app is not running
+(CONNECTIONS.md §4): a finished job, a waiting agent. It is out of scope today because it needs a
+push service.

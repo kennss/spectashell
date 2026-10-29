@@ -1,12 +1,12 @@
 //
 //  @file        CloudInventories.swift
-//  @description The clouds whose machines are hosts (Docs/DESIGN.md §6.8): adding one — its credentials checked by
+//  @description The clouds whose machines are hosts (Docs/SYNC.md §2): adding one — its credentials checked by
 //               listing with them before anything is kept —, changing and removing one, and listing each again when
 //               the Hosts page shows and its last listing here is five minutes old, or when the user asks.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  The inventories and their machines are the host book's (ConnectModel), synced through CloudKit; the credentials are
 //  the Keychain's (CloudKeychain), synced through iCloud Keychain when the user leaves that on, and never leave Swift. A

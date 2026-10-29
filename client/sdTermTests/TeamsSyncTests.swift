@@ -1,6 +1,6 @@
 //
 //  @file        TeamsSyncTests.swift
-//  @description A group shared with a team, as the app syncs it (AppSync, ConnectModel, Docs/DESIGN.md §6.9), without
+//  @description A group shared with a team, as the app syncs it (AppSync, ConnectModel, Docs/TEAMS.md §1), without
 //               iCloud: the group and its hosts are its team's zone's items and nothing else is; a team shared with
 //               this user comes with its zone's records, takes only a group and hosts from there, and leaves with its
 //               zone; a group moving into a team's zone is heard of by the user's other devices in either order — its
@@ -13,7 +13,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 
 import CloudKit

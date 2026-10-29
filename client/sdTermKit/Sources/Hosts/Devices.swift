@@ -1,12 +1,13 @@
 //
 //  @file        Devices.swift
-//  @description The user's devices in the host book (Docs/DESIGN.md §5.3, §6.7): each as its public keys, published by
-//               the device itself; which of them are approved, so the others put their listing keys on hosts; and the
-//               keys taken off the user's hosts for good, a lost device's — each a record of its own, synced.
+//  @description The user's devices in the host book (Docs/CONNECTIONS.md §3, SYNC.md §1): each as its public keys,
+//               published by the device itself; which of them are approved, so the others put their listing keys on
+//               hosts; and the keys taken off the user's hosts for good, a lost device's — each a record of its own,
+//               synced.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Three kinds of record, each written by one side only, so no device's write undoes another's: a device writes its own
 //  UserDevice (its name and keys); an approved device writes a DeviceApproval for another's keys, or a RevokedKey for

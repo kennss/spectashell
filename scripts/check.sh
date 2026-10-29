@@ -1,7 +1,7 @@
 #!/bin/sh
 # check.sh
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-29
+# Created: 2026-10-23 · Last updated: 2026-10-30
 #
 # Purpose: runs every check of the repository (AGENTS.md): the protobuf files (buf lint), the
 # generated code being up to date, the engine's and the core's Go (vet, tests with the race
@@ -61,6 +61,9 @@ fi
 
 echo "== licences"
 python3 scripts/check-licences.py
+
+echo "== references to the design's sections"
+python3 scripts/check-doc-refs.py
 
 if [ "${1:-}" = "--client" ]; then
 	echo "== Swift"

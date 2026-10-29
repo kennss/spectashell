@@ -1,13 +1,13 @@
 //
 //  @file        MacWindowController.swift
-//  @description One Mac window (Docs/DESIGN.md §6.1): an AppKit window holding its tabs as the iPad's window does
+//  @description One Mac window (Docs/WINDOWS.md §1): an AppKit window holding its tabs as the iPad's window does
 //               (WindowModel) — the sidebar's page first, then the terminal tabs, in a strip of the app's own in the
 //               title bar's row (WindowTabStrip) — with the sidebar, the page or the tab's panes, and the terminal's
 //               right-hand panel as the split view's inspector.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  Replaces the system's window tabs (Kennt, 2026-10-25: a title row over a row of full-width tabs was cluttered beside
 //  Termius's one row and the iPad's strip). The window is MacChrome.tabbedWindow: an empty toolbar makes its title bar
@@ -154,7 +154,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
     // MARK: Title
 
     /// The window's title — not drawn, for the Window menu and Mission Control — the page's or the tab in front's,
-    /// with a dot while a tab waits for the user (DESIGN.md §6.5).
+    /// with a dot while a tab waits for the user (APP.md §5).
     private func followTitle() {
         withObservationTracking {
             let title = if model.hostsInFront { model.page.title }
@@ -194,7 +194,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Send File to Host…: files picked in an open panel go to the host of the pane in use, into the user's Downloads
-    /// there, and their paths are typed in the pane, as a drop does (HostFiles, DESIGN.md §5.5).
+    /// there, and their paths are typed in the pane, as a drop does (HostFiles, FILES.md §1).
     func sendFile() {
         guard let window, let handle = model.focused, model.canSend else { return }
         let panel = NSOpenPanel()

@@ -1,6 +1,6 @@
 //
 //  @file        WindowTabStrip.swift
-//  @description A window's strip of desks, the iPad's and the Mac's (Docs/DESIGN.md §6.1; design README §1): the
+//  @description A window's strip of desks, the iPad's and the Mac's (Docs/WINDOWS.md §1; design README §1): the
 //               sidebar's toggle while the sidebar is closed, the sidebar's page first (Hosts, Snippets, …), always
 //               there, then a pill per desk — its host's tile, its name, its marks — then "+" (New Desk), and at the
 //               right, while a desk is in front, the ⋯ menu of the pane in use (PaneMenu), then the bell of the app's
@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  Taken out of the iPad's WindowView on 2026-10-25, when the Mac's tabs became the iPad's (Kennt: the system's window
 //  tabs, a title row over a row of full-width tabs, were cluttered beside Termius's one row). `TabStripMetrics` sizes it: the
@@ -130,7 +130,7 @@ struct WindowTabStrip<Menu: View>: View {
         return pill(selected: selected, maxWidth: 210) {
             HostTile(look: model.tile(of: tab), size: metrics.tile, radius: metrics.tile * 0.28)
             Text(model.title(of: tab)).lineLimit(1)
-            // Telnet is cleartext, and said so wherever it shows (DESIGN.md §5.8).
+            // Telnet is cleartext, and said so wherever it shows (CONNECTIONS.md §6).
             if tab.handles.values.contains(where: { $0.console?.kind == .telnet }) {
                 Image(systemName: "lock.open").font(.system(size: 10, weight: .semibold)).foregroundStyle(SD.amber)
                     .help("Telnet: not encrypted")

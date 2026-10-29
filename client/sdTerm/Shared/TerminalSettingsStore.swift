@@ -1,27 +1,27 @@
 //
 //  @file        TerminalSettingsStore.swift
-//  @description The device's terminal settings (Docs/DESIGN.md §6.3), kept in UserDefaults under TerminalKit's keys
+//  @description The device's terminal settings (Docs/APP.md §3), kept in UserDefaults under TerminalKit's keys
 //               (TerminalPreferences) and handed to every pane as TerminalSettings: a change shows in every pane at
 //               once.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  The engine reads no UserDefaults (TerminalKit's TerminalPaneView takes its settings); the keys are its conventions,
 //  so the app and the engine name each setting the same way. Settings stay on the device: fonts and sizes differ by
-//  device, so they are not synced (DESIGN.md §6.7).
+//  device, so they are not synced (SYNC.md §1).
 //
 //  `shellIntegration` and `commandNotice` are the app's own: whether new local shells start with shell integration, and
 //  after how long a command's end is announced (sdterm's Options ▸ Shell Integration, Notify When a Command Ends); and
-//  `webLinksBeside`, whether a link of the web a shell prints opens in a page beside it (DESIGN.md §6.1.1); and
+//  `webLinksBeside`, whether a link of the web a shell prints opens in a page beside it (WINDOWS.md §2); and
 //  `searchEngine`, what a page's address field searches with.
 //
 //  `appearance` is the app's light or dark, or the system's (Settings ▸ Colours): the windows and sheets take it, and the
 //  terminal's Automatic scheme follows it, since that scheme follows the view's appearance (TerminalKit's TerminalTheme).
 //
 //  The text size starts at the device's default (`defaultFontSize`): the engine's for the Mac and the iPad, and its
-//  smaller iPhone size on an iPhone, so a phone held upright shows a usable width (DESIGN.md §6.4).
+//  smaller iPhone size on an iPhone, so a phone held upright shows a usable width (APP.md §4).
 //
 
 import Foundation
@@ -63,7 +63,7 @@ final class TerminalSettingsStore {
     }
     /// The app's light or dark, or the system's.
     var appearance: AppAppearance { didSet { defaults.set(appearance.rawValue, forKey: AppAppearance.key) } }
-    /// A link of the web a shell prints opens in a page beside it, not in the system's browser (DESIGN.md §6.1.1): on
+    /// A link of the web a shell prints opens in a page beside it, not in the system's browser (WINDOWS.md §2): on
     /// by default on the iPad and iPhone, where going to Safari and back is what the pane spares (Kennt, 2026-10-27),
     /// off on the Mac, whose browser is a window beside.
     var webLinksBeside: Bool { didSet { defaults.set(webLinksBeside, forKey: Self.webLinksBesideKey) } }

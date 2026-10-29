@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Runs only when SDTERM_SNAPSHOT_DIR names a folder; each screen is drawn in an off-screen window, as AppKit draws it,
 //  and written there as a PNG. The app is these tests' host, which opens nothing of the user's (AppDelegate.isTestHost).
@@ -181,7 +181,7 @@ struct ScreenSnapshots {
         }
     }
 
-    /// A page's bar while an agent uses it (PagePane, DESIGN.md §6.1.2).
+    /// A page's bar while an agent uses it (PagePane, WINDOWS.md §3).
     @Test(.enabled(if: folder != nil)) func pageBar() throws {
         for dark in [true, false] {
             let session = TerminalSession()

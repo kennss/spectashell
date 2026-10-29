@@ -5,13 +5,13 @@
 //               links SDCore (the Go core, SDCore.xcframework) and speaks its messages; Layout, the windows' tabs and
 //               panes and how they are saved; Identity, this device's SSH key; Hosts, the hosts the app keeps;
 //               Snippets, the user's saved commands; Triggers, the patterns looked for in what shells print; Sync,
-//               which syncs the hosts, snippets, triggers and trusted host keys through iCloud (DESIGN.md §6.7);
+//               which syncs the hosts, snippets, triggers and trusted host keys through iCloud (SYNC.md §1);
 //               Cloud, which lists a cloud's machines (DigitalOcean, AWS) with credentials kept in the Keychain
-//               (DESIGN.md §6.8); and HelpBook, the user help of Docs/help as the Help page reads it (§6.10).
+//               (SYNC.md §2); and HelpBook, the user help of Docs/help as the Help page reads it (APP.md §7).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  The app layer depends on the engine (TerminalKit), never the reverse. SDCore.xcframework is built by
 //  scripts/build-core.sh into Frameworks/ (not committed); the app's build runs it first. swift-protobuf is pinned

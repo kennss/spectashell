@@ -1,9 +1,9 @@
 // thumbs.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-25
+// Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: small pictures of a host's files for the file manager's icon view (Docs/DESIGN.md
-// §5.6): made on the host when it has a tool for them, so a folder of ComfyUI's outputs shows its
+// Purpose: small pictures of a host's files for the file manager's icon view (Docs/FILES.md
+// §2): made on the host when it has a tool for them, so a folder of ComfyUI's outputs shows its
 // pictures for a few kilobytes each; else the file itself, when small, for the device to scale.
 //
 // Notes:

@@ -1,13 +1,13 @@
 //
 //  @file        HostFiles.swift
-//  @description Files between this device and a pane's host (Docs/DESIGN.md §5.5): what is dropped or picked for a
+//  @description Files between this device and a pane's host (Docs/FILES.md §1): what is dropped or picked for a
 //               pane on a host is uploaded into the user's Downloads there and its path typed, as sdterm types a
 //               dropped file's path; a path printed in such a pane is checked on the host and opened by downloading it.
 //               A transfer's progress, for the pane's status line.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  The core reads and writes the files on this device by path (Upload.local_path, Download.local_path). A file dropped
 //  from the Finder is read where it is; anything else — a photo, a file from another app on the iPad — is first copied

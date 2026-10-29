@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  The splitting and closing cases follow SiliconDesk's host/internal/apps/terminal/layout_test.go.
 //
@@ -127,7 +127,7 @@ struct SavedLayoutTests {
         #expect(old.host == nil && old.hostBoot.isEmpty && old.origin.isEmpty)
     }
 
-    /// A page beside a shell (DESIGN.md §6.1.1) is saved with its host, port and path, and comes back with its tab,
+    /// A page beside a shell (WINDOWS.md §2) is saved with its host, port and path, and comes back with its tab,
     /// which only a shell brings back.
     @Test func aPageComesBackBesideItsShellAndNeverAlone() throws {
         let page = SavedPage(id: "page-1", host: SavedDestination(host: "box"), port: 8188, path: "/lab?x=1")

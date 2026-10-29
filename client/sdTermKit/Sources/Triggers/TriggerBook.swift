@@ -1,12 +1,12 @@
 //
 //  @file        TriggerBook.swift
-//  @description The user's triggers (Docs/DESIGN.md §6.3, design ROUND3.md §9.2): patterns looked for in each line a
+//  @description The user's triggers (Docs/APP.md §3, design ROUND3.md §9.2): patterns looked for in each line a
 //               shell prints — "CUDA out of memory", a Python traceback — whose text is highlighted and which can
-//               notify, synced through iCloud (§6.7) one record each; with sdterm's four out of the box.
+//               notify, synced through iCloud (SYNC.md §1) one record each; with sdterm's four out of the box.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  sdterm's triggers (SiliconDesk host/internal/apps/terminal/triggers.go) were a TOML file with name, pattern,
 //  highlight and notify, and four defaults while there was none; these keep those fields and are edited in the app.

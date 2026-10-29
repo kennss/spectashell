@@ -1,13 +1,13 @@
 //
 //  @file        FilesPlaces.swift
-//  @description The file manager's places (Docs/DESIGN.md §5.6, after SiliconDesk's sdfile sidebar): the host's home and
+//  @description The file manager's places (Docs/FILES.md §2, after SiliconDesk's sdfile sidebar): the host's home and
 //               user folders, its ComfyUI folders and the computer, the user's favourite folders of it, its Trash and
 //               its disks — as rows in the window's sidebar under SFTP (the Mac and the iPad) and as the path bar's
 //               host menu (every device, the iPhone's only one).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  The design handoff draws no sidebar of the file manager's own (README §5): the window's sidebar takes its places
 //  while SFTP is shown with a host open, as the Finder's sidebar lists its places, so the page keeps its path bar and
@@ -15,7 +15,7 @@
 //  ~/.ssh/config has none. Items dropped on a place's row go into it (`drop`).
 //
 //  This device on the iPad and iPhone shows its home (the app's Documents) and, under Folders, the folders the user
-//  picked in Files (PickedFolders, DESIGN.md §5.6.1), with Add Folder… to pick another and Remove to let one go.
+//  picked in Files (PickedFolders, FILES.md §2.1), with Add Folder… to pick another and Remove to let one go.
 //
 
 import Hosts

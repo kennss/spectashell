@@ -1,12 +1,12 @@
 //
 //  @file        PhoneTeamWalkthrough.swift
-//  @description A team's group on a real iPhone (Docs/DESIGN.md §6.9): its menu's Stop Sharing… asks before anything
+//  @description A team's group on a real iPhone (Docs/TEAMS.md §1): its menu's Stop Sharing… asks before anything
 //               is done, and Manage Sharing… opens the app's own sheet that says what a member may do — both
 //               presented by the page, since an item of a menu presents nothing itself.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-30
 //
 //  As the other walkthroughs, it acts on the device's own data and runs only with TEST_RUNNER_SDTERM_WALKTHROUGH=1, and
 //  only on an iPhone; TEST_RUNNER_SDTERM_TEAM names a group this user shares (its owner's device). It changes nothing:

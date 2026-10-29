@@ -1,10 +1,10 @@
 // events.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
 // Purpose: the engine's callbacks turned into the messages the app hears: a program's status,
 // a finished command, and the triggers an app gives in TerminalOpen and changes with
-// TerminalTriggers (Docs/DESIGN.md §4.2, §6.3).
+// TerminalTriggers (Docs/DESIGN.md §4.2, APP.md §3).
 //
 // Notes:
 // - Taken from SiliconDesk's host/internal/session/termstatus.go (statusMessage, the command

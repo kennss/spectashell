@@ -1,6 +1,6 @@
 //
 //  @file        HostSourcesTests.swift
-//  @description Hosts from elsewhere (DESIGN.md §6.8), in the app: a host of an ssh config file copied resolved, once,
+//  @description Hosts from elsewhere (SYNC.md §2), in the app: a host of an ssh config file copied resolved, once,
 //               and then shown once on the Mac; a cloud added only when its credentials list it, then listed again
 //               without a word to iCloud when nothing changed; a device without the credentials says so; removing the
 //               cloud takes its hosts, group and credentials; and the Keychain keeping credentials, synced or not, for
@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 
 import Cloud

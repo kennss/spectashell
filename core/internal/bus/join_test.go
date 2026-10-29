@@ -1,8 +1,8 @@
 // join_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-29
+// Created: 2026-10-26 · Last updated: 2026-10-30
 //
-// Purpose: joining a kept shell to watch (TerminalOpen.join, Docs/DESIGN.md §6.9), driven as the
+// Purpose: joining a kept shell to watch (TerminalOpen.join, Docs/TEAMS.md §1), driven as the
 // app drives it, on a host and on this Mac: the joined terminal watches — the shell's output on its
 // screen, its own typing nowhere, who holds it told — and the one that holds it is not taken over;
 // Take moves the keyboard; and closing a terminal that watches leaves the shell running.

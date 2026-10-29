@@ -1,8 +1,8 @@
 // telnet_test.go
 // Author: Kennt Kim
-// Created: 2026-10-29 · Last updated: 2026-10-29
+// Created: 2026-10-29 · Last updated: 2026-10-30
 //
-// Purpose: a telnet session the app connects itself (telnet.go, Docs/DESIGN.md §5.8): its
+// Purpose: a telnet session the app connects itself (telnet.go, Docs/CONNECTIONS.md §6): its
 // connecting told, its output drawn, its typing sent with Return as the network's end of line,
 // the server's closing ending it; a server that cannot be reached said so; and Ready naming this
 // Mac as hosts name it.

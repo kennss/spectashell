@@ -1,8 +1,8 @@
 // installkey.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: putting this device's key on a host (Docs/DESIGN.md §5.2): after a login with a
+// Purpose: putting this device's key on a host (Docs/CONNECTIONS.md §2): after a login with a
 // password, with the user's yes, the key's line is added to ~/.ssh/authorized_keys there, so the
 // next login needs no password; the keys this device had before are taken out.
 //

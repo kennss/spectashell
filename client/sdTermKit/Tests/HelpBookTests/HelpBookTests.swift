@@ -1,13 +1,13 @@
 //
 //  @file        HelpBookTests.swift
-//  @description The user help (Docs/DESIGN.md §6.10): a help folder read as its contents.md lists it, the date line
+//  @description The user help (Docs/APP.md §7): a help folder read as its contents.md lists it, the date line
 //               shown as Calida Lab's, the search by every word, where a link leads; and the repository's own help —
 //               every document listed and every one listed there, each in the documents' form, every link leading to a
 //               document and heading that exist, prose wrapped at 100 columns and no code span broken.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation

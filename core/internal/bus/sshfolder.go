@@ -1,13 +1,13 @@
 // sshfolder.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
 // Purpose: the user's own SSH files and agent, read for the app's Keys and Known Hosts screens
 // (design ROUND3.md §4): the public keys in ~/.ssh, the keys the agent holds, and the lines of
 // ~/.ssh/known_hosts — each with its algorithm and OpenSSH fingerprint (ReadSSHFolder, SSHFolder).
 //
 // Notes:
-//   - Read only: sdTerm never writes the user's files (DESIGN.md §5.2); its own trusted keys are
+//   - Read only: sdTerm never writes the user's files (CONNECTIONS.md §2); its own trusted keys are
 //     its own known_hosts, listed by TrustedHostKeys.
 //   - The folder is Start.ssh_dir; a device without one (the iPad, the iPhone) answers empty.
 //   - The agent is SSH_AUTH_SOCK's, as a connection's is unless ~/.ssh/config names another for

@@ -1,8 +1,8 @@
 // otherkeys_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-26
+// Created: 2026-10-26 · Last updated: 2026-10-30
 //
-// Purpose: a team's members' keys on a host (otherkeys.go, Docs/DESIGN.md §6.9), against the test
+// Purpose: a team's members' keys on a host (otherkeys.go, Docs/TEAMS.md §1), against the test
 // SSH server, whose home is a folder of the test's: members' lines go on tagged, once each, and are
 // read back by their tags; a member comes out by every line tagged with them, leaving no line of a
 // device replaced or a key made anew; nothing untagged, of another team or of the device's own key

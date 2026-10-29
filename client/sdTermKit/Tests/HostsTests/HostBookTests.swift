@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation
@@ -231,7 +231,7 @@ struct HostBookTests {
     }
 
     /// The first device of all approves itself and every device already in the book, whose listing keys went on hosts
-    /// before approvals were kept (DESIGN.md §6.7); once any device is approved, none is approved that way again.
+    /// before approvals were kept (SYNC.md §1); once any device is approved, none is approved that way again.
     @Test func theFirstDeviceApprovesItselfAndTheDevicesThatCameBefore() {
         var book = HostBook()
         for (id, key) in [("mac", "M"), ("ipad", "I")] { book.receive(device(id, key)) }
@@ -309,7 +309,7 @@ struct HostBookTests {
     }
 
     /// A book saved before consoles reads every host as SSH; a console's fields come back as written, and a telnet
-    /// host and a serial port are named and found complete by their own fields (DESIGN.md §5.8).
+    /// host and a serial port are named and found complete by their own fields (CONNECTIONS.md §6).
     @Test func consolesAreHostsOfTheirOwnConnection() throws {
         let old = try JSONDecoder().decode(SavedHost.self, from: Data(#"{"id":"\#(UUID().uuidString)","address":"nas"}"#.utf8))
         #expect(old.connection == .ssh && old.serial == nil && old.through == nil && old.throughMachine.isEmpty)

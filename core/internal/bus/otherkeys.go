@@ -1,11 +1,11 @@
 // otherkeys.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-27
+// Created: 2026-10-26 · Last updated: 2026-10-30
 //
-// Purpose: HostKeys (Docs/DESIGN.md §6.9): a team's members' device keys put on a host by someone
-// who logs in there, taken off, and which of them are there, over the host's connection — a new one
-// when none is open, asking what a login asks; and RemoveKeys (§6.7): a lost device of the user's
-// taken off a host, by its keys.
+// Purpose: HostKeys (Docs/TEAMS.md §1): a team's members' device keys put on a host by someone who
+// logs in there, taken off, and which of them are there, over the host's connection — a new one
+// when none is open, asking what a login asks; and RemoveKeys (SYNC.md §1): a lost device of the
+// user's taken off a host, by its keys.
 //
 // Notes:
 // - Only a team's tagged lines are taken off (sshc.OtherKeys), and never one holding this device's

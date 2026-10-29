@@ -7,13 +7,13 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-20
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalKeyRow.swift on 2026-10-23.
 //  Changed: the Snippets and Hosts buttons show the items the engine's user gives (TerminalViewCore.rowMenu), not the
 //  menus of a SiliconDesk window; the keys and whether the row shows with a hardware keyboard come with the settings
 //  (TerminalSettings, TerminalUIView.setKeyRow) instead of being read from UserDefaults; the row scrolls sideways when
-//  its keys do not fit (Docs/DESIGN.md §6.4: eleven keys do not fit across a phone held upright), and a row with no
+//  its keys do not fit (Docs/APP.md §4: eleven keys do not fit across a phone held upright), and a row with no
 //  keys is not shown. The Snippets button opens the engine's user's own view instead of a menu when it gives one
 //  (TerminalHooks.openSnippets: the iPhone's snippets sheet, design ROUND3.md §3.3).
 //

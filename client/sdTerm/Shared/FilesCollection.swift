@@ -1,6 +1,6 @@
 //
 //  @file        FilesCollection.swift
-//  @description What the file manager's collections share (Docs/DESIGN.md §5.6, after SiliconDesk's sdfile): the table
+//  @description What the file manager's collections share (Docs/FILES.md §2, after SiliconDesk's sdfile): the table
 //               (FilesTableMac.swift, FilesTableUIKit.swift) and the icon view (FilesGrid.swift) — the host item an
 //               item of this app carries on a pasteboard, the item menus as entries every platform draws, the
 //               columns, the editing commands and what each action does, the cells' content, typing a name, dragging
@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Widgets/DragAndDrop.swift (DeskDrag, DeskPasteboard,
 //  HostFileProvider) and CollectionWidgets.swift (TypeSelectRun) on 2026-10-24. Changed: a host item names a path on
@@ -391,7 +391,7 @@ struct TypeSelectRun {
 
 enum FilesDrag {
     /// Whether an item of this app dropped where `host` is shown is taken as itself: one of that host, or of another
-    /// place a pane opened, which the core copies there (DESIGN.md §5.6.1). Any other comes as its file.
+    /// place a pane opened, which the core copies there (FILES.md §2.1). Any other comes as its file.
     @MainActor static func takes(_ item: HostItem, on host: String) -> Bool {
         item.host == host || FilesModel.destination(of: item.host) != nil
     }

@@ -1,9 +1,9 @@
 // shell.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: a plain SSH shell as a terminal's link (the engine's termhost.Link; Docs/DESIGN.md
-// §5.2): a session channel with a pseudo-terminal of the pane's size, the terminal's variables
+// Purpose: a plain SSH shell as a terminal's link (the engine's termhost.Link; Docs/CONNECTIONS.md
+// §2): a session channel with a pseudo-terminal of the pane's size, the terminal's variables
 // offered as environment, then the shell. Nothing on the host keeps it: the link has no replay,
 // and when the connection drops the terminal is lost, not ended.
 //

@@ -1,13 +1,13 @@
 //
 //  @file        Notices.swift
-//  @description The app's notices, under the bell at the right of every window's tab strip (Docs/DESIGN.md §6.5): what
+//  @description The app's notices, under the bell at the right of every window's tab strip (Docs/APP.md §5): what
 //               Attention would announce — a program waiting for the user, a run or a long command finished or failed,
 //               a trigger's match, a connection that ended or could not be made — kept newest first, unread until its
 //               pane is looked at; the bell counts them, and a notice opens its pane.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  Kennt, 2026-10-25: the waiting marks were small, on tabs and in the Dock; notices belong at the top right, where they
 //  are seen. A notice is kept only for a pane out of view, as the system's notification is posted only then: what the

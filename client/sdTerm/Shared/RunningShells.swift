@@ -1,12 +1,12 @@
 //
 //  @file        RunningShells.swift
-//  @description The Hosts view's Running section (design round 3 §1.2, DESIGN.md §6): every shell kept in a keeper —
+//  @description The Hosts view's Running section (design round 3 §1.2, APP.md §1): every shell kept in a keeper —
 //               open in a pane here, with its last lines; or kept on a host with no pane here, by what runs in it —
 //               with where it is, how long it has run, and its state.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  The last lines of a shell open here are its pane's (TerminalModel's screen); of a shell elsewhere, its keeper's,
 //  which draws its output and writes them into its description (KEEPER.md §4, 2026-10-25) — none from an earlier
@@ -115,7 +115,7 @@ struct RunningShell: Identifiable {
     var fullScreen = false
     var screenTitle = ""
 
-    /// Opened from its card to watch, without taking it from whoever holds it (Watch, DESIGN.md §6.9).
+    /// Opened from its card to watch, without taking it from whoever holds it (Watch, TEAMS.md §1).
     var joins = false
     /// The saved host it is named after, by its id: the one it was opened from, else the one its address is; empty when
     /// it is none of the book's (this Mac, an alias of ~/.ssh/config, an address typed).
@@ -171,7 +171,7 @@ final class RunningShells {
     nonisolated static let thisMac = ""
     nonisolated private static let shells: Set<String> = ["bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "-bash", "-zsh"]
 
-    /// What a card names a shell by: the program in front, else the title it set; a console (DESIGN.md §5.8) by its
+    /// What a card names a shell by: the program in front, else the title it set; a console (CONNECTIONS.md §6) by its
     /// title — its program is the keeper program itself, spectashell-keeper, and its title the port or the server
     /// ("cu.usbserial-110", "switch"), which the console sets as it starts.
     nonisolated static func shown(program: String, title: String) -> String {

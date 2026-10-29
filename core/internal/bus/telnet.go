@@ -1,12 +1,12 @@
 // telnet.go
 // Author: Kennt Kim
-// Created: 2026-10-29 · Last updated: 2026-10-29
+// Created: 2026-10-29 · Last updated: 2026-10-30
 //
-// Purpose: consoles' own requests (Docs/DESIGN.md §5.8): a telnet session the app connects itself
-// (OpenTelnet), on an iPad or iPhone with no host to go through — the engine's telnet link, attached
-// as a plain SSH shell is — and a host's serial ports, for the host editor (ListSerialPorts).
-// Telnet on the Mac, and through a host, is a console a keeper runs instead (spectashell-keeper telnet,
-// opened with OpenLocal or OpenHost), so it outlives the app.
+// Purpose: consoles' own requests (Docs/CONNECTIONS.md §6): a telnet session the app connects
+// itself (OpenTelnet), on an iPad or iPhone with no host to go through — the engine's telnet link,
+// attached as a plain SSH shell is — and a host's serial ports, for the host editor
+// (ListSerialPorts). Telnet on the Mac, and through a host, is a console a keeper runs instead
+// (spectashell-keeper telnet, opened with OpenLocal or OpenHost), so it outlives the app.
 //
 // Notes:
 //   - Its connecting is told as a host's is (ConnectProgress, then OpenFailed with why), and Close
@@ -110,9 +110,9 @@ func (c *Core) connectTelnet(ctx context.Context, id uint64, conn *connecting, o
 	finish(nil)
 }
 
-// onListSerialPorts answers the host editor with a host's serial ports (Docs/DESIGN.md §5.8): over a
-// connection to it, with what a login needs asked, by the keeper program there — put there first
-// when it is not, as a console on the host needs it anyway.
+// onListSerialPorts answers the host editor with a host's serial ports (Docs/CONNECTIONS.md §6):
+// over a connection to it, with what a login needs asked, by the keeper program there — put there
+// first when it is not, as a console on the host needs it anyway.
 func (c *Core) onListSerialPorts(l *cpb.ListSerialPorts) {
 	answer := &cpb.SerialPorts{RequestId: l.GetRequestId()}
 	defer func() { c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_SerialPorts{SerialPorts: answer}}) }()

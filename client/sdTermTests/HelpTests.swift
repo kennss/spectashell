@@ -1,6 +1,6 @@
 //
 //  @file        HelpTests.swift
-//  @description The Help page (Docs/DESIGN.md §6.10): the help the app carries is Docs/help, opening on its start page;
+//  @description The Help page (Docs/APP.md §7): the help the app carries is Docs/help, opening on its start page;
 //               Back and Forward keep the heading as well as the document, a link goes to a heading, another document,
 //               the system's browser, or is said not to be in the help; and the keys the help writes are the menu
 //               bar's — Keyboard shortcuts lists every item that has one, each as the menu has it, and wherever a
@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  The menu bar is built here as the app builds it (MainMenu.build): the test host builds none, and the items the
 //  system adds to a real menu bar (Enter Full Screen, Fill, Start Dictation) are not the app's to list.

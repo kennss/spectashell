@@ -1,11 +1,11 @@
 //
 //  @file        TriggersModel.swift
-//  @description The user's triggers in the app (Docs/DESIGN.md §6.3, design ROUND3.md §9.2): the book, kept in a file
+//  @description The user's triggers in the app (Docs/APP.md §3, design ROUND3.md §9.2): the book, kept in a file
 //               and synced through iCloud, given to every terminal whenever it changes, here or on another device.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  Kept in Application Support/sdTerm/triggers.json (Triggers' TriggerBookStore). A change made here is told to
 //  `onChange`, for the sync to send; one from another device comes to `receive`. Either way the terminals get the

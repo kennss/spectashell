@@ -1,12 +1,12 @@
 // sshconfig.go
 // Author: Kennt Kim
-// Created: 2026-10-20 · Last updated: 2026-10-25
+// Created: 2026-10-20 · Last updated: 2026-10-30
 //
-// Purpose: the user's ~/.ssh/config, the Mac's host book (Docs/DESIGN.md §5.2): the places it names,
-// each with the user, host name and port ssh would take for it, and everything ssh would take to
-// connect to a name — its keys, jumps, agent — read by a small parser of our own
-// (kevinburke/ssh_config fails a whole file on `Match user …`, limits Include to 5 levels and splits
-// quoted paths).
+// Purpose: the user's ~/.ssh/config, the Mac's host book (Docs/CONNECTIONS.md §2): the places it
+// names, each with the user, host name and port ssh would take for it, and everything ssh would
+// take to connect to a name — its keys, jumps, agent — read by a small parser of our own
+// (kevinburke/ssh_config fails a whole file on `Match user …`, limits Include to 5 levels and
+// splits quoted paths).
 //
 // Notes:
 // - Taken from SiliconDesk's host/internal/sshconfig/sshconfig.go on 2026-10-23, which lists the
@@ -94,7 +94,7 @@ func load(path, home, dotSSH string) (*Book, error) {
 }
 
 // ReadFile lists the hosts of a config file away from any ~/.ssh — one picked on the iPad to
-// import hosts from (Docs/DESIGN.md §6.8): its own folder stands for ~/.ssh and for `~`.
+// import hosts from (Docs/SYNC.md §2): its own folder stands for ~/.ssh and for `~`.
 func ReadFile(path string) ([]Host, error) {
 	dir := filepath.Dir(path)
 	b, err := load(path, dir, dir)

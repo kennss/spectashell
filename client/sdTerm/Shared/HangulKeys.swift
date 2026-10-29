@@ -1,12 +1,12 @@
 //
 //  @file        HangulKeys.swift
-//  @description A command typed with the Korean input on (Docs/DESIGN.md §6): the keys that made it, read back as the
+//  @description A command typed with the Korean input on (Docs/APP.md §1): the keys that made it, read back as the
 //               Latin letters they carry on a Korean keyboard (two-set, 두벌식), so "ㅣㄴ" is "ls" — what a pane offers
 //               to run when the shell did not find the command.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  A syllable is taken apart into its jamo (Unicode's arithmetic: 19 initials × 21 vowels × 28 finals from U+AC00),
 //  and each jamo into the keys that type it: a compound vowel or final into its two (ㅘ is h k, ㄳ is r t). The

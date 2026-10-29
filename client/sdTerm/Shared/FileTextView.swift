@@ -1,18 +1,18 @@
 //
 //  @file        FileTextView.swift
-//  @description The file manager's text viewer (Docs/DESIGN.md §5.6): a host's script, config file or log, its name
+//  @description The file manager's text viewer (Docs/FILES.md §2): a host's script, config file or log, its name
 //               whole in the title, coloured in the terminal's own scheme and font, with line numbers, Find, a log
 //               opened at its end and Follow, which shows what it grows by as tail -f does, and Edit and Save.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-30
 //
 //  The text is the platform's text view on TextKit 2 (UITextView, NSTextView), which TextKit 2 lays out only near the
 //  screen, so an 8 MiB log opens without laying out all of it. Edit makes it take typing, with the platform's own undo;
 //  a pause in typing colours the text again and renumbers its lines, off the main thread (`FileRecolor`). Save writes
 //  the file back unless it changed on the host since it was read; then the user chooses to reload or save anyway
-//  (DESIGN.md §5.6). Leaving with changes not saved asks first.
+//  (FILES.md §2). Leaving with changes not saved asks first.
 //
 //  The gutter numbers the file's lines, not the wrapped ones: each number is drawn beside its line's first layout
 //  fragment, found from the line starts the model worked out (FileTextBuild.lineStarts) — only for the fragments on

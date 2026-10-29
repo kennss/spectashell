@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-30
 //
 //  Written after SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalWidget.swift (its `configure`
 //  wiring and its two representables), which showed a terminal as a widget of a remote window; here the engine's user
@@ -19,13 +19,13 @@
 //  background; a pane without a model shows nothing more. What else a pane shows — its terminal closed, a host's
 //  colour, a mark when a program wants the user — is the engine's user's to draw around it.
 //
-//  The keyboard: the view takes it when clicked or tapped, and when `focusRequest` takes a new value (Docs/DESIGN.md
-//  §6.1: the pane that becomes the one in use is made first responder); `hooks.focusChanged` says when it takes it or
+//  The keyboard: the view takes it when clicked or tapped, and when `focusRequest` takes a new value (Docs/WINDOWS.md
+//  §1: the pane that becomes the one in use is made first responder); `hooks.focusChanged` says when it takes it or
 //  gives it up, so the engine's user knows which pane is in use. While `covered` (something the engine's user draws over
 //  the pane, as the iPhone's tab switcher), it gives up the keyboard and takes none, and takes it back when uncovered if
 //  it held it: left in the pane, the on-screen keyboard and key row stayed over what covered it.
 //
-//  Watching (`watching`, 2026-10-26, Docs/DESIGN.md §6.9): the terminal shows a shell another client holds, at that
+//  Watching (`watching`, 2026-10-26, Docs/TEAMS.md §1): the terminal shows a shell another client holds, at that
 //  client's size; the pane shows the whole screen, scaled down to fit when it is larger (TerminalViewCore.fitsScreen),
 //  and what is typed goes nowhere. On the iPad and iPhone it holds no keyboard while it watches, as when covered, so no
 //  on-screen keyboard rises for typing that reaches nothing; on the Mac it keeps the keyboard, for Copy and Find.

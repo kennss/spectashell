@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation
@@ -87,7 +87,7 @@ struct SharedCheckTests {
     }
 }
 
-/// What the owner is told a forwarded agent's request is for (DESIGN.md §5.2): the host that asks and its purpose.
+/// What the owner is told a forwarded agent's request is for (CONNECTIONS.md §2): the host that asks and its purpose.
 struct ForwardedSignReasonTests {
     @Test func theReasonNamesTheHostAndWhatFor() {
         var question = SCQuestion()

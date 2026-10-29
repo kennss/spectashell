@@ -1,11 +1,11 @@
 //
 //  @file        FilesPage.swift
-//  @description The SFTP page of a window (Docs/DESIGN.md §5.6.1): one pane, or two side by side, each a place — a host
+//  @description The SFTP page of a window (Docs/FILES.md §2.1): one pane, or two side by side, each a place — a host
 //               or this device — so items dragged from one to the other are copied there, after Termius's SFTP page.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  Each pane is a FilesModel of its own (FilesView), with its own search field; the window's sidebar shows the places of
 //  the pane in focus, which a pane takes when the user taps its bar, opens a folder in it or selects in it. The

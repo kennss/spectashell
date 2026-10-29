@@ -1,13 +1,13 @@
 //
 //  @file        WebPageTests.swift
-//  @description Pages beside a shell (Docs/DESIGN.md §6.1.1): which links open one (LocalPage), the tab's rules with a
+//  @description Pages beside a shell (Docs/WINDOWS.md §2): which links open one (LocalPage), the tab's rules with a
 //               page in it (TabModel: the tab stays its shells', closes with the last of them), a page holding its
 //               forward and letting it go (ForwardsModel, WebPages), downloads named without taking a name, and each
 //               host's website data kept apart.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  The core is not started here: what it would say of a forward is given to ForwardsModel as it would come
 //  (TerminalSession.onForward), and what the app asks of it goes nowhere.

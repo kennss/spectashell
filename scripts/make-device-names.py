@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # make-device-names.py
 # Author: Kennt Kim
-# Created: 2026-10-25 · Last updated: 2026-10-25
+# Created: 2026-10-25 · Last updated: 2026-10-30
 #
 # Purpose: writes client/sdTerm/Shared/Generated/DeviceModels.swift, the marketing name of every
 # iPad and iPhone model Xcode knows ("iPad17,1" -> "iPad Pro 11-inch (M5)"), the default name of
-# this device in the app (DESIGN.md §6: iPadOS tells an app only "iPad").
+# this device in the app (APP.md §1: iPadOS tells an app only "iPad").
 #
 # Usage: scripts/make-device-names.py   (rewrites the file; commit what it writes; run it with each
 #        new Xcode, so devices made since are named)

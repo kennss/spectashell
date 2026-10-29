@@ -1,13 +1,13 @@
 //
 //  @file        NoticesTests.swift
-//  @description The notices under the strip's bell (Notices.swift, Attention.swift, Docs/DESIGN.md §6.5): kept for a
+//  @description The notices under the strip's bell (Notices.swift, Attention.swift, Docs/APP.md §5): kept for a
 //               pane out of view only, of the kind of what happened — waiting, finished, failed, a trigger's match, a
 //               connection ended — a burst of one pane and kind one notice, unread until the pane is looked at, and
 //               opening one shows its pane, found by its keeper when its terminal was reopened.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  Nothing is posted to the real notification centre: `deliver` is the test's.
 //

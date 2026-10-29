@@ -1,6 +1,6 @@
 //
 //  @file        DeviceRemovalTests.swift
-//  @description A lost device taken off the user's hosts (Docs/DESIGN.md §6.7, a review of 2026-10-27): every host is
+//  @description A lost device taken off the user's hosts (Docs/SYNC.md §1, a review of 2026-10-27): every host is
 //               tried one after another with the device's two keys, each host's outcome is kept, and Try Again goes
 //               only to the hosts it could not be done on; the first device approves itself and those before it, and a
 //               device taken off has its keys revoked, so its listing key goes on no host; a device waiting for
@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation

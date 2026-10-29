@@ -1,13 +1,13 @@
 //
 //  @file        CloudInventoryTests.swift
-//  @description A cloud's machines as hosts (CloudInventory.swift, DESIGN.md §6.8): each machine one host, the same on
+//  @description A cloud's machines as hosts (CloudInventory.swift, SYNC.md §2): each machine one host, the same on
 //               every device; a listing that finds nothing new changes nothing; the address, name and user follow the
 //               listing until the user changes them; a machine gone takes its host away; a host the user removed is
 //               not listed again; and removing the inventory takes its hosts and group.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation

@@ -1,12 +1,12 @@
 //
 //  @file        KeyRecords.swift
-//  @description What this device records about keys, for the Keys and Known Hosts screens (Docs/DESIGN.md §6, design
+//  @description What this device records about keys, for the Keys and Known Hosts screens (Docs/APP.md §1, design
 //               ROUND3.md §4): the hosts each of its device keys was put on, and where an earlier one was taken out;
 //               and the host keys it refused, until they are settled.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  Kept on the device only (key-records.json, mode 0600): the device key never leaves the device, and neither does
 //  where it went. A host is recorded as the connection named it ("stan@gpu-box"), with the app's host when it is one,

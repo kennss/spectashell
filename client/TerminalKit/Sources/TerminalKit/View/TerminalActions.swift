@@ -7,10 +7,10 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  Why the menus hold the keys, not the views: the app's menu bar (Mac) and key commands (iPad, UIMenuBuilder) show
-//  and own the shortcuts (Docs/DESIGN.md §6.2); a view that also took them itself would answer before the menu and keep
+//  and own the shortcuts (Docs/APP.md §2); a view that also took them itself would answer before the menu and keep
 //  a key the app gave to something else. A menu item sends `selector` to the first responder; the terminal view that
 //  holds the keyboard answers it and validates it (enabled only when it has something to act on).
 //

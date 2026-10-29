@@ -1,12 +1,12 @@
 //
 //  @file        FilesSheets.swift
-//  @description The file manager's sheets and questions (Docs/DESIGN.md §5.6, after SiliconDesk's sdfile): a name taken
+//  @description The file manager's sheets and questions (Docs/FILES.md §2, after SiliconDesk's sdfile): a name taken
 //               where items go (Replace, Keep Both, Skip, Stop, Apply to All), the questions before deleting for good,
 //               New Folder and Rename, Move To… and Copy To… a folder, and Get Info with its permissions.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-30
 //
 //  The questions are round 3's one dialog (SDDialog). The name taken says both items' size and date, as the Finder's
 //  does, and offers Apply to All when items are left to place; going without an answer stops the change, as Stop.

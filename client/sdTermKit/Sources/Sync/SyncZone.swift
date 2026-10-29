@@ -1,12 +1,12 @@
 //
 //  @file        SyncZone.swift
-//  @description The zones records sync in (Docs/DESIGN.md §6.7, §6.9): the user's own, `sdTerm`, and one per team — a
-//               group shared with other people — named after its group, in its owner's private database; the people it
-//               is shared with find it in their shared database. And a team's share as the app shows it (TeamShare).
+//  @description The zones records sync in (Docs/SYNC.md §1, TEAMS.md §1): the user's own, `sdTerm`, and one per team —
+//               a group shared with other people — named after its group, in its owner's private database; the people
+//               it is shared with find it in their shared database. And a team's share as the app shows it (TeamShare).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-30
 //
 //  A zone is named by its name and its owner, as CloudKit names it: in the owner's own private database the owner is
 //  CKCurrentUserDefaultName; in another user's shared database it is the owner's user record name ("_3f9a…"). A team's

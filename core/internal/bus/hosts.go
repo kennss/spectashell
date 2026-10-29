@@ -1,12 +1,12 @@
 // hosts.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: terminals on hosts (Docs/DESIGN.md §5.2): OpenHost connects over SSH (core/internal/sshc)
-// and runs the host's shell as the terminal's link; what the connection needs from the user — a
-// host key to trust, a password, a passphrase, a code, the device key's signature, putting the
-// device key on the host — goes to the app as a Question and waits for its Answer (§4.2); and the
-// host book, read from ~/.ssh/config.
+// Purpose: terminals on hosts (Docs/CONNECTIONS.md §2): OpenHost connects over SSH
+// (core/internal/sshc) and runs the host's shell as the terminal's link; what the connection needs
+// from the user — a host key to trust, a password, a passphrase, a code, the device key's
+// signature, putting the device key on the host — goes to the app as a Question and waits for its
+// Answer (DESIGN.md §4.2); and the host book, read from ~/.ssh/config.
 //
 // Notes:
 // - Each open connects on a goroutine of its own, as a local open does, and the messages for the
@@ -19,13 +19,13 @@
 //   the terminal opens either way.
 // - Every login takes the revoked keys of the user's devices off the host (SetRevokedKeys,
 //   takeOffRevoked), and while this device's own keys are among them it puts no key anywhere
-//   (DESIGN.md §6.7).
+//   (SYNC.md §1).
 // - Nothing typed is kept: an answer goes to the goroutine that asked and is dropped.
-// - Keepers on hosts (Destination.keeper, DESIGN.md §5.3): the connection's first terminal puts
+// - Keepers on hosts (Destination.keeper, CONNECTIONS.md §3): the connection's first terminal puts
 //   this build's spectashell-keeper on the host when it is not there (install.Ensure) and reads the
 //   host's boot (hostKeeper, once per connection); each terminal is a keeper started there, or
 //   one adopted, attached to over an exec channel (keeperssh.Attach) — or joined to watch
-//   (keeperssh.Join, TerminalOpen.join, Docs/DESIGN.md §6.9). A keeper to adopt that is
+//   (keeperssh.Join, TerminalOpen.join, Docs/TEAMS.md §1). A keeper to adopt that is
 //   gone is reported (KeeperGone), with whether the host restarted since it was seen and how it
 //   ended, as it left word (keeper.End: closed by which device, its program's exit) — also when
 //   the host refuses this device's login, which the listing key does not need (goneWithoutLogin).
@@ -327,8 +327,9 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		}
 	} else {
 		open := rm.open
-		// The program asked for: a console (spectashell-keeper serial …, Docs/DESIGN.md §5.8), or, with none,
-		// the login shell. Until 2026-10-29 the argv was left out and every keeper ran the shell.
+		// The program asked for: a console (spectashell-keeper serial …, Docs/CONNECTIONS.md §6), or,
+		// with none, the login shell. Until 2026-10-29 the argv was left out and every keeper ran the
+		// shell.
 		req := hostkeeper.StartRequest{Argv: open.GetArgv(), Dir: open.GetWorkingDirectory(),
 			TermProgram:      rm.start.GetAppName(),
 			ShellIntegration: open.GetShellIntegration(), Agent: forward,
@@ -852,7 +853,7 @@ func (c *Core) cancelConnect(id uint64) {
 // offerDeviceKey asks to put the device key on a host logged in to by password or code alone, and
 // puts the listing keys on a host logged in to with a key — neither on the account of a team's host
 // someone else shares (SetTeamHosts), whose authorized_keys only its owner changes, in Who May Log
-// In… (DESIGN.md §6.9), nor anywhere while this device's own keys are revoked. Revoked keys come off
+// In… (TEAMS.md §1), nor anywhere while this device's own keys are revoked. Revoked keys come off
 // at every login first, a team's host's too (takeOffRevoked). route is the connection's
 // (sshc.RouteKey).
 func (c *Core) offerDeviceKey(ctx context.Context, a *asker, client *sshc.Client, start *cpb.Start, route string) {
@@ -1232,7 +1233,7 @@ func (c *Core) getenv(key string) string {
 }
 
 // onListHosts reads the host book — ~/.ssh/config, or the file the app names to import hosts from
-// (DESIGN.md §6.8) — and sends it, naming the request.
+// (SYNC.md §2) — and sends it, naming the request.
 func (c *Core) onListHosts(l *cpb.ListHosts) {
 	c.mu.Lock()
 	start := c.start

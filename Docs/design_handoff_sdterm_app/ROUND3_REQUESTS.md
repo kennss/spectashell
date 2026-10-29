@@ -1,6 +1,6 @@
 # Round 3 — what the design still needs
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-23
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-30
 >
 > For the designer of `sdTerm v2` (this folder's `README.md`). Round 2 is accepted as the
 > direction; this page lists the changes it needs and the screens it has not drawn yet. Every
@@ -12,7 +12,7 @@
 
 ### 1.1 The Mac's tabs are the system's window tabs
 
-Decided with Kennt on 2026-10-23 (DESIGN.md §6.1 stays): the Mac keeps macOS's own tab bar, so
+Decided with Kennt on 2026-10-23 (WINDOWS.md §1 stays): the Mac keeps macOS's own tab bar, so
 sdTerm cannot draw its tabs. Please redraw frames 1a–1f with what a system tab can hold:
 
 - **A title**, which may start with a small image: the host tile at about 14 pt, drawn into the
@@ -120,7 +120,7 @@ Running Shells…, Keep Shells Running and Copy SSH Command. They do not sync.
 
 ### 2.6 The keep-shells question
 
-Asked the first time the user connects to a host (DESIGN.md §5.3):
+Asked the first time the user connects to a host (CONNECTIONS.md §3):
 
 - Title: "Keep shells running on gpu-box?"
 - Text: "sdTerm can put a small program, spectashell-keeper, in ~/.local/share/spectashell on the host. Its

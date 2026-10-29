@@ -1,13 +1,13 @@
 //
 //  @file        MainMenu.swift
-//  @description The Mac's menu bar (Docs/DESIGN.md §6.2): sdTerm, Shell, Edit, Snippets (SnippetsMenu), View, Window
+//  @description The Mac's menu bar (Docs/APP.md §2): sdTerm, Shell, Edit, Snippets (SnippetsMenu), View, Window
 //               and Help. The terminal's own
 //               commands — Find, prompts, a command's output, Paste from History — come from TerminalKit's
 //               TerminalAction and go through the responder chain to the terminal view in use.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  The menu bar holds the keys, not the views (TerminalKit's TerminalActions.swift): a key equivalent is answered by
 //  the menu first, so every shortcut lives here. Command-W closes the tab in use of its pane (the pane with its last),
@@ -84,7 +84,7 @@ enum MainMenu {
         // Ghostty's key for it (equalize_splits).
         menu.addItem(item("Equalize Splits", #selector(MacWindowController.equalizeSplits(_:)), "=",
                           [.command, .control]))
-        // The address of the page in use, else a page of the web beside the pane in use (DESIGN.md §6.1.1).
+        // The address of the page in use, else a page of the web beside the pane in use (WINDOWS.md §2).
         menu.addItem(item("Open Location…", #selector(MacWindowController.openLocation(_:)), "l"))
         menu.addItem(item("Rename Desk…", #selector(MacWindowController.renameTab(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())

@@ -1,9 +1,9 @@
 // locale.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
 // Purpose: the environment a local shell starts from: the app's own, with a LANG, which an app
-// started from the Finder lacks (Docs/DESIGN.md §5.1). The engine keeps only its login session's
+// started from the Finder lacks (Docs/CONNECTIONS.md §1). The engine keeps only its login session's
 // variables of it (termhost.TerminalEnv), so nothing of the app's process, nor of whatever started
 // the app, reaches the shell.
 //

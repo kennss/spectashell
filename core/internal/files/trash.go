@@ -1,8 +1,8 @@
 // trash.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-25
+// Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: the host's Trash for the file manager (Docs/DESIGN.md §5.6, after SiliconDesk's sdfile
+// Purpose: the host's Trash for the file manager (Docs/FILES.md §2, after SiliconDesk's sdfile
 // and its trash.go): Move to Trash, the Trash's folder and the records of where its items came
 // from, Put Back, Delete Immediately and Empty Trash.
 //

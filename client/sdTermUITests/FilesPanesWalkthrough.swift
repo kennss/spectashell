@@ -1,12 +1,12 @@
 //
 //  @file        FilesPanesWalkthrough.swift
-//  @description A walk through the SFTP page's two panes on a real iPad (Docs/DESIGN.md §5.6.1): This iPad opened (the
+//  @description A walk through the SFTP page's two panes on a real iPad (Docs/FILES.md §2.1): This iPad opened (the
 //               app's Documents), a second pane beside it opened on the GPU box, and a file of the iPad copied into the
 //               box's home with its menu's Copy to, the report saying the original stays.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  As the other walkthroughs, it acts on the device's own data and runs only with TEST_RUNNER_SDTERM_WALKTHROUGH=1. It
 //  expects `pane-test-from-ipad.txt` in the app's Documents (put there with `devicectl device copy to`), and a host of

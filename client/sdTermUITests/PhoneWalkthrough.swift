@@ -1,12 +1,12 @@
 //
 //  @file        PhoneWalkthrough.swift
-//  @description A walk through the iPhone's screens on a real device (Docs/DESIGN.md §6.1, §6.4; M5): the Hosts tab,
-//               a running shell's terminal with its tab switcher and snippets sheet when the device has one open, the
-//               Snippets tab, and Settings with each of its Connections pages.
+//  @description A walk through the iPhone's screens on a real device (Docs/WINDOWS.md §1, APP.md §4; M5): the Hosts
+//               tab, a running shell's terminal with its tab switcher and snippets sheet when the device has one open,
+//               the Snippets tab, and Settings with each of its Connections pages.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-30
 //
 //  As the iPad's walkthroughs, it acts on the device's own data and runs only with TEST_RUNNER_SDTERM_WALKTHROUGH=1,
 //  and only on an iPhone. It changes nothing: it cancels what restored tabs ask at launch, opens a shell only if one is

@@ -1,12 +1,12 @@
 //
 //  @file        SnippetsModel.swift
-//  @description The user's snippets in the app (Docs/DESIGN.md §6.3, design ROUND3.md §3): the book, kept in a file and
+//  @description The user's snippets in the app (Docs/APP.md §3, design ROUND3.md §3): the book, kept in a file and
 //               synced through iCloud, with what each screen asks of it — the library's sections, the snippets for a
 //               pane's host, and the names a snippet's hosts are shown by.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  Kept in Application Support/sdTerm/snippets.json (Snippets' SnippetBookStore). A change made here is told to
 //  `onChange`, for the sync to send; one from another device comes to `receive`. A host removed from the book is taken

@@ -10,10 +10,10 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalNSView.swift on 2026-10-23.
-//  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/DESIGN.md §6.1), when
+//  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/WINDOWS.md §1), when
 //  clicked or asked to (takeKeyboard); SiliconDesk's keyboard relay for its shared window is not taken. Its commands are
 //  `terminal*` actions the app's menu bar sends, with the shortcuts in the menu (TerminalActions.swift), so the view no
 //  longer takes Command-F, -G, Shift-Command-Up, -Down, -A and -H itself. Its menus are AppKit's. Covered (setCovered,

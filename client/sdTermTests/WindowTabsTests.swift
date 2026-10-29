@@ -1,6 +1,6 @@
 //
 //  @file        WindowTabsTests.swift
-//  @description A window's tabs, the Mac's and the iPad's (WindowModel, WindowTabStrip, Docs/DESIGN.md §6.1): a tab
+//  @description A window's tabs, the Mac's and the iPad's (WindowModel, WindowTabStrip, Docs/WINDOWS.md §1): a tab
 //               opened comes to the front, the next and previous tab go round the strip with the page first, closing
 //               tabs keeps one in front until the page is left, Close Ended Tabs closes those whose shells ended,
 //               another page starts with an empty search, Equalize Splits evens the tab in front, a shell behind the
@@ -11,7 +11,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  Replaces HostsSidebarTests, whose first test is here; its Hosts tab among the system's window tabs is gone (Kennt,
 //  2026-10-25: the Mac's tabs became the iPad's strip, in the title bar's row). The shells here are never opened:

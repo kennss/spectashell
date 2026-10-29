@@ -1,8 +1,8 @@
 // auth.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: logging in to a host (Docs/DESIGN.md §5.2), in OpenSSH's order: what the host allows
+// Purpose: logging in to a host (Docs/CONNECTIONS.md §2), in OpenSSH's order: what the host allows
 // with "none" (Tailscale SSH), the agent's keys, the key files, this device's key, then
 // keyboard-interactive (a one-time code) and password — asked of the user each time, never stored.
 //

@@ -1,8 +1,8 @@
 // pool.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: connections shared by the terminals on one host (Docs/DESIGN.md §5.2): a second pane
+// Purpose: connections shared by the terminals on one host (Docs/CONNECTIONS.md §2): a second pane
 // opened to a host takes a new shell on the connection already there, so the user is not asked for
 // a password or a code again, and the connection ends with its last terminal.
 //
@@ -17,7 +17,7 @@
 //   keepers a list found, a pane closed and another opened — does not log in again.
 // - Check asks every connection to answer within a time, and closes those that do not: after the
 //   app comes back to the front, the Mac wakes or the network changes, a dead connection can look
-//   alive for minutes (DESIGN.md §5.4).
+//   alive for minutes (CONNECTIONS.md §4).
 
 package sshc
 

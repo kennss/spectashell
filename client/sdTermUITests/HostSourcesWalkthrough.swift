@@ -1,13 +1,13 @@
 //
 //  @file        HostSourcesWalkthrough.swift
-//  @description A walk through hosts from elsewhere on a real iPad (Docs/DESIGN.md §6.8): a cloud's group another
+//  @description A walk through hosts from elsewhere on a real iPad (Docs/SYNC.md §2): a cloud's group another
 //               device added, arrived through iCloud with its logo, and how its listing goes here — listed with the
 //               credentials iCloud Keychain brought, or saying they are not on this device; then New Host's menu, the
 //               Import sheet and AWS's sheet, each cancelled.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  As the other walkthroughs, it acts on the device's own data and runs only with TEST_RUNNER_SDTERM_WALKTHROUGH=1. It
 //  changes nothing: every sheet it opens is cancelled. It expects a DigitalOcean inventory added on another device.

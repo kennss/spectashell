@@ -1,8 +1,8 @@
 // listing.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-29
+// Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: this device's listing key (Docs/DESIGN.md §5.3): a second key of the device's, which
+// Purpose: this device's listing key (Docs/CONNECTIONS.md §3): a second key of the device's, which
 // signs without asking its owner, put on a host beside the device key but restricted there to one
 // command — the keeper program listing its keepers — so the Running section lists every kept host
 // on every device with no Face ID, while opening a shell still asks for it.

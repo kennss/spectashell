@@ -1,13 +1,13 @@
 //
 //  @file        DeviceRemoval.swift
-//  @description A lost device taken off the user's hosts from another (Docs/DESIGN.md §6.7): its login key and listing
+//  @description A lost device taken off the user's hosts from another (Docs/SYNC.md §1): its login key and listing
 //               key, which it published in iCloud as every device does (UserDevice), taken out of each host's
 //               authorized_keys, one host after another, each host's outcome kept — taken off, not there, or why not —
 //               and the hosts it could not be done on tried again when the user asks.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Hosts go one at a time: each may ask for Face ID or a password, and a dozen questions at once would be answered
 //  without being read. Every host of the book is tried, a team's too — the lines there are the user's own devices', in

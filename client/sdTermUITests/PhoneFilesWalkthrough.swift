@@ -1,14 +1,14 @@
 //
 //  @file        PhoneFilesWalkthrough.swift
-//  @description The iPhone's files on a real device (Docs/DESIGN.md §5.5, §5.6): the SFTP tab's place pushed over the
-//               chooser, its back button going back to choose another; a host's script opened from the list in the
+//  @description The iPhone's files on a real device (Docs/FILES.md §1, FILES.md §2): the SFTP tab's place pushed over
+//               the chooser, its back button going back to choose another; a host's script opened from the list in the
 //               text viewer; and the same script's path printed in a shell, long-pressed and opened — in the text
-//               viewer too, not Quick Look (Kennt on the iPhone, 2026-10-26); the tab switcher opened from the
-//               terminal with the keyboard down, which came back with the terminal; and a tab closed from its menu.
+//               viewer too, not Quick Look (Kennt on the iPhone, 2026-10-26); the tab switcher opened from the terminal
+//               with the keyboard down, which came back with the terminal; and a tab closed from its menu.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-30
 //
 //  As the other walkthroughs, it acts on the device's own data and runs only with TEST_RUNNER_SDTERM_WALKTHROUGH=1, and
 //  only on an iPhone. It needs Kennt's host "GPU Box" with ~/install_acestep.sh, and the device key's Face ID when the

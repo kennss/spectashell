@@ -1,13 +1,13 @@
 // keepers.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-29
+// Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: this Mac's own keepers among those in its keepers' folder (Docs/DESIGN.md §5.1, §5.3).
-// A keeper a connection to this Mac started — another device's shell on it, or this Mac's reached
-// over SSH as a host — lives in the same folder as the app's local shells
-// (~/Library/Application Support/SpectaShell/keepers, the place KEEPER.md §5 gives both), and is not a
-// local shell of this app: taken as one, it was restored into a local tab at launch, attached there,
-// and taken from the device that held it (MacbookPro's two shells, 2026-10-25).
+// Purpose: this Mac's own keepers among those in its keepers' folder (Docs/CONNECTIONS.md §1,
+// CONNECTIONS.md §3). A keeper a connection to this Mac started — another device's shell on it, or
+// this Mac's reached over SSH as a host — lives in the same folder as the app's local shells
+// (~/Library/Application Support/SpectaShell/keepers, the place KEEPER.md §5 gives both), and is
+// not a local shell of this app: taken as one, it was restored into a local tab at launch, attached
+// there, and taken from the device that held it (MacbookPro's two shells, 2026-10-25).
 //
 // Notes:
 // - Such a keeper runs the keeper program the installer put in ~/.local/share/spectashell/<build>/

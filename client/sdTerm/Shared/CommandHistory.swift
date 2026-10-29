@@ -1,13 +1,13 @@
 //
 //  @file        CommandHistory.swift
-//  @description The commands run in the panes open on this device (Docs/DESIGN.md §6, design ROUND3.md §6), as shell
+//  @description The commands run in the panes open on this device (Docs/APP.md §1, design ROUND3.md §6), as shell
 //               integration reports each one ended — what it was, how it ended, how long it ran, on which host and in
 //               which folder — kept on this device for 30 days, for the terminal's History panel and the History
 //               screen.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  Kept on the device only and never synced: a command line can hold a token (decided 2026-10-23). The file is
 //  Application Support/sdTerm/history.json, mode 0600, written a moment after the last change (saveDelay) so a burst

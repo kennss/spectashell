@@ -1,13 +1,13 @@
 //
 //  @file        SyncLedger.swift
-//  @description What iCloud holds, as this device last knew it (Docs/DESIGN.md §6.7): each record's item and system
+//  @description What iCloud holds, as this device last knew it (Docs/SYNC.md §1): each record's item and system
 //               fields. Comparing it with what the device holds now says what to send; a record from iCloud is weighed
 //               against it to say whether the device takes it or keeps its own change. No CloudKit calls: CloudSync
 //               makes them and asks here.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Why a ledger, not a list of changes to send: whatever changed the device's items — an edit while sync was off, the
 //  core trusting a key, a crash before a send — the difference from the ledger is what has to go, so nothing is lost
@@ -25,7 +25,7 @@
 //  already — so the field stayed out until the record changed again, and a change made then would have cleared it on
 //  every device (2026-10-25, a host's cloud machine). A read of the whole zone takes such a record again (`catchUp`).
 //
-//  A ledger is one zone's (SyncZone, Docs/DESIGN.md §6.9): the user's own, whose file is sync.plist and keeps the
+//  A ledger is one zone's (SyncZone, Docs/TEAMS.md §1): the user's own, whose file is sync.plist and keeps the
 //  private database's engine state too, or a team's, in a file of its own that names its zone (`zone`).
 //
 //  A kind of record taken out — the devices' "ListingKey", which became "Device" on 2026-10-27 — is deleted from iCloud

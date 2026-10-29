@@ -7,9 +7,9 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
-//  The commands are CommandHistory's: shell integration's, kept on this device only for 30 days (DESIGN.md §6). Run
+//  The commands are CommandHistory's: shell integration's, kept on this device only for 30 days (APP.md §1). Run
 //  Again sends the command to the pane in use as the snippets do (one paste, then Return) and brings that pane to the
 //  front; with no pane in use it is off.
 //

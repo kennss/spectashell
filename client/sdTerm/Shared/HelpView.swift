@@ -1,13 +1,13 @@
 //
 //  @file        HelpView.swift
-//  @description The Help page (Docs/DESIGN.md §6.10), after SiliconDesk's Help Viewer: beside the page, a search field
+//  @description The Help page (Docs/APP.md §7), after SiliconDesk's Help Viewer: beside the page, a search field
 //               over the list of documents in their groups (Using SpectaShell, Guides, Reference); the page is the
 //               document drawn from its Markdown, with Back and Forward above it, its links followed in place and its
 //               headings reached by them.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Reached from the sidebar's foot (the iPad and the Mac), from Settings on the iPhone, and from the Help menu: the
 //  Mac's SpectaShell Help and the iPad's, both Command-?. The documents are Docs/help (BundledHelp); the search keeps

@@ -1,13 +1,13 @@
 //
 //  @file        IPadMemberWalkthrough.swift
-//  @description A team's member on a real iPad of another Apple ID (Docs/DESIGN.md §6.9): the group someone shares
+//  @description A team's member on a real iPad of another Apple ID (Docs/TEAMS.md §1): the group someone shares
 //               with them, named as their team; the shells kept on its host listed in Running with their last lines,
 //               with no login of the member's own (the listing key its owner let in); none of the owner's shells on a
 //               host outside the team; Leave Team… asking before anything is done; and nothing only an owner may do.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  As the other walkthroughs, it acts on the device's own data and runs only with TEST_RUNNER_SDTERM_WALKTHROUGH=1, and
 //  only on an iPad. What it looks for is given: TEST_RUNNER_SDTERM_TEAM (the group shared with this user),

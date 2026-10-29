@@ -4,11 +4,11 @@
 //               space, as macOS Terminal types dropped files, and sent to the terminal as a paste — ready for a command
 //               line or a coding assistant running in it. What a drop takes and which paths it types are the engine's
 //               user's (TerminalDropHandler): a Mac file dropped on a local shell is its own path, one dropped on a
-//               remote shell is uploaded first (Docs/DESIGN.md §5.5).
+//               remote shell is uploaded first (Docs/FILES.md §1).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-16
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalDrop.swift on 2026-10-23. Changed:
 //  SiliconDesk's drop target, which read host items and uploaded device files through its session, is not taken; the

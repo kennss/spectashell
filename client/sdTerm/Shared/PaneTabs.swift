@@ -1,13 +1,13 @@
 //
 //  @file        PaneTabs.swift
-//  @description A pane's own tabs (Docs/DESIGN.md §6.1, Kennt 2026-10-29, as cmux has them): every pane of a desk has
+//  @description A pane's own tabs (Docs/WINDOWS.md §1, Kennt 2026-10-29, as cmux has them): every pane of a desk has
 //               a thin bar above it naming its tabs — what runs in a shell, a page's title — with the mark of one that
 //               waits for the user, which switches, closes and renames them; and at its right the pane's own buttons:
 //               New Tab, a page (a port of its shell, or the web) as a tab, and its two splits.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-29
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  The bar is there with one tab too (Kennt, 2026-10-29: "each split gets its tabs, as in cmux"; the first build showed
 //  it from two tabs on, so it was not seen). Its buttons first make their pane the one in use, then act as the menus

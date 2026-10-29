@@ -1,12 +1,12 @@
 //
 //  @file        HelpNavigation.swift
-//  @description Where a window's Help page is (Docs/DESIGN.md §6.10): the document and heading shown, Back and Forward
+//  @description Where a window's Help page is (Docs/APP.md §7): the document and heading shown, Back and Forward
 //               as a browser keeps them, and what following a link in a document does; and the help the app carries,
 //               Docs/help bundled as its `help` folder.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  As SiliconDesk's Help Viewer keeps it (its Docs/apps/sdhelp.md): Back and Forward keep the heading as well as the
 //  document; a document chosen in the list opens at its top; showing a place bumps `serial`, so the same heading can

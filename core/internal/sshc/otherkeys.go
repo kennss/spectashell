@@ -1,8 +1,8 @@
 // otherkeys.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-26
+// Created: 2026-10-26 · Last updated: 2026-10-30
 //
-// Purpose: a team's members' keys on a host (Docs/DESIGN.md §6.9): their device keys and listing
+// Purpose: a team's members' keys on a host (Docs/TEAMS.md §1): their device keys and listing
 // keys put in the login's ~/.ssh/authorized_keys by its owner, who logs in there, taken out again,
 // and which of them are there — so a teammate logs in with their own key, and leaving a host takes
 // their lines.
@@ -19,10 +19,11 @@
 // - Tags are read only from the comment's last fields (TagsOf): a member names their own device,
 //   and a name holding "sdterm-member=…" must not make a line someone else's.
 // - A login line is a plain key and a comment, no options: a teammate's key logs in as the account
-//   does, and an option (`command=`, `from=`) is never something the app means to write for them.
-//   A listing key comes plain too and goes on as ListingLine makes it, restricted to listing the
-//   keepers (DESIGN.md §5.3), so a teammate's device lists the host's kept shells with no login of
-//   its own. Each goes on through InstallKey, which adds it unless its key is there under any line.
+//   does, and an option (`command=`, `from=`) is never something the app means to write for them. A
+//   listing key comes plain too and goes on as ListingLine makes it, restricted to listing the
+//   keepers (CONNECTIONS.md §3), so a teammate's device lists the host's kept shells with no login
+//   of its own. Each goes on through InstallKey, which adds it unless its key is there under any
+//   line.
 // - Lines are taken out whole (grep -x), the file rewritten in place, its mode and owner kept, and
 //   left as it was if grep fails. The lines come on standard input, never in the command line.
 // - Which keys are there is read from the file, each line parsed as OpenSSH parses it, options and

@@ -1,12 +1,12 @@
 //
 //  @file        SavedLayout.swift
 //  @description The windows as the next launch rebuilds them: each window's tabs, each tab's panes, which pane held the
-//               keyboard, the window's frame — written at every change, not at quit (Docs/DESIGN.md §6.1, §6.6) — and
-//               the store that keeps them in a file.
+//               keyboard, the window's frame — written at every change, not at quit (Docs/WINDOWS.md §1, APP.md §6) —
+//               and the store that keeps them in a file.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/layout.go (savedPane, savedTab, savedWindow, restore,
 //  loadLayouts, storeLayouts). A pane is named by its shell's keeper id, which a local shell keeps across launches, so
@@ -17,17 +17,17 @@
 //  in it: after a restart, which no shell survives, the app offers to open the windows again from them (sdterm.md
 //  §2.3). A window the user has not answered for yet keeps its old boot, so it is offered again.
 //
-//  A pane on a host is saved with its host and its keeper there, and the host's boot (Docs/DESIGN.md §5.3): the next
+//  A pane on a host is saved with its host and its keeper there, and the host's boot (Docs/CONNECTIONS.md §3): the next
 //  launch attaches to it again, and a keeper that is gone is said so in its pane. A host's shells do not end with the
 //  Mac, so a window holding one is never one a restart of the Mac took. A pane on a host without a keeper is not saved.
 //
 //  A pane on a host is saved with the saved host its shell was opened from (`origin`, the keeper's own; 2026-10-27),
 //  so the next launch names it as every device does before it is reached again, whichever address it reaches it by.
 //
-//  A pane that watched its shell, held by another client (Docs/DESIGN.md §6.9), is saved as watching (`watching`): the
+//  A pane that watched its shell, held by another client (Docs/TEAMS.md §1), is saved as watching (`watching`): the
 //  next launch joins the shell again to watch, rather than taking it from whoever holds it.
 //
-//  A page beside a shell (Docs/DESIGN.md §6.1.1) is saved as its host, its port there and its path (`SavedPage`), or, a
+//  A page beside a shell (Docs/WINDOWS.md §2) is saved as its host, its port there and its path (`SavedPage`), or, a
 //  page of the web, as the address it was at; it comes back with its tab, which comes back only with a shell: a page
 //  alone keeps no tab. A layout saved before pages of the web reads with none (`web` absent).
 //
@@ -70,7 +70,7 @@ public struct SavedDestination: Codable, Hashable, Sendable {
     }
 }
 
-/// A page beside a shell (Docs/DESIGN.md §6.1.1): a port of a host, or of this device, and the path shown.
+/// A page beside a shell (Docs/WINDOWS.md §2): a port of a host, or of this device, and the path shown.
 public struct SavedPage: Codable, Hashable, Sendable {
     /// Names the pane in its tab (`SavedTab.focus`), as a keeper id names a shell's.
     public var id: String

@@ -1,6 +1,6 @@
 //
 //  @file        TeamsTests.swift
-//  @description Groups shared with a team, as the book keeps them (Teams.swift, Docs/DESIGN.md §6.9): which groups are
+//  @description Groups shared with a team, as the book keeps them (Teams.swift, Docs/TEAMS.md §1): which groups are
 //               a team's, who owns each and what this user may change, kept in the book's file; a host removed
 //               elsewhere leaves its forwards and favourites, which a host that moved into a team's zone must not take
 //               along; a team that ended takes its group and hosts off this device, and nothing of the user's own; and
@@ -14,7 +14,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation

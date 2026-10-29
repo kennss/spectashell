@@ -1,14 +1,14 @@
 //
 //  @file        ConnectLog.swift
-//  @description Connecting to a host, as the pane shows it (Docs/DESIGN.md §5.2): while a shell on a host connects, its
-//               host's tile, name and address over a track of the connection's stages — reaching the host, its key,
-//               the login, the shell — filling as the core tells how far it has come (ConnectProgress), with the
-//               last thing it did and Show Logs; and the log itself, every attempt's lines with how long each step
-//               took, to read and copy when a connection is slow or fails.
+//  @description Connecting to a host, as the pane shows it (Docs/CONNECTIONS.md §2): while a shell on a host connects,
+//               its host's tile, name and address over a track of the connection's stages — reaching the host, its key,
+//               the login, the shell — filling as the core tells how far it has come (ConnectProgress), with the last
+//               thing it did and Show Logs; and the log itself, every attempt's lines with how long each step took, to
+//               read and copy when a connection is slow or fails.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Kennt, 2026-10-25: a short animation like Termius's while a server connects, and its logs. The view shows only once
 //  connecting has taken longer than `ConnectingView.delay` — a shell back on a connection already open is there in a

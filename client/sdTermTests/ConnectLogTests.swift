@@ -1,13 +1,13 @@
 //
 //  @file        ConnectLogTests.swift
-//  @description A pane's connection log (TerminalHandle.noteProgress, ConnectLog.swift, Docs/DESIGN.md §5.2): lines kept
-//               by attempt, each attempt dated from its first line, the stage following the lines that name one, and
-//               the oldest attempts let go past `ConnectLine.kept` lines, never the one in progress; and the log as
+//  @description A pane's connection log (TerminalHandle.noteProgress, ConnectLog.swift, Docs/CONNECTIONS.md §2): lines
+//               kept by attempt, each attempt dated from its first line, the stage following the lines that name one,
+//               and the oldest attempts let go past `ConnectLine.kept` lines, never the one in progress; and the log as
 //               text, for Copy.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation

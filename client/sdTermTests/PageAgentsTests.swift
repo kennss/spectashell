@@ -1,7 +1,7 @@
 //
 //  @file        PageAgentsTests.swift
 //  @description An agent's commands to the page beside its shell (PageAgents.swift, PageAgent.js, PageConsole.js; Docs/
-//               DESIGN.md §6.1.2), run as the core passes them, on a real web view of a page this test serves: the
+//               WINDOWS.md §3), run as the core passes them, on a real web view of a page this test serves: the
 //               page opened beside the shell without taking the keyboard, read as a snapshot, a todo filled in and
 //               added by a click and by Enter, JavaScript run, the console read, a picture taken, gone to another path
 //               and back; and what is refused — an element not there, an address not the machine's, a shell not here,
@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  The core is not started: the commands go to PageAgents.answer as the core would send them. The page is served on
 //  this Mac's loopback only (FixtureServer), so it is a page of this device, as a dev server in a local shell is.
@@ -259,7 +259,7 @@ struct PageAgentsTests {
         #expect(await setup.ask("snapshot").error.isEmpty)
     }
 
-    /// A page of the web beside the shell is not the agent's (DESIGN.md §6.1.2): agents use the pages of their host's
+    /// A page of the web beside the shell is not the agent's (WINDOWS.md §3): agents use the pages of their host's
     /// ports only — the web at large says what it likes to an agent that reads it.
     @Test func aPageOfTheWebIsNotAnAgents() async throws {
         let setup = Setup()
@@ -273,7 +273,7 @@ struct PageAgentsTests {
     }
 
     /// A download on a page an agent used is asked about before it is saved; one the user declines is not saved. A page
-    /// can tell the agent reading it to fetch a file (DESIGN.md §6.1.2).
+    /// can tell the agent reading it to fetch a file (WINDOWS.md §3).
     @Test(.timeLimit(.minutes(1)))
     func aDownloadOnAPageAnAgentUsedIsAskedAbout() async throws {
         let server = try FixtureServer(pages: ["/": Self.next], attachments: ["/agent-report.csv": "a,b\n1,2\n"])

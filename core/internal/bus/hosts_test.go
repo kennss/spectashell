@@ -1,12 +1,12 @@
 // hosts_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
 // Purpose: terminals on hosts driven as the app drives them (hosts.go), against the test SSH server
 // (sshtest): a host from ~/.ssh/config opened, its key asked about, its password asked, the device
 // key put on it with the user's yes, and the app told why when it could not be; a second terminal on the host asking nothing; a terminal
 // closed at its password prompt going away with its question withdrawn; the host book listed; and
-// the trusted host keys sent to the app as they change, and taken from it (DESIGN.md §6.7).
+// the trusted host keys sent to the app as they change, and taken from it (SYNC.md §1).
 
 //go:build unix
 

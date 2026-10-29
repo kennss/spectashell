@@ -2,11 +2,11 @@
 //  @file        PaneTree.swift
 //  @description How one tab's panes are laid out: a tree whose leaves are terminals and whose splits lay their children
 //               side by side or stacked, with the rules of sdterm for splitting, closing and which pane takes the
-//               keyboard (Docs/DESIGN.md §6.1).
+//               keyboard (Docs/WINDOWS.md §1).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/layout.go (pane, split, without, neighbour), whose rules it
 //  keeps: splitting a pane puts the new one after it, inside its split when the axis is the same, else in a new split in

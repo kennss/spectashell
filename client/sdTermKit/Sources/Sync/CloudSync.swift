@@ -3,14 +3,14 @@
 //  @description Syncs what the app holds (SyncSource: hosts, choices, trusted host keys…) with the user's other devices
 //               through CloudKit's private database, and the groups shared with a team through the zone of each team
 //               — in its owner's private database, in the shared database of the people it is shared with — on one
-//               CKSyncEngine per database (Docs/DESIGN.md §6.7, §6.9): sends what differs from each zone's ledger,
+//               CKSyncEngine per database (Docs/SYNC.md §1, TEAMS.md §1): sends what differs from each zone's ledger,
 //               takes what others sent, settles what the server answers, and reads every zone at launch to catch up on
 //               what the engines would not fetch. And sharing a team's zone: making its share, accepting one, leaving
 //               one, and ending one.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Lessons from SpectaBooks and SpectaKool (their ReadingSyncEngine and SchoolSync, 2026-09 and 2026-10), kept here:
 //    - Every fetch and send runs in a detached task. A `Task { }` started while a delegate event is handled is, to
@@ -34,7 +34,7 @@
 //      first (`read`): a team's members' keys when its owner opens Who May Log In…, a team's page when it is opened.
 //    - Not being signed in to iCloud is the account's state, shown as such, not an error.
 //
-//  Teams (DESIGN.md §6.9). A zone is synced when the source names it (`syncedZones`) or its database holds it: the
+//  Teams (TEAMS.md §1). A zone is synced when the source names it (`syncedZones`) or its database holds it: the
 //  user's own, the teams this user owns (private database) and the teams shared with them (shared database). Each zone
 //  has its ledger, in a file of its own; the user's own keeps its file (sync.plist), with the private engine's state,
 //  and the shared engine's state has a file of its own. A team's zone that is gone from its database — its owner ended
@@ -66,7 +66,7 @@ import os
 /// What syncs, as the app holds it.
 @MainActor
 public protocol SyncSource: AnyObject {
-    /// The zones this device holds items in: the user's own, and the teams' (DESIGN.md §6.9).
+    /// The zones this device holds items in: the user's own, and the teams' (TEAMS.md §1).
     var syncedZones: [SyncZone] { get }
     /// Everything this device holds in `zone` that syncs, now.
     func syncedItems(in zone: SyncZone) -> [SyncedItem]
@@ -564,7 +564,7 @@ public final class CloudSync {
     public var cloudContainer: CKContainer? { container }
 
     /// The share of a team's zone this user owns, made when there is none yet — titled `title`, for the people invited
-    /// only (DESIGN.md §6.9) — its zone saved first.
+    /// only (TEAMS.md §1) — its zone saved first.
     public func share(_ zone: SyncZone, title: String) async throws -> CKShare {
         guard let container, !zone.isShared, zone.teamGroup != nil else { throw CKError(.badContainer) }
         let database = container.privateCloudDatabase

@@ -1,12 +1,12 @@
 //
 //  @file        IPadWatchWalkthrough.swift
-//  @description A teammate joins a shell on a real iPad (Docs/DESIGN.md §6.9, KEEPER.md §2.1): a shell another device
+//  @description A teammate joins a shell on a real iPad (Docs/TEAMS.md §1, KEEPER.md §2.1): a shell another device
 //               holds, found in Running by a line it printed, opened with Watch from its menu — watched, with Take
 //               Keyboard — then its keyboard taken and a command typed into it.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  As the other walkthroughs, it acts on the device's own data and runs only with TEST_RUNNER_SDTERM_WALKTHROUGH=1, and
 //  only on an iPad. TEST_RUNNER_SDTERM_SHELL is a line the shell printed; TEST_RUNNER_SDTERM_TYPE is the command typed

@@ -1,12 +1,12 @@
 //
 //  @file        WebPage.swift
-//  @description A page beside a shell (Docs/DESIGN.md §6.1.1): a port of a host, or of this device, or the web at large,
+//  @description A page beside a shell (Docs/WINDOWS.md §2): a port of a host, or of this device, or the web at large,
 //               shown in a pane of the shell's tab — the web view, where it is, what keeps it from showing — and the
 //               app's pages (`WebPages`), which hold their forwards and keep each host's website data apart.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  A page of a host is loaded at the forward of its port here (`127.0.0.1:<local>`), which `WebPages` holds for it
 //  (ForwardsModel.hold) and follows: when the forward runs, the page loads; when its port here changes (the iPad
@@ -30,12 +30,12 @@
 //  `LocalPage` tells a link to a machine's own loopback (`http://localhost:8188/lab`) from the web's.
 //
 //  What the page logs is kept (`console`, the last `PageConsoleLine.kept`), from PageConsole.js put in the page at its
-//  start and posting to the `sdtermConsole` handler, for an agent to read (DESIGN.md §6.1.2, PageAgents.swift); `agent`
+//  start and posting to the `sdtermConsole` handler, for an agent to read (WINDOWS.md §3, PageAgents.swift); `agent`
 //  names the agent using the page now, said in its bar. The handler holds the page weakly: the web view's configuration
 //  holds the handler for as long as the view lives.
 //
 //  A page an agent has used (`agentUsed`, for as long as it is open) asks before it saves a download (`askToSave`): the
-//  agent reads what the page says, and a page can tell it to fetch a file (DESIGN.md §6.1.2). Asking only while the
+//  agent reads what the page says, and a page can tell it to fetch a file (WINDOWS.md §3). Asking only while the
 //  agent is named in the bar would not do — a command can set a download off later. The user stops agents on the page
 //  from its bar (`agentsStopped`): their commands to it are refused until the user lets them back.
 //
@@ -543,7 +543,7 @@ private final class ConsoleHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// The scripts the app puts in pages, from its bundle (DESIGN.md §6.1.2).
+/// The scripts the app puts in pages, from its bundle (WINDOWS.md §3).
 enum PageScripts {
     /// PageConsole.js: keeps what the page logs, in the page's own world.
     static let console = load("PageConsole")
@@ -769,7 +769,7 @@ final class WebPages {
     /// The name of the web pages' website data: the web's own, apart from every host's.
     static let webStore = "web"
 
-    /// The name of a host's pages' website data (DESIGN.md §6.1.1): every forwarded page is 127.0.0.1 here, so one
+    /// The name of a host's pages' website data (WINDOWS.md §2): every forwarded page is 127.0.0.1 here, so one
     /// store would give one host's login to another's page at the same port. A saved host's is named after it, else
     /// after the address connected to; this device's pages have their own.
     private func storeName(_ destination: SCDestination?) -> String {

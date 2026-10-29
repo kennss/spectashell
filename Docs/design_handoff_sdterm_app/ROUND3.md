@@ -92,7 +92,8 @@ Items:
 8. separator
 9. Close Pane ⌘W, in `red`
 
-The SFTP view keeps its own Upload. Sending uploads into `~/Downloads` on the host of the pane in use and types the paths (DESIGN.md §5.5).
+The SFTP view keeps its own Upload. Sending uploads into `~/Downloads` on the host of the pane in
+use and types the paths (FILES.md §1).
 
 **The tab's menu on the iPad** (long press on a tab; 1.4g/h): the same as the Mac's tab menu.
 
@@ -525,4 +526,4 @@ To reproduce any frame, mount `SdTermApp3` with:
 - The host editor's Kind and Group pickers as open menus (they are system pop-up menus).
 - A trigger's own editor. Triggers are edited in place in their sections.
 - The New Forward form.
-- The File Provider and the file manager (DESIGN.md §5.6, M7).
+- The File Provider and the file manager (FILES.md §2, M7).

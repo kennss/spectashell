@@ -1,20 +1,19 @@
 // keepers_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: terminals in keepers on hosts (hosts.go, Docs/DESIGN.md §5.3), driven as the app drives
-// them against the test SSH server, whose commands run on this machine: the keeper is put on the
-// host and a shell started in it; the network drops and the terminal connects again by itself,
+// Purpose: terminals in keepers on hosts (hosts.go, Docs/CONNECTIONS.md §3), driven as the app
+// drives them against the test SSH server, whose commands run on this machine: the keeper is put on
+// the host and a shell started in it; the network drops and the terminal connects again by itself,
 // its screen back from the keeper; the host's kept shells are listed, and another terminal adopting
 // one takes it over from the first, as another device does, the host it was opened from kept
 // whoever adopts it, and the status its program reported (waiting for permission) comes with it;
-// Close hangs the keeper up, and so does a Close while the link is lost, on a host whose login
-// asks (as every one does from an iPhone); and a keeper
-// to adopt that is gone is reported, with the host's restart; an ended shell is removed; the
-// listing key lists a host with no one asked; and listing keys that arrive later go on a host
-// connected to; and the keeper program gone from the host after the connection put it there is
-// put back by the next pane's commands. How each connecting went is told as it goes
-// (ConnectProgress), an attempt each.
+// Close hangs the keeper up, and so does a Close while the link is lost, on a host whose login asks
+// (as every one does from an iPhone); and a keeper to adopt that is gone is reported, with the
+// host's restart; an ended shell is removed; the listing key lists a host with no one asked; and
+// listing keys that arrive later go on a host connected to; and the keeper program gone from the
+// host after the connection put it there is put back by the next pane's commands. How each
+// connecting went is told as it goes (ConnectProgress), an attempt each.
 
 //go:build unix
 
@@ -124,7 +123,8 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	if opened.GetLoginUser() != "u" {
 		t.Fatalf("logged in as %q", opened.GetLoginUser())
 	}
-	// How the connecting went was told as it went (DESIGN.md §5.2): one attempt, the keeper put on the host.
+	// How the connecting went was told as it went (CONNECTIONS.md §2): one attempt, the keeper put on
+	// the host.
 	attempts := a.progress(1)
 	if len(attempts) != 1 {
 		t.Fatalf("%d attempts told", len(attempts))
@@ -248,15 +248,14 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 }
 
 // The keeper program gone from the host after this connection put it there — another device's app
-// of another build removed its folder, or the user did — is put back by the next pane's command,
-// on the same connection, and the pane opens: adopting a shell (list, attach) and starting one
+// of another build removed its folder, or the user did — is put back by the next pane's command, on
+// the same connection, and the pane opens: adopting a shell (list, attach) and starting one
 // (start). The Mac's MacbookPro pane, 2026-10-25, failed instead with "spectashell-keeper: No such
-// file or directory".
-// A console on a host (Docs/DESIGN.md §5.8): the terminal's program is given to the host's keeper,
-// its first word spectashell-keeper meaning the keeper program there, wherever it was put. Until
-// 2026-10-29 the program was left out and every keeper on a host ran the login shell.
-// openKept opens terminal 1 in a new keeper on box, answering the first login's questions, and
-// returns what Opened said.
+// file or directory". A console on a host (Docs/CONNECTIONS.md §6): the terminal's program is given
+// to the host's keeper, its first word spectashell-keeper meaning the keeper program there,
+// wherever it was put. Until 2026-10-29 the program was left out and every keeper on a host ran the
+// login shell. openKept opens terminal 1 in a new keeper on box, answering the first login's
+// questions, and returns what Opened said.
 func openKept(t *testing.T, a *app) *cpb.Opened {
 	t.Helper()
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
@@ -336,7 +335,7 @@ func TestAProgramAsksTheHostsKeeperProgramByItsName(t *testing.T) {
 	a.waitScreen(1, "spectashell-keeper test-build")
 }
 
-// A host's serial ports, for the host editor (Docs/DESIGN.md §5.8): listed by the keeper program
+// A host's serial ports, for the host editor (Docs/CONNECTIONS.md §6): listed by the keeper program
 // there, put there first; what is plugged in is the host's own (here this Mac's), so only that the
 // listing came back whole is checked.
 func TestAHostsSerialPortsAreListedByItsKeeperProgram(t *testing.T) {

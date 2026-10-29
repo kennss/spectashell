@@ -1,6 +1,6 @@
 //
 //  @file        FileTextModel.swift
-//  @description The text viewer's state for one file of a host (Docs/DESIGN.md §5.6): the part shown — a file whole,
+//  @description The text viewer's state for one file of a host (Docs/FILES.md §2): the part shown — a file whole,
 //               or the first or, for a log, the last 8 MiB — read through the core (ReadFile), its syntax and colours
 //               worked out off the main thread, its line numbers, Follow, which reads what a log grew by every
 //               `followEvery` as tail -f does, and editing: the file saved back (WriteFile) unless it changed on the
@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-30
 //
 //  The text view takes `content` whole when it changes (`generation`) and `appended` chunks while following
 //  (`appendGeneration`); each comes with its colours already made (FileTextBuild), so the main thread only sets them.

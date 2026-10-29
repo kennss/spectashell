@@ -1,12 +1,12 @@
 //
 //  @file        PagesWalkthrough.swift
-//  @description A walk through a page beside a shell on a real iPad (Docs/DESIGN.md §6.1.1): a shell opened on the GPU
+//  @description A walk through a page beside a shell on a real iPad (Docs/WINDOWS.md §2): a shell opened on the GPU
 //               box prints ComfyUI's address there (`http://localhost:8188/`), its Open Link opens ComfyUI in a pane
 //               beside the shell over a forward of the port, and the page and the shell are closed again.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  As the other walkthroughs, it acts on the device's own data and runs only with TEST_RUNNER_SDTERM_WALKTHROUGH=1. It
 //  expects ComfyUI listening on 8188 on the GPU box (kennt@100.64.0.20), and the device key's Face ID at launch. The

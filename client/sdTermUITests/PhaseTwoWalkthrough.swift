@@ -1,12 +1,12 @@
 //
 //  @file        PhaseTwoWalkthrough.swift
-//  @description A walk through the iPad's round-3 phase-2 screens on a real device (Docs/DESIGN.md §6): the snippet
+//  @description A walk through the iPad's round-3 phase-2 screens on a real device (Docs/APP.md §1): the snippet
 //               library, a snippet made in its editor, run from the terminal's right-hand panel in a shell, the
 //               command in the panel's History, the panel's Info, then Keys and Known Hosts — a picture kept of each.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  It drives the app as the user would, on the user's own data: so it runs only when asked
 //  (TEST_RUNNER_SDTERM_WALKTHROUGH=1), the snippet it makes is deleted at its end (its record, synced, goes too), and

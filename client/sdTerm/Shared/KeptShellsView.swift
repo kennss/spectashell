@@ -1,12 +1,12 @@
 //
 //  @file        KeptShellsView.swift
-//  @description Running Shells… for one host (Docs/DESIGN.md §5.3; design ROUND3.md §2.7): the shells kept there, oldest
-//               first, each with what runs in it, its folder, how long it has run and who holds it, to open here —
-//               taking it from the device or pane that holds it, as moving a shell from the Mac to the iPad does.
+//  @description Running Shells… for one host (Docs/CONNECTIONS.md §3; design ROUND3.md §2.7): the shells kept there,
+//               oldest first, each with what runs in it, its folder, how long it has run and who holds it, to open here
+//               — taking it from the device or pane that holds it, as moving a shell from the Mac to the iPad does.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  The list is read with the keepers' descriptions, so listing takes nothing over; opening one does, and the pane that
 //  held it says another device took it (with Take Back). Listing may log in (it is asked for), unlike the Hosts view's

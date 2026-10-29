@@ -1,8 +1,8 @@
 // folders.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-25
+// Created: 2026-10-24 · Last updated: 2026-10-30
 //
-// Purpose: the file manager's messages (Docs/DESIGN.md §5.6): ListFolder answered with Folder, and
+// Purpose: the file manager's messages (Docs/FILES.md §2): ListFolder answered with Folder, and
 // FileOp — a new folder, a rename, Move to Trash, Put Back, Delete Immediately, Empty Trash, a
 // permission change, copies, moves and drops, Compress and Extract — answered with FileOpDone,
 // asking NameTaken when a name is taken and the change says to ask, and stopped by CancelFileOp;
@@ -15,7 +15,7 @@
 // - A request's id is the app's, shared by FileOp, GetInfo and SearchFiles (lookups.go), all of
 //   which CancelFileOp stops; one in use is refused, so a stop always names one request.
 // - A change waiting on NameTaken waits until the app answers or stops it: the user may be away.
-// - A copy to another place (FileOp.to, DESIGN.md §5.6.1) reads from destination's files and
+// - A copy to another place (FileOp.to, FILES.md §2.1) reads from destination's files and
 //   writes to the other's as it goes (files.Between), saying how far every progressEvery
 //   (FileOpProgress); between two places items are copied, never moved.
 

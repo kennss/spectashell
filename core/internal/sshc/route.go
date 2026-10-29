@@ -1,8 +1,8 @@
 // route.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: where a connection goes, hop by hop (Docs/DESIGN.md §5.2): a destination as ssh takes
+// Purpose: where a connection goes, hop by hop (Docs/CONNECTIONS.md §2): a destination as ssh takes
 // it — an alias of ~/.ssh/config or [user@]host, and what overrides the file — turned into the hosts
 // to connect through, each with its user, port, keys, agent and known_hosts name, as OpenSSH would
 // take them.

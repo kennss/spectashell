@@ -1,8 +1,8 @@
 // device.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: this device's own files as a Host (Docs/DESIGN.md §5.6.1), and its Trash where no
+// Purpose: this device's own files as a Host (Docs/FILES.md §2.1), and its Trash where no
 // command runs: the file manager shows the Mac, or what iOS lets the app reach on the iPad, as it
 // shows a host, so files go between them and any host by the same work.
 //

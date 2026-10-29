@@ -1,13 +1,13 @@
 //
 //  @file        CloudInventory.swift
-//  @description A cloud's machines as hosts of the book (Docs/DESIGN.md §6.8): an inventory names a provider's account
+//  @description A cloud's machines as hosts of the book (Docs/SYNC.md §2): an inventory names a provider's account
 //               (DigitalOcean, AWS), the group its machines go in and how to log in to them; a listing of the account
 //               becomes hosts, each with an id made from the inventory's and the machine's, kept current by later
 //               listings without undoing what the user changed.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  The account's credentials are not here: they are in the Keychain (the Cloud module's CloudKeychain), and the book,
 //  which syncs through CloudKit, never holds them.

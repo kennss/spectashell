@@ -1,8 +1,8 @@
 // device_test.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: this device's own files as a Host (device.go, Docs/DESIGN.md §5.6.1), and the copy
+// Purpose: this device's own files as a Host (device.go, Docs/FILES.md §2.1), and the copy
 // between two places (between.go). Every test of the file manager runs on the device too (both,
 // hosts); these try what is the device's alone: the iPad's way, without commands, keeping its
 // Trash with records in Go; its places, its home only; a zip and a tar made and taken apart in Go,

@@ -1,9 +1,9 @@
 // proxy_command.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
-// Purpose: ProxyCommand (Docs/DESIGN.md §5.2): a local program whose standard input and output are
-// the connection to the host, run by the user's shell as ssh runs it. On the Mac only: iOS runs
+// Purpose: ProxyCommand (Docs/CONNECTIONS.md §2): a local program whose standard input and output
+// are the connection to the host, run by the user's shell as ssh runs it. On the Mac only: iOS runs
 // no programs.
 //
 // Notes:

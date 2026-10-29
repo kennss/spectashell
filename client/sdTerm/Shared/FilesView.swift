@@ -1,6 +1,6 @@
 //
 //  @file        FilesView.swift
-//  @description The file manager's page — the sidebar's SFTP (Docs/DESIGN.md §5.6; design README §5, after SiliconDesk's
+//  @description The file manager's page — the sidebar's SFTP (Docs/FILES.md §2; design README §5, after SiliconDesk's
 //               sdfile): a host chosen from the book, its folder under a path bar with Back, Forward, Enclosing Folder,
 //               the host's places and the search of the folder or its subfolders, the folder as a table of Name,
 //               Permissions, Size and Modified or as icons with thumbnails (the Mac and the iPad) or a list (the
@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  The work is FilesModel's; this draws it and asks what must be asked (a name taken, deleting for good). The
 //  collections are the platform's own tables (FilesTable: AppKit's on the Mac, UIKit's on the iPad) and the icon view
@@ -20,7 +20,7 @@
 //  Quick Look and sharing take the file downloaded into the app's caches first, as a pane's links do (HostFiles.swift);
 //  this device's own files are themselves.
 //
-//  A page may show two of these side by side (FilesPage, DESIGN.md §5.6.1): each a place, a host or this device, with
+//  A page may show two of these side by side (FilesPage, FILES.md §2.1): each a place, a host or this device, with
 //  `other` the pane beside it, which "Copy to …" in an item's menu copies into, as a drag across does.
 //
 //  On the iPhone (compact width) the place chosen is pushed onto the tab's navigation stack over the chooser, so the
@@ -814,7 +814,7 @@ private struct FilesHostPicker: View {
     /// Heads the page with "Choose a place"; false where a navigation bar holds the title.
     var titled = true
     let open: (SavedHost) -> Void
-    /// Opens this device's own files (DESIGN.md §5.6.1).
+    /// Opens this device's own files (FILES.md §2.1).
     let openDevice: () -> Void
 
     var body: some View {

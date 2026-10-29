@@ -1,8 +1,8 @@
 // fsys.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: what a Host reads and writes its files through (Docs/DESIGN.md §5.6.1): a host's SFTP
+// Purpose: what a Host reads and writes its files through (Docs/FILES.md §2.1): a host's SFTP
 // session, or this device's own files (Go's os), behind one interface, so the file manager's work
 // is written once for both.
 //

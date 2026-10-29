@@ -1,13 +1,13 @@
 //
 //  @file        TabMarks.swift
-//  @description A tab's marks, as cmux and SiliconDesk's sdterm show them (Docs/DESIGN.md §6.5): an amber dot while a
+//  @description A tab's marks, as cmux and SiliconDesk's sdterm show them (Docs/APP.md §5): an amber dot while a
 //               pane of it waits for the user, else its progress ("40%"), and a spinner while a program in it works —
 //               Claude Code thinking, a run reporting OSC 9;4 — drawn on the iPad's and iPhone's tabs, the Mac's tab
 //               accessory, the iPhone's pane chips and switcher; and the count of waiting panes the app's badge shows.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  A pane that needs the user — its connection failed or ended for good, its host not reached, a crash — marks its tab
 //  red, before amber, as Running marks it (2026-10-29: a desk was amber for a pane that could not connect, from the

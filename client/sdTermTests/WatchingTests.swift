@@ -1,6 +1,6 @@
 //
 //  @file        WatchingTests.swift
-//  @description A pane that watches a shell another client holds (TerminalHandle.watching, Docs/DESIGN.md §6.9): opened
+//  @description A pane that watches a shell another client holds (TerminalHandle.watching, Docs/TEAMS.md §1): opened
 //               to watch it watches until its keeper says otherwise, and one that held its shell watches once its keeper
 //               says another took the keyboard; its line names who holds it — this device, a device of the same name,
 //               one that named none — with Take Keyboard, without dimming the screen; a pane whose shell another device
@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation

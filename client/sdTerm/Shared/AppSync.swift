@@ -1,6 +1,6 @@
 //
 //  @file        AppSync.swift
-//  @description What the app syncs through iCloud and how (Docs/DESIGN.md §6.7): the host book (ConnectModel) with the
+//  @description What the app syncs through iCloud and how (Docs/SYNC.md §1): the host book (ConnectModel) with the
 //               devices' public keys, their approvals and revoked keys, and the clouds (not their credentials, which iCloud Keychain syncs), the
 //               snippets (SnippetsModel), the triggers (TriggersModel) and the core's trusted host keys with when and
 //               where each was trusted, handed to Sync's CloudSync as its source; another device's changes put back
@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  The trusted host keys are the core's (its known_hosts file); the app holds the list the core last sent. A key from
 //  another device is sent to the core and counted as trusted at once, until the core's answer to that request
@@ -19,15 +19,15 @@
 //  When and on which device a key was trusted (KeyTrust) is kept beside the core's list, in key-trust.json: a key that
 //  appears in the core's list after its first, and did not come from another device, was trusted here just now; one
 //  from another device brings its own. Keys trusted before this was kept, and those in the core's first list, carry
-//  none (DESIGN.md §6, round 3).
+//  none (APP.md §1, round 3).
 //
-//  Teams (DESIGN.md §6.9): a group shared with a team and its hosts are the team's zone's items, not the user's own;
+//  Teams (TEAMS.md §1): a group shared with a team and its hosts are the team's zone's items, not the user's own;
 //  every other item stays in the user's own zone. Sharing a group moves them (`share`): CloudKit has no move, so they
 //  are deleted from one zone and saved in the other, and a device of the same user may hear of the two in either order
 //  — ConnectModel takes either. Ending a team moves them back before its zone is deleted (`endTeam`). A team's zone
 //  also holds its members' device keys: a device of someone the team is shared with to edit publishes its own there
 //  (`publishOwnKeys`), for whoever logs in to a team's host to let them in. Snippets, triggers and trusted host keys
-//  stay each user's own, so a teammate's device never trusts a host key it did not check (§6.9).
+//  stay each user's own, so a teammate's device never trusts a host key it did not check (TEAMS.md §1).
 //
 //  Reaching iCloud needs the container in the app's signature: `CKContainer(identifier:)` raises otherwise, and a build
 //  can lack it unnoticed (2026-10-23: XcodeGen had emptied the entitlements files, and both apps were signed with the
@@ -113,7 +113,7 @@ final class AppSync: SyncSource {
     /// Whether what syncs is syncing: this build reaches iCloud and the switch is on.
     var isSyncing: Bool { cloud != nil && isEnabled }
 
-    /// Whether the core leaves every host's keys alone, waiting for iCloud to be read in this run (DESIGN.md §6.9): a
+    /// Whether the core leaves every host's keys alone, waiting for iCloud to be read in this run (TEAMS.md §1): a
     /// device that has not heard of a team yet must not write to its hosts' accounts. Shown beside the sync's state.
     var keysWaitForICloud: Bool { isSyncing && !connect.teamHostsKnown }
 
@@ -197,7 +197,7 @@ final class AppSync: SyncSource {
     }
 
     /// This device's key as authorized_keys writes it, for a member the team is shared with to view only, who sends it
-    /// to whoever lets them in (DESIGN.md §6.9); nil before the key is loaded.
+    /// to whoever lets them in (TEAMS.md §1); nil before the key is loaded.
     var deviceKeyLine: String? { session.identity?.authorizedKeysLine }
 
     /// The share of a group this user shared, as iCloud has it now, for managing it; nil when none.
@@ -306,7 +306,7 @@ final class AppSync: SyncSource {
         publishOwnKeys()
     }
 
-    /// Puts this device's key in each team it may change and does not own (DESIGN.md §6.9), or brings it up to date
+    /// Puts this device's key in each team it may change and does not own (TEAMS.md §1), or brings it up to date
     /// there — its name, or a key made anew; a team it may only view gets none, which it could not write.
     func publishOwnKeys() {
         guard let identity = session.identity else { return }

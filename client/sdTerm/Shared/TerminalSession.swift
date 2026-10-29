@@ -3,37 +3,37 @@
 //  @description The app's terminals and the core under them: starts SDCore, opens and closes terminals on it — local
 //               shells and shells on hosts — feeds each terminal's frames to its model and acknowledges them, keeps
 //               what the core says about each one (title, folder, how it ended) where its window can show it, and
-//               passes on what a connection asks of the user (Docs/DESIGN.md §3, §4.2, §5.2).
+//               passes on what a connection asks of the user (Docs/DESIGN.md §3, §4.2, CONNECTIONS.md §2).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  Threading: SDCore calls back on its own threads, in order; every message is handed to the main queue with
 //  DispatchQueue.main.async, which keeps that order (a Task would not), and handled there. Frames are acknowledged once
 //  applied, which paces the next ones (engine/termhost/pacer.go).
 //
 //  A terminal is named by an id this session chooses, never reused while the app runs. Local terminals are opened
-//  persistent: their programs outlive the app in their keepers, and stop() leaves them there (DESIGN.md §5.1). A shell
-//  on a host is in a keeper there when the user keeps that host's shells running (Destination.keeper, DESIGN.md §5.3):
-//  its pane then comes back by itself after a lost connection (Lost.reconnecting, then Opened again), and with the
-//  next launch; without a keeper it ends with its connection, and its pane offers Reconnect.
+//  persistent: their programs outlive the app in their keepers, and stop() leaves them there (CONNECTIONS.md §1). A
+//  shell on a host is in a keeper there when the user keeps that host's shells running (Destination.keeper,
+//  CONNECTIONS.md §3): its pane then comes back by itself after a lost connection (Lost.reconnecting, then Opened
+//  again), and with the next launch; without a keeper it ends with its connection, and its pane offers Reconnect.
 //
 //  How each connecting goes — its stage and a line for its log — is kept on the terminal's handle (connectStage,
 //  connectLog), for the pane to show while it connects and the log after (ConnectLog.swift).
 //
-//  A kept shell can be joined to watch (`join`, Docs/DESIGN.md §6.9): its pane shows what another client does in it,
+//  A kept shell can be joined to watch (`join`, Docs/TEAMS.md §1): its pane shows what another client does in it,
 //  at that client's size, until the user takes the keyboard (`take`); who holds it and who watches come as the
 //  terminal's Present (TerminalHandle.present). A pane that held its shell watches once another takes it.
 //
 //  checkConnections() is called when the app comes to the front, the Mac wakes or the network changes, so a dead
-//  connection is found in seconds rather than minutes (§5.4).
+//  connection is found in seconds rather than minutes (CONNECTIONS.md §4).
 //
 //  Questions: a connection's questions go to `onQuestion` for the window to show, except the device key's signature,
 //  which is answered here — the owner is asked (Face ID, DeviceOwner) and the key signs (DESIGN.md §4.3). The device
 //  key's public half goes to the core at start; loading it asks nothing. A host the agent is forwarded to asking for
 //  the key's signature is asked about on a check of its own, which names the host and what the signature is for
-//  (SignQuestion.forwarded, DESIGN.md §5.2).
+//  (SignQuestion.forwarded, CONNECTIONS.md §2).
 //
 
 import Foundation
@@ -51,13 +51,13 @@ import AppKit
 import UIKit
 #endif
 
-/// A telnet server the app connects to itself (DESIGN.md §5.8).
+/// A telnet server the app connects to itself (CONNECTIONS.md §6).
 struct TelnetTarget: Hashable {
     let host: String
     let port: Int
 }
 
-/// What a serial console's buttons ask of it (DESIGN.md §5.8), the words its bridge reads.
+/// What a serial console's buttons ask of it (CONNECTIONS.md §6), the words its bridge reads.
 enum ConsoleControl: String {
     /// Release Port: the port closed, so another program can open it; the session and its output stay.
     case release
@@ -67,7 +67,7 @@ enum ConsoleControl: String {
     case `break`
 }
 
-/// A console a pane runs (DESIGN.md §5.8): a serial port or a telnet session, as its saved host describes it.
+/// A console a pane runs (CONNECTIONS.md §6): a serial port or a telnet session, as its saved host describes it.
 struct Console: Equatable {
     /// .serial or .telnet.
     let kind: HostConnection
@@ -129,7 +129,7 @@ final class TerminalHandle: Identifiable {
     /// What the host was seen to be, for its kind and logo.
     var seen: SeenSystem { SeenSystem(system: hostSystem, platform: hostPlatform, os: hostOS, machine: hostMachine) }
 
-    /// The pane needs the user to act (red, as Running's trouble, DESIGN.md §6.5): it could not connect, its link ended
+    /// The pane needs the user to act (red, as Running's trouble, APP.md §5): it could not connect, its link ended
     /// for good — not taken over by another device — its host has not been reached for over a minute, or a crash ended
     /// its program (RunningShell.crashSignals). Until 2026-10-29 a tab said such a pane only through the unread notice of
     /// its end, in amber, the mark of a program waiting: a desk was amber while Running, which lists no failed pane,
@@ -161,7 +161,7 @@ final class TerminalHandle: Identifiable {
     /// how (closed, and by which device; its program's exit), nil when it left none (KeeperGone.end).
     enum Gone { case hostRestarted, ended(SCKeeperEnd?) }
     var gone: Gone?
-    /// The pane was opened to watch its shell, joined from its keeper (DESIGN.md §6.9).
+    /// The pane was opened to watch its shell, joined from its keeper (TEAMS.md §1).
     var joined = false
     /// Who holds the shell's keyboard and who watches it, as its keeper last said; nil until a keeper that shares its
     /// program says.
@@ -192,7 +192,7 @@ final class TerminalHandle: Identifiable {
     /// A command the shell did not find, typed with the Korean input on, and the keys it was meant as ("ㅣㄴ", "ls"),
     /// which the pane offers to run (HangulKeys); nil after the next command or once answered.
     var typedInKorean: (typed: String, meant: String)?
-    /// How far connecting to the host has come (ConnectProgress, DESIGN.md §5.2): the stage of the attempt now or
+    /// How far connecting to the host has come (ConnectProgress, CONNECTIONS.md §2): the stage of the attempt now or
     /// last made, which the pane shows while it connects, and the log of the attempts, oldest first (ConnectLog.swift).
     private(set) var connectStage = SCConnectProgress.Stage.reaching
     private(set) var connectLog: [ConnectLine] = []
@@ -213,10 +213,10 @@ final class TerminalHandle: Identifiable {
     }
 
     /// Whether the shell is on a host.
-    /// A telnet session the app connects itself (DESIGN.md §5.8): its server; nil for any other terminal.
+    /// A telnet session the app connects itself (CONNECTIONS.md §6): its server; nil for any other terminal.
     var telnet: TelnetTarget?
-    /// The console it runs, a serial port or a telnet session (§5.8), as its saved host (`origin`) says; nil for a
-    /// shell.
+    /// The console it runs, a serial port or a telnet session (CONNECTIONS.md §6), as its saved host (`origin`) says;
+    /// nil for a shell.
     var console: Console?
 
     var isRemote: Bool { destination != nil || telnet != nil }
@@ -295,12 +295,12 @@ final class TerminalSession {
     /// A terminal opened (again, after a reconnect too); on a host, with its system when it was read
     /// (TerminalHandle.hostSystem).
     var onOpened: ((TerminalHandle) -> Void)?
-    /// The console the saved host `origin` names is (DESIGN.md §5.8) — what it is and the program it runs, for its
+    /// The console the saved host `origin` names is (CONNECTIONS.md §6) — what it is and the program it runs, for its
     /// pane's controls and for opening it again; nil for a host that is no console. The app sets it from its book.
     var consoleOf: ((String) -> Console?)?
 
     func console(_ origin: String) -> Console? { origin.isEmpty ? nil : consoleOf?(origin) }
-    /// This Mac as hosts are named (Ready.machine): a serial port made on it names it so (DESIGN.md §5.8); empty on
+    /// This Mac as hosts are named (Ready.machine): a serial port made on it names it so (CONNECTIONS.md §6); empty on
     /// the iPad and iPhone.
     private(set) var thisMachine = ""
 
@@ -329,7 +329,7 @@ final class TerminalSession {
     var onHostKeyForgotten: ((String) -> Void)?
     /// A forward's state (ForwardsModel).
     var onForward: ((SCForward) -> Void)?
-    /// An agent's command to a page beside its shell (DESIGN.md §6.1.2), answered with `replyToPage`; none set: every
+    /// An agent's command to a page beside its shell (WINDOWS.md §3), answered with `replyToPage`; none set: every
     /// command is answered as not taken, so no agent waits.
     var onPageCommand: ((SCPageCommand) -> Void)?
     /// The device key was put on a host (KeyRecords); the pane whose connection asked, when one did.
@@ -345,7 +345,7 @@ final class TerminalSession {
     var onQuestionWithdrawn: ((UInt64) -> Void)?
     /// The host book of ~/.ssh/config, after listHosts().
     var onHosts: ((SCHosts) -> Void)?
-    /// Every key in sdTerm's known_hosts (DESIGN.md §6.7): after the core is ready, after the user trusted a key, and
+    /// Every key in sdTerm's known_hosts (SYNC.md §1): after the core is ready, after the user trusted a key, and
     /// as the answer to the request numbered `request` (trustHostKeys, forgetHostKey; 0: none).
     var onTrustedHostKeys: ((_ keys: [SCTrustedHostKey], _ request: UInt64) -> Void)?
     /// Answers awaited for lists of a host's kept shells, by request.
@@ -364,7 +364,7 @@ final class TerminalSession {
     /// Transfers running: a pane's (shown under it) or the file manager's (handle nil: it shows its own).
     private var transfers: [UInt64: (transfer: FileTransfer, handle: TerminalHandle?, ended: (FileTransfer) -> Void)] = [:]
     /// The file manager's folders asked for, its changes running with what each asks when a name is taken, its counts
-    /// and searches (each told until it says done), places and thumbnails (DESIGN.md §5.6).
+    /// and searches (each told until it says done), places and thumbnails (FILES.md §2).
     private var listings: [UInt64: (SCFolder) -> Void] = [:]
     /// Config files read to import hosts from (readConfig), by request.
     private var configReads: [UInt64: (SCHosts) -> Void] = [:]
@@ -382,7 +382,7 @@ final class TerminalSession {
     private var nextTransfer: UInt64 = 1
     /// This device's key, from the Keychain; signing with it asks the owner.
     private let identityStore = KeychainIdentityStore(comment: TerminalSession.deviceKeyComment)
-    /// The listing key's: hosts take it only to list their keepers, and it signs with no one asked (DESIGN.md §5.3).
+    /// The listing key's: hosts take it only to list their keepers, and it signs with no one asked (CONNECTIONS.md §3).
     private let listingStore = KeychainIdentityStore.listing(comment: TerminalSession.listingKeyComment)
 
     init() {
@@ -498,19 +498,19 @@ final class TerminalSession {
 
     /// The listing keys of all the user's devices (authorized_keys lines, this one's among them, ConnectModel's from
     /// iCloud): the core puts them on a host whenever a key logs in there, so a shell started on one device is listed
-    /// on the others (DESIGN.md §5.3).
+    /// on the others (CONNECTIONS.md §3).
     func setListingKeys(_ keys: [String]) {
         core.send(SCAppToCore.with { $0.setListingKeys = SCSetListingKeys.with { $0.keys = keys } })
     }
 
-    /// The keys taken off the user's hosts (DESIGN.md §6.7), as blobs: every login takes them off the host it logs in
+    /// The keys taken off the user's hosts (SYNC.md §1), as blobs: every login takes them off the host it logs in
     /// to, and while this device's own are among them the core puts no key anywhere.
     func setRevokedKeys(_ blobs: [String]) {
         core.send(SCAppToCore.with { $0.setRevokedKeys = SCSetRevokedKeys.with { $0.blobs = blobs } })
     }
 
-    /// Makes this device new keys, its device key and its listing key, after its old ones were revoked (DESIGN.md
-    /// §6.7): the old ones are written over in the Keychain — a Secure Enclave key is gone with its record — and the
+    /// Makes this device new keys, its device key and its listing key, after its old ones were revoked (SYNC.md
+    /// §1): the old ones are written over in the Keychain — a Secure Enclave key is gone with its record — and the
     /// core logs in with the new ones from now on. A host learns the new device key at its next password login.
     func makeNewKeys() throws {
         let identity = try identityStore.replace()
@@ -533,8 +533,8 @@ final class TerminalSession {
     }
 
     /// Opens a terminal on this Mac: a new login shell in `directory` (nil: home), or the program `argv` — a console,
-    /// `spectashell-keeper serial …` (DESIGN.md §5.8) — or the keeper `adopt` names — joined to watch, with `join` (§6.9).
-    /// `origin` is the saved host it is opened for (a console's), kept with its keeper.
+    /// `spectashell-keeper serial …` (CONNECTIONS.md §6) — or the keeper `adopt` names — joined to watch, with `join`
+    /// (TEAMS.md §1). `origin` is the saved host it is opened for (a console's), kept with its keeper.
     func openLocal(adopt: String? = nil, directory: String? = nil, join: Bool = false, argv: [String] = [],
                    origin: String = "") -> TerminalHandle {
         let integration = shellIntegration
@@ -568,10 +568,10 @@ final class TerminalSession {
         return handle
     }
 
-    /// Opens a terminal on a host: its shell over SSH (DESIGN.md §5.2) — with `destination.keeper`, in a keeper there,
-    /// a new one in `directory` or the one `adopt` names, last seen in the host's boot `hostBoot` (§5.3) — joined to
-    /// watch, with `join` (§6.9). `origin` is the saved host it is opened from: a new keeper keeps it, and an adopted
-    /// one's own replaces it once attached (Opened.keeper_origin).
+    /// Opens a terminal on a host: its shell over SSH (CONNECTIONS.md §2) — with `destination.keeper`, in a keeper
+    /// there, a new one in `directory` or the one `adopt` names, last seen in the host's boot `hostBoot`
+    /// (CONNECTIONS.md §3) — joined to watch, with `join` (TEAMS.md §1). `origin` is the saved host it is opened from:
+    /// a new keeper keeps it, and an adopted one's own replaces it once attached (Opened.keeper_origin).
     func openHost(_ destination: SCDestination, adopt: String = "", hostBoot: String = "",
                   directory: String? = nil, join: Bool = false, origin: String = "", argv: [String] = []) -> TerminalHandle {
         let handle = TerminalHandle(id: nextID, destination: destination)
@@ -602,7 +602,7 @@ final class TerminalSession {
         return handle
     }
 
-    /// Opens a telnet session the app connects itself (DESIGN.md §5.8), on an iPad or iPhone with no host to go
+    /// Opens a telnet session the app connects itself (CONNECTIONS.md §6), on an iPad or iPhone with no host to go
     /// through: nothing keeps it, so it ends with its connection. `origin` is its saved host.
     func openTelnet(_ target: TelnetTarget, origin: String) -> TerminalHandle {
         let handle = TerminalHandle(id: nextID)
@@ -625,7 +625,7 @@ final class TerminalSession {
         return handle
     }
 
-    // MARK: Triggers (DESIGN.md §6.3)
+    // MARK: Triggers (APP.md §3)
 
     /// The triggers every terminal gets, the user's that do something (TriggersModel): in each TerminalOpen, so output
     /// replayed when a shell is adopted is highlighted too, and again in every open terminal when they change.
@@ -649,7 +649,7 @@ final class TerminalSession {
         }
     }
 
-    // MARK: Port forwarding (DESIGN.md §5.7)
+    // MARK: Port forwarding (CONNECTIONS.md §5)
 
     /// Opens `remotePort` of `destination`'s host here, at `localPort` (0: the same number, or the next free one); its
     /// states come to onForward under `id`.
@@ -725,7 +725,7 @@ final class TerminalSession {
         })
     }
 
-    // MARK: Files on hosts (DESIGN.md §5.5)
+    // MARK: Files on hosts (FILES.md §1)
 
     /// Uploads `local` into the user's Downloads on `handle`'s host as `name`; `ended` is called once it ends, its
     /// remote path set when it is done.
@@ -769,7 +769,7 @@ final class TerminalSession {
         handle?.transfers.append(transfer)
     }
 
-    // MARK: The file manager (DESIGN.md §5.6)
+    // MARK: The file manager (FILES.md §2)
 
     /// Uploads `local` into `folder` on `destination` as `name`, connecting when no connection is there.
     @discardableResult
@@ -826,7 +826,7 @@ final class TerminalSession {
 
     /// Changes files of `destination` (FileOp): `exact`, each item's own new path (an undo); `conflict`, what a name
     /// taken does — asked through `nameTaken` and answered with answerNameTaken; `mode`, SET_MODE's bits; `to`, another
-    /// place the folder `target` is in, the items copied there, `progress` told how far (DESIGN.md §5.6.1). `done` is
+    /// place the folder `target` is in, the items copied there, `progress` told how far (FILES.md §2.1). `done` is
     /// told what each item became, or what failed. Returns its id, to stop it with cancelFileOp.
     @discardableResult
     func fileOp(_ kind: SCFileOp.Kind, paths: [String], target: String = "", exact: [String] = [],
@@ -907,11 +907,11 @@ final class TerminalSession {
         return id
     }
 
-    /// The places, disks and Trash of `destination`, for the file manager's sidebar.
-    /// Puts a team's members' keys on a host (`add`, tagged authorized_keys lines; `addListing`, their listing keys,
-    /// which the host restricts to listing), takes the team's tagged lines off (every one of `removeMembers`, and those
-    /// holding `removeTagged`, blobs), and says which of `check` are there after and which of the team's lines (DESIGN.md
-    /// §6.9); connects when no connection is there. Nothing untagged, and never this device's own key, is taken off.
+    /// The places, disks and Trash of `destination`, for the file manager's sidebar. Puts a team's members' keys on a
+    /// host (`add`, tagged authorized_keys lines; `addListing`, their listing keys, which the host restricts to
+    /// listing), takes the team's tagged lines off (every one of `removeMembers`, and those holding `removeTagged`,
+    /// blobs), and says which of `check` are there after and which of the team's lines (TEAMS.md §1); connects when no
+    /// connection is there. Nothing untagged, and never this device's own key, is taken off.
     func hostKeys(on destination: SCDestination, team: UUID, add: [String] = [], addListing: [String] = [],
                   removeMembers: [String] = [], removeTagged: [String] = [], check: [String],
                   answer: @escaping (SCHostKeysDone) -> Void) {
@@ -933,7 +933,7 @@ final class TerminalSession {
     }
 
     /// Takes a lost device's keys (base64 blobs) off the host `destination` goes to, connecting as a terminal does and
-    /// asking what that asks (DESIGN.md §6.7); this device's own keys never come off.
+    /// asking what that asks (SYNC.md §1); this device's own keys never come off.
     func removeKeys(_ blobs: [String], on destination: SCDestination, answer: @escaping (SCKeysRemoved) -> Void) {
         let id = nextRequest
         nextRequest += 1
@@ -947,7 +947,7 @@ final class TerminalSession {
         })
     }
 
-    /// The hosts of teams someone else shares, whose keys the core changes nothing of by itself (DESIGN.md §6.9);
+    /// The hosts of teams someone else shares, whose keys the core changes nothing of by itself (TEAMS.md §1);
     /// `complete`: the list is whole, else the core leaves every host's keys alone.
     func setTeamHosts(_ hosts: [SCDestination], complete: Bool) {
         core.send(SCAppToCore.with {
@@ -1072,14 +1072,14 @@ final class TerminalSession {
         entry.ended(transfer)
     }
 
-    /// Takes the keyboard of a pane that watches (DESIGN.md §6.9): its shell gets this pane's typing and size from now
+    /// Takes the keyboard of a pane that watches (TEAMS.md §1): its shell gets this pane's typing and size from now
     /// on, and the one that held it watches. The terminal's Present follows.
     func take(_ handle: TerminalHandle) {
         guard handle.watching else { return }
         core.send(SCAppToCore.with { $0.take = TKTerminalTake.with { $0.terminalID = handle.id } })
     }
 
-    /// Asks the core to check every connection now (DESIGN.md §5.4).
+    /// Asks the core to check every connection now (CONNECTIONS.md §4).
     func checkConnections() {
         core.send(SCAppToCore.with { $0.checkConnections = SCCheckConnections() })
     }
@@ -1134,7 +1134,7 @@ final class TerminalSession {
         core.send(SCAppToCore.with { $0.readSshFolder = SCReadSSHFolder.with { $0.requestID = id } })
     }
 
-    /// Lists a host's serial ports (DESIGN.md §5.8), for the host editor: by its keeper program, over a connection
+    /// Lists a host's serial ports (CONNECTIONS.md §6), for the host editor: by its keeper program, over a connection
     /// that may ask what a login needs.
     func listSerialPorts(on destination: SCDestination, _ answer: @escaping (SCSerialPorts) -> Void) {
         let id = nextRequest
@@ -1153,7 +1153,7 @@ final class TerminalSession {
         core.send(SCAppToCore.with { $0.listHosts = SCListHosts() })
     }
 
-    /// Reads the hosts of the ssh config file at `path`, to import them (DESIGN.md §6.8); a file the user picked, read
+    /// Reads the hosts of the ssh config file at `path`, to import them (SYNC.md §2); a file the user picked, read
     /// while the app holds access to it.
     func readConfig(_ path: String, answer: @escaping (SCHosts) -> Void) {
         let id = nextRequest
@@ -1180,7 +1180,7 @@ final class TerminalSession {
         })
     }
 
-    /// Trusts host keys another device trusted, without asking (DESIGN.md §6.7); the keys then come to
+    /// Trusts host keys another device trusted, without asking (SYNC.md §1); the keys then come to
     /// onTrustedHostKeys, answering `request`.
     func trustHostKeys(_ keys: [SCTrustedHostKey], request: UInt64) {
         core.send(SCAppToCore.with {
@@ -1209,7 +1209,7 @@ final class TerminalSession {
         Self.log.notice("the device key is asked to sign \(forwarded ? "by" : "for", privacy: .public) \(question.host, privacy: .public)")
         Task { @MainActor in
             do {
-                // A host the agent is forwarded to asks on a check of its own, saying what for (DESIGN.md §5.2).
+                // A host the agent is forwarded to asks on a check of its own, saying what for (CONNECTIONS.md §2).
                 let context = forwarded
                     ? try await DeviceOwner.askAlone(reason: Self.forwardedReason(question))
                     : try await DeviceOwner.ask(reason: "connect to \(question.host)")
@@ -1253,8 +1253,8 @@ final class TerminalSession {
         if run && snippet.pressReturn { write("\r", paste: false, to: handle.id) }
     }
 
-    /// Tells a serial console what its buttons ask (DESIGN.md §5.8): sent in band, as spectashell-keeper's bridge reads it
-    /// — ESC ] 7503 ; word BEL, whole in one write (engine/host/console/bridge.go).
+    /// Tells a serial console what its buttons ask (CONNECTIONS.md §6): sent in band, as spectashell-keeper's bridge
+    /// reads it — ESC ] 7503 ; word BEL, whole in one write (engine/host/console/bridge.go).
     func control(_ handle: TerminalHandle, _ word: ConsoleControl) {
         write("\u{1b}]7503;\(word.rawValue)\u{07}", paste: false, to: handle.id)
     }

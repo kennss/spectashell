@@ -1,8 +1,8 @@
 // shell_local.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: the Mac's own /bin/sh for the Mac's files (shell.go; Docs/DESIGN.md §5.6.1): the Mac
+// Purpose: the Mac's own /bin/sh for the Mac's files (shell.go; Docs/FILES.md §2.1): the Mac
 // app is not sandboxed, so its file manager runs on the Mac what it runs on a Mac host — cp -a,
 // the Finder's ~/.Trash, zip and tar, sips — and the code is the same. Linux has it too, for the
 // core's tests there.

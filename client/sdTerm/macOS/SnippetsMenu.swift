@@ -1,12 +1,12 @@
 //
 //  @file        SnippetsMenu.swift
-//  @description The Mac's Snippets menu (sdterm.md §2.12, Docs/DESIGN.md §6.3): the snippets for the host of the pane in
+//  @description The Mac's Snippets menu (sdterm.md §2.12, Docs/APP.md §3): the snippets for the host of the pane in
 //               use, the first nine with Control-Option-1 … 9, each sent to that pane as a paste with Return when it
 //               says so; then Edit Snippets…, which opens the library.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  A key equivalent is matched against the items a menu holds when the key is pressed, so the items are kept current
 //  rather than made when the menu opens: they are made again when the snippets change, another window comes to the

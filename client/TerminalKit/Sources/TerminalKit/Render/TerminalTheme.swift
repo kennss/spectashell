@@ -6,11 +6,11 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-30
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalTheme.swift on 2026-10-23.
 //
-//  Changed: Automatic follows the system's light and dark appearance (Basic Light or Basic Dark; Docs/DESIGN.md §6.3);
+//  Changed: Automatic follows the system's light and dark appearance (Basic Light or Basic Dark; Docs/APP.md §3);
 //  SiliconDesk's followed its own palette's text areas. CDE stays a scheme: the fixed pale grey of a CDE text area.
 //
 //  The engine's user tells the emulator the colours the views draw with (TerminalColors, `reported`), so a program that

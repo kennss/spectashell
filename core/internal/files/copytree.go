@@ -1,9 +1,9 @@
 // copytree.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: an item copied, or removed, file by file through a Host's file system (Docs/DESIGN.md
-// §5.6.1): what `cp -a` and `rm -rf` do on a host, done in Go where no command runs (the iPad's own
+// Purpose: an item copied, or removed, file by file through a Host's file system (Docs/FILES.md
+// §2.1): what `cp -a` and `rm -rf` do on a host, done in Go where no command runs (the iPad's own
 // files), and the copy between two places, each a host or this device (between.go).
 //
 // Notes:

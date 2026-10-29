@@ -1,6 +1,6 @@
 //
 //  @file        BrowserPageTests.swift
-//  @description The page pane as a browser (Docs/DESIGN.md §6.1.1, Kennt 2026-10-27): what the address field makes of
+//  @description The page pane as a browser (Docs/WINDOWS.md §2, Kennt 2026-10-27): what the address field makes of
 //               what is typed, and the engine it searches with (Google until another is chosen), where a page's navigations go — the web stays in the pane, a loopback address is the
 //               page's host's, its own port over its forward (a login coming back to the dev server) — a page of the
 //               web opened beside the pane in use and saved and restored as one, Open Location, and another port of
@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  The core is not started: a forward's state is given to ForwardsModel as the core would say it.
 //

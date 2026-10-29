@@ -1,8 +1,8 @@
 // shell.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-10-30
 //
-// Purpose: where a Host's commands run (Docs/DESIGN.md §5.6.1): a host's exec channels over its SSH
+// Purpose: where a Host's commands run (Docs/FILES.md §2.1): a host's exec channels over its SSH
 // connection, or the Mac's own /bin/sh for the Mac's files. The iPad runs none (iOS starts no
 // processes): a Host without a shell does that work in Go (nocommands.go).
 //

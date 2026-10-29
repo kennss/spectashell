@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  Sizes are the design's points. A host tile is a rounded square with the kind's icon (HostIcons.xcassets, drawn by
 //  scripts/make-host-icons.py) on the host's colour — the kind's letter it had said nothing anyone could read (Kennt,
@@ -188,7 +188,7 @@ extension HostKind {
 struct GroupTile: View {
     let colour: TileColour
     var size: CGFloat = 32
-    /// The cloud whose machines the group holds (DESIGN.md §6.8): its logo on its brand's colour is the tile.
+    /// The cloud whose machines the group holds (SYNC.md §2): its logo on its brand's colour is the tile.
     var provider: CloudProvider?
 
     var body: some View {

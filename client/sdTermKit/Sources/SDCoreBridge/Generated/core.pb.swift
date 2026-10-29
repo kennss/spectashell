@@ -10,13 +10,13 @@
 
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-10-30
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
-// stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md
-// §4.2). The terminal's own messages are the engine's (terminal.v1); this file wraps them with
-// what is sdTerm's: starting the core, which link a terminal opens on, keepers to come back to,
-// connecting to hosts over SSH and the questions that asks (DESIGN.md §4.2, §5.2), and what the
+// stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md §4.2).
+// The terminal's own messages are the engine's (terminal.v1); this file wraps them with what is
+// sdTerm's: starting the core, which link a terminal opens on, keepers to come back to, connecting
+// to hosts over SSH and the questions that asks (DESIGN.md §4.2, CONNECTIONS.md §2), and what the
 // core reports about itself.
 //
 // Notes:
@@ -140,8 +140,8 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .startOver(newValue)}
   }
 
-  /// Open a terminal on a host: a shell over SSH (DESIGN.md §5.2). Close, input and the rest are
-  /// as for a local terminal; Detach is Close, since nothing on the host keeps the shell.
+  /// Open a terminal on a host: a shell over SSH (CONNECTIONS.md §2). Close, input and the rest
+  /// are as for a local terminal; Detach is Close, since nothing on the host keeps the shell.
   public var openHost: SCOpenHost {
     get {
       if case .openHost(let v)? = kind {return v}
@@ -180,7 +180,7 @@ public nonisolated struct SCAppToCore: Sendable {
 
   /// The app came back to the front, the Mac woke, or the network changed: every connection is
   /// asked at once whether it still answers, and one that does not is closed — its terminals in
-  /// keepers then connect again (DESIGN.md §5.4).
+  /// keepers then connect again (CONNECTIONS.md §4).
   public var checkConnections: SCCheckConnections {
     get {
       if case .checkConnections(let v)? = kind {return v}
@@ -199,7 +199,7 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .listKept(newValue)}
   }
 
-  /// Trust host keys another device trusted (DESIGN.md §6.7): each is added to sdTerm's
+  /// Trust host keys another device trusted (SYNC.md §1): each is added to sdTerm's
   /// known_hosts unless it is there already, without asking; answered with TrustedHostKeys.
   public var trustHostKeys: SCTrustHostKeys {
     get {
@@ -209,8 +209,8 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .trustHostKeys(newValue)}
   }
 
-  /// Upload a file of this device into the user's Downloads on a terminal's host (DESIGN.md
-  /// §5.5); its progress and its end come as Transfer.
+  /// Upload a file of this device into the user's Downloads on a terminal's host (FILES.md
+  /// §1); its progress and its end come as Transfer.
   public var upload: SCUpload {
     get {
       if case .upload(let v)? = kind {return v}
@@ -278,8 +278,8 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .checkPattern(newValue)}
   }
 
-  /// Open a port of a host on this device (Port Forwarding, DESIGN.md §5.7); Forward follows, and
-  /// again when it stops. Stop it with StopForward.
+  /// Open a port of a host on this device (Port Forwarding, CONNECTIONS.md §5); Forward follows,
+  /// and again when it stops. Stop it with StopForward.
   public var startForward: SCStartForward {
     get {
       if case .startForward(let v)? = kind {return v}
@@ -296,7 +296,7 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .stopForward(newValue)}
   }
 
-  /// A folder of a host, for the file manager (DESIGN.md §5.6); answered with Folder. Connects
+  /// A folder of a host, for the file manager (FILES.md §2); answered with Folder. Connects
   /// when no connection to the host is there, asking what a connection asks (no terminal's).
   public var listFolder: SCListFolder {
     get {
@@ -411,8 +411,8 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .setDeviceName(newValue)}
   }
 
-  /// The listing keys of the user's other devices, as synced (DESIGN.md §5.3): put on a host with
-  /// this device's own whenever a key logs in there.
+  /// The listing keys of the user's other devices, as synced (CONNECTIONS.md §3): put on a host
+  /// with this device's own whenever a key logs in there.
   public var setListingKeys: SCSetListingKeys {
     get {
       if case .setListingKeys(let v)? = kind {return v}
@@ -430,8 +430,8 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .pageReply(newValue)}
   }
 
-  /// Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join; DESIGN.md
-  /// §6.9); the terminal's Present follows.
+  /// Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join; TEAMS.md
+  /// §1); the terminal's Present follows.
   public var take: TerminalKit.TKTerminalTake {
     get {
       if case .take(let v)? = kind {return v}
@@ -440,7 +440,7 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .take(newValue)}
   }
 
-  /// Put teammates' keys on a host, take them off, and say which are there (DESIGN.md §6.9);
+  /// Put teammates' keys on a host, take them off, and say which are there (TEAMS.md §1);
   /// answered with HostKeysDone. Connects when no connection to the host is there, asking what a
   /// connection asks (no terminal's).
   public var hostKeys: SCHostKeys {
@@ -451,7 +451,7 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .hostKeys(newValue)}
   }
 
-  /// The hosts of teams someone else shares (DESIGN.md §6.9), whose accounts this device changes
+  /// The hosts of teams someone else shares (TEAMS.md §1), whose accounts this device changes
   /// no keys on by itself: no device key offered at a login there, no listing key put on. Replaces
   /// the last; sent before any terminal opens, and again when they change or become whole.
   public var setTeamHosts: SCSetTeamHosts {
@@ -462,7 +462,7 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .setTeamHosts(newValue)}
   }
 
-  /// Take a lost device's keys off a host (DESIGN.md §6.7): every line holding one, whatever its
+  /// Take a lost device's keys off a host (SYNC.md §1): every line holding one, whatever its
   /// comment, tags or options; answered with KeysRemoved. Connects as HostKeys does.
   public var removeKeys: SCRemoveKeys {
     get {
@@ -472,7 +472,7 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .removeKeys(newValue)}
   }
 
-  /// The keys taken off the user's hosts (DESIGN.md §6.7), at launch and at each change: a login by
+  /// The keys taken off the user's hosts (SYNC.md §1), at launch and at each change: a login by
   /// any device takes them off the host it logs in to, and none goes on a host again.
   public var setRevokedKeys: SCSetRevokedKeys {
     get {
@@ -491,7 +491,7 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .setDeviceKeys(newValue)}
   }
 
-  /// A telnet session the app connects itself (Docs/DESIGN.md §5.8).
+  /// A telnet session the app connects itself (Docs/CONNECTIONS.md §6).
   public var openTelnet: SCOpenTelnet {
     get {
       if case .openTelnet(let v)? = kind {return v}
@@ -500,7 +500,7 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .openTelnet(newValue)}
   }
 
-  /// The serial ports a host has, for the host editor (Docs/DESIGN.md §5.8).
+  /// The serial ports a host has, for the host editor (Docs/CONNECTIONS.md §6).
   public var listSerialPorts: SCListSerialPorts {
     get {
       if case .listSerialPorts(let v)? = kind {return v}
@@ -529,8 +529,8 @@ public nonisolated struct SCAppToCore: Sendable {
     case colors(TerminalKit.TKTerminalColors)
     /// The views of a terminal were rebuilt and hold nothing: its next frame starts over.
     case startOver(SCStartOver)
-    /// Open a terminal on a host: a shell over SSH (DESIGN.md §5.2). Close, input and the rest are
-    /// as for a local terminal; Detach is Close, since nothing on the host keeps the shell.
+    /// Open a terminal on a host: a shell over SSH (CONNECTIONS.md §2). Close, input and the rest
+    /// are as for a local terminal; Detach is Close, since nothing on the host keeps the shell.
     case openHost(SCOpenHost)
     /// The answer to a Question.
     case answer(SCAnswer)
@@ -541,16 +541,16 @@ public nonisolated struct SCAppToCore: Sendable {
     case forgetHostKey(SCForgetHostKey)
     /// The app came back to the front, the Mac woke, or the network changed: every connection is
     /// asked at once whether it still answers, and one that does not is closed — its terminals in
-    /// keepers then connect again (DESIGN.md §5.4).
+    /// keepers then connect again (CONNECTIONS.md §4).
     case checkConnections(SCCheckConnections)
     /// List the shells kept on a host (its keepers), without taking any over; answered with
     /// KeptOnHost. Questions it asks have no terminal (Question.terminal_id 0).
     case listKept(SCListKept)
-    /// Trust host keys another device trusted (DESIGN.md §6.7): each is added to sdTerm's
+    /// Trust host keys another device trusted (SYNC.md §1): each is added to sdTerm's
     /// known_hosts unless it is there already, without asking; answered with TrustedHostKeys.
     case trustHostKeys(SCTrustHostKeys)
-    /// Upload a file of this device into the user's Downloads on a terminal's host (DESIGN.md
-    /// §5.5); its progress and its end come as Transfer.
+    /// Upload a file of this device into the user's Downloads on a terminal's host (FILES.md
+    /// §1); its progress and its end come as Transfer.
     case upload(SCUpload)
     /// Download a file of a terminal's host to this device; its progress and its end come as
     /// Transfer.
@@ -569,11 +569,11 @@ public nonisolated struct SCAppToCore: Sendable {
     /// Whether a trigger's pattern is one RE2 reads, before the app keeps it: a pattern that is not
     /// would fail every terminal it is given to. Answered with PatternChecked.
     case checkPattern(SCCheckPattern)
-    /// Open a port of a host on this device (Port Forwarding, DESIGN.md §5.7); Forward follows, and
-    /// again when it stops. Stop it with StopForward.
+    /// Open a port of a host on this device (Port Forwarding, CONNECTIONS.md §5); Forward follows,
+    /// and again when it stops. Stop it with StopForward.
     case startForward(SCStartForward)
     case stopForward(SCStopForward)
-    /// A folder of a host, for the file manager (DESIGN.md §5.6); answered with Folder. Connects
+    /// A folder of a host, for the file manager (FILES.md §2); answered with Folder. Connects
     /// when no connection to the host is there, asking what a connection asks (no terminal's).
     case listFolder(SCListFolder)
     /// Change a host's files: a new folder, a rename, Move to Trash, a copy or a move; answered with
@@ -604,33 +604,33 @@ public nonisolated struct SCAppToCore: Sendable {
     case removeKept(SCRemoveKept)
     /// This device was renamed (Settings): the name keepers are told from now on.
     case setDeviceName(SCSetDeviceName)
-    /// The listing keys of the user's other devices, as synced (DESIGN.md §5.3): put on a host with
-    /// this device's own whenever a key logs in there.
+    /// The listing keys of the user's other devices, as synced (CONNECTIONS.md §3): put on a host
+    /// with this device's own whenever a key logs in there.
     case setListingKeys(SCSetListingKeys)
     /// The answer to a PageCommand.
     case pageReply(SCPageReply)
-    /// Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join; DESIGN.md
-    /// §6.9); the terminal's Present follows.
+    /// Take the keyboard of a terminal that joined its keeper to watch (TerminalOpen.join; TEAMS.md
+    /// §1); the terminal's Present follows.
     case take(TerminalKit.TKTerminalTake)
-    /// Put teammates' keys on a host, take them off, and say which are there (DESIGN.md §6.9);
+    /// Put teammates' keys on a host, take them off, and say which are there (TEAMS.md §1);
     /// answered with HostKeysDone. Connects when no connection to the host is there, asking what a
     /// connection asks (no terminal's).
     case hostKeys(SCHostKeys)
-    /// The hosts of teams someone else shares (DESIGN.md §6.9), whose accounts this device changes
+    /// The hosts of teams someone else shares (TEAMS.md §1), whose accounts this device changes
     /// no keys on by itself: no device key offered at a login there, no listing key put on. Replaces
     /// the last; sent before any terminal opens, and again when they change or become whole.
     case setTeamHosts(SCSetTeamHosts)
-    /// Take a lost device's keys off a host (DESIGN.md §6.7): every line holding one, whatever its
+    /// Take a lost device's keys off a host (SYNC.md §1): every line holding one, whatever its
     /// comment, tags or options; answered with KeysRemoved. Connects as HostKeys does.
     case removeKeys(SCRemoveKeys)
-    /// The keys taken off the user's hosts (DESIGN.md §6.7), at launch and at each change: a login by
+    /// The keys taken off the user's hosts (SYNC.md §1), at launch and at each change: a login by
     /// any device takes them off the host it logs in to, and none goes on a host again.
     case setRevokedKeys(SCSetRevokedKeys)
     /// This device's new keys, made after its old ones were taken off the hosts: they replace Start's.
     case setDeviceKeys(SCSetDeviceKeys)
-    /// A telnet session the app connects itself (Docs/DESIGN.md §5.8).
+    /// A telnet session the app connects itself (Docs/CONNECTIONS.md §6).
     case openTelnet(SCOpenTelnet)
-    /// The serial ports a host has, for the host editor (Docs/DESIGN.md §5.8).
+    /// The serial ports a host has, for the host editor (Docs/CONNECTIONS.md §6).
     case listSerialPorts(SCListSerialPorts)
 
   }
@@ -638,7 +638,7 @@ public nonisolated struct SCAppToCore: Sendable {
   public init() {}
 }
 
-/// A folder of a host (the file manager, DESIGN.md §5.6).
+/// A folder of a host (the file manager, FILES.md §2).
 public nonisolated struct SCListFolder: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -764,7 +764,7 @@ public nonisolated struct SCFileOp: @unchecked Sendable {
   }
 
   /// Another place the folder target is in (KIND_COPY, KIND_PLACE): the items are copied there from
-  /// destination, read and written as they come, never moved (DESIGN.md §5.6.1); FileOpProgress
+  /// destination, read and written as they come, never moved (FILES.md §2.1); FileOpProgress
   /// says how far. Unset: target is on destination.
   public var to: SCDestination {
     get {_storage._to ?? SCDestination()}
@@ -787,7 +787,7 @@ public nonisolated struct SCFileOp: @unchecked Sendable {
     /// paths[0] renamed to target, in its folder.
     case rename // = 2
 
-    /// paths moved into the user's freedesktop.org Trash (DESIGN.md §5.6).
+    /// paths moved into the user's freedesktop.org Trash (FILES.md §2).
     case trash // = 3
 
     /// paths copied, or moved, into the folder target (a move within one disk is a rename).
@@ -795,7 +795,7 @@ public nonisolated struct SCFileOp: @unchecked Sendable {
     case move // = 5
 
     /// paths into the folder target as the Finder drops them: moved within one disk, copied from
-    /// another, the original kept (DESIGN.md §5.6).
+    /// another, the original kept (FILES.md §2).
     case place // = 6
 
     /// Items in the Trash put back where they were — their Trash Info's path, or exact — their
@@ -1408,13 +1408,13 @@ public nonisolated struct SCStart: @unchecked Sendable {
 
   /// This device's listing key, as an authorized_keys line: put on a host beside the device key,
   /// restricted there to listing the keepers, and signed with without asking (SignQuestion.listing;
-  /// DESIGN.md §5.3). Empty: none.
+  /// CONNECTIONS.md §3). Empty: none.
   public var listingKey: String {
     get {_storage._listingKey}
     set {_uniqueStorage()._listingKey = newValue}
   }
 
-  /// This device's own files for the file manager (Destination.this_device; DESIGN.md §5.6.1): the
+  /// This device's own files for the file manager (Destination.this_device; FILES.md §2.1): the
   /// user's home and Downloads here (on the iPad and iPhone, the app's Documents), and, where no
   /// command can run (the iPad and iPhone), the folder its Trash is kept in. Empty: the device's
   /// files are not offered.
@@ -1462,11 +1462,12 @@ public nonisolated struct SCDestination: Sendable {
   /// ~/.ssh/config: the host's root could log in anywhere with the user's keys meanwhile.
   public var forwardAgent: Bool = false
 
-  /// Hold the host's shells in keepers there (DESIGN.md §5.3), putting spectashell-keeper on it when it
-  /// is not: a shell then outlives its connection, and its terminal connects again by itself.
+  /// Hold the host's shells in keepers there (CONNECTIONS.md §3), putting spectashell-keeper on it
+  /// when it is not: a shell then outlives its connection, and its terminal connects again by
+  /// itself.
   public var keeper: Bool = false
 
-  /// This device's own files, reached without SSH (DESIGN.md §5.6.1; Start.device_home): the other
+  /// This device's own files, reached without SSH (FILES.md §2.1; Start.device_home): the other
   /// fields are not read. Only the file manager's messages take it.
   public var thisDevice: Bool = false
 
@@ -1476,8 +1477,8 @@ public nonisolated struct SCDestination: Sendable {
 }
 
 /// A telnet session the app connects itself, on an iPad or iPhone with no host to go through
-/// (Docs/DESIGN.md §5.8): no keeper holds it, so it ends with its connection, as a plain SSH shell
-/// does. Its progress and failure are told as a host's are (ConnectProgress, OpenFailed).
+/// (Docs/CONNECTIONS.md §6): no keeper holds it, so it ends with its connection, as a plain SSH
+/// shell does. Its progress and failure are told as a host's are (ConnectProgress, OpenFailed).
 public nonisolated struct SCOpenTelnet: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1505,7 +1506,7 @@ public nonisolated struct SCOpenTelnet: Sendable {
 }
 
 /// The serial ports of a host, as its keeper program lists them (spectashell-keeper serial-ports), for
-/// the host editor's menu (Docs/DESIGN.md §5.8). Connecting may ask what a login needs.
+/// the host editor's menu (Docs/CONNECTIONS.md §6). Connecting may ask what a login needs.
 public nonisolated struct SCListSerialPorts: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1722,10 +1723,10 @@ public nonisolated struct SCListKept: Sendable {
 
   /// Ask the user nothing: list over the connection there is, or one that logs in without the user
   /// (an agent's key, a key file without a passphrase), else answer with an error. For the Hosts
-  /// view's Running section, which must not start a login by being shown (DESIGN.md §6).
+  /// view's Running section, which must not start a login by being shown (APP.md §1).
   public var quiet: Bool = false
 
-  /// List this Mac's own keepers, the local shells (DESIGN.md §6), instead of a host's: the
+  /// List this Mac's own keepers, the local shells (APP.md §1), instead of a host's: the
   /// destination is not used, and nothing connects. An error on a device without local shells.
   public var here: Bool = false
 
@@ -1805,7 +1806,7 @@ public nonisolated struct SCListHosts: Sendable {
   // methods supported on all messages.
 
   /// A config file to read instead of the Mac's ~/.ssh/config: one the user picked to import hosts
-  /// from (DESIGN.md §6.8), its Include lines relative to its folder. Empty: ~/.ssh/config.
+  /// from (SYNC.md §2), its Include lines relative to its folder. Empty: ~/.ssh/config.
   public var path: String = String()
 
   /// Named again by the Hosts that answers; 0 for ~/.ssh/config's list.
@@ -2021,7 +2022,7 @@ public nonisolated struct SCCoreToApp: Sendable {
     set {kind = .keptOnHost(newValue)}
   }
 
-  /// Every key in sdTerm's known_hosts, for the app to sync (DESIGN.md §6.7): after Ready, after
+  /// Every key in sdTerm's known_hosts, for the app to sync (SYNC.md §1): after Ready, after
   /// the user trusted a key, and as the answer to TrustHostKeys and ForgetHostKey.
   public var trustedHostKeys: SCTrustedHostKeys {
     get {
@@ -2265,7 +2266,7 @@ public nonisolated struct SCCoreToApp: Sendable {
     case keeperGone(SCKeeperGone)
     /// The shells kept on a host, after ListKept.
     case keptOnHost(SCKeptOnHost)
-    /// Every key in sdTerm's known_hosts, for the app to sync (DESIGN.md §6.7): after Ready, after
+    /// Every key in sdTerm's known_hosts, for the app to sync (SYNC.md §1): after Ready, after
     /// the user trusted a key, and as the answer to TrustHostKeys and ForgetHostKey.
     case trustedHostKeys(SCTrustedHostKeys)
     /// A transfer's progress, sent at most every quarter of a second, and its end.
@@ -2321,7 +2322,7 @@ public nonisolated struct SCCoreToApp: Sendable {
 }
 
 /// Other people's keys on a host: a team's members' device keys, put in the login's authorized_keys
-/// by someone who logs in there (DESIGN.md §6.9).
+/// by someone who logs in there (TEAMS.md §1).
 public nonisolated struct SCHostKeys: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2347,7 +2348,7 @@ public nonisolated struct SCHostKeys: Sendable {
   public var check: [String] = []
 
   /// Members' listing keys, the same with sdterm-kind=listing, put on restricted as this device's own
-  /// listing key is (DESIGN.md §5.3): they list the host's kept shells and do nothing else.
+  /// listing key is (CONNECTIONS.md §3): they list the host's kept shells and do nothing else.
   public var addListing: [String] = []
 
   /// The team (its group's id). Only lines tagged with it are taken off or read back
@@ -2390,7 +2391,7 @@ public nonisolated struct SCHostKeysDone: Sendable {
   public init() {}
 }
 
-/// The keys of the user's devices taken off their hosts (DESIGN.md §6.7), as base64 blobs. A login
+/// The keys of the user's devices taken off their hosts (SYNC.md §1), as base64 blobs. A login
 /// to a host takes off every line holding one, on a team's host someone else shares too: taking a
 /// key off grants no one anything. While one of this device's own keys is among them, the core puts
 /// no key on any host: the device was taken off, and the user must make it new keys first.
@@ -2440,7 +2441,7 @@ public nonisolated struct SCRevokedTakenOff: Sendable {
   public init() {}
 }
 
-/// A lost device's keys taken off a host (DESIGN.md §6.7).
+/// A lost device's keys taken off a host (SYNC.md §1).
 public nonisolated struct SCRemoveKeys: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2925,7 +2926,7 @@ public nonisolated struct SCFileText: Sendable {
   public init() {}
 }
 
-/// A file's new contents (DESIGN.md §5.6): written beside it under a hidden name, its mode kept,
+/// A file's new contents (FILES.md §2): written beside it under a hidden name, its mode kept,
 /// and renamed over it — only when it is as it was read: its size, time and SHA-256 as the viewer
 /// had them, unless force.
 public nonisolated struct SCWriteFile: Sendable {
@@ -3102,7 +3103,7 @@ public nonisolated struct SCPatternChecked: Sendable {
 
 /// The device key was put in a host's authorized_keys (the user said yes to InstallKeyQuestion),
 /// and the keys Start.retired_device_keys names were taken out of it: for the Keys screen, which
-/// lists the hosts each of this device's keys is on (DESIGN.md §6, round 3).
+/// lists the hosts each of this device's keys is on (APP.md §1, round 3).
 public nonisolated struct SCDeviceKeyInstalled: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3613,7 +3614,7 @@ public nonisolated struct SCSignQuestion: Sendable {
   /// The host, to which the agent is forwarded (Destination.forward_agent), asks this device's key
   /// to sign — not a login of this device's. The owner is asked on its own check, never one shared
   /// with a login's, saying the host (Question.host) and what for (purpose: "log in as kennt on
-  /// another host", "sign a git commit or tag", "sign data"; DESIGN.md §5.2).
+  /// another host", "sign a git commit or tag", "sign data"; CONNECTIONS.md §2).
   public var forwarded: Bool = false
 
   public var purpose: String = String()
@@ -3719,7 +3720,7 @@ public nonisolated struct SCHostKeyChanged: Sendable {
   public init() {}
 }
 
-/// How far a terminal's connection to its host has come (DESIGN.md §5.2), sent as it goes on: the
+/// How far a terminal's connection to its host has come (CONNECTIONS.md §2), sent as it goes on: the
 /// stage it is in, for the pane to show, and a line saying what happened, for its log. An attempt
 /// begins with `first` — the first connecting, and each connecting again — and ends with Opened, or
 /// with a last line saying why it failed before open_failed or Lost. A terminal that shares a
@@ -3801,7 +3802,7 @@ public nonisolated struct SCConnectProgress: Sendable {
   public init() {}
 }
 
-/// A coding agent's command to a page beside its shell (DESIGN.md §6.1.2), from the keeper program
+/// A coding agent's command to a page beside its shell (WINDOWS.md §3), from the keeper program
 /// in the shell (`spectashell-keeper page`, `mcp`), through the device's socket on the shell's machine:
 /// the core's own on the Mac, a relay's on a host. The core sends it only for a terminal attached
 /// over a connection to that machine; the app answers every one with PageReply of the same id.
@@ -3901,7 +3902,7 @@ public nonisolated struct SCOpened: Sendable {
   public var hostBoot: String = String()
 
   /// For a terminal on a host: its system as `uname -s` names it ("Linux", "Darwin"), for the host's
-  /// kind (DESIGN.md §6); empty when it could not be read.
+  /// kind (APP.md §1); empty when it could not be read.
   public var hostSystem: String = String()
 
   /// For a terminal on a host: the login's home folder there ($HOME), for the app to write the
@@ -3909,7 +3910,7 @@ public nonisolated struct SCOpened: Sendable {
   public var hostHome: String = String()
 
   /// For a terminal on a host: the kind of machine it is beyond its system, as one of the app's host
-  /// kinds ("nas", "router", "container", "raspberryPi", "gpu", "cloud"; DESIGN.md §6); empty when
+  /// kinds ("nas", "router", "container", "raspberryPi", "gpu", "cloud"; APP.md §1); empty when
   /// none is recognised or it could not be read.
   public var hostPlatform: String = String()
 
@@ -3925,7 +3926,7 @@ public nonisolated struct SCOpened: Sendable {
 
   /// For a terminal on a host: the user it logged in as — the destination's, ~/.ssh/config's, or, for
   /// none, this device's own name for its user — for the app to write into a host saved without one
-  /// (DESIGN.md §6): an empty user is each device's own, and an iPad's is not the Mac's.
+  /// (APP.md §1): an empty user is each device's own, and an iPad's is not the Mac's.
   public var loginUser: String = String()
 
   /// For a terminal in a keeper: where the app that started it opened it from (TerminalOpen.origin,
@@ -3955,8 +3956,8 @@ public nonisolated struct SCReady: Sendable {
   public var previousCrash: String = String()
 
   /// This Mac, as hosts are named (Opened.host_machine: a digest of its IOPlatformUUID), so a serial
-  /// port on it is opened by another device through the book's host that is this Mac (Docs/DESIGN.md
-  /// §5.8); empty on the iPad and iPhone.
+  /// port on it is opened by another device through the book's host that is this Mac
+  /// (Docs/CONNECTIONS.md §6); empty on the iPad and iPhone.
   public var machine: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
