@@ -1,6 +1,6 @@
 # What SpectaShell does not do
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 Some things other terminals do, SpectaShell leaves out on purpose, and a few are still to come.
 Each is here with the reason, so you know what to use instead.
@@ -21,25 +21,12 @@ the iPad and iPhone](ipad-iphone.md#in-the-background).
 connection, a sleeping device and a quit app, which is what mosh is used for, and mosh would need
 its own server installed on every host. See [Shells that keep running](keepers.md).
 
-## Telnet: planned
+## A serial adapter plugged into an iPad
 
-**Telnet is not available yet; it is planned**, for console servers, network labs and devices that
-have no SSH server.
-
-## Serial ports: planned
-
-**Serial ports are not available yet; they are planned as a serial port of a Mac or Linux host,
-held by its keeper.** A board's console then stays open with the app closed, and your other devices
-open it or watch it there, as they do a kept shell.
-
-A USB serial adapter plugged straight into an iPad comes later: it needs a driver Apple approves,
-and an iPad with an M-series chip.
-
-Until then, open the port in a shell on the machine the cable is plugged into, for example:
-
-```sh
-screen /dev/cu.usbserial-… 115200
-```
+**A USB serial adapter plugged straight into an iPad or iPhone is not supported yet.** It needs a
+driver for each adapter's chip that Apple approves, and an iPad with an M-series chip. A serial port
+of a Mac or a Linux host opens on every device, held by that machine's keeper (see [Serial ports and
+telnet](consoles.md)).
 
 ## Apple devices only
 

@@ -1,6 +1,6 @@
 // bus.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: SDCore's message layer (Docs/DESIGN.md §4.2): it reads the app's messages (AppToCore),
 // runs the terminals they ask for on the engine, and sends back their frames and events
@@ -44,6 +44,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	"github.com/kennss/sdTerm/core/internal/hostkeeper"
 	"github.com/kennss/sdTerm/core/internal/pages"
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
@@ -168,7 +169,7 @@ func New(out func([]byte)) *Core {
 		hostOf: map[uint64]*cpb.Destination{}, fileHosts: map[*sshc.Client]*fileHost{},
 		hostNames: map[*sshc.Client]*hostFactsRead{}, listingPut: map[string]string{}, listingRefused: map[string]bool{},
 		revokedDone: map[string]string{},
-		transfers: map[uint64]context.CancelFunc{}, forwards: map[uint64]*forward{},
+		transfers:   map[uint64]context.CancelFunc{}, forwards: map[uint64]*forward{},
 		fileOps: map[uint64]context.CancelFunc{}, nameTaken: map[uint64]chan *cpb.AnswerNameTaken{},
 		thumbnailSlots: make(chan struct{}, thumbnailsAtOnce), pageWaits: map[uint64]chan *cpb.PageReply{}}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
@@ -319,6 +320,10 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		}
 	case *cpb.AppToCore_OpenHost:
 		c.onOpenHost(k.OpenHost)
+	case *cpb.AppToCore_OpenTelnet:
+		c.onOpenTelnet(k.OpenTelnet)
+	case *cpb.AppToCore_ListSerialPorts:
+		go c.onListSerialPorts(k.ListSerialPorts)
 	case *cpb.AppToCore_Answer:
 		c.onAnswer(k.Answer)
 	case *cpb.AppToCore_ListHosts:
@@ -509,6 +514,7 @@ func (c *Core) onStart(s *cpb.Start) {
 			c.keepersDir = dir
 			c.mu.Unlock()
 			c.listenPages(dir, s.GetDeviceId())
+			ready.Machine = thisMachine()
 			for _, d := range ownKeepers(dir) {
 				ready.Kept = append(ready.Kept, keptTerminal(d, ""))
 			}
@@ -658,7 +664,9 @@ func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*kee
 			extra[name] = dir
 		}
 	}
-	launch := termhost.Launch{Argv: o.GetArgv(), Dir: o.GetWorkingDirectory(),
+	// A console names the keeper program by its name (hostkeeper.Itself): this Mac's is the app's.
+	launch := termhost.Launch{Argv: hostkeeper.KeeperProgram(o.GetArgv(), start.GetKeeperPath()),
+		Dir: o.GetWorkingDirectory(),
 		Env: shellEnv(c.environment, start.GetPreferredLanguages()), TermProgram: start.GetAppName(), Extra: extra}
 	if o.GetShellIntegration() {
 		launch.IntegrationDir = start.GetIntegrationDir()

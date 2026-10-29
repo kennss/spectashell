@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Replaces the system's window tabs (Kennt, 2026-10-25: a title row over a row of full-width tabs was cluttered beside
 //  Termius's one row and the iPad's strip). The window is MacChrome.tabbedWindow: an empty toolbar makes its title bar
@@ -76,6 +76,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
         let content = NSHostingController(rootView: MacWindowContent(controller: self).modifier(TeamInvitationAlert())
+            .modifier(DeviceKeyFailureAlert(records: context.records))
             .environment(settings).environment(context.sync).tint(SD.tint))
         let panel = NSHostingController(rootView: MacSidePanel(controller: self).tint(SD.tint))
         let split = MacChrome.split(sidebar: MacWindowSidebar(controller: self), content: content, collapsed: false,
@@ -226,7 +227,23 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func openLocation(_ sender: Any?) { model.openLocation() }
 
-    /// Command-W: the pane in use; on the page, the window when it holds no tab.
+    /// New Tab (Command-T): a shell as a tab of the pane in use (2026-10-29); with no desk in front, a new desk.
+    @objc func newTabInPane(_ sender: Any?) {
+        if model.hostsInFront || model.tabs.isEmpty { newTab() } else { model.newTabInPane() }
+    }
+
+    /// Select Next Tab and Select Previous Tab (Control-Tab, Control-Shift-Tab): round the pane in use's tabs.
+    @objc func showNextPaneTab(_ sender: Any?) { model.showNeighbourTab(1) }
+
+    @objc func showPreviousPaneTab(_ sender: Any?) { model.showNeighbourTab(-1) }
+
+    /// Command-1 … 9: the desk of that number.
+    @objc func selectDesk(_ sender: Any?) {
+        guard let item = sender as? NSMenuItem, model.tabs.indices.contains(item.tag) else { return }
+        model.selectTab(item.tag)
+    }
+
+    /// Command-W: the tab in use of its pane, the pane with its last; on the page, the window when it holds no desk.
     @objc func closePaneInUse(_ sender: Any?) {
         if !model.hostsInFront {
             model.closePaneInUse()
@@ -237,7 +254,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// Option-Command-W: the tab in front.
+    /// Option-Command-W: the desk in front.
     @objc func closeTabInFront(_ sender: Any?) {
         guard !model.hostsInFront else { return }
         model.closeTab(at: model.selected)
@@ -252,7 +269,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
 
     override func newWindowForTab(_ sender: Any?) { newTab() }
 
-    /// The next tab, the page counting as the first (Shift-Command-]).
+    /// The next desk, the page counting as the first (Shift-Command-]).
     @objc func showNextTab(_ sender: Any?) { model.selectNextTab(1) }
 
     @objc func showPreviousTab(_ sender: Any?) { model.selectNextTab(-1) }
@@ -264,6 +281,10 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
             !model.hostsInFront
         case #selector(showNextTab(_:)), #selector(showPreviousTab(_:)):
             !model.tabs.isEmpty
+        case #selector(showNextPaneTab(_:)), #selector(showPreviousPaneTab(_:)):
+            !model.hostsInFront && (model.currentTab.map { $0.tab.tabs(of: $0.tab.focus).count > 1 } ?? false)
+        case #selector(selectDesk(_:)):
+            model.tabs.indices.contains(item.tag)
         case #selector(equalizeSplits(_:)):
             model.canEqualize
         case #selector(openLocation(_:)):
@@ -382,7 +403,8 @@ private struct MacPage: View {
             HostsView(model: context.connect, running: context.running, session: context.session,
                       actions: HostsActions(connect: { context.connectTo($0, window) },
                                             openRunning: { context.openRunning($0, window) },
-                                            reconnect: { context.reconnectRunning($0) }),
+                                            reconnect: { context.reconnectRunning($0) },
+                                            openConsole: { context.openConsole($0, window) }),
                       search: $model.search)
         }
     }
@@ -397,29 +419,31 @@ private struct MacPanes: View {
         let model = controller.model
         let context = controller.context
         PaneSplitView(tree: tab.tab.tree, resize: { model.resize(tab, at: $0, to: $1) }) { pane in
-            switch pane {
-            case .terminal(let id):
-                if let handle = tab.handles[id] {
-                    PaneContent(handle: handle, session: context.session, find: tab.find, look: model.look(of: handle),
-                                focusRequest: tab.tab.focusRequests[pane] ?? 0,
-                                focusChanged: { took in if took { model.paneTookKeyboard(pane, in: tab) } },
-                                takeBack: { model.takeBack(id) },
-                                watch: { model.watch(id) },
-                                forgetHostKey: { controller.forgetHostKey(id) },
-                                reopen: { model.reopen(id) },
-                                hostName: model.hostName(of: handle),
-                                forwardPort: { port in context.forwardPort(port, of: handle, window: controller.window) },
-                                openPage: { port, path in model.openPage(port: port, path: path, beside: handle, in: tab) },
-                                openWeb: context.settings.webLinksBeside
-                                    ? { url in model.openWeb(url, beside: handle, in: tab) } : nil)
-                }
-            case .page(let id):
-                if let page = tab.tab.pages[id] {
-                    PagePane(page: page, focusRequest: tab.tab.focusRequests[pane] ?? 0,
-                             tookFocus: { model.paneTookKeyboard(pane, in: tab) },
-                             retry: { context.pages.retry(page) },
-                             openInBrowser: { NSWorkspace.shared.open($0) },
-                             close: { model.close(pane) })
+            PaneStack(model: model, tab: tab, shown: pane) {
+                switch pane {
+                case .terminal(let id):
+                    if let handle = tab.handles[id] {
+                        PaneContent(handle: handle, session: context.session, find: model.find, look: model.look(of: handle),
+                                    focusRequest: tab.tab.focusRequests[pane] ?? 0,
+                                    focusChanged: { took in if took { model.paneTookKeyboard(pane, in: tab) } },
+                                    takeBack: { model.takeBack(id) },
+                                    watch: { model.watch(id) },
+                                    forgetHostKey: { controller.forgetHostKey(id) },
+                                    reopen: { model.reopen(id) },
+                                    hostName: model.hostName(of: handle),
+                                    forwardPort: { port in context.forwardPort(port, of: handle, window: controller.window) },
+                                    openPage: { port, path in model.openPage(port: port, path: path, beside: handle, in: tab) },
+                                    openWeb: context.settings.webLinksBeside
+                                        ? { url in model.openWeb(url, beside: handle, in: tab) } : nil)
+                    }
+                case .page(let id):
+                    if let page = tab.tab.pages[id] {
+                        PagePane(page: page, focusRequest: tab.tab.focusRequests[pane] ?? 0,
+                                 tookFocus: { model.paneTookKeyboard(pane, in: tab) },
+                                 retry: { context.pages.retry(page) },
+                                 openInBrowser: { NSWorkspace.shared.open($0) },
+                                 close: { model.close(pane) })
+                    }
                 }
             }
         }

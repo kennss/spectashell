@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  What is on the host is read from the host: every line the app puts there is tagged with its team, member, device and
 //  kind (GroupTeam.line, HostLine), and the core reads them back (Kennt's review, 2026-10-26). So a device replaced, or a
@@ -129,7 +129,7 @@ struct LetInSheet: View {
             if tagged != nil && !changes.isEmpty {
                 FormSection(title: "When you save",
                             footer: "Before you let a key in, compare its fingerprint with the one on the person's "
-                                + "device, in the sidebar's Keys.") {
+                                + "device, on its Keys page.") {
                     ForEach(changes, id: \.self) { change in
                         VStack(alignment: .leading, spacing: 1) {
                             Text((change.adds ? "Adds " : "Removes ") + change.name).font(.system(size: 13))

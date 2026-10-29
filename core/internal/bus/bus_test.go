@@ -16,6 +16,7 @@ package bus
 
 import (
 	"crypto/ecdsa"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -74,6 +75,12 @@ func hangUpAll(t *testing.T, dir string) {
 func TestMain(m *testing.M) {
 	if os.Getenv("SDTERM_KEEPER_HELPER") == "1" {
 		os.Exit(keeper.Main())
+	}
+	// The test binary is this Mac's keeper program (Start.keeper_path): a console asked for by its
+	// name (hostkeeper.Itself) runs it with these words.
+	if len(os.Args) > 1 && os.Args[1] == "console-test" {
+		fmt.Println("console ran with", strings.Join(os.Args[2:], " "))
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
@@ -480,6 +487,17 @@ func TestARenamedDeviceIsTheHolderByItsNewName(t *testing.T) {
 // from that program's: none of its variables reach the shell, which names sdTerm as its terminal
 // (2026-10-27: Claude Code in a SpectaShell shell said "inherited CLAUDE_CODE_CHILD_SESSION
 // marker", the app having been opened from a Claude Code session).
+// A console on this Mac (Docs/DESIGN.md §5.8): sdterm-keeper, as a program's first word, is the
+// app's own keeper program, run in a keeper as a shell is.
+func TestALocalProgramNamedSdtermKeeperIsTheAppsKeeperProgram(t *testing.T) {
+	_, keepers := testKeepers(t)
+	a := newApp(t)
+	a.start(keepers, filepath.Join(t.TempDir(), "crash.log"))
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 1, Argv: []string{"sdterm-keeper", "console-test", "/dev/cu.board"}, Columns: 80, Rows: 24}}})
+	a.waitScreen(1, "console ran with /dev/cu.board")
+}
+
 func TestALocalShellInheritsNoOtherSessionsVariables(t *testing.T) {
 	for k, v := range map[string]string{"CLAUDE_CODE_CHILD_SESSION": "1", "CLAUDECODE": "1",
 		"CLAUDE_CODE_SESSION_ID": "s", "TERM_PROGRAM": "iTerm.app", "TERM_PROGRAM_VERSION": "3.5",

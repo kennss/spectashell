@@ -1,6 +1,6 @@
 # On the iPad and iPhone
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 On an iPad or an iPhone, SpectaShell is a terminal to your other machines: a server, a NAS, your
 Mac. It reaches them over SSH, as on the Mac, with the same hosts, snippets and trusted host keys
@@ -16,7 +16,8 @@ tabs and panes side by side, as the Mac does; the iPhone shows a tab bar and one
   path to a file on the host, **Open File** and **Copy Path**; over a command that shell
   integration marked, **Select Output** and **Copy Output**.
 - When a program uses the mouse (such as `htop`), a tap is a click for the program.
-- On the iPhone, swipe sideways to move between the panes of a tab (see [The iPhone](#the-iphone)).
+- On the iPhone, swipe sideways to move between the panes and tabs of a desk (see
+  [The iPhone](#the-iphone)).
 
 ## The key row
 
@@ -55,7 +56,7 @@ the device: your iPad and your iPhone keep their own.
 - Page Up and Page Down scroll the history; in a full-screen program (an editor, `top`) they go to
   the program. Shift-Page Up and Shift-Page Down always go to the program.
 - The app's commands have the Mac's keys: **New Tab** (Command-T), **Split Left and Right**
-  (Command-D), **Close Pane** (Command-W) and the others. Hold Command to see the list the system
+  (Command-D), **Close Tab** (Command-W) and the others. Hold Command to see the list the system
   shows for SpectaShell. They are all in [Keyboard shortcuts](shortcuts.md#on-the-ipad).
 - Command-tap a link to open it.
 
@@ -89,12 +90,12 @@ shows it again. Each window remembers whether its sidebar was hidden.
 
 ### The tab strip
 
-Along the top of the content are the page you chose in the sidebar, such as Hosts, then a tab for
-each terminal, and **+** for a new tab. With a terminal in front, the buttons at its right are
+Along the top of the content are the page you chose in the sidebar, such as Hosts, then your
+desks, and **+** for a new desk. With a terminal in front, the buttons at its right are
 **Split Left and Right**, **Split Top and Bottom**, the globe (**Open a Page Beside**) and ⋯, the
 pane's menu:
 
-- **Rename Tab…**
+- **Rename Desk…**
 - **Send File to Host…** and **Send Photo to Host…**: the files or photos you pick go to your
   Downloads folder on the host of the pane, and their paths are typed there, as a drop is. Dragging
   onto a pane works too when another app is on the screen beside SpectaShell. See [Files, ports and
@@ -102,10 +103,12 @@ pane's menu:
 - **Open Folder in SFTP**
 - **Find…**: opens the find bar over the pane.
 - **Equalize Splits**
-- **Close Pane**
+- **Close Tab**
 
-Hold a tab for **Rename Tab…**, **Close Tab**, **Close Other Tabs**, and **Close Ended Tabs** when
-shells have ended.
+Hold a desk for **Rename Desk…**, **Close Desk**, **Close Other Desks**, and **Close Ended Desks**
+when shells have ended. A page you open from a shell opens as a tab of the shell's pane, so the
+shell and its page each have the whole width; tap a tab in the pane's bar to switch, or hold it for
+**Rename Tab…** and **Close Tab**.
 
 ### The side panel
 
@@ -135,30 +138,31 @@ Along the bottom are **Hosts**, **SFTP**, **Snippets** and **Settings**.
 ### The terminal
 
 A terminal opens over the tab bar, one pane at a time. Its header has a back button named after the
-tab you came from, such as ‹ Hosts, the tab's title over its host and folder, ⋯ (the pane's menu,
-as on the iPad), and the number of tabs, with an amber dot while any of them waits for you.
+page you came from, such as ‹ Hosts, the desk's name over its host and folder, ⋯ (the pane's menu,
+as on the iPad), and the number of desks, with an amber dot while any of them waits for you.
 
-- **Panes.** When a tab holds several panes — a page opened beside its shell, or the panes of a
-  narrow iPad window — a strip of chips under the header shows them, numbered, with what runs in
-  each; tap one, or swipe sideways on the terminal, to move to the next.
+- **Panes and tabs.** When a desk holds several panes or tabs — a page opened from its shell, or
+  the panes of a narrow iPad window — a strip of chips under the header shows them, numbered, with
+  what runs in each; tap one, or swipe sideways on the terminal, to move to the next.
 - **Find…** in ⋯ opens the system's find bar.
 - **Text** starts at 12 points, so a phone held upright still shows a usable width (the iPad starts
   at 14). Change it in **Settings ▸ Text**.
 - The iPhone keeps this layout in landscape.
 
-### Switching tabs
+### Switching desks
 
-Tap the number of tabs to see them all, two to a row. A tab whose shell runs on this iPhone shows
-its last lines; one that does not shows where it is and what it is. A tab that waits for you is
-ringed in amber.
+Tap the number of desks to see them all, two to a row. A desk whose shell runs on this iPhone shows
+its last lines; one that does not shows where it is and what it is. A desk that waits for you is
+ringed in amber. Within a desk, every pane and every tab of a pane is one page of the terminal,
+reached by swiping sideways.
 
-- Tap a tab to bring it to the front.
-- Swipe a tab away to close it, or hold it for **Close Tab**, **Close Other Tabs** and **Close Ended
-  Tabs**.
-- **New Tab** at the bottom opens one on the host of the pane you were in, or Hosts when there is
+- Tap a desk to bring it to the front.
+- Swipe a desk away to close it, or hold it for **Close Desk**, **Close Other Desks** and **Close
+  Ended Desks**.
+- **New Desk** at the bottom opens one on the host of the pane you were in, or Hosts when there is
   none. **Done** goes back to the terminal.
 
-Closing a tab hangs up its shells; a shell in a keeper keeps running (see [Shells that keep
+Closing a desk hangs up its shells; a shell in a keeper keeps running (see [Shells that keep
 running](keepers.md)).
 
 ## In the background
@@ -190,8 +194,7 @@ devices like any host's. See [Hosts and connections](hosts.md).
 ## Good to know
 
 - The bell can flash or be off; an iPad and an iPhone have no bell sound.
-- Change the text size in **Settings ▸ Text**. The Mac's **Bigger Text**, **Smaller Text** and
-  **Actual Size** are not on the iPad's keyboard.
-- **Paste from History…**, **Previous Prompt**, **Next Prompt**, **Select Output** and **Copy
-  Output** are the Mac's menu items. On the iPad and iPhone, a command's output is selected and
-  copied from the menu you get by touching and holding over it.
+- Change the text size in **Settings ▸ Text**, or with a keyboard's Command-+, Command-− and
+  Command-0.
+- Without a keyboard, a command's output is selected and copied from the menu you get by touching
+  and holding over it; Paste from History and the prompt commands need a keyboard's keys.

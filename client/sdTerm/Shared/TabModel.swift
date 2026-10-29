@@ -7,12 +7,15 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Moved out of the Mac's TerminalWindowController.swift on 2026-10-23, so the iPad's windows hold their tabs alike.
 //
-//  A tab is named after its pane in use: a pane on a host by the host as the user named it (a saved host's name: "GPU
-//  Box", not "stan@100.88.12.4"); a local shell by the title its program set (OSC 0/2), else its folder's name. What a
+//  A tab — a desk, as the window's strip holds it (2026-10-29) — is named after its first shell, so its name stays as the
+//  pane in use moves: a shell on a host by the host as the user named it (a saved host's name: "GPU Box", not
+//  "stan@100.88.12.4") and the folder it is in ("GPU Box · sdTerm"; the host's home not said); a local shell by its
+//  folder's name. Until 2026-10-29 it was the pane in use's, a host's by the host alone and a local one by its program's
+//  title. What a
 //  program on a host calls itself ("kennt@kennt-Ubuntu: ~", "Claude Code") is said beside the name, not as it: cut to
 //  fit a tab or the iPhone's header, it said little, and the host not at all (Kennt, 2026-10-24). The user's own name
 //  (Rename Tab…, as cmux renames a tab; Kennt, 2026-10-23) comes before both, whatever runs in it, until it is cleared.
@@ -59,15 +62,99 @@ final class TabModel {
     var name = ""
     /// The pages beside the tab's shells (DESIGN.md §6.1.1), by id.
     var pages: [UInt64: WebPage] = [:]
+    /// The panes holding several tabs (Kennt, 2026-10-29: tabs in each pane, as cmux has them), by the tab each shows
+    /// in the tree: all their tabs, in order. A pane of one tab has no entry.
+    var stacks: [PaneID: [PaneID]] = [:]
+    /// The names the user gave tabs inside panes; a tab without one is named after what it shows (`tabTitle`).
+    var tabNames: [PaneID: String] = [:]
     /// The terminal last in use, which stays the tab's while a page is in use.
     private var lastTerminal: UInt64?
 
-    init(tree: PaneTree<PaneID>, focus: PaneID, pages: [UInt64: WebPage] = [:]) {
+    init(tree: PaneTree<PaneID>, focus: PaneID, pages: [UInt64: WebPage] = [:], stacks: [PaneID: [PaneID]] = [:]) {
         self.tree = tree
         self.focus = focus
         self.pages = pages
+        self.stacks = stacks
         self.focusRequests[focus] = 1
         lastTerminal = focus.terminal ?? tree.leaves.lazy.compactMap(\.terminal).first
+    }
+
+    // MARK: Tabs inside panes
+
+    /// The tabs of the pane showing `shown`: several, or itself.
+    func tabs(of shown: PaneID) -> [PaneID] { stacks[shown] ?? [shown] }
+
+    /// Every pane of the tab, shown or not, in reading order: each pane's tabs in their order.
+    var panes: [PaneID] { tree.leaves.flatMap(tabs(of:)) }
+
+    /// The pane `pane` is a tab of, as the tree has it: the tab it shows.
+    func shown(of pane: PaneID) -> PaneID? {
+        if tree.contains(pane) { return pane }
+        return stacks.first { $0.value.contains(pane) }?.key
+    }
+
+    /// Adds `new` as a tab of the pane showing `shown`, after the tab it shows, and shows it with the keyboard.
+    func addTab(_ new: PaneID, to shown: PaneID) {
+        var members = tabs(of: shown)
+        members.insert(new, at: (members.firstIndex(of: shown) ?? members.count - 1) + 1)
+        stacks[shown] = nil
+        stacks[new] = members
+        tree = tree.replacing(shown, with: new)
+        requestFocus(new)
+    }
+
+    /// Shows the tab `pane` in its pane, with the keyboard.
+    func showTab(_ pane: PaneID) {
+        guard let shown = shown(of: pane) else { return }
+        if shown != pane, let members = stacks.removeValue(forKey: shown) {
+            stacks[pane] = members
+            tree = tree.replacing(shown, with: pane)
+        }
+        requestFocus(pane)
+    }
+
+    /// The tab after (`by` 1) or before (-1) the one shown in the pane in use, round its pane's tabs.
+    func showNeighbourTab(_ by: Int) {
+        let members = tabs(of: focus)
+        guard members.count > 1, let index = members.firstIndex(of: focus) else { return }
+        showTab(members[(index + by + members.count) % members.count])
+    }
+
+    /// What taking a tab out of its pane did (`removeTab`).
+    enum TabRemoval: Equatable {
+        /// It was no tab of a pane of several: the tree loses it as a pane (`without`).
+        case notATab
+        /// It was a tab behind: the pane shows what it showed.
+        case behind
+        /// It was the tab shown: this one shows in its place — the next, else the one before.
+        case replacedBy(PaneID)
+    }
+
+    /// Takes `pane` out of a pane of several tabs.
+    func removeTab(_ pane: PaneID) -> TabRemoval {
+        guard let shown = shown(of: pane), var members = stacks[shown], let index = members.firstIndex(of: pane) else {
+            return .notATab
+        }
+        members.remove(at: index)
+        tabNames[pane] = nil
+        stacks[shown] = nil
+        let next = shown == pane ? members[min(index, members.count - 1)] : shown
+        if members.count > 1 { stacks[next] = members }
+        guard shown == pane else { return .behind }
+        tree = tree.replacing(pane, with: next)
+        if focus == pane { requestFocus(next) }
+        return .replacedBy(next)
+    }
+
+    /// Puts `new` in `old`'s place, shown or a tab behind (a shell opened again, a page that went to another port).
+    func replacePane(_ old: PaneID, with new: PaneID) {
+        if tree.contains(old) {
+            tree = tree.replacing(old, with: new)
+            if let members = stacks.removeValue(forKey: old) { stacks[new] = members.map { $0 == old ? new : $0 } }
+        } else if let shown = shown(of: old), let members = stacks[shown] {
+            stacks[shown] = members.map { $0 == old ? new : $0 }
+        }
+        if let name = tabNames.removeValue(forKey: old) { tabNames[new] = name }
     }
 
     /// Gives pane `pane` the keyboard.
@@ -76,8 +163,8 @@ final class TabModel {
         focusRequests[pane, default: 0] += 1
     }
 
-    /// The tab's terminals, in reading order.
-    var terminals: [UInt64] { tree.leaves.compactMap(\.terminal) }
+    /// The tab's terminals, in reading order, those in tabs behind included.
+    var terminals: [UInt64] { panes.compactMap(\.terminal) }
 
     /// The terminal the tab is about — the pane in use, or, while a page is, the terminal last in use: the tab is
     /// named after it, and New Tab and a split open on its host.
@@ -91,7 +178,7 @@ final class TabModel {
     /// The tree without `pane`, and the pane that takes the keyboard if it held it; nil when no terminal would be left —
     /// the tab closes with its last shell, its pages with it (DESIGN.md §6.1.1).
     func without(_ pane: PaneID) -> (tree: PaneTree<PaneID>, neighbour: PaneID)? {
-        guard let rest = tree.removing(pane), rest.leaves.contains(where: { $0.terminal != nil }),
+        guard let rest = tree.removing(pane), rest.leaves.flatMap(tabs(of:)).contains(where: { $0.terminal != nil }),
               let neighbour = tree.neighbour(of: pane) else { return nil }
         return (rest, neighbour)
     }
@@ -111,12 +198,19 @@ final class TabModel {
     /// host's or as it was connected to.
     static func automaticTitle(_ focused: TerminalHandle?, hostName: String) -> String {
         guard let handle = focused else { return AppName.shown }
+        // A desk is where a project is worked on (Kennt, 2026-10-29): named "host · folder", the folder its first shell
+        // is in — a host's home not named, as the host says it; this device's shells by their folder, home's too.
+        let directory = handle.info.directory.isEmpty ? handle.directory : handle.info.directory
         if handle.isRemote {
             let host = hostName.isEmpty ? handle.hostLabel : hostName
-            return host.isEmpty ? AppName.shown : host
+            guard !host.isEmpty else { return AppName.shown }
+            let shortened = handle.tilde(directory)
+            let folder = shortened == "~" || shortened.isEmpty ? "" : (shortened as NSString).lastPathComponent
+            return folder.isEmpty ? host : "\(host) · \(folder)"
         }
-        let title = handle.title.isEmpty ? (handle.directory as NSString).lastPathComponent : handle.title
-        return title.isEmpty ? AppName.shown : title
+        let folder = (directory as NSString).lastPathComponent
+        if !folder.isEmpty && folder != "/" { return folder }
+        return handle.title.isEmpty ? AppName.shown : handle.title
     }
 
     /// The titles of `tabs`, in order, automatic ones alike — on one host, or this device's — made unique: by what runs

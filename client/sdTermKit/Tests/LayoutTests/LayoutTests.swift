@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  The splitting and closing cases follow SiliconDesk's host/internal/apps/terminal/layout_test.go.
 //
@@ -217,5 +217,33 @@ struct SavedLayoutTests {
         #expect(SplitShares.evened([0.2, 0.5, 0.3], at: 1) == [0.2, 0.4, 0.4])
         #expect(SplitShares.evened([0.7, 0.3], at: 0) == [0.5, 0.5])
         #expect(SplitShares.evened([0.7, 0.3], at: 1) == [0.7, 0.3], "no divider after the last")
+    }
+
+    // MARK: Panes of several tabs (2026-10-29)
+
+    /// A pane of tabs is saved with its tabs and the one shown, and comes back with those of its tabs that did; a
+    /// layout from before reads as one tab a pane.
+    @Test func aPaneOfTabsComesBackWithTheTabsThatDid() throws {
+        let shell = SavedPane(keeper: "k1"), page = SavedPane(page: SavedPage(id: "p1", host: nil, port: 3000, path: "/"))
+        let other = SavedPane(keeper: "k2"), right = SavedPane(keeper: "k3")
+        let stack = SavedPane(tabs: [shell, page, other], selected: 1)
+        let tab = SavedTab(root: SavedPane(axis: .horizontal, children: [stack, right], fractions: [0.5, 0.5]), focus: "k3")
+        let read = try JSONDecoder().decode(SavedTab.self, from: JSONEncoder().encode(tab))
+        #expect(read == tab)
+        #expect(SavedWindow(tabs: [read], selected: 0).panes.map(\.keeper) == ["k1", "k2", "k3"])
+
+        // All came back: the page shown, as it was.
+        let all = try #require(read.restore(["k1": 1, "p1": 2, "k2": 3, "k3": 4]))
+        #expect(all.tree.leaves == [2, 4] && all.stacks == [2: [1, 2, 3]] && all.focus == 4)
+        // The page did not: the first that did is shown, and a pane of one tab is no pane of tabs.
+        let some = try #require(read.restore(["k2": 3, "k3": 4]))
+        #expect(some.tree.leaves == [3, 4] && some.stacks.isEmpty)
+        // The pane in use was a hidden tab: it is shown.
+        let hidden = SavedTab(root: read.root, focus: "k2")
+        let shown = try #require(hidden.restore(["k1": 1, "p1": 2, "k2": 3, "k3": 4]))
+        #expect(shown.tree.leaves == [3, 4] && shown.stacks == [3: [1, 2, 3]] && shown.focus == 3)
+
+        let old = try JSONDecoder().decode(SavedPane.self, from: Data(#"{"keeper":"k9"}"#.utf8))
+        #expect(old.tabs.isEmpty && old.members == [old])
     }
 }

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/layout.go (savedPane, savedTab, savedWindow, restore,
 //  loadLayouts, storeLayouts). A pane is named by its shell's keeper id, which a local shell keeps across launches, so
@@ -30,6 +30,10 @@
 //  A page beside a shell (Docs/DESIGN.md §6.1.1) is saved as its host, its port there and its path (`SavedPage`), or, a
 //  page of the web, as the address it was at; it comes back with its tab, which comes back only with a shell: a page
 //  alone keeps no tab. A layout saved before pages of the web reads with none (`web` absent).
+//
+//  A pane may hold several tabs, shells and pages (2026-10-29): it is saved with its tabs and the one it shows
+//  (`tabs`, `selected`), and comes back with those of its tabs that did, showing the one it showed if that one did; the
+//  tab of the pane in use is shown whatever was. A layout saved before reads every pane as one tab.
 //
 //  A window here is what the system draws as one window with tabs: on the Mac a tab group, on the iPad a scene. An
 //  iPad window keeps the scene session it lives in (`scene`), so the window is forgotten when the system says that
@@ -110,10 +114,17 @@ public struct SavedPane: Codable, Hashable, Sendable {
     public var page: SavedPage?
     /// The pane watched its shell, another client holding it: it joins again to watch (see the file notes).
     public var watching: Bool
+    /// A pane holding several tabs (2026-10-29): its tabs, each a shell or a page saved as a pane is, and the one shown;
+    /// empty for any other pane.
+    public var tabs: [SavedPane]
+    public var selected: Int
+    /// The name the user gave the pane as a tab of a pane of several (Rename Tab…); empty: named after what it shows.
+    public var tabName: String
 
     public init(keeper: String = "", host: SavedDestination? = nil, hostBoot: String = "", hostHome: String = "",
                 origin: String = "", directory: String = "", resume: String = "", axis: SplitAxis? = nil, children: [SavedPane] = [],
-                fractions: [Double] = [], page: SavedPage? = nil, watching: Bool = false) {
+                fractions: [Double] = [], page: SavedPage? = nil, watching: Bool = false, tabs: [SavedPane] = [],
+                selected: Int = 0, tabName: String = "") {
         self.keeper = keeper
         self.host = host
         self.hostBoot = hostBoot
@@ -126,13 +137,20 @@ public struct SavedPane: Codable, Hashable, Sendable {
         self.fractions = fractions
         self.page = page
         self.watching = watching
+        self.tabs = tabs
+        self.selected = selected
+        self.tabName = tabName
     }
 
     /// The name of the pane in its tab: its shell's keeper, or its page's id.
     public var name: String { page?.id ?? keeper }
 
+    /// The shells and pages it holds itself: its tabs, or itself.
+    public var members: [SavedPane] { tabs.isEmpty ? [self] : tabs }
+
     private enum CodingKeys: String, CodingKey {
         case keeper, host, hostBoot, hostHome, origin, directory, resume, axis, children, fractions, page, watching
+        case tabs, selected, tabName
     }
 
     public init(from decoder: Decoder) throws {
@@ -149,6 +167,9 @@ public struct SavedPane: Codable, Hashable, Sendable {
         fractions = try c.decodeIfPresent([Double].self, forKey: .fractions) ?? []
         page = try c.decodeIfPresent(SavedPage.self, forKey: .page)
         watching = try c.decodeIfPresent(Bool.self, forKey: .watching) ?? false
+        tabs = try c.decodeIfPresent([SavedPane].self, forKey: .tabs) ?? []
+        selected = try c.decodeIfPresent(Int.self, forKey: .selected) ?? 0
+        tabName = try c.decodeIfPresent(String.self, forKey: .tabName) ?? ""
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -165,6 +186,11 @@ public struct SavedPane: Codable, Hashable, Sendable {
         if !fractions.isEmpty { try c.encode(fractions, forKey: .fractions) }
         try c.encodeIfPresent(page, forKey: .page)
         if watching { try c.encode(watching, forKey: .watching) }
+        if !tabs.isEmpty {
+            try c.encode(tabs, forKey: .tabs)
+            try c.encode(selected, forKey: .selected)
+        }
+        if !tabName.isEmpty { try c.encode(tabName, forKey: .tabName) }
     }
 
     /// A saved pane from a tree whose leaves describe themselves.
@@ -180,7 +206,7 @@ public struct SavedPane: Codable, Hashable, Sendable {
     /// The tree this pane saves, its leaves the saved leaves; nil when it holds none.
     public var tree: PaneTree<SavedPane>? {
         if axis == nil || children.isEmpty {
-            return keeper.isEmpty && page == nil ? nil : .leaf(self)
+            return keeper.isEmpty && page == nil && tabs.isEmpty ? nil : .leaf(self)
         }
         let kids = children.compactMap(\.tree)
         switch kids.count {
@@ -260,7 +286,7 @@ public struct SavedWindow: Codable, Equatable, Sendable {
 
     /// Every shell's saved form, in order; pages are left out.
     public var panes: [SavedPane] {
-        tabs.flatMap { $0.root.tree?.leaves.filter { $0.page == nil } ?? [] }
+        tabs.flatMap { $0.root.tree?.leaves.flatMap(\.members).filter { $0.page == nil } ?? [] }
     }
 
     /// Whether a restart took the window: it was saved in another boot than `current` (both known), none of its
@@ -295,6 +321,8 @@ public struct SavedLayout: Codable, Equatable, Sendable {
 public struct RestoredTab<Leaf: Hashable & Sendable>: Sendable {
     public var tree: PaneTree<Leaf>
     public var focus: Leaf
+    /// The panes holding several tabs that came back, by the tab each shows: all their tabs, in order.
+    public var stacks: [Leaf: [Leaf]] = [:]
     /// The user's name for the tab; empty for none.
     public var name: String
 }
@@ -305,9 +333,28 @@ extension SavedTab {
     /// companion and keeps no tab of its own.
     public func restore<Leaf: Hashable & Sendable>(_ back: [String: Leaf],
                                                   isShell: (Leaf) -> Bool = { _ in true }) -> RestoredTab<Leaf>? {
-        guard let tree = root.tree?.compactMap({ back[$0.name] }), tree.leaves.contains(where: isShell) else { return nil }
-        let focus = back[self.focus].flatMap { tree.contains($0) ? $0 : nil } ?? tree.leaves.first(where: isShell) ?? tree.first
-        return RestoredTab(tree: tree, focus: focus, name: name)
+        // A pane of several tabs comes back with those of its tabs that did, showing the one it showed if it did.
+        var stacks: [Leaf: [Leaf]] = [:]
+        let tree = root.tree?.compactMap { pane -> Leaf? in
+            guard !pane.tabs.isEmpty else { return back[pane.name] }
+            let members = pane.tabs.compactMap { back[$0.name] }
+            guard !members.isEmpty else { return nil }
+            let selected = pane.tabs.indices.contains(pane.selected) ? back[pane.tabs[pane.selected].name] : nil
+            let shown = selected ?? members[0]
+            if members.count > 1 { stacks[shown] = members }
+            return shown
+        }
+        guard let tree else { return nil }
+        let all = tree.leaves.flatMap { stacks[$0] ?? [$0] }
+        guard all.contains(where: isShell) else { return nil }
+        // The pane in use: its tab, shown, when it came back hidden in a pane of several.
+        let focus = back[self.focus].flatMap { all.contains($0) ? $0 : nil } ?? all.first(where: isShell) ?? tree.first
+        if !tree.contains(focus), let (shown, members) = stacks.first(where: { $0.value.contains(focus) }) {
+            stacks[focus] = members
+            stacks[shown] = nil
+            return RestoredTab(tree: tree.replacing(shown, with: focus), focus: focus, stacks: stacks, name: name)
+        }
+        return RestoredTab(tree: tree, focus: focus, stacks: stacks, name: name)
     }
 }
 

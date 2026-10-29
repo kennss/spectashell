@@ -1,6 +1,6 @@
 # Using SpectaShell
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 SpectaShell is a terminal for the Mac, the iPad and the iPhone. On a Mac it opens shells on the Mac
 itself. On every device it opens shells on any machine you can log in to over SSH — a server, a
@@ -59,22 +59,24 @@ The button at the top right of the sidebar, **Hide Sidebar**, closes it; **Show 
 the tab strip, opens it again. On an iPad in portrait, the sidebar opens over the page rather than
 beside it. On the iPad, the gear at the top of the sidebar opens Settings too.
 
-## The tab strip
+## The strip of desks
 
 From left to right:
 
 - **The page.** The first pill names the page you chose in the sidebar — Hosts, Snippets, Port
   Forwarding — and is always there. Click it to go back to that page from a terminal.
-- **Terminal tabs.** Each tab shows its host's tile, its title and its marks, such as one that
-  waits for you. Click a tab to show it. Its menu (a right click, or touch and hold on the iPad)
-  has **Rename Tab…**, **Close Tab**, **Close Other Tabs**, and **Close Ended Tabs** when shells
-  have ended in other tabs. On the Mac, the tab in front, and any tab under the pointer, has a close
-  button.
-- The + button, **New Tab**, opens a new shell on the host of the pane you are working in. On the
-  Mac, with no host there, it opens a shell on the Mac, in the folder of the pane you are working
-  in, or in your home folder from a page. On the iPad, with no host, it shows Hosts, to choose one.
+- **Desks.** Each desk — a place to work on one thing, holding panes, each pane holding tabs (see
+  [Working in the terminal](terminal.md#desks-panes-and-tabs)) — shows its host's tile, its name
+  and its marks, such as one that waits for you. Click a desk to show it. Its menu (a right click,
+  or touch and hold on the iPad) has **Rename Desk…**, **Close Desk**, **Close Other Desks**, and
+  **Close Ended Desks** when shells have ended on other desks. On the Mac, the desk in front, and
+  any desk under the pointer, has a close button.
+- The + button, **New Desk**, opens a new desk with a shell on the host of the pane you are working
+  in. On the Mac, with no host there, it opens a shell on the Mac, in the folder of the pane you
+  are working in, or in your home folder from a page. On the iPad, with no host, it shows Hosts, to
+  choose one.
 
-While a terminal tab is in front, the strip's right end has more:
+While a desk is in front, the strip's right end has more:
 
 - The two split buttons, **Split Left and Right** and **Split Top and Bottom**, which put a new
   pane beside the one you are working in, or under it.
@@ -99,17 +101,18 @@ The iPhone has a tab bar at the bottom instead of the sidebar:
 - **Settings**, which also holds, under Connections, **Keys**, **Known Hosts**,
   **Port Forwarding**, **History** and **Help**.
 
-A terminal opens over the tab bar, one pane at a time; the number at its top right opens the tab
-switcher, with all your tabs and **New Tab**. An iPad window beside another app, or in Slide Over,
+A terminal opens over the tab bar, one pane at a time; the number at its top right opens the
+switcher, with all your desks and **New Desk**. An iPad window beside another app, or in Slide Over,
 takes the iPhone's layout too. See [On the iPad and iPhone](ipad-iphone.md).
 
 ## The Mac's menu bar
 
 - **SpectaShell**: **About SpectaShell**, **Settings…** (Command-,), and
   **Quit SpectaShell** (Command-Q).
-- **Shell**: new windows, tabs and connections, splits, and closing them.
-  **New Window** (Command-N) opens a window with a shell on the Mac, **New Tab** (Command-T) does
-  what the + button does, and **New Connection…** (Shift-Command-K) shows Hosts.
+- **Shell**: new windows, desks, tabs and connections, splits, and closing them.
+  **New Window** (Command-N) opens a window with a shell on the Mac, **New Desk**
+  (Shift-Command-T) does what the + button does, **New Tab** (Command-T) opens a shell as a tab of
+  the pane you are working in, and **New Connection…** (Shift-Command-K) shows Hosts.
 - **Edit**: copy and paste, finding text, and moving between the prompts and output of commands.
 - **Snippets**: the snippets for the host of the pane you are working in.
 - **View**: text size, the status line and the side panel, and

@@ -1,12 +1,12 @@
 //
 //  @file        PhoneHostsView.swift
 //  @description The iPhone's Hosts tab (design README §6, ROUND3.md §1.2, §2, §12): a large title with Edit and "+",
-//               the search, then inset lists — Running (at most four rows, the rest one tap away), Groups, and the
+//               the search, then inset lists — Running (a line per machine, opened to its shells), Groups, and the
 //               hosts, each of which connects when tapped and has the host's menu on a long press.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  The iPad's Hosts view (HostsView) laid out as a phone's lists: the same models, the same editors and dialogs, the
 //  same quick connection (a "user@host" typed in the search is offered as a row). A group opens as a page of its own.
@@ -116,9 +116,9 @@ struct PhoneHostsView: View {
         }
         .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
-            Button("Remove Host", role: .destructive) { if let host = removing { HostsView.remove(host, from: connect) } }
+            Button("Remove Host", role: .destructive) { if let host = removing { connect.removeHost(host) } }
         } message: {
-            Text(removing.map { HostsView.removalNote($0, model: connect) } ?? "")
+            Text(removing.map { connect.removalNote($0) } ?? "")
         }
     }
 
@@ -177,7 +177,15 @@ struct PhoneHostsView: View {
                 .padding(.vertical, 4)
                 .listRowBackground(SD.card)
             } else {
-                ForEach(shells.prefix(Self.runningRows)) { shell in runningRow(shell) }
+                // One line per machine, opened to its shells (Kennt, 2026-10-29); those needing the user open first.
+                ForEach(RunningShells.groups(shells)) { group in
+                    let open = running.groupChoices.isOpen(group)
+                    RunningGroupLine(group: group, open: open) { running.groupChoices.toggle(group) }
+                        .listRowBackground(SD.card)
+                    if open {
+                        ForEach(group.shells) { shell in runningRow(shell).padding(.leading, 14) }
+                    }
+                }
                 if shells.count > Self.runningRows {
                     NavigationLink(value: PhoneRunningPage()) {
                         Text("All \(shells.count) Running Shells").foregroundStyle(SD.tint)
@@ -285,7 +293,9 @@ struct PhoneHostsView: View {
         let destination = connect.destination(host)
         let keeps = connect.keepsShells(destination) == true
         let shells = running.shells(on: destination, hostID: host.id.uuidString).count
-        return Button { open(destination, hostID: host.id.uuidString) } label: {
+        return Button {
+            if host.connection == .ssh { open(destination, hostID: host.id.uuidString) } else { actions.openConsole(host) }
+        } label: {
             HStack(spacing: 12) {
                 HostTile(host: host, keeps: keeps)
                 VStack(alignment: .leading, spacing: 2) {
@@ -310,16 +320,23 @@ struct PhoneHostsView: View {
             }
         }
         .contextMenu {
-            Button("New Shell", systemImage: "terminal") { actions.connect(destination) }
-            if keeps { Button("Running Shells…", systemImage: "list.bullet") { listing = PhoneListing(destination: destination) } }
-            KeepShellsButton(keeps: keeps) { connect.setKeepsShells($0, destination) }
-            if keeps {
-                AgentPagesButton(on: connect.agentsUsePages(destination)) { connect.setAgentsUsePages($0, destination) }
+            if host.connection == .ssh {
+                Button("New Shell", systemImage: "terminal") { actions.connect(destination) }
+                if keeps { Button("Running Shells…", systemImage: "list.bullet") { listing = PhoneListing(destination: destination) } }
+                KeepShellsButton(keeps: keeps) { connect.setKeepsShells($0, destination) }
+                if keeps {
+                    AgentPagesButton(on: connect.agentsUsePages(destination)) { connect.setAgentsUsePages($0, destination) }
+                }
+            } else {
+                Button(host.connection == .serial ? "Open Serial Console" : "Open Telnet Session",
+                       systemImage: "terminal") { actions.openConsole(host) }
             }
             Divider()
             Button("Edit…", systemImage: "pencil") { editing = HostEditorItem(host: host, isNew: false) }
                 .disabled(!connect.book.canEdit(host))
-            Button("Copy SSH Command", systemImage: "doc.on.doc") { Clipboard.copy(HostsView.sshCommand(destination)) }
+            if host.connection == .ssh {
+                Button("Copy SSH Command", systemImage: "doc.on.doc") { Clipboard.copy(HostsView.sshCommand(destination)) }
+            }
             // A team's host: its members' keys, let in by whoever logs in there (DESIGN.md §6.9).
             if connect.book.team(of: host) != nil && connect.book.canEdit(host) {
                 Button("Who May Log In…", systemImage: "person.badge.key") { lettingIn = host }
@@ -332,6 +349,7 @@ struct PhoneHostsView: View {
 
     /// What a host is: its user, then its jump or its address when it has a name of its own (HostsView's subtitle).
     private func subtitle(_ host: SavedHost) -> String {
+        if let console = connect.consoleSubtitle(host) { return console }
         var parts: [String] = []
         let user = host.user.trimmingCharacters(in: .whitespaces)
         if !user.isEmpty { parts.append(user) }

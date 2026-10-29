@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  The menu bar is built here as the app builds it (MainMenu.build): the test host builds none, and the items the
 //  system adds to a real menu bar (Enter Full Screen, Fill, Start Dictation) are not the app's to list.
@@ -63,7 +63,8 @@ struct HelpTests {
         NSApp.windowsMenu = nil
         NSApp.helpMenu = nil
         return bar.items.compactMap(\.submenu).flatMap { menu in
-            menu.items.filter { !$0.isSeparatorItem && !$0.keyEquivalent.isEmpty }.map {
+            // A hidden item is another key for one shown (Bigger Text's Command-=), not an entry of its own.
+            menu.items.filter { !$0.isSeparatorItem && !$0.isHidden && !$0.keyEquivalent.isEmpty }.map {
                 (menu.title, $0.title, Self.words($0.keyEquivalent, $0.keyEquivalentModifierMask))
             }
         }
@@ -91,6 +92,18 @@ struct HelpTests {
         default: key.uppercased()
         }
         return (parts + [name]).joined(separator: "-")
+    }
+
+    /// Command-= makes the text bigger as Command-+ does, from an item kept out of sight.
+    @Test func commandEqualsMakesTheTextBiggerToo() throws {
+        let bar = MainMenu.build(snippets: NSMenu(title: "Snippets"))
+        NSApp.windowsMenu = nil
+        NSApp.helpMenu = nil
+        let view = try #require(bar.items.compactMap(\.submenu).first { $0.title == "View" })
+        let bigger = view.items.filter { $0.title == "Bigger Text" }
+        #expect(bigger.map(\.keyEquivalent) == ["+", "="])
+        #expect(bigger.last?.isHidden == true && bigger.last?.allowsKeyEquivalentWhenHidden == true)
+        #expect(Set(bigger.map(\.action)) == [#selector(AppDelegate.makeTextBigger(_:))])
     }
 
     @Test func keysAreWrittenAsTheHelpWritesThem() {

@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-29
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -345,9 +345,13 @@ them), then the shell. Resizing sends `window-change`; the exit status ends the 
 shell's does. When the connection drops, the pane keeps its last screen with a line saying so and a
 Reconnect, which opens a new shell: nothing on the host kept the old one.
 
-- **Hosts.** On the Mac, `~/.ssh/config` is the host book, read by SiliconDesk's `sshconfig`
-  (Include, `%h`, first value wins), as sdterm's book is (SDTERM-2.md §7.1); hosts added in the app
-  join it. The iPad and iPhone have only the app's own book.
+- **Hosts.** The host book is the app's own (`hosts.json`, synced, §6.7), on every device. On the
+  Mac, `~/.ssh/config` is read by SiliconDesk's `sshconfig` (Include, `%h`, first value wins) and
+  its hosts shown apart on the Hosts page, "read from the file, never written · not synced"; Import
+  from SSH Config… copies them into the book (§6.8), and a book host whose address is an alias of
+  the file takes the file's settings for it. *Changed from the first plan* (hosts added in the app joining
+  the file): the book syncs to devices that have no such file, and the app never writes the
+  user's.
 - **Logging in**, in this order: what the host allows with `none` (Tailscale SSH), an agent (on
   the Mac, `SSH_AUTH_SOCK` or the host's `IdentityAgent`), the keys in `~/.ssh` (Mac) or named by
   `IdentityFile`, the device key, then keyboard-interactive and password, asked each time and never
@@ -391,9 +395,10 @@ Reconnect, which opens a new shell: nothing on the host kept the old one.
 - **Jumps.** `ProxyJump`, from `~/.ssh/config` or the host book: each next connection is made
   over the previous one's `direct-tcpip` channel. `ProxyCommand` runs a local program, so it works
   on the Mac only; iOS runs no programs.
-- **Shell integration** cannot be injected into a plain SSH shell. Hosts menu ▸ Install Shell
-  Integration copies the scripts and adds one line to the shell's startup file, after saying
-  exactly what it will change and asking, as sdterm's does (`hosts.go`).
+- **Shell integration** cannot be injected into a plain SSH shell, and the app offers no command to
+  install it in the host's startup files: a shell on a host has it when it runs in a keeper (§5.3),
+  which injects it as a local shell's is. *Not built:* sdterm's Install Shell Integration, which
+  adds a line to the user's startup file — the app edits no shell file (§2, principle 7).
 - **The terminals on one host share its connection** (`sshc.Pool`, M2, 2026-10-23). A split or a
   new tab from a pane on a host opens another shell on that host, over the same connection, so a
   second pane asks for no password or code; panes that open while the connection is still being
@@ -547,8 +552,10 @@ own small `main`:
   with the layout, and the app asks and reopens as on the Mac (§5.1), with Claude Code's resume
   command typed at the first prompt (sdterm.md §2.3).
 - **Where it stops**: logind with `KillUserProcesses=yes` ends every process of a user whose last
-  login ends, keepers included, as it ends tmux; the app says so when it finds the keepers gone
-  without a restart.
+  login ends, keepers included, as it ends tmux. The app cannot tell that from any other kill: a
+  pane whose keeper is found gone, with no restart and no word left, says "Its keeper stopped
+  without a word: it was killed, or <host> shut down" (`PaneLines.ended`), and the user help's
+  troubleshooting names `KillUserProcesses` among the causes.
 - **Asked once per host** (M3, 2026-10-23). The first connection to a host asks whether to keep
   its shells running there, saying what is put where; the answer is kept per host
   (`[user@]host[:port]`, in the host book) and changed from the host's menu in New Connection.
@@ -949,6 +956,79 @@ line, from New Forward, or with the host's first connection for a saved one.
   Split View or Stage Manager works too, as the app stays on screen. A page beside a shell, in a
   pane of its tab, is the app's own web view (§6.1.1).
 
+### 5.8 Telnet and serial ports
+
+> Decided with Kennt on 2026-10-27; built 2026-10-29: the telnet protocol and link
+> (`engine/telnet`), the console bridge and serial port (`core/internal/console`), sdterm-keeper's
+> `serial`, `telnet` and `serial-ports`, the core's opening of them (a program's first word
+> `sdterm-keeper` is the keeper program of the machine, `hostkeeper.Itself`; OpenTelnet), the host
+> book's connection kinds and the app's editor, cards and pane controls. Not yet tried on a real
+> adapter; the iPad's USB adapters wait for Apple (below).
+
+**Telnet, on every device** (Kennt, 2026-10-27). Console servers (Opengear, a Cisco terminal
+server), network labs (GNS3, EVE-NG, CML, whose devices' consoles are telnet ports) and devices
+without SSH speak it, and the Mac has had no `telnet` command since macOS 10.13. `engine/telnet` is
+the protocol as a codec — ECHO and SUPPRESS-GO-AHEAD the server's, TERMINAL-TYPE (XTERM-256COLOR)
+and NAWS ours, TRANSMIT-BINARY when asked, everything else refused, a request answered only when it
+changes an option's state, so two sides never loop — and a terminal's link over TCP (`Link`).
+
+**A serial port is a program a keeper runs on a Mac or Linux host, not a link of the app** (Kennt,
+2026-10-27). `sdterm-keeper serial` holds the port where a shell would be, so a board's console
+stays open with the app closed, its output is replayed to whoever opens it, and it is listed in
+Running and watched as any kept shell is — and an iPad or iPhone opens it on the Mac the cable is
+in, or on a Raspberry Pi in a lab. *Turned down for now:* a USB adapter plugged straight into an
+iPad, which needs a DriverKit driver per chip (FTDI, CP210x, CH340, CDC-ACM), Apple's USB transport
+entitlement, and an M-series iPad; planned, once Apple grants the entitlement.
+
+**A telnet session runs in a keeper where there is one, and as the app's own link where there is
+not.** On the Mac a telnet host opens in a local keeper, as local shells do
+(`sdterm-keeper telnet`), so it outlives the app; through a host with a keeper it runs there, which
+reaches a lab network only that host reaches; on an iPad or iPhone with no host to go through, the
+app connects itself (`telnet.Link`), and the session ends with the connection, as a plain SSH shell
+does.
+
+- **The bridge** (`core/internal/console/bridge.go`) copies between the keeper's terminal, put in
+  raw mode so Control-C and every byte reach the board, and the port or the telnet connection. The
+  port is opened raw at any whole speed — macOS's `IOSSIOSPEED`, Linux's termios2 `BOTHER`, as an
+  ESP32's 921600 is no standard speed — with the framing (8N1 and the rest) and flow control asked
+  for, and held exclusively (`TIOCEXCL`).
+- **Release Port, Reopen Port and Send Break are the app's buttons, sent in band:** a private OSC in
+  what the app types, `ESC ] 7503 ; release BEL` (and `reopen`, `break`), sent whole in one write
+  and looked for within one read, so an Escape typed alone reaches the board at once. Released, the
+  port is closed and typing goes nowhere, so a flashing tool (esptool, `idf.py`) can take it; the
+  session and its output stay. *Turned down:* a keeper protocol frame for it, which would add to
+  KEEPER.md for what only this program does.
+- **A Mac stays awake while a serial console is open** (Kennt, 2026-10-27): the command holds an
+  idle-sleep assertion (`caffeinate -i -w <pid>`), since a sleeping Mac's adapter drops what the
+  board says meanwhile. A closed lid still sleeps; the app says when it holds the Mac awake.
+- **The adapter unplugged ends the program**, saying so, with a failure; the server closing a telnet
+  session ends it with 0, as a shell's logout.
+- **Telnet is cleartext, and said to be.** A telnet tab and host are marked as not encrypted
+  wherever they show, and a password saved in the Keychain is never typed into one by the app.
+- **A console is a host of the book** (`SavedHost.connection`: ssh, telnet or serial), synced as
+  any host, with a serial port's settings and where it runs: `through`, a host of the book, or
+  `throughMachine`, the Mac it was made on as its machine digest (`Ready.machine`, as hosts are
+  named), so an iPad opens that Mac's port through the book's host seen to be that machine
+  (`ConnectModel.consoleRoute`); with none, the iPad says to add the Mac as a host. Its panes know
+  it by their keeper's origin, the console's host, so Reconnect runs an ended console again rather
+  than a shell, and the ⋯ menu has Release Port, Reopen Port and Send Break.
+- **A port is held two ways** (2026-10-29): `flock`, which a second console and pyserial's exclusive
+  open respect, and `TIOCEXCL`, which the serial drivers enforce for every other open. *Evidence:*
+  macOS's pseudo-terminals, which the tests stand in for adapters with, ignore `TIOCEXCL` (a second
+  open succeeded), and take standard speeds through termios only, not `IOSSIOSPEED`, so a standard
+  speed is set with termios and only another one with `IOSSIOSPEED`.
+- **A host's ports are listed by its keeper program** (`ListSerialPorts`,
+  `sdterm-keeper serial-ports`), when the editor's button asks — it takes a login there, which may
+  ask for a password, so it is not made as the editor opens; the Mac lists its own from `/dev`. A
+  console names itself with its terminal's title (the port, the server) as it starts, and Running
+  names it by that title, its program being the keeper program itself (`RunningShells.shown`).
+- **Ports on Linux** are listed from `/dev/ttyUSB*`, `/dev/ttyACM*`, `/dev/serial[0-9]`, the board's
+  UARTs, named by `/dev/serial/by-id`; the legacy UARTs every PC lists whether present or not are
+  left out by their type, 0 when no UART answers at the address (as setserial reads it). Opening
+  one needs the `dialout` group, which the error says. *Evidence (2026-10-29):* the GPU box (Linux
+  6.x) listed all 32 `ttyS`, whose devices sit on the serial-base bus, not the platform bus
+  pyserial's rule looks for; by type, none — it has no serial port.
+
 ## 6. The app
 
 The look is the platform's (AGENTS.md): what sdterm drew as Motif — its menu bar in the window, the
@@ -970,6 +1050,15 @@ day, against the handoff's round 2:
   and iPhone opened on the last tab in front until 2026-10-25). Until 2026-10-25 the Mac's tabs were
   the system's window tabs, Hosts an ordinary one of them, closed like the others; §6.1 says why
   they are the iPad's strip now.
+- **Running is a line per machine, opened to its shells** (Kennt, 2026-10-29). A line names the
+  machine — the book's host the shells are named after, else the place ("this Mac") — how many
+  shells run there and how many wait or need the user, with the dot of the most pressing one; open,
+  it shows those shells' cards, named by what runs in them and their folder, the machine said
+  above. Lines needing the user come first and open by themselves; one the user opened or closed
+  stays so on the device (`RunningGroupChoices`, UserDefaults) until it asks more than when they
+  chose. *Why:* a card per shell grew to a dozen for a user who keeps a shell per project, and one
+  line per server with no cards would hide the one shell of five that waits (a brainstorm of
+  2026-10-29).
 - **Running is set in under Hosts in the sidebar** (Kennt, 2026-10-25): it is a section of the Hosts
   page, and level with the other rows it read as a page of its own, so it was tapped as one.
 - **Running's dot says whether a shell runs or waits** (Kennt, 2026-10-27: green with nothing
@@ -1335,6 +1424,33 @@ pane, any other end keeps it with a line saying why; the layout is saved at ever
 quit. The model is the app's, in Swift, since the platform's windows and tabs hold it; the code of
 `layout.go` is the reference, not copied.
 
+**A window holds desks, a desk panes, a pane tabs** (Kennt, 2026-10-29, after a brainstorm: tabs in
+each pane, as cmux has them, and the window's tabs as CDE's desks). What the window's strip holds
+is a desk — "New Desk", "Close Desk", "Rename Desk…" — a place to work on one thing; its panes are
+split as before, and each pane may hold several tabs, shells and pages, one shown, the others kept
+with their handles, alive. A pane of one tab draws no bar, so nothing changes for whoever never adds
+one; a pane of more has a thin bar of its tabs (`PaneTabs.swift`), each named by what it shows — a
+shell by the program in front or, at its prompt, its folder; a page by its title — with the
+amber dot of one that waits, and Rename Tab… and Close Tab in its menu. The tree keeps the tab shown
+of each pane as its leaf, and the desk the rest (`TabModel.stacks`), so splitting, resizing and
+Equalize Splits are untouched; a pane of tabs is saved with its tabs and the one shown
+(`SavedPane.tabs`, `selected`, `tabName`), and a layout from before reads a tab a pane.
+- *Keys:* New Tab (Command-T) adds a shell as a tab of the pane in use, New Desk (Shift-Command-T)
+  a desk; Close Tab (Command-W) closes the tab in use, its pane with its last, Close Desk
+  (Option-Command-W) the desk; Select Next and Previous Desk keep Shift-Command-] and [, and
+  Command-1 to 9 show a desk by number; Select Next and Previous Tab are Control-Tab and
+  Control-Shift-Tab, round the pane in use's tabs.
+- *Pages as tabs on the iPad and iPhone:* a page opened from a shell is a tab of the shell's pane
+  there, so the shell and its page each take the whole width in turn — what the iPad lacked for
+  working on a web service (Kennt, 2026-10-27); the Mac, wide enough, keeps it in a pane beside.
+- *A desk is named after its first shell,* "host · folder" (`GPU Box · sdTerm`, the host's home not
+  said; a local shell by its folder), so its name stays as the pane in use moves; until then it was
+  the pane in use's host, or a local program's title.
+- *Turned down:* the desks as a list in the sidebar, cmux's workspaces: the sidebar holds the app's
+  pages, and an iPad held upright hides it, so moving between desks would take opening it each
+  time. Windows and desks do not sync between devices (§6.7), so the deeper layout is this device's
+  file only.
+
 - **The Mac's tabs are the iPad's: one strip of the app's own, in the title bar's row** (Kennt,
   2026-10-25: "the Mac design is cluttered — tidy it into traditional tabs", beside Termius's one
   row and the iPad's strip). A window holds its tabs as the iPad's does (`WindowModel`, shared): the
@@ -1545,9 +1661,10 @@ sees.
 - **The agent's command is the keeper program**, which is on every host whose shells are kept
   (§5.3) and in the Mac app: `sdterm-keeper page <command>` for any agent that runs commands, and
   `sdterm-keeper mcp`, an MCP server on standard input and output, for agents that take tools
-  (`claude mcp add spectashell -- ~/.local/share/sdterm/current/sdterm-keeper mcp`). Its verbs are
-  Playwright's and cmux's — open, snapshot, click, fill, type, press, select, check, wait, get,
-  eval, screenshot, console — which agents already know. A host whose shells are not kept has no
+  (`claude mcp add --scope user spectashell -- ~/.local/share/sdterm/current/sdterm-keeper mcp`, as
+  Settings gives it, for every project of the user's). Its verbs are Playwright's and cmux's —
+  open, snapshot, click, fill, type, press, select, check, wait, get, eval, screenshot, console —
+  which agents already know. A host whose shells are not kept has no
   keeper program and no pages for agents: putting a program there was not what the user answered.
 - **It finds its own shell.** The command looks for the keeper it runs under: `SDTERM_KEEPER_ID`,
   which keepers started from 2026-10-25 set, then its parent processes, one of which is a keeper's
@@ -1608,15 +1725,35 @@ sees.
 
 ### 6.2 Menus and keys
 
-sdterm's menus become the menu bar on the Mac and the iPad's (`UIMenuBuilder`, shown when Command is
-held on a hardware keyboard): **Shell** — New Window, New Tab, Split Left and Right (Command-D),
-Split Top and Bottom (Shift-Command-D), Connect to ▸ the host book, New Remote Connection…, Close
-Pane (Command-W), Close Tab; **Edit** — Copy, Paste, Paste from History… (Shift-Command-H), Select
-All, Find…, Previous and Next Prompt (Shift-Command-Up and Down), Select Output (Shift-Command-A),
-Copy Output; **View** — Bigger and Smaller Text, Actual Size, Show Status Line, Ports, Go to Next
-Waiting (Shift-Command-U); **Snippets**; **Help** — SpectaShell Help (Command-?, §6.10). The view
-actions SiliconDesk routes as `desk*` selectors through its own command layer are wired to these
-menus through the responder chain.
+The Mac's menu bar holds every shortcut (`MainMenu.swift`); the iPad's commands are the same items
+with the same keys (`sdTermApp.swift`, shown when Command is held on a hardware keyboard), less the
+Mac's windows. The complete list, menu by menu, is the user help's Keyboard shortcuts
+(`Docs/help/shortcuts.md`), which a test keeps equal to the menu bar (§6.10).
+
+- **SpectaShell** — Settings… (Command-,), Quit.
+- **Shell** — New Window (Mac), New Tab (Command-T), New Connection… (Shift-Command-K), Split
+  Left and Right (Command-D), Split Top and Bottom (Shift-Command-D), Equalize Splits
+  (Control-Command-=), Open Location… (Command-L), Rename Tab… (Shift-Command-R), Close Pane
+  (Command-W), Close Tab (Option-Command-W), Close Window (Shift-Command-W, Mac).
+- **Edit** — the platform's Undo, Redo, Cut, Copy, Paste and Select All; then the terminal's own
+  commands (TerminalKit's `TerminalAction`): Paste from History… (Shift-Command-H), Find…, Find
+  Next and Previous (Command-G, Shift-Command-G), Previous and Next Prompt (Shift-Command-Up and
+  Down), Select Output (Shift-Command-A), Copy Output.
+- **Snippets** — the first nine snippets of the host in use (Control-Option-1 … 9), Edit Snippets….
+- **View** — Bigger and Smaller Text, Actual Size, Show Status Line, Show Side Panel
+  (Option-Command-I), Go to Next Waiting (Shift-Command-U).
+- **Window** — Select Previous and Next Tab (Shift-Command-[ and ]), and the platform's own.
+- **Help** — SpectaShell Help (Command-?, §6.10).
+
+**The terminal's commands go through the responder chain, on the iPad too** (2026-10-28). A menu
+item, or the iPad's command, sends the action's selector to the first responder, and the terminal
+view that holds the keyboard answers and validates it; a view that took the keys itself would answer
+before the menu. *Evidence:* until then the iPad had none of the Edit and View commands, and Paste
+from History could not be reached there at all (found while writing the user help).
+
+*Changed from the first plan:* no Connect to ▸ submenu — the host book is the Hosts page, reached by
+New Connection…, and on the iPad's key row by its Hosts key; no Ports item — a pane's ports are on
+its status line and in the side panel.
 
 ### 6.3 Settings
 
@@ -1726,7 +1863,7 @@ did — it would ask for Face ID tab by tab, and leave the background tabs' mark
 | Hosts: name, address, port, user, jump, kind, colour, group, what each was seen to be (system, platform, operating system), whether a keeper may be put there | The device key, which cannot leave its Secure Enclave |
 | Groups: name, colour, the host to go through | Passwords and passphrases: never stored anywhere |
 | Snippets and triggers; saved port forwards; the file manager's favourite folders (§5.6) | The Mac's `~/.ssh/config` and `~/.ssh` keys: the Mac's files, read there, never uploaded |
-| Cloud inventories (§6.8): provider, name, group, login user, regions, machines removed; their machines as hosts | Cloud credentials: in the Keychain, synced by iCloud Keychain, never in CloudKit |
+| Cloud inventories (§6.8): provider, name, group, login user, regions, machines removed; their machines as hosts | Cloud credentials: in the Keychain, never in CloudKit; through iCloud Keychain to the other devices only with the cloud's On All Devices on, else this device's alone |
 | Trusted host keys (public; once one device has checked a host, the others need not ask), with when and where each was trusted | Settings (fonts and sizes differ by device), windows and tabs |
 | Each device's public keys, its login key and listing key; which devices are approved; the keys taken off the hosts | |
 | | History (a command line can hold a token), refused keys, where the device key was put |

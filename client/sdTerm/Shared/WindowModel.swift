@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  The Mac and the iPad share it (Kennt, 2026-10-25: the Mac's tabs as the iPad's, in a strip of the app's own): a
 //  split goes beside the pane in use and opens on its host, over the same connection, or for a local shell on the Mac
@@ -51,23 +51,22 @@ protocol WindowServices: AnyObject {
     func changed()
 }
 
-/// One tab of a window: its panes, their terminals, and its find bar's state.
+/// One tab of a window: its panes and their terminals.
 @MainActor @Observable
 final class WindowTab: Identifiable {
     let id = UUID()
     let tab: TabModel
     var handles: [UInt64: TerminalHandle]
-    @ObservationIgnored let find = TerminalFind()
 
-    init(tree: PaneTree<PaneID>, focus: PaneID, handles: [UInt64: TerminalHandle], pages: [UInt64: WebPage] = [:]) {
-        tab = TabModel(tree: tree, focus: focus, pages: pages)
+    init(tree: PaneTree<PaneID>, focus: PaneID, handles: [UInt64: TerminalHandle], pages: [UInt64: WebPage] = [:],
+         stacks: [PaneID: [PaneID]] = [:]) {
+        tab = TabModel(tree: tree, focus: focus, pages: pages, stacks: stacks)
         self.handles = handles
-        find.terminals = { [weak self] in
-            guard let self else { return [] }
-            return self.tab.terminals.compactMap { self.handles[$0]?.model }
-        }
-        find.showTerminal = { [weak self] id in self?.tab.requestFocus(.terminal(id.rawValue)) }
     }
+
+    /// The shell a desk is named after (2026-10-29): its first in reading order, so its name stays as the pane in use
+    /// moves; nil when it holds none.
+    var anchor: TerminalHandle? { tab.terminals.first.flatMap { handles[$0] } }
 
     /// A tab of one shell.
     convenience init(shell handle: TerminalHandle) {
@@ -95,6 +94,10 @@ final class WindowModel {
     var search = ""
     /// Where the Help page is (DESIGN.md §6.10): kept with the window, so it is where it was left.
     let help = HelpNavigation()
+    /// The find bar's state, the window's: one search over its tabs' terminals, so All Tabs finds in every tab, as
+    /// SiliconDesk's window-wide group did (SDTERM-2.md §9.3). Until 2026-10-29 each tab kept its own, and All Tabs
+    /// searched that tab's panes only.
+    @ObservationIgnored let find = TerminalFind()
     /// The terminal's right-hand panel is open (the iPad in landscape, the Mac), and its segment.
     var panelOpen = false
     var panelSegment = SidePanelSegment.snippets
@@ -117,6 +120,17 @@ final class WindowModel {
         self.id = id
         self.app = services
         filesPanes = FilesPanes(session: services.session)
+        // Every tab's terminals, in the strip's order, each tab's in its panes' order.
+        find.terminals = { [weak self] in
+            guard let self else { return [] }
+            return tabs.flatMap { tab in tab.tab.terminals.compactMap { tab.handles[$0]?.model } }
+        }
+        // A match in another tab shows that tab, its pane in use, as picking it would.
+        find.showTerminal = { [weak self] id in
+            guard let self, let index = tabs.firstIndex(where: { $0.handles[id.rawValue] != nil }) else { return }
+            if index != selected || showsHosts { selectTab(index) }
+            tabs[index].tab.requestFocus(.terminal(id.rawValue))
+        }
     }
 
     /// Opens the SFTP page on a pane's host, in the pane's folder (the ⋯ menu's Open Folder in SFTP).
@@ -155,14 +169,14 @@ final class WindowModel {
     /// A tab's title: the user's name for it, else its pane in use's (TabModel.title).
     func title(of tab: WindowTab) -> String {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else {
-            return tab.tab.title(focused: tab.focused, hostName: hostName(of: tab.focused))
+            return tab.tab.title(focused: tab.anchor, hostName: hostName(of: tab.anchor))
         }
         return titles[index]
     }
 
     /// Every tab's title, those on a host shared by several made unique (TabModel.titles).
     var titles: [String] {
-        TabModel.titles(tabs.map { ($0.tab, $0.focused, hostName(of: $0.focused)) })
+        TabModel.titles(tabs.map { ($0.tab, $0.anchor, hostName(of: $0.anchor)) })
     }
 
     /// The host of a pane as the user names it: the saved host its shell was opened from, on every device alike, else
@@ -192,7 +206,7 @@ final class WindowModel {
 
     /// What `tab`'s pane in use names it, shown in Rename Tab…'s empty field.
     func automaticTitle(_ tab: WindowTab?) -> String {
-        TabModel.automaticTitle(tab?.focused, hostName: hostName(of: tab?.focused))
+        TabModel.automaticTitle(tab?.anchor, hostName: hostName(of: tab?.anchor))
     }
 
     /// Names `tab` as the user typed it; an empty name names it after its pane in use again.
@@ -245,6 +259,36 @@ final class WindowModel {
         return true
     }
 
+    /// Opens `host`, a console (DESIGN.md §5.8), in a new tab: in the keeper of the machine it runs on, or, telnet on
+    /// an iPad or iPhone with no host to go through, connected by the app. Returns why it could not, if it could not.
+    @discardableResult
+    func openConsole(_ host: SavedHost) -> String? {
+        guard let console = ConnectModel.console(host) else { return ConnectModel.ConsoleProblem.notAConsole.sentence }
+        #if os(macOS)
+        let isMac = true
+        #else
+        let isMac = false
+        #endif
+        let origin = host.id.uuidString
+        switch app.connect.consoleRoute(host, thisMachine: session.thisMachine, isMac: isMac) {
+        case .failure(let problem):
+            return problem.sentence
+        case .success(.thisMac):
+            add(WindowTab(shell: session.openLocal(argv: console.argv, origin: origin)))
+        case .success(.host(let destination)):
+            add(WindowTab(shell: session.openHost(destination, origin: origin, argv: console.argv)))
+        case .success(.direct(let target)):
+            add(WindowTab(shell: session.openTelnet(target, origin: origin)))
+        }
+        return nil
+    }
+
+    /// The serial console of the pane in use, running: what Release Port, Reopen Port and Send Break act on.
+    var serialConsoleInUse: TerminalHandle? {
+        guard !hostsInFront, let focused, focused.state == .running, focused.console?.kind == .serial else { return nil }
+        return focused
+    }
+
     /// A new tab with a local shell in `directory` (nil: home), in front (the Mac).
     func openLocal(directory: String? = nil) {
         add(WindowTab(shell: session.openLocal(directory: directory)))
@@ -290,6 +334,73 @@ final class WindowModel {
         return focused.state == .running
     }
 
+    // MARK: Tabs inside panes (2026-10-29)
+
+    /// A new shell as a tab of the pane in use (New Tab): on the host of its shell — the one in use, or the one last in
+    /// use while a page is — or (the Mac) a local one in its folder.
+    func newTabInPane() {
+        guard !hostsInFront, let tab = currentTab, let shell = tab.focused else { return }
+        let new = newShell(beside: shell)
+        tab.handles[new.id] = new
+        tab.tab.addTab(.terminal(new.id), to: tab.tab.focus)
+        app.changed()
+    }
+
+    /// A new shell where `shell` is: on its host, or (the Mac) a local one in its folder.
+    private func newShell(beside shell: TerminalHandle) -> TerminalHandle {
+        if let destination = shell.destination {
+            return session.openHost(destination, origin: originBeside(shell) ?? app.connect.origin(of: destination))
+        }
+        return session.openLocal(directory: shell.directory.isEmpty ? nil : shell.directory)
+    }
+
+    /// Shows the tab after (1) or before (-1) the one shown in the pane in use (Select Next Tab, Control-Tab).
+    func showNeighbourTab(_ by: Int) {
+        guard !hostsInFront, let tab = currentTab else { return }
+        tab.tab.showNeighbourTab(by)
+        app.changed()
+    }
+
+    /// Shows tab `pane` of its pane in `tab`, with the keyboard.
+    func showTab(_ pane: PaneID, in tab: WindowTab) {
+        tab.tab.showTab(pane)
+        app.changed()
+    }
+
+    /// Names tab `pane` of `tab`; an empty name gives it back its automatic one (`tabTitle`).
+    func renameTab(_ pane: PaneID, in tab: WindowTab, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        tab.tab.tabNames[pane] = name.isEmpty ? nil : name
+        app.changed()
+    }
+
+    /// A tab's name in its pane (Kennt, 2026-10-29): the user's; else a console by its port or server, a shell by the
+    /// program in front, at its prompt by its folder's name; a page by its title, else its address. The host is said
+    /// first only where the pane's tabs are on more than one: within one host it says nothing the others do not.
+    func tabTitle(_ pane: PaneID, in tab: WindowTab) -> String {
+        if let name = tab.tab.tabNames[pane] { return name }
+        switch pane {
+        case .page(let id):
+            guard let page = tab.tab.pages[id] else { return "Page" }
+            return page.title.isEmpty ? page.addressText : page.title
+        case .terminal(let id):
+            guard let handle = tab.handles[id] else { return "Shell" }
+            let program = handle.info.program
+            let folder = (handle.info.directory.isEmpty ? handle.directory : handle.info.directory)
+            var title = if handle.console != nil, !handle.title.isEmpty {
+                handle.title
+            } else if !program.isEmpty && !RunningShells.isShell(program) {
+                program
+            } else {
+                (handle.tilde(folder) as NSString).lastPathComponent
+            }
+            if title.isEmpty { title = handle.title.isEmpty ? "shell" : handle.title }
+            let hosts = Set(tab.tab.tabs(of: tab.tab.shown(of: pane) ?? pane).compactMap { $0.terminal }
+                .compactMap { tab.handles[$0].map { hostName(of: $0) } })
+            return hosts.count > 1 ? "\(hostName(of: handle)) · \(title)" : title
+        }
+    }
+
     /// A new shell beside the pane in use: on its host, or (the Mac) a local one in its folder.
     func split(along axis: SplitAxis) {
         guard let tab = currentTab, let focused = tab.focused else { return }
@@ -307,13 +418,25 @@ final class WindowModel {
     /// Closes terminal `id`, hanging its shell up.
     func closePane(_ id: UInt64) { close(.terminal(id)) }
 
-    /// Closes a pane: a terminal hangs its shell up, a page lets its forward go; its tab closes with its last shell.
+    /// Closes a pane, or a tab of a pane of several (2026-10-29): a terminal hangs its shell up, a page lets its forward
+    /// go; the pane shows its next tab, or leaves the tree; the desk closes with its last shell.
     func close(_ pane: PaneID) {
-        guard let index = tabs.firstIndex(where: { $0.tab.tree.contains(pane) }) else { return }
+        guard let index = tabs.firstIndex(where: { $0.tab.panes.contains(pane) }) else { return }
         let tab = tabs[index]
-        guard let (rest, neighbour) = tab.tab.without(pane) else {
+        guard tab.tab.panes.contains(where: { $0 != pane && $0.terminal != nil }) else {
             closeTab(at: index)
             return
+        }
+        switch tab.tab.removeTab(pane) {
+        case .behind, .replacedBy:
+            break
+        case .notATab:
+            guard let (rest, neighbour) = tab.tab.without(pane) else {
+                closeTab(at: index)
+                return
+            }
+            tab.tab.tree = rest
+            if tab.tab.focus == pane { tab.tab.requestFocus(neighbour) }
         }
         switch pane {
         case .terminal(let id):
@@ -323,8 +446,6 @@ final class WindowModel {
             if let page = tab.tab.pages[id] { app.pages.close(page) }
             tab.tab.pages[id] = nil
         }
-        tab.tab.tree = rest
-        if tab.tab.focus == pane { tab.tab.requestFocus(neighbour) }
         app.changed()
     }
 
@@ -335,16 +456,30 @@ final class WindowModel {
     func openPage(port: Int, path: String, beside handle: TerminalHandle, in tab: WindowTab, focus: Bool = true) -> WebPage {
         if let page = tab.tab.page(port: port, hostKey: handle.destination.map(ConnectModel.key) ?? "") {
             page.go(to: path)
-            if focus { tab.tab.requestFocus(.page(page.id)) }
+            if focus { tab.tab.showTab(.page(page.id)) }
             app.changed()
             return page
         }
         let page = app.pages.open(on: handle.destination, port: port, path: path)
         tab.tab.pages[page.id] = page
-        tab.tab.tree = tab.tab.tree.splitting(.terminal(handle.id), with: .page(page.id), along: .horizontal)
-        if focus { tab.tab.requestFocus(.page(page.id)) }
+        place(.page(page.id), beside: .terminal(handle.id), in: tab, focus: focus)
         app.changed()
         return page
+    }
+
+    /// Puts a new page beside `pane`: on the iPad and iPhone a tab of `pane`'s own pane, so the shell and its page take
+    /// the whole width in turn (Kennt, 2026-10-29); on the Mac, wide enough for both, a pane beside it. With `focus`,
+    /// the page takes the keyboard.
+    private func place(_ page: PaneID, beside pane: PaneID, in tab: WindowTab, focus: Bool) {
+        guard let shown = tab.tab.shown(of: pane) else { return }
+        #if os(macOS)
+        tab.tab.tree = tab.tab.tree.splitting(shown, with: page, along: .horizontal)
+        if focus { tab.tab.requestFocus(page) }
+        #else
+        let previous = tab.tab.focus
+        tab.tab.addTab(page, to: shown)
+        if !focus { tab.tab.showTab(shown == previous ? shown : previous) }
+        #endif
     }
 
     /// Whether a page of the web can be opened: a tab is in front.
@@ -368,8 +503,7 @@ final class WindowModel {
     private func openWeb(_ url: URL?, beside pane: PaneID, of shell: TerminalHandle?, in tab: WindowTab) -> WebPage {
         let page = app.pages.openWeb(url, near: shell?.destination)
         tab.tab.pages[page.id] = page
-        tab.tab.tree = tab.tab.tree.splitting(pane, with: .page(page.id), along: .horizontal)
-        tab.tab.requestFocus(.page(page.id))
+        place(.page(page.id), beside: pane, in: tab, focus: true)
         app.changed()
         return page
     }
@@ -394,16 +528,16 @@ final class WindowModel {
         let hostKey = page.destination.map(ConnectModel.key) ?? ""
         if let open = tab.tab.page(port: local.port, hostKey: hostKey), open !== page {
             open.go(to: local.path)
-            tab.tab.requestFocus(.page(open.id))
+            tab.tab.showTab(.page(open.id))
             app.changed()
             return
         }
         let new = app.pages.open(on: page.destination, port: local.port, path: local.path)
         tab.tab.pages[new.id] = new
-        tab.tab.tree = tab.tab.tree.replacing(.page(page.id), with: .page(new.id))
+        tab.tab.replacePane(.page(page.id), with: .page(new.id))
         tab.tab.pages[page.id] = nil
         app.pages.close(page)
-        tab.tab.requestFocus(.page(new.id))
+        tab.tab.showTab(.page(new.id))
         app.changed()
     }
 
@@ -560,8 +694,9 @@ final class WindowModel {
               let fresh = make(old) else { return }
         tab.handles[id] = nil
         tab.handles[fresh.id] = fresh
-        tab.tab.tree = tab.tab.tree.replacing(.terminal(id), with: .terminal(fresh.id))
-        if tab.tab.focus == .terminal(id) { tab.tab.requestFocus(.terminal(fresh.id)) }
+        let wasFocus = tab.tab.focus == .terminal(id)
+        tab.tab.replacePane(.terminal(id), with: .terminal(fresh.id))
+        if wasFocus { tab.tab.requestFocus(.terminal(fresh.id)) }
         app.changed()
     }
 
@@ -575,14 +710,15 @@ final class WindowModel {
             var back: [String: PaneID] = [:]
             var handles: [UInt64: TerminalHandle] = [:]
             var pages: [UInt64: WebPage] = [:]
-            for pane in savedTab.root.tree?.leaves ?? [] where pane.page == nil {
+            let members = savedTab.root.tree?.leaves.flatMap(\.members) ?? []
+            for pane in members where pane.page == nil {
                 guard let handle = session.reopen(pane) else { continue }
                 back[pane.keeper] = .terminal(handle.id)
                 handles[handle.id] = handle
             }
             // A page comes back only beside a shell that did (DESIGN.md §6.1.1).
             if !handles.isEmpty {
-                for saved in (savedTab.root.tree?.leaves ?? []).compactMap(\.page) {
+                for saved in members.compactMap(\.page) {
                     let page = app.pages.restore(saved)
                     back[saved.id] = .page(page.id)
                     pages[page.id] = page
@@ -592,8 +728,10 @@ final class WindowModel {
                 for page in pages.values { app.pages.close(page) }
                 continue
             }
-            let tab = WindowTab(tree: restored.tree, focus: restored.focus, handles: handles, pages: pages)
+            let tab = WindowTab(tree: restored.tree, focus: restored.focus, handles: handles, pages: pages,
+                                stacks: restored.stacks)
             tab.tab.name = restored.name
+            for member in members where !member.tabName.isEmpty { if let pane = back[member.name] { tab.tab.tabNames[pane] = member.tabName } }
             tabs.append(tab)
         }
         selected = min(window.selected, max(tabs.count - 1, 0))

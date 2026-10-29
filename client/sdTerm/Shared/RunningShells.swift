@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  The last lines of a shell open here are its pane's (TerminalModel's screen); of a shell elsewhere, its keeper's,
 //  which draws its output and writes them into its description (KEEPER.md §4, 2026-10-25) — none from an earlier
@@ -158,11 +158,20 @@ final class RunningShells {
     @ObservationIgnored private var viewers = 0
     @ObservationIgnored private let session: TerminalSession
     @ObservationIgnored private let connect: ConnectModel
+    /// Which machine lines of Running the user opened or closed (RunningGroupChoices), this device's.
+    let groupChoices = RunningGroupChoices()
 
     static let refreshEvery: TimeInterval = 30
     /// This Mac's key among the listings: no host's key is empty.
     nonisolated static let thisMac = ""
     nonisolated private static let shells: Set<String> = ["bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "-bash", "-zsh"]
+
+    /// What a card names a shell by: the program in front, else the title it set; a console (DESIGN.md §5.8) by its
+    /// title — its program is the keeper program itself, sdterm-keeper, and its title the port or the server
+    /// ("cu.usbserial-110", "switch"), which the console sets as it starts.
+    nonisolated static func shown(program: String, title: String) -> String {
+        program.isEmpty || (program == "sdterm-keeper" && !title.isEmpty) ? title : program
+    }
 
     /// Whether `program` is a shell (at its prompt), not something running in it.
     nonisolated static func isShell(_ program: String) -> Bool { shells.contains(program) }
@@ -224,7 +233,19 @@ final class RunningShells {
     /// the user (amber, as a tab's mark and the bell say it), or one needs the user — its connection lost, or a crash
     /// (red, a review that day). Which device holds a shell is the cards' to say: a shell held elsewhere is how the app
     /// is used, not something to look at, and most run held by no one.
-    enum Mark: Equatable { case none, running, waiting, trouble }
+    enum Mark: Equatable {
+        case none, running, waiting, trouble
+
+        /// How much it asks of the user: trouble most.
+        var urgency: Int {
+            switch self {
+            case .none: 0
+            case .running: 1
+            case .waiting: 2
+            case .trouble: 3
+            }
+        }
+    }
 
     var mark: Mark { Self.mark(of: shells) }
 
@@ -233,6 +254,27 @@ final class RunningShells {
         if shells.contains(where: \.isTrouble) { return .trouble }
         if shells.contains(where: { $0.state == .waiting }) { return .waiting }
         return shells.contains(where: \.isRunning) ? .running : .none
+    }
+
+    /// `shells` by the machine each runs on (Kennt, 2026-10-29: one line per server, opened to its shells): the book's
+    /// host it is named after, else its place's name ("this Mac", an alias); those needing the user first — trouble,
+    /// then waiting — then in the order their first shell is listed.
+    nonisolated static func groups(_ shells: [RunningShell]) -> [RunningGroup] {
+        var order: [String] = []
+        var byKey: [String: [RunningShell]] = [:]
+        for shell in shells {
+            let key = shell.hostID.isEmpty ? "place:" + shell.host : "host:" + shell.hostID
+            if byKey[key] == nil { order.append(key) }
+            byKey[key, default: []].append(shell)
+        }
+        let groups = order.map { key in
+            let members = byKey[key] ?? []
+            return RunningGroup(id: key, host: members[0].host, look: members[0].look, shells: members)
+        }
+        return groups.enumerated().sorted { a, b in
+            let (ra, rb) = (a.element.mark.urgency, b.element.mark.urgency)
+            return ra != rb ? ra > rb : a.offset < b.offset
+        }.map(\.element)
     }
 
     /// How many of `shells` wait for the user while the dot is red, which hides them: shown beside the count in amber,
@@ -410,7 +452,7 @@ final class RunningShells {
     /// started.
     static func state(of handle: TerminalHandle, started: Date?) -> RunningShell.State? {
         guard !handle.keeperID.isEmpty, handle.gone == nil else { return nil }
-        let program = handle.info.program.isEmpty ? handle.title : handle.info.program
+        let program = Self.shown(program: handle.info.program, title: handle.title)
         switch handle.state {
         case .lost(takenOver: false, let reason): return .lost(reason)
         case .reconnecting: return handle.stillTrying ? .stillTrying : .reconnecting
@@ -422,7 +464,7 @@ final class RunningShells {
     }
 
     private func openHere(_ handle: TerminalHandle, _ state: RunningShell.State) -> RunningShell {
-        let program = handle.info.program.isEmpty ? handle.title : handle.info.program
+        let program = Self.shown(program: handle.info.program, title: handle.title)
         let (name, look) = place(handle.destination, seen: handle.seen, origin: handle.origin)
         let folder = handle.info.directory.isEmpty ? handle.directory : handle.info.directory
         return RunningShell(id: handle.keeperID, name: program.isEmpty ? "shell" : program, host: name,
@@ -435,7 +477,7 @@ final class RunningShells {
     private func elsewhere(_ kept: TKKeptTerminal, destination: SCDestination?, boot: String, home: String,
                            now: Date) -> RunningShell {
         let started = kept.started > 0 ? Date(timeIntervalSince1970: TimeInterval(kept.started)) : nil
-        let program = kept.program.isEmpty ? kept.title : kept.program
+        let program = Self.shown(program: kept.program, title: kept.title)
         let state: RunningShell.State
         if kept.exited {
             state = .ended(code: kept.exitCode, signal: kept.exitSignal)
@@ -489,5 +531,62 @@ final class RunningShells {
             if out.count == count { break }
         }
         return out
+    }
+}
+
+/// The shells of one machine, as Running lists them under one line (RunningShells.groups).
+struct RunningGroup: Identifiable, Equatable {
+    /// "host:<saved host id>", or "place:<name>" for one the book has no host for (this Mac, an alias).
+    let id: String
+    let host: String
+    let look: TileLook
+    let shells: [RunningShell]
+
+    static func == (a: RunningGroup, b: RunningGroup) -> Bool { a.id == b.id && a.shells.map(\.id) == b.shells.map(\.id) }
+
+    var mark: RunningShells.Mark { RunningShells.mark(of: shells) }
+
+    /// Its line's words: "5 shells · 1 waiting · 1 connection lost".
+    var summary: String {
+        let count = shells.count == 1 ? "1 shell" : "\(shells.count) shells"
+        let waiting = shells.filter { $0.state == .waiting }.count
+        let trouble = shells.filter(\.isTrouble).count
+        return ([count] + (waiting > 0 ? ["\(waiting) waiting"] : []) + (trouble > 0 ? ["\(trouble) need you"] : []))
+            .joined(separator: " · ")
+    }
+
+    /// Open by itself: when one of its shells waits for the user or needs them.
+    var opensByItself: Bool { mark.urgency >= RunningShells.Mark.waiting.urgency }
+}
+
+/// Which of Running's machine lines the user opened or closed, kept on this device (UserDefaults): a choice holds until
+/// the line asks more of the user than when it was made — closed with a shell running, it opens when one waits.
+@MainActor @Observable
+final class RunningGroupChoices {
+    private struct Choice: Codable {
+        let open: Bool
+        /// The line's urgency when chosen (Mark.urgency).
+        let urgency: Int
+    }
+
+    private var choices: [String: Choice]
+    @ObservationIgnored private let defaults: UserDefaults
+    private static let key = "runningGroupChoices"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        choices = (defaults.data(forKey: Self.key)).flatMap { try? JSONDecoder().decode([String: Choice].self, from: $0) }
+            ?? [:]
+    }
+
+    /// Whether `group`'s shells show: the user's choice, unless it asks more now; else open when it needs the user.
+    func isOpen(_ group: RunningGroup) -> Bool {
+        if let choice = choices[group.id], group.mark.urgency <= choice.urgency { return choice.open }
+        return group.opensByItself
+    }
+
+    func toggle(_ group: RunningGroup) {
+        choices[group.id] = Choice(open: !isOpen(group), urgency: group.mark.urgency)
+        if let data = try? JSONEncoder().encode(choices) { defaults.set(data, forKey: Self.key) }
     }
 }

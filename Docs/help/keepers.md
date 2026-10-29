@@ -1,6 +1,6 @@
 # Shells that keep running
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 A shell in SpectaShell can outlive the connection that opened it. A small program, `sdterm-keeper`,
 holds the shell and its last output on the machine where it runs. When the network drops, your iPad
@@ -103,8 +103,13 @@ devices started them, with what each one is doing.
 
 - **On the Mac and the iPad**, Running is the row under Hosts in the sidebar. It opens the Hosts
   page, whose first section is Running: "the last lines of each, wherever it is open".
-- **On the iPhone**, Running is the first section of the Hosts tab. It shows four shells; **All 12
-  Running Shells** under them shows the rest.
+- **On the iPhone**, Running is the first section of the Hosts tab.
+
+Running has one line per machine: its name, how many shells run there, and how many wait for you or
+need you, with the dot of the most pressing one. Click or tap a line to open it to its shells'
+cards, which are named by what runs in them and their folder. A machine where a shell waits or needs
+you is open by itself; others stay closed until you open them. A line you open or close stays as you
+left it on this device, until one of its shells asks more of you than when you left it.
 
 The list holds the shells open in a pane on this device, first, and the shells kept on your hosts
 that no pane here holds. On the Mac it also lists this Mac's own, under "this Mac". Only hosts whose
@@ -190,8 +195,9 @@ Running Shells…, or by tapping its host — moves it there: the device that ha
 shell goes on running, with its programs and its screen.
 
 The pane on the device that let go keeps the shell's last screen, dimmed, and says so: "Another
-device took this shell over" for a shell on your Mac, or "The connection to gpu-box ended" for one
-on a host, over "Another device opened this shell. It still runs on gpu-box." It offers:
+device took this shell over", over "Another device opened this shell. It still runs here" for a
+shell on your Mac, or "It still runs on gpu-box" for one on a host. When the host's keeper could
+not tell that another device took it, the title is "The connection to gpu-box ended". It offers:
 
 - **Take Back**, which takes the shell back to this device;
 - **Watch**, which follows it here without taking it.

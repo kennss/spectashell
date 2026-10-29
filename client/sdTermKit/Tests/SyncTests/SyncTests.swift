@@ -12,7 +12,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Records "from the server" carry a change tag, which only CloudKit's server sets: `serverRecord` writes one into a
 //  record's system fields as CKRecord archives them (under "ETag", read back as recordChangeTag).
@@ -91,6 +91,16 @@ struct SyncTests {
             .host(SavedHost(label: "web-1", address: "203.0.113.7", user: "root", created: day, modified: day,
                             platform: "cloud", os: "ubuntu", groupID: UUID(),
                             cloud: CloudOrigin(inventory: UUID(), machine: "556355773", name: "web-1", user: "root", adopted: true))),
+            // Consoles (DESIGN.md §5.8): a serial port on the Mac named by its machine digest, one through a host of
+            // the book, and telnet on its own port.
+            .host(SavedHost(label: "ESP32", created: day, modified: day, connection: .serial,
+                            serial: SerialSettings(device: "/dev/cu.usbserial-110", speed: 921_600, dataBits: 7,
+                                                   parity: "even", stopBits: 2, flow: "rts/cts"),
+                            throughMachine: "9f3c0a1b")),
+            .host(SavedHost(label: "Pi console", created: day, modified: day, connection: .serial,
+                            serial: SerialSettings(device: "/dev/serial0"), through: UUID())),
+            .host(SavedHost(label: "Lab switch", address: "10.0.0.5", port: 2003, created: day, modified: day,
+                            connection: .telnet, through: UUID())),
         ]
         for item in items {
             let record = serverRecord(item, tag: "t1")

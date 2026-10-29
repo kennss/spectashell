@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Taken out of the iPad's WindowView on 2026-10-25, when the Mac's tabs became the iPad's (Kennt: the system's window
 //  tabs, a title row over a row of full-width tabs, were cluttered beside Termius's one row). `TabStripMetrics` sizes it: the
@@ -77,7 +77,7 @@ struct WindowTabStrip<Menu: View>: View {
                     ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
                         tabPill(tab, index: index)
                     }
-                    button("plus", "New Tab", tint: false, action: newTab)
+                    button("plus", "New Desk", tint: false, action: newTab)
                         .accessibilityIdentifier("tab.new")
                 }
             }
@@ -150,6 +150,12 @@ struct WindowTabStrip<Menu: View>: View {
         return pill(selected: selected, maxWidth: 210) {
             HostTile(look: model.tile(of: tab), size: metrics.tile, radius: metrics.tile * 0.28)
             Text(model.title(of: tab)).lineLimit(1)
+            // Telnet is cleartext, and said so wherever it shows (DESIGN.md §5.8).
+            if tab.handles.values.contains(where: { $0.console?.kind == .telnet }) {
+                Image(systemName: "lock.open").font(.system(size: 10, weight: .semibold)).foregroundStyle(SD.amber)
+                    .help("Telnet: not encrypted")
+                    .accessibilityLabel("Not encrypted")
+            }
             TabMarkView(marks: model.marks(of: tab))
             if metrics.closeButtons && (selected || hovered == tab.id) {
                 Button { model.closeTab(at: index) } label: {
@@ -158,7 +164,7 @@ struct WindowTabStrip<Menu: View>: View {
                         .background(Circle().fill(SD.field))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Close Tab")
+                .accessibilityLabel("Close Desk")
                 .accessibilityIdentifier("tab.\(index).close")
             }
         }
@@ -173,7 +179,7 @@ struct WindowTabStrip<Menu: View>: View {
         .accessibilityLabel(model.title(of: tab))
         .accessibilityIdentifier("tab.\(index)")
         .contextMenu {
-            Button("Rename Tab…", systemImage: "pencil") { rename(tab) }
+            Button("Rename Desk…", systemImage: "pencil") { rename(tab) }
             TabCloseMenu(model: model, tab: tab)
         }
     }
@@ -225,12 +231,12 @@ struct TabCloseMenu: View {
     let tab: WindowTab
 
     var body: some View {
-        Button("Close Tab", systemImage: "xmark", role: .destructive) { close { $0 === tab } }
+        Button("Close Desk", systemImage: "xmark", role: .destructive) { close { $0 === tab } }
         if model.tabs.count > 1 {
-            Button("Close Other Tabs", role: .destructive) { close { $0 !== tab } }
+            Button("Close Other Desks", role: .destructive) { close { $0 !== tab } }
         }
         if model.endedTabs.contains(where: { $0 !== tab }) {
-            Button("Close Ended Tabs", systemImage: "xmark.square", role: .destructive) { model.closeEndedTabs() }
+            Button("Close Ended Desks", systemImage: "xmark.square", role: .destructive) { model.closeEndedTabs() }
         }
     }
 

@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Threading: SDCore calls back on its own threads, in order; every message is handed to the main queue with
 //  DispatchQueue.main.async, which keeps that order (a Task would not), and handled there. Frames are acknowledged once
@@ -48,6 +48,30 @@ import AppKit
 #else
 import UIKit
 #endif
+
+/// A telnet server the app connects to itself (DESIGN.md §5.8).
+struct TelnetTarget: Hashable {
+    let host: String
+    let port: Int
+}
+
+/// What a serial console's buttons ask of it (DESIGN.md §5.8), the words its bridge reads.
+enum ConsoleControl: String {
+    /// Release Port: the port closed, so another program can open it; the session and its output stay.
+    case release
+    /// Reopen Port: taken back.
+    case reopen
+    /// Send Break: a break on the line (a router's ROM monitor, a password recovery).
+    case `break`
+}
+
+/// A console a pane runs (DESIGN.md §5.8): a serial port or a telnet session, as its saved host describes it.
+struct Console: Equatable {
+    /// .serial or .telnet.
+    let kind: HostConnection
+    /// The program its keeper runs: sdterm-keeper serial … or telnet …; empty for telnet the app connects itself.
+    let argv: [String]
+}
 
 /// One terminal the app opened: its model, and what the core said about it.
 @MainActor @Observable
@@ -172,10 +196,17 @@ final class TerminalHandle: Identifiable {
     }
 
     /// Whether the shell is on a host.
-    var isRemote: Bool { destination != nil }
+    /// A telnet session the app connects itself (DESIGN.md §5.8): its server; nil for any other terminal.
+    var telnet: TelnetTarget?
+    /// The console it runs, a serial port or a telnet session (§5.8), as its saved host (`origin`) says; nil for a
+    /// shell.
+    var console: Console?
 
-    /// The host as the user names it ("nas", "me@10.0.0.2:2222").
+    var isRemote: Bool { destination != nil || telnet != nil }
+
+    /// The host as the user names it ("nas", "me@10.0.0.2:2222"; a telnet server "switch" or "10.0.0.5:2003").
     var hostLabel: String {
+        if let telnet { return telnet.port == 23 ? telnet.host : "\(telnet.host):\(telnet.port)" }
         guard let destination else { return "" }
         var s = destination.user.isEmpty ? destination.host : "\(destination.user)@\(destination.host)"
         if destination.port != 0 && destination.port != 22 { s += ":\(destination.port)" }
@@ -247,8 +278,27 @@ final class TerminalSession {
     /// A terminal opened (again, after a reconnect too); on a host, with its system when it was read
     /// (TerminalHandle.hostSystem).
     var onOpened: ((TerminalHandle) -> Void)?
-    /// Whether new local shells start with shell integration (the setting).
+    /// The console the saved host `origin` names is (DESIGN.md §5.8) — what it is and the program it runs, for its
+    /// pane's controls and for opening it again; nil for a host that is no console. The app sets it from its book.
+    var consoleOf: ((String) -> Console?)?
+
+    func console(_ origin: String) -> Console? { origin.isEmpty ? nil : consoleOf?(origin) }
+    /// This Mac as hosts are named (Ready.machine): a serial port made on it names it so (DESIGN.md §5.8); empty on
+    /// the iPad and iPhone.
+    private(set) var thisMachine = ""
+
+    /// Whether new shells start with shell integration (the setting; follow(shellIntegrationOf:) keeps it the user's).
     var shellIntegration = true
+
+    /// Keeps `shellIntegration` the user's setting, now and as it changes. The Mac and the iPad and iPhone call it at
+    /// launch; until 2026-10-27 only the Mac did, so the setting changed nothing on the iPad and iPhone.
+    func follow(shellIntegrationOf settings: TerminalSettingsStore) {
+        withObservationTracking {
+            shellIntegration = settings.shellIntegration
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.follow(shellIntegrationOf: settings) } }
+        }
+    }
     /// Where programs' notifications, bells, status and finished commands go.
     var attention: Attention?
     /// This device's key as loaded when the core started; nil when it could not be.
@@ -287,6 +337,7 @@ final class TerminalSession {
     private var removeRequests: [UInt64: (String) -> Void] = [:]
     private var pathRequests: [UInt64: ([String]) -> Void] = [:]
     private var folderRequests: [UInt64: (SCSSHFolder) -> Void] = [:]
+    private var serialPortRequests: [UInt64: (SCSerialPorts) -> Void] = [:]
     private var patternRequests: [UInt64: (String) -> Void] = [:]
     /// The triggers as every TerminalOpen carries them, and their names by id for their notifications.
     private var triggerMessages: [TKTerminalTrigger] = []
@@ -464,13 +515,17 @@ final class TerminalSession {
         core.stop()
     }
 
-    /// Opens a terminal on this Mac: a new login shell in `directory` (nil: home), or the keeper `adopt` names — joined
-    /// to watch, with `join` (DESIGN.md §6.9).
-    func openLocal(adopt: String? = nil, directory: String? = nil, join: Bool = false) -> TerminalHandle {
+    /// Opens a terminal on this Mac: a new login shell in `directory` (nil: home), or the program `argv` — a console,
+    /// `sdterm-keeper serial …` (DESIGN.md §5.8) — or the keeper `adopt` names — joined to watch, with `join` (§6.9).
+    /// `origin` is the saved host it is opened for (a console's), kept with its keeper.
+    func openLocal(adopt: String? = nil, directory: String? = nil, join: Bool = false, argv: [String] = [],
+                   origin: String = "") -> TerminalHandle {
         let integration = shellIntegration
         let handle = TerminalHandle(id: nextID)
         nextID += 1
         terminals[handle.id] = handle
+        handle.origin = origin
+        handle.console = console(origin)
         core.send(SCAppToCore.with {
             $0.openLocal = TKTerminalOpen.with { open in
                 open.terminalID = handle.id
@@ -482,6 +537,8 @@ final class TerminalSession {
                     handle.joined = join
                 } else {
                     open.persist = true
+                    open.argv = argv
+                    open.origin = origin
                     open.shellIntegration = integration
                     if let directory { open.workingDirectory = directory }
                     // Its folder from the start — the one given, else the home folder it starts in — which names its tab
@@ -499,13 +556,14 @@ final class TerminalSession {
     /// watch, with `join` (§6.9). `origin` is the saved host it is opened from: a new keeper keeps it, and an adopted
     /// one's own replaces it once attached (Opened.keeper_origin).
     func openHost(_ destination: SCDestination, adopt: String = "", hostBoot: String = "",
-                  directory: String? = nil, join: Bool = false, origin: String = "") -> TerminalHandle {
+                  directory: String? = nil, join: Bool = false, origin: String = "", argv: [String] = []) -> TerminalHandle {
         let handle = TerminalHandle(id: nextID, destination: destination)
         nextID += 1
         terminals[handle.id] = handle
         handle.keeperID = adopt
         handle.hostBoot = hostBoot
         handle.origin = origin
+        handle.console = console(origin)
         handle.joined = join && !adopt.isEmpty
         let integration = shellIntegration
         core.send(SCAppToCore.with {
@@ -517,10 +575,34 @@ final class TerminalSession {
                     $0.join = join && !adopt.isEmpty
                     $0.shellIntegration = integration
                     $0.origin = origin
+                    $0.argv = argv
                     if let directory { $0.workingDirectory = directory }
                 }
                 open.destination = destination
                 open.hostBoot = hostBoot
+            }
+        })
+        return handle
+    }
+
+    /// Opens a telnet session the app connects itself (DESIGN.md §5.8), on an iPad or iPhone with no host to go
+    /// through: nothing keeps it, so it ends with its connection. `origin` is its saved host.
+    func openTelnet(_ target: TelnetTarget, origin: String) -> TerminalHandle {
+        let handle = TerminalHandle(id: nextID)
+        nextID += 1
+        terminals[handle.id] = handle
+        handle.telnet = target
+        handle.origin = origin
+        handle.console = console(origin)
+        core.send(SCAppToCore.with {
+            $0.openTelnet = SCOpenTelnet.with { open in
+                open.terminal = TKTerminalOpen.with {
+                    $0.terminalID = handle.id
+                    $0.triggers = triggerMessages
+                    $0.origin = origin
+                }
+                open.host = target.host
+                open.port = UInt32(target.port)
             }
         })
         return handle
@@ -989,8 +1071,15 @@ final class TerminalSession {
     /// as a new terminal: joined to watch with `join`, else as the pane was (watching or holding).
     func reattach(_ handle: TerminalHandle, join: Bool? = nil) -> TerminalHandle? {
         let join = join ?? handle.watching
+        if let telnet = handle.telnet {
+            close(handle)
+            forget(handle)
+            return openTelnet(telnet, origin: handle.origin)
+        }
         if let destination = handle.destination {
-            if destination.keeper && !handle.keeperID.isEmpty && handle.gone == nil {
+            // A console that ended is run again below, not its ended keeper attached.
+            let endedConsole = handle.console != nil && handle.hasEnded
+            if destination.keeper && !handle.keeperID.isEmpty && handle.gone == nil && !endedConsole {
                 // Detached, not closed: the keeper keeps the shell for the new terminal.
                 core.send(SCAppToCore.with { $0.detach = SCDetach.with { $0.terminalID = handle.id } })
                 forget(handle)
@@ -999,7 +1088,14 @@ final class TerminalSession {
             }
             close(handle)
             forget(handle)
-            return openHost(destination, origin: handle.origin)
+            // A console whose keeper ended (an adapter unplugged) runs again, not a shell in its place.
+            return openHost(destination, origin: handle.origin, argv: console(handle.origin)?.argv ?? [])
+        }
+        // A console on this Mac that ended runs again; one still kept is attached again below.
+        if let console = console(handle.origin), handle.hasEnded || handle.keeperID.isEmpty {
+            close(handle)
+            forget(handle)
+            return openLocal(argv: console.argv, origin: handle.origin)
         }
         guard !handle.keeperID.isEmpty else { return nil }
         forget(handle)
@@ -1019,6 +1115,20 @@ final class TerminalSession {
         nextRequest += 1
         folderRequests[id] = answer
         core.send(SCAppToCore.with { $0.readSshFolder = SCReadSSHFolder.with { $0.requestID = id } })
+    }
+
+    /// Lists a host's serial ports (DESIGN.md §5.8), for the host editor: by its keeper program, over a connection
+    /// that may ask what a login needs.
+    func listSerialPorts(on destination: SCDestination, _ answer: @escaping (SCSerialPorts) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        serialPortRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.listSerialPorts = SCListSerialPorts.with {
+                $0.requestID = id
+                $0.destination = destination
+            }
+        })
     }
 
     /// Reads the host book of ~/.ssh/config again; it comes to onHosts.
@@ -1114,6 +1224,12 @@ final class TerminalSession {
         if run && snippet.pressReturn { write("\r", paste: false, to: handle.id) }
     }
 
+    /// Tells a serial console what its buttons ask (DESIGN.md §5.8): sent in band, as sdterm-keeper's bridge reads it
+    /// — ESC ] 7503 ; word BEL, whole in one write (core/internal/console/bridge.go).
+    func control(_ handle: TerminalHandle, _ word: ConsoleControl) {
+        write("\u{1b}]7503;\(word.rawValue)\u{07}", paste: false, to: handle.id)
+    }
+
     private func write(_ text: String, paste: Bool, to id: UInt64) {
         core.send(SCAppToCore.with {
             $0.write = TKTerminalWrite.with { write in
@@ -1171,12 +1287,14 @@ final class TerminalSession {
             if !ready.previousCrash.isEmpty {
                 Self.log.fault("SDCore crashed in the previous run:\n\(ready.previousCrash, privacy: .public)")
             }
+            thisMachine = ready.machine
             onReady?(ready.kept, ready.localUnavailable)
         case .opened(let opened):
             guard let handle = terminals[opened.terminalID] else { return }
             handle.keeperID = opened.keeperID
             // The keeper's own origin names the pane, as on every device; one started before keeps the pane's.
             if !opened.keeperOrigin.isEmpty { handle.origin = opened.keeperOrigin }
+            handle.console = console(handle.origin)
             if !opened.hostBoot.isEmpty { handle.hostBoot = opened.hostBoot }
             if !opened.hostHome.isEmpty { handle.hostHome = opened.hostHome }
             if !opened.loginUser.isEmpty { handle.loginUser = opened.loginUser }
@@ -1265,6 +1383,8 @@ final class TerminalSession {
             onDeviceKeyInstalled?(installed, terminals[installed.terminalID])
         case .sshFolder(let folder):
             folderRequests.removeValue(forKey: folder.requestID)?(folder)
+        case .serialPorts(let ports):
+            serialPortRequests.removeValue(forKey: ports.requestID)?(ports)
         case .forward(let forward):
             onForward?(forward)
         case .pageCommand(let command):

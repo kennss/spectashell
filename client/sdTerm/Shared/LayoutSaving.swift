@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Shared by the Mac's windows (MacWindows) and the iPad's (WindowModel). Layout knows nothing of SDCore's
 //  messages (sdTermKit's targets stay apart); the app joins the two here.
@@ -62,13 +62,21 @@ extension SavedTab {
     /// §6.1.1); nil when no shell can, as a page alone keeps no tab.
     @MainActor
     init?(_ tab: TabModel, handle: (UInt64) -> TerminalHandle?) {
-        let tree = tab.tree.compactMap { pane -> SavedPane? in
-            switch pane {
+        func save(_ pane: PaneID) -> SavedPane? {
+            var saved: SavedPane? = switch pane {
             case .terminal(let id): handle(id).flatMap(SavedPane.init)
             case .page(let id): tab.pages[id].map { SavedPane(page: $0.saved) }
             }
+            saved?.tabName = tab.tabNames[pane] ?? ""
+            return saved
         }
-        guard let tree, tree.leaves.contains(where: { $0.page == nil }) else { return nil }
+        // A pane of several tabs is saved with those of its tabs that can come back, and the one it shows (2026-10-29).
+        let tree = tab.tree.compactMap { shown -> SavedPane? in
+            let members = tab.tabs(of: shown).compactMap { pane in save(pane).map { (pane, $0) } }
+            guard members.count > 1 else { return members.first?.1 }
+            return SavedPane(tabs: members.map(\.1), selected: members.firstIndex { $0.0 == shown } ?? 0)
+        }
+        guard let tree, tree.leaves.flatMap(\.members).contains(where: { $0.page == nil }) else { return nil }
         let focus: String = switch tab.focus {
         case .terminal(let id): handle(id)?.keeperID ?? ""
         case .page(let id): tab.pages[id]?.savedID ?? ""

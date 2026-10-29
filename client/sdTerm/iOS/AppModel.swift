@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  One core serves every window: a pane moved between windows, or two windows on one host, share its connections.
 //
@@ -113,6 +113,7 @@ final class AppModel: WindowServices {
             return windows.values.first { $0.holds(handle) }?.hostName(of: handle) ?? handle.hostLabel
         }
         session.attention = attention
+        session.follow(shellIntegrationOf: settings)
         attention.followBadge()
         session.onQuestion = { [unowned self] question, handle in questions.ask(question, for: handle) }
         session.onQuestionWithdrawn = { [unowned self] id in questions.withdraw(id) }
@@ -131,7 +132,13 @@ final class AppModel: WindowServices {
             keyRecords.refusedKey(changed, destination: handle?.destination.map(ConnectModel.key) ?? "")
         }
         session.onHostKeyForgotten = { [unowned self] host in keyRecords.forgot(host) }
+        session.consoleOf = { [unowned self] origin in connect.console(origin: origin) }
+        connect.listSerialPorts = { [unowned self] destination, answer in session.listSerialPorts(on: destination, answer) }
         session.onDeviceKeyInstalled = { [unowned self] installed, handle in
+            guard installed.error.isEmpty else {
+                keyRecords.installFailure = (installed.host, installed.error)
+                return
+            }
             guard let identity = session.identity else { return }
             keyRecords.installed(identity.keyBlob, retired: identity.retired, on: installed.host,
                                  hostID: handle?.destination.flatMap { connect.savedHost($0)?.id })

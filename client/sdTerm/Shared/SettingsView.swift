@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Written after the logic of SiliconDesk's Terminal Options (client/SiliconDesk/Desktop/StyleManager.swift, its
 //  Terminal section): the fonts offered — SF Mono, D2Coding, the Mac's installed monospaced fonts — the text size in
@@ -586,8 +586,9 @@ private struct SyncSection: View {
         } header: {
             Text("iCloud")
         } footer: {
-            Text("Hosts, groups, snippets, triggers and trusted host keys. This device's key and your passwords never "
-                 + "leave it.")
+            // All that syncs (DESIGN.md §6.7); until 2026-10-29 it named the first five only.
+            Text("Hosts and groups, snippets, triggers, saved forwards, favourite folders, clouds' machines, trusted "
+                 + "host keys and your devices' public keys. This device's key and your passwords never leave it.")
         }
     }
 

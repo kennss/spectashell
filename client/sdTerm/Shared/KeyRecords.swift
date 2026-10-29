@@ -6,13 +6,15 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-29
 //
 //  Kept on the device only (key-records.json, mode 0600): the device key never leaves the device, and neither does
 //  where it went. A host is recorded as the connection named it ("stan@gpu-box"), with the app's host when it is one,
 //  so the screen shows its name.
 //
-//  The device key goes on a host when the user says yes after a password login (DeviceKeyInstalled); the same script
+//  The device key goes on a host when the user says yes after a password login (DeviceKeyInstalled); when it could not
+//  go there, why is kept (`installFailure`) for the window to say — until 2026-10-29 the core only logged it, and the
+//  next login asked for the password again with no word of why. The same script
 //  takes this device's earlier keys out of that host's authorized_keys, so each earlier key that was on it is marked
 //  removed there. "Removed from 3 of 4 hosts" counts those.
 //
@@ -23,6 +25,7 @@
 import Foundation
 import Observation
 import SDCoreBridge
+import SwiftUI
 
 /// A host a device key was put on.
 struct KeyPlacement: Codable, Hashable, Sendable {
@@ -53,6 +56,9 @@ final class KeyRecords {
     private(set) var placements: [String: [KeyPlacement]] = [:]
     /// Newest first.
     private(set) var refused: [RefusedKey] = []
+    /// The device key the user agreed to put on a host could not go there: the host, and why. Shown over the window,
+    /// and cleared when it is dismissed; not saved.
+    var installFailure: (host: String, reason: String)?
     @ObservationIgnored private let url: URL
 
     private struct Saved: Codable {
@@ -128,6 +134,22 @@ final class KeyRecords {
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         } catch {
             NSLog("sdTerm: the key records could not be saved: %@", String(describing: error))
+        }
+    }
+}
+
+/// Says, over the window, that the device key the user agreed to put on a host could not go there, and what that means
+/// for the next login (KeyRecords.installFailure).
+struct DeviceKeyFailureAlert: ViewModifier {
+    let records: KeyRecords
+
+    func body(content: Content) -> some View {
+        content.alert("This device's key is not on \(records.installFailure?.host ?? "the host")",
+                      isPresented: Binding(get: { records.installFailure != nil },
+                                           set: { if !$0 { records.installFailure = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(Sentence.of(records.installFailure?.reason ?? "") + " The next login there asks for the password again.")
         }
     }
 }

@@ -1,10 +1,10 @@
 // hosts_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: terminals on hosts driven as the app drives them (hosts.go), against the test SSH server
 // (sshtest): a host from ~/.ssh/config opened, its key asked about, its password asked, the device
-// key put on it with the user's yes; a second terminal on the host asking nothing; a terminal
+// key put on it with the user's yes, and the app told why when it could not be; a second terminal on the host asking nothing; a terminal
 // closed at its password prompt going away with its question withdrawn; the host book listed; and
 // the trusted host keys sent to the app as they change, and taken from it (DESIGN.md §6.7).
 
@@ -163,6 +163,32 @@ func (a *app) answer(id uint64, answer *cpb.Answer) {
 func openHost(id uint64, host string) *cpb.AppToCore {
 	return &cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
 		Terminal: &pb.TerminalOpen{TerminalId: id, Columns: 60, Rows: 20}, Destination: &cpb.Destination{Host: host}}}}
+}
+
+// The user said yes to putting the device key on the host, and it could not go there: the app is
+// told why, so it can say so — a failure only logged left the next login asking for the password
+// again with no word of why (2026-10-29). The terminal opens either way.
+func TestADeviceKeyThatCouldNotGoOnTheHostIsSaidSo(t *testing.T) {
+	box := (&sshtest.Server{Password: "pw"}).Start(t)
+	// ~/.ssh a file, not a folder: the install script cannot make authorized_keys.
+	if err := os.WriteFile(filepath.Join(box.Home, ".ssh"), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(t)
+	a.startWithSSH(box, (&sshtest.Server{Password: "never-typed"}).Start(t))
+	a.send(openHost(1, "box"))
+	a.answer(a.question(1, "the host key question").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password question").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	q := a.question(3, "the device key question")
+	if q.GetInstallKey() == nil {
+		t.Fatalf("third question = %v", q)
+	}
+	a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 })
+	told := a.find("DeviceKeyInstalled", func(m *cpb.CoreToApp) bool { return m.GetDeviceKeyInstalled() != nil })
+	if k := told.GetDeviceKeyInstalled(); k.GetTerminalId() != 1 || k.GetError() == "" {
+		t.Fatalf("DeviceKeyInstalled = %v, want its error", k)
+	}
 }
 
 func TestATerminalOnAHost(t *testing.T) {

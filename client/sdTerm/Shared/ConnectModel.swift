@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Taken out of ConnectView.swift on 2026-10-23, when the Hosts view (HostsView.swift, design round 3) replaced New
 //  Connection.
@@ -321,6 +321,22 @@ final class ConnectModel {
         persist()
         onChange?()
         if !gone.isEmpty { onHostsRemoved?(gone) }
+    }
+
+    /// Removes a host as the user asked to — from its card's menu or its editor: a cloud's is kept from being listed
+    /// again (removeFromCloud), any other is removed (remove). Until 2026-10-28 the editors removed a cloud's host
+    /// with `remove`, and its cloud's next listing brought it back.
+    func removeHost(_ host: SavedHost) {
+        if host.cloud != nil { removeFromCloud(host.id) } else { remove(host.id) }
+    }
+
+    /// What removing `host` does, as its confirmation says.
+    func removalNote(_ host: SavedHost) -> String {
+        guard let origin = host.cloud, let cloud = book.cloud(origin.inventory) else {
+            return "It is removed on all your devices. Shells running there keep running."
+        }
+        return "It is removed on all your devices and not listed from \(cloud.name) again. Nothing changes in "
+            + "\(cloud.provider.name)."
     }
 
     /// Removes a cloud's host, which its listing does not bring back.
@@ -704,6 +720,105 @@ final class ConnectModel {
     /// The origin of a new shell on `destination` (TerminalOpen.origin): the saved host it is, by its id; empty when it
     /// is none.
     func origin(of destination: SCDestination) -> String { savedHost(destination)?.id.uuidString ?? "" }
+
+    // MARK: Consoles (DESIGN.md §5.8)
+
+    /// This Mac as hosts are named (Ready.machine), which a serial port made on it keeps; empty on the iPad and iPhone.
+    var thisMachine = ""
+    /// Lists a host's serial ports for the editor (TerminalSession.listSerialPorts); the app sets it.
+    var listSerialPorts: ((SCDestination, @escaping (SCSerialPorts) -> Void) -> Void)?
+
+    /// Where a console runs, as `consoleRoute` finds it.
+    enum ConsoleRoute: Equatable {
+        /// In this Mac's own keeper.
+        case thisMac
+        /// In the keeper of a host of the book, reached as `destination` (with a keeper).
+        case host(SCDestination)
+        /// A telnet session the app connects itself: no keeper.
+        case direct(TelnetTarget)
+    }
+
+    /// Where `host`, a console, runs from this device: through the host of the book it names; else, for a serial port
+    /// made on a Mac, that Mac — itself here, or the book's host seen to be that machine elsewhere; else telnet in
+    /// this Mac's keeper, or connected by the app on an iPad or iPhone. Nil, with why, when it cannot run here.
+    func consoleRoute(_ host: SavedHost, thisMachine: String, isMac: Bool) -> Result<ConsoleRoute, ConsoleProblem> {
+        if let throughID = host.through {
+            guard let through = book.hosts.first(where: { $0.id == throughID }) else { return .failure(.throughGone) }
+            var destination = self.destination(through)
+            destination.keeper = true
+            return .success(.host(destination))
+        }
+        switch host.connection {
+        case .serial:
+            if isMac && (host.throughMachine.isEmpty || host.throughMachine == thisMachine) { return .success(.thisMac) }
+            guard !host.throughMachine.isEmpty,
+                  let mac = book.hosts.first(where: { $0.machine == host.throughMachine && $0.connection == .ssh })
+            else { return .failure(.macNotInBook) }
+            var destination = self.destination(mac)
+            destination.keeper = true
+            return .success(.host(destination))
+        case .telnet:
+            return isMac ? .success(.thisMac)
+                : .success(.direct(TelnetTarget(host: host.address.trimmingCharacters(in: .whitespaces),
+                                                port: host.telnetPort)))
+        case .ssh:
+            return .failure(.notAConsole)
+        }
+    }
+
+    /// Why a console cannot run from this device.
+    enum ConsoleProblem: Error, Equatable {
+        case notAConsole
+        /// The host it goes through was removed from the book.
+        case throughGone
+        /// A serial port of a Mac this device has no host for.
+        case macNotInBook
+
+        var sentence: String {
+            switch self {
+            case .notAConsole: "This host is reached over SSH."
+            case .throughGone: "The host it runs on is no longer in your hosts. Choose another in Edit Host."
+            case .macNotInBook: "It is a serial port of a Mac. Add that Mac to your hosts, with Remote Login on, and "
+                + "connect to it once, so this device can reach the port through it."
+            }
+        }
+    }
+
+    /// What a console's card says under its name (DESIGN.md §5.8): "telnet · not encrypted", or a serial port's
+    /// speed and framing, and the host it runs on; nil for an SSH host.
+    func consoleSubtitle(_ host: SavedHost) -> String? {
+        let on = host.through.flatMap { id in book.hosts.first { $0.id == id } }.map { "on " + $0.title }
+        switch host.connection {
+        case .ssh:
+            return nil
+        case .telnet:
+            return (["telnet, not encrypted"] + [on].compactMap { $0 }).joined(separator: " · ")
+        case .serial:
+            let serial = host.serial ?? SerialSettings()
+            var parts = ["serial \(serial.speed) \(serial.framing)"]
+            if !host.label.trimmingCharacters(in: .whitespaces).isEmpty { parts.append(serial.device) }
+            if let on { parts.append(on) }
+            return parts.joined(separator: " · ")
+        }
+    }
+
+    /// The console the saved host `origin` names, for its panes (TerminalSession.consoleOf): what it is, and the
+    /// program a keeper runs for it.
+    func console(origin: String) -> Console? {
+        guard let id = UUID(uuidString: origin), let host = book.hosts.first(where: { $0.id == id }) else { return nil }
+        return Self.console(host)
+    }
+
+    /// `host`'s console: the keeper program's command for it (sdterm-keeper serial …, telnet …); nil for SSH.
+    nonisolated static func console(_ host: SavedHost) -> Console? {
+        switch host.connection {
+        case .ssh: return nil
+        case .serial: return Console(kind: .serial, argv: ["sdterm-keeper"] + (host.serial ?? SerialSettings()).arguments)
+        case .telnet: return Console(kind: .telnet, argv: ["sdterm-keeper", "telnet",
+                                                           host.address.trimmingCharacters(in: .whitespaces),
+                                                           String(host.telnetPort)])
+        }
+    }
 
     /// The saved host, with `destination`'s user, that is the machine `destination` was seen to be on this device.
     private func savedHost(sameMachineAs destination: SCDestination) -> SavedHost? {

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Running cards come two ways (RunningShells.swift): a shell open here is a tall card with its last lines; one kept
 //  elsewhere is a short card with what runs in it. Two short cards stack beside one tall card, so a mix fills rows
@@ -34,6 +34,8 @@ struct HostsActions {
     var openRunning: (RunningShell) -> Void
     /// Connect a shell open here whose link is lost again, in its pane, as the pane's Reconnect does.
     var reconnect: (RunningShell) -> Void
+    /// Open a console — a serial port or a telnet session (DESIGN.md §5.8) — in a new tab.
+    var openConsole: (SavedHost) -> Void = { _ in }
 }
 
 struct HostsView: View {
@@ -81,7 +83,8 @@ struct HostsView: View {
             if editsBeside, let item = editing {
                 HostEditorPanel(model: model, host: item.host, isNew: item.isNew,
                                 onDraft: { draft = item.isNew ? $0 : nil },
-                                connect: { open($0) }, done: { editing = nil; draft = nil })
+                                connect: { host, destination in open(host, destination) },
+                                done: { editing = nil; draft = nil })
                     .id(item.id)
                     .transition(.move(edge: .trailing))
             }
@@ -119,24 +122,10 @@ struct HostsView: View {
         }
         .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
-            Button("Remove Host", role: .destructive) { if let host = removing { Self.remove(host, from: model) } }
+            Button("Remove Host", role: .destructive) { if let host = removing { model.removeHost(host) } }
         } message: {
-            Text(removing.map { Self.removalNote($0, model: model) } ?? "")
+            Text(removing.map { model.removalNote($0) } ?? "")
         }
-    }
-
-    /// Removes a host; a cloud's is kept from being listed again.
-    static func remove(_ host: SavedHost, from model: ConnectModel) {
-        if host.cloud != nil { model.removeFromCloud(host.id) } else { model.remove(host.id) }
-    }
-
-    /// What removing `host` does, as its confirmation says.
-    static func removalNote(_ host: SavedHost, model: ConnectModel) -> String {
-        guard let origin = host.cloud, let cloud = model.book.cloud(origin.inventory) else {
-            return "It is removed on all your devices. Shells running there keep running."
-        }
-        return "It is removed on all your devices and not listed from \(cloud.name) again. Nothing changes in "
-            + "\(cloud.provider.name)."
     }
 
     /// The narrowest and widest a card of the grids is, points: a window wider than the design's (README §4: three
@@ -256,7 +245,14 @@ struct HostsView: View {
                 .padding(.vertical, 10)
                 .sdCard(radius: 14, dashed: true)
             } else {
-                runningGrid(shells, columns: columns)
+                // One line per machine, opened to its shells (Kennt, 2026-10-29); those needing the user open first.
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(RunningShells.groups(shells)) { group in
+                        let open = running.groupChoices.isOpen(group)
+                        RunningGroupLine(group: group, open: open) { running.groupChoices.toggle(group) }
+                        if open { runningGrid(group.shells, columns: columns).padding(.bottom, 6) }
+                    }
+                }
             }
         }
     }
@@ -281,7 +277,8 @@ struct HostsView: View {
             ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
                 VStack(spacing: gap) {
                     ForEach(cell) { shell in
-                        RunningCard(shell: shell, height: shell.showsScreen ? rowHeight * 2 + gap : rowHeight,
+                        RunningCard(shell: shell, inGroup: true,
+                                    height: shell.showsScreen ? rowHeight * 2 + gap : rowHeight,
                                     remove: { running.remove(shell) }, watch: { actions.openRunning(shell.toWatch()) },
                                     reconnect: { actions.reconnect(shell) }) {
                             actions.openRunning(shell)
@@ -291,6 +288,15 @@ struct HostsView: View {
                 }
                 .frame(height: rowHeight * 2 + gap, alignment: .top)
             }
+        }
+    }
+
+    /// Opens a saved host as its card's tap does: a console as a console (DESIGN.md §5.8), else its shells.
+    private func open(_ host: SavedHost, _ destination: SCDestination) {
+        if host.connection == .ssh {
+            open(destination, hostID: host.id.uuidString)
+        } else {
+            actions.openConsole(host)
         }
     }
 
@@ -489,12 +495,18 @@ struct HostsView: View {
         let shells = running.shells(on: destination, hostID: host.id.uuidString).count
         return HostCard(tile: HostTile(host: host, keeps: keeps), title: host.title,
                         subtitle: hostSubtitle(host), kept: shells, notKept: model.keepsShells(destination) == false,
-                        connect: { open(destination, hostID: host.id.uuidString) }) {
-            Button("New Shell") { actions.connect(destination) }
-            if keeps { Button("Running Shells…") { listing = destination } }
-            KeepShellsButton(keeps: keeps) { model.setKeepsShells($0, destination) }
-            if keeps {
-                AgentPagesButton(on: model.agentsUsePages(destination)) { model.setAgentsUsePages($0, destination) }
+                        connect: { open(host, destination) }) {
+            if host.connection == .ssh {
+                Button("New Shell") { actions.connect(destination) }
+                if keeps { Button("Running Shells…") { listing = destination } }
+                KeepShellsButton(keeps: keeps) { model.setKeepsShells($0, destination) }
+                if keeps {
+                    AgentPagesButton(on: model.agentsUsePages(destination)) { model.setAgentsUsePages($0, destination) }
+                }
+            } else {
+                Button(host.connection == .serial ? "Open Serial Console" : "Open Telnet Session") {
+                    actions.openConsole(host)
+                }
             }
             Divider()
             // A team's host shared to view only is not changed here (DESIGN.md §6.9).
@@ -513,7 +525,9 @@ struct HostsView: View {
                     }
                 }
             }
-            Button("Copy SSH Command") { Clipboard.copy(Self.sshCommand(destination)) }
+            if host.connection == .ssh {
+                Button("Copy SSH Command") { Clipboard.copy(Self.sshCommand(destination)) }
+            }
             // A team's host: its members' keys, let in by whoever logs in there (DESIGN.md §6.9).
             if model.book.team(of: host) != nil && editable {
                 Button("Who May Log In…") { lettingIn = host }
@@ -526,6 +540,7 @@ struct HostsView: View {
     }
 
     private func hostSubtitle(_ host: SavedHost) -> String {
+        if let console = model.consoleSubtitle(host) { return console }
         var parts: [String] = []
         let user = host.user.trimmingCharacters(in: .whitespaces)
         if !user.isEmpty { parts.append(user) }
@@ -699,10 +714,45 @@ struct HostCard<Menu: View>: View {
     }
 }
 
+/// A machine's line in Running: its tile with the dot of its most pressing shell, its name, how many shells and how many
+/// wait or need the user, and the chevron that opens it to its shells.
+struct RunningGroupLine: View {
+    let group: RunningGroup
+    let open: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 10) {
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(SD.faint)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .frame(width: 14)
+                HostTile(look: group.look, size: 26, radius: 7)
+                Text(group.host).font(.system(size: 14, weight: .semibold)).foregroundStyle(SD.text).lineLimit(1)
+                Image(systemName: AppSidebar.symbol(of: group.mark))
+                    .font(.system(size: group.mark == .trouble ? 11 : 7))
+                    .foregroundStyle(AppSidebar.colour(of: group.mark))
+                Text(group.summary).font(.system(size: 12.5))
+                    .foregroundStyle(group.mark == .trouble ? SD.red : group.mark == .waiting ? SD.amber : SD.sub)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(group.host), \(group.summary)")
+        .accessibilityValue(open ? "open" : "closed")
+        .accessibilityIdentifier("running.group.\(group.host)")
+    }
+}
+
 /// A Running card: tall with its screen's last lines when they are known — a pane's here, its keeper's elsewhere — else
 /// short, for a keeper from before 2026-10-25.
 struct RunningCard: View {
     let shell: RunningShell
+    /// Under its machine's line (RunningGroupLine): named by what runs in it, the machine said above it.
+    var inGroup = false
 
     /// The card's action, beside its host: Reconnect for a lost link, Remove for an ended shell; nil for none.
     private var actionTitle: String? {
@@ -712,9 +762,10 @@ struct RunningCard: View {
     /// The detail lines, with the state first when the action takes its place on the right: "connection lost" beside
     /// both left the host "t…" (2026-10-27).
     private var detailLines: [String] {
-        guard actionTitle != nil else { return shell.detailLines }
+        let lines = inGroup ? shell.detailLinesInGroup : shell.detailLines
+        guard actionTitle != nil else { return lines }
         let state = shell.stateText
-        return shell.detailLines.map { $0.isEmpty ? state : state + " · " + $0 } + [state]
+        return lines.map { $0.isEmpty ? state : state + " · " + $0 } + [state]
     }
     let height: CGFloat
     /// Removes an ended shell (its keeper ends).
@@ -758,7 +809,8 @@ struct RunningCard: View {
                 HStack(spacing: 10) {
                     RunningTile(shell: shell, size: 30)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(shell.hostTitle).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(inGroup ? shell.titleInGroup : shell.hostTitle).font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1)
                         // The host and the time stay whole; a folder that does not fit gives way to its last
                         // name, then goes. Cut short in place, it showed only "…" (2026-10-23).
                         ViewThatFits(in: .horizontal) {
@@ -873,6 +925,25 @@ extension RunningShell {
         guard !folder.isEmpty else { return [line(nil)] }
         let last = (folder as NSString).lastPathComponent
         var lines = [line(folder)]
+        if last != folder, !last.isEmpty { lines.append(line("…/" + last)) }
+        lines.append(line(nil))
+        return lines
+    }
+
+    /// Its card's title under its machine's line: what runs in it, else its folder's last name, else "shell" — with
+    /// its number when another there reads alike.
+    var titleInGroup: String {
+        let last = (folder as NSString).lastPathComponent
+        let title = program ?? (last.isEmpty ? "shell" : last)
+        return number > 1 ? "\(title) · \(number)" : title
+    }
+
+    /// The detail line under its machine's line: its folder and time, what runs being its title.
+    var detailLinesInGroup: [String] {
+        let line = { (folder: String?) in [program == nil ? nil : folder, duration].compactMap { $0 }
+            .joined(separator: " · ") }
+        let last = (folder as NSString).lastPathComponent
+        var lines = [line(folder.isEmpty ? nil : folder)]
         if last != folder, !last.isEmpty { lines.append(line("…/" + last)) }
         lines.append(line(nil))
         return lines

@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 Every shortcut on the Mac is an item of the menu bar, so you can also find each one there, beside
 the command it gives. Below are the menus in the menu bar's order, each with its items that have a
@@ -25,18 +25,21 @@ Option, Shift, Command, then the key.
 |---|---|
 | Command-N | New Window |
 | Command-T | New Tab |
+| Shift-Command-T | New Desk |
 | Shift-Command-K | New Connection… |
 | Command-D | Split Left and Right |
 | Shift-Command-D | Split Top and Bottom |
 | Control-Command-= | Equalize Splits |
 | Command-L | Open Location… |
-| Shift-Command-R | Rename Tab… |
-| Command-W | Close Pane |
-| Option-Command-W | Close Tab |
+| Shift-Command-R | Rename Desk… |
+| Command-W | Close Tab |
+| Option-Command-W | Close Desk |
 | Shift-Command-W | Close Window |
 
-Close Pane closes the pane you are working in, Close Tab the tab in front with all its panes, and
-Close Window the window with all its tabs. See [Working in the terminal](terminal.md).
+A window holds desks, a desk holds panes, and a pane holds tabs. New Tab opens a shell as a tab of
+the pane you are working in, New Desk a new desk. Close Tab closes the tab you are working in — the
+pane with it when it was its last — Close Desk the desk in front with all its panes, and Close
+Window the window with all its desks. See [Working in the terminal](terminal.md).
 
 ## Edit
 
@@ -82,8 +85,13 @@ shows them (see [Other keys](#other-keys)). **Edit Snippets…** at its end has 
 | Shortcut | Command |
 |---|---|
 | Command-M | Minimize |
-| Shift-Command-[ | Select Previous Tab |
-| Shift-Command-] | Select Next Tab |
+| Shift-Command-[ | Select Previous Desk |
+| Shift-Command-] | Select Next Desk |
+| Control-Shift-Tab | Select Previous Tab |
+| Control-Tab | Select Next Tab |
+
+Command-1 to Command-9 show the desk of that number. Select Previous Tab and Select Next Tab go
+round the tabs of the pane you are working in.
 
 ## Help
 
@@ -112,20 +120,25 @@ With a hardware keyboard, hold Command to see the shortcuts the system lists for
 keys are the Mac's:
 
 - **SpectaShell**: **Settings…** (Command-,).
-- **File**: **New Tab** (Command-T) and **New Connection…** (Shift-Command-K).
+- **File**: **New Tab** (Command-T), **New Desk** (Shift-Command-T) and **New Connection…**
+  (Shift-Command-K).
 - **Shell**: **Split Left and Right** (Command-D), **Split Top and Bottom** (Shift-Command-D),
-  **Equalize Splits** (Control-Command-=), **Open Location…** (Command-L), **Rename Tab…**
-  (Shift-Command-R), **Close Pane** (Command-W), **Close Tab** (Option-Command-W), **Select
-  Previous Tab** (Shift-Command-[), **Select Next Tab** (Shift-Command-]) and **Go to Next
-  Waiting** (Shift-Command-U).
+  **Equalize Splits** (Control-Command-=), **Open Location…** (Command-L), **Rename Desk…**
+  (Shift-Command-R), **Close Tab** (Command-W), **Close Desk** (Option-Command-W), **Select
+  Previous Desk** (Shift-Command-[), **Select Next Desk** (Shift-Command-]), **Select Previous
+  Tab** (Control-Shift-Tab), **Select Next Tab** (Control-Tab), and the desks by number,
+  Command-1 to Command-9.
+- **Edit**: after the system's **Copy** (Command-C), **Paste** (Command-V) and **Select All**
+  (Command-A), **Paste from History…** (Shift-Command-H), **Find…** (Command-F), **Find Next**
+  (Command-G), **Find Previous** (Shift-Command-G), **Previous Prompt** (Shift-Command-Up Arrow),
+  **Next Prompt** (Shift-Command-Down Arrow), **Select Output** (Shift-Command-A) and **Copy
+  Output**. They act on the terminal you are typing in.
+- **View**: **Bigger Text** (Command-+), **Smaller Text** (Command-−), **Actual Size**
+  (Command-0), **Show Status Line**, **Show Side Panel** (Option-Command-I), which shows on an iPad
+  in landscape, and **Go to Next Waiting** (Shift-Command-U).
 - **Snippets**: the first nine snippets for the host of the pane you are working in, with
   Control-Option-1 to 9, and **Edit Snippets…**.
 - **Help**: **SpectaShell Help** (Command-?).
 
-In a terminal, **Copy** (Command-C), **Paste** (Command-V) and **Select All** (Command-A) work as on
-a Mac. While the find bar is open, Command-G and Shift-Command-G go to the older and the newer
-match. The other keys in [Other keys](#other-keys) work too, with Command-tap for Command-click.
-
-The iPad has no key that opens the find bar, and none for the prompts, a command's output, Paste
-from History or the text size. Open the find bar with **Find…** in the pane's ⋯ menu, and change the
-text size in **Settings ▸ Text**. See [On the iPad and iPhone](ipad-iphone.md).
+The other keys in [Other keys](#other-keys) work too, with Command-tap for Command-click. An iPhone
+with a keyboard has the same keys.

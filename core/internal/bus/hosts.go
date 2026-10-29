@@ -1,6 +1,6 @@
 // hosts.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: terminals on hosts (Docs/DESIGN.md §5.2): OpenHost connects over SSH (core/internal/sshc)
 // and runs the host's shell as the terminal's link; what the connection needs from the user — a
@@ -60,6 +60,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"slices"
@@ -316,7 +317,10 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 		}
 	} else {
 		open := rm.open
-		req := hostkeeper.StartRequest{Dir: open.GetWorkingDirectory(), TermProgram: rm.start.GetAppName(),
+		// The program asked for: a console (sdterm-keeper serial …, Docs/DESIGN.md §5.8), or, with none,
+		// the login shell. Until 2026-10-29 the argv was left out and every keeper ran the shell.
+		req := hostkeeper.StartRequest{Argv: open.GetArgv(), Dir: open.GetWorkingDirectory(),
+			TermProgram:      rm.start.GetAppName(),
 			ShellIntegration: open.GetShellIntegration(),
 			Columns:          int(open.GetColumns()), Rows: int(open.GetRows()), Env: remoteEnv(rm.start),
 			Meta: keeper.Meta{Owner: rm.start.GetAppName(), Persist: true, RestorationID: open.GetRestorationId(),
@@ -842,6 +846,8 @@ func (c *Core) offerDeviceKey(ctx context.Context, a *asker, client *sshc.Client
 	}
 	if err := sshc.InstallKey(client, strings.TrimSpace(start.GetDeviceKey()), start.GetRetiredDeviceKeys()); err != nil {
 		c.log(cpb.Log_LEVEL_ERROR, err.Error())
+		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_DeviceKeyInstalled{DeviceKeyInstalled: &cpb.DeviceKeyInstalled{
+			TerminalId: a.terminal, Host: client.Hop.Label(), Error: err.Error()}}})
 		return
 	}
 	c.goPutListingKey(client, route, start)
@@ -1402,6 +1408,21 @@ func machineDigest(id string) string {
 	}
 	sum := sha256.Sum256([]byte("sdTerm machine " + id))
 	return hex.EncodeToString(sum[:16])
+}
+
+// thisMachine is this Mac as hosts are named (machineDigest of its IOPlatformUUID), for Ready; empty
+// where it cannot be read.
+func thisMachine() string {
+	out, err := exec.Command("/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice").Output()
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if _, value, ok := strings.Cut(line, `"IOPlatformUUID" = "`); ok {
+			return machineDigest(strings.TrimSuffix(strings.TrimSpace(value), `"`))
+		}
+	}
+	return ""
 }
 
 // platformProbe prints two lines: which of the app's host kinds the host is beyond its system, by

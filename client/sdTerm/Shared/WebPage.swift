@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  A page of a host is loaded at the forward of its port here (`127.0.0.1:<local>`), which `WebPages` holds for it
 //  (ForwardsModel.hold) and follows: when the forward runs, the page loads; when its port here changes (the iPad
@@ -103,7 +103,7 @@ final class WebPage: NSObject {
     private(set) var localPort: Int?
     /// What keeps the page from showing (the forward failed or stopped, the page did not load); empty: nothing.
     var problem = ""
-    /// The last download, said in the bar ("Saved report.csv to Downloads").
+    /// The last download, said in the bar ("Saved report.csv to Downloads"; DeviceFiles.downloadsName).
     private(set) var downloaded = ""
     /// What the page logged and threw, oldest first, the last `PageConsoleLine.kept`.
     private(set) var console: [PageConsoleLine] = []
@@ -506,7 +506,7 @@ extension WebPage: WKDownloadDelegate {
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let url = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
-        downloaded = "Saved \(url.lastPathComponent) to Downloads"
+        downloaded = "Saved \(url.lastPathComponent) to \(DeviceFiles.downloadsName)"
     }
 
     func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {

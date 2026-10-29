@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-29
 //
 //  Replaces ConnectView's HostEditor. Keep running is the host's keep-shells choice (HostBook.keepShells, by the host
 //  as the app connects to it): Ask First removes it, so the next connection asks; when the address, user or port
@@ -200,11 +200,11 @@ struct HostEditorSheet: View {
         }
         .confirmationDialog("Remove \(original.title)?", isPresented: $removing, titleVisibility: .visible) {
             Button("Remove Host", role: .destructive) {
-                model.remove(original.id)
+                model.removeHost(original)
                 done()
             }
         } message: {
-            Text("It is removed on all your devices. Shells running there keep running.")
+            Text(model.removalNote(original))
         }
     }
 
@@ -219,7 +219,8 @@ struct HostEditorSheet: View {
 
     /// Whether the host can be saved: an address, a port in range, and a user where one is needed.
     static func canSave(_ host: SavedHost) -> Bool {
-        host.isComplete && (!ConnectModel.needsUser || !host.user.trimmingCharacters(in: .whitespaces).isEmpty)
+        host.isComplete && (host.connection != .ssh || !ConnectModel.needsUser
+                            || !host.user.trimmingCharacters(in: .whitespaces).isEmpty)
     }
 
     /// Saves the host and its keep-shells choice, which follows it when its address, user or port changed; returns
@@ -229,6 +230,8 @@ struct HostEditorSheet: View {
         if !isNew { model.moveHostChoices(from: model.destination(original), to: model.destination(host)) }
         model.save(host)
         let destination = model.destination(host)
+        // Keeping shells is SSH's: a console always runs in a keeper (DESIGN.md §5.8).
+        guard host.connection == .ssh else { return destination }
         switch keep {
         case .ask: if model.keepsShells(destination) != nil { model.setKeepChoice(nil, destination) }
         case .keep: if model.keepsShells(destination) != true { model.setKeepChoice(true, destination) }

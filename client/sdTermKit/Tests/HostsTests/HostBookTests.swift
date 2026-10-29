@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 
 import Foundation
@@ -306,5 +306,27 @@ struct HostBookTests {
         if case .revoked = book.standing(of: device("lost", "L")) {} else { Issue.record("the lost device stays") }
         let back = book.startOver("lost", named: "Lost")
         #expect(!back, "a device whose keys are revoked does not start over")
+    }
+
+    /// A book saved before consoles reads every host as SSH; a console's fields come back as written, and a telnet
+    /// host and a serial port are named and found complete by their own fields (DESIGN.md §5.8).
+    @Test func consolesAreHostsOfTheirOwnConnection() throws {
+        let old = try JSONDecoder().decode(SavedHost.self, from: Data(#"{"id":"\#(UUID().uuidString)","address":"nas"}"#.utf8))
+        #expect(old.connection == .ssh && old.serial == nil && old.through == nil && old.throughMachine.isEmpty)
+
+        let port = SavedHost(connection: .serial, serial: SerialSettings(device: "/dev/cu.usbserial-110", speed: 921_600),
+                             throughMachine: "9f3c")
+        let back = try JSONDecoder().decode(SavedHost.self, from: JSONEncoder().encode(port))
+        #expect(back == port && back.isComplete && back.title == "/dev/cu.usbserial-110")
+        #expect(back.serial?.framing == "8N1")
+        #expect(back.serial?.arguments == ["serial", "--speed", "921600", "--data", "8", "--parity", "none", "--stop", "1",
+                                           "--flow", "none", "/dev/cu.usbserial-110"])
+        #expect(!SavedHost(connection: .serial, serial: SerialSettings()).isComplete)
+
+        let telnet = SavedHost(address: "10.0.0.5", connection: .telnet)
+        #expect(telnet.title == "10.0.0.5" && telnet.telnetPort == 23 && telnet.isComplete)
+        var other = telnet
+        other.port = 2003
+        #expect(other.title == "10.0.0.5:2003" && other.telnetPort == 2003)
     }
 }

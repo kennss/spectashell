@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Records live in the user's own zone of the private database (SyncZone.personal), so CKSyncEngine follows its
 //  changes — or, for a group shared with a team and its hosts, in the team's zone (SyncZone.team, DESIGN.md §6.9),
@@ -95,9 +95,10 @@ public enum SyncedItem: Codable, Hashable, Sendable {
 
     /// The fields this build reads, as a number: raised whenever a record gains a field, so a record an earlier build
     /// read without it is read again (SyncLedger.catchUp). 1: up to 2026-10-24; 2: a host's platform, os and cloud
-    /// machine, listing keys and clouds (2026-10-25); 3: devices, with their login keys (2026-10-27). A kind of record
+    /// machine, listing keys and clouds (2026-10-25); 3: devices, with their login keys (2026-10-27); 4: a host's
+    /// connection, serial port and the machine it runs on (2026-10-29, DESIGN.md §5.8). A kind of record
     /// added needs no raise: an earlier build keeps no record of a kind it does not know, so a later one takes it as new.
-    public static let schema = 3
+    public static let schema = 4
 
     /// The kinds of record taken out, by their record type and the name the ledger kept their items under: deleted
     /// from iCloud wherever they are found (SyncLedger.retired). Only these: a record of a kind this build does not know
@@ -182,6 +183,16 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["cloudName"] = host.cloud?.name
             record["cloudUser"] = host.cloud?.user
             record["cloudAdopted"] = host.cloud?.adopted
+            // A console (DESIGN.md §5.8): how it is reached, its port's settings and the machine it runs on.
+            record["connection"] = host.connection == .ssh ? nil : host.connection.rawValue
+            record["serialDevice"] = host.serial?.device
+            record["serialSpeed"] = host.serial?.speed
+            record["serialData"] = host.serial?.dataBits
+            record["serialParity"] = host.serial?.parity
+            record["serialStop"] = host.serial?.stopBits
+            record["serialFlow"] = host.serial?.flow
+            record["through"] = host.through?.uuidString
+            record["throughMachine"] = host.throughMachine.isEmpty ? nil : host.throughMachine
         case .group(let group):
             record["name"] = group.name
             record["colour"] = Self.colourField(group.colour)
@@ -307,7 +318,12 @@ public enum SyncedItem: Codable, Hashable, Sendable {
                                    machine: record["machine"] as? String ?? "",
                                    colour: (record["colour"] as? String).flatMap(Self.colour),
                                    groupID: (record["group"] as? String).flatMap(UUID.init(uuidString:)),
-                                   cloud: Self.cloudOrigin(record)))
+                                   cloud: Self.cloudOrigin(record),
+                                   connection: (record["connection"] as? String).flatMap(HostConnection.init(rawValue:))
+                                       ?? .ssh,
+                                   serial: Self.serialSettings(record),
+                                   through: (record["through"] as? String).flatMap(UUID.init(uuidString:)),
+                                   throughMachine: record["throughMachine"] as? String ?? ""))
         case .group:
             let prefix = "group-"
             guard record.recordID.recordName.hasPrefix(prefix),
@@ -424,6 +440,17 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         }
         // A record under another item's name (written by hand, or by a build with a bug) is not taken.
         guard name == record.recordID.recordName else { return nil }
+    }
+
+    /// A host record's serial port; nil without its device.
+    private static func serialSettings(_ record: CKRecord) -> SerialSettings? {
+        guard let device = record["serialDevice"] as? String else { return nil }
+        let defaults = SerialSettings()
+        return SerialSettings(device: device, speed: record["serialSpeed"] as? Int ?? defaults.speed,
+                              dataBits: record["serialData"] as? Int ?? defaults.dataBits,
+                              parity: record["serialParity"] as? String ?? defaults.parity,
+                              stopBits: record["serialStop"] as? Int ?? defaults.stopBits,
+                              flow: record["serialFlow"] as? String ?? defaults.flow)
     }
 
     /// A host record's cloud machine, when it is one.

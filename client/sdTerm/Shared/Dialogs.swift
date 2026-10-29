@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  The keep-shells question names no system or size: it is asked before connecting (DESIGN.md §6, decided 2026-10-23).
 //  A secret is never stored; the dialogs say so.
@@ -119,6 +119,12 @@ enum Dialogs {
                       .init(title: "Cancel", kind: .primary) { _ in }])
     }
 
+    /// A console that cannot be opened from this device, and why (DESIGN.md §5.8).
+    static func consoleUnavailable(host: String, reason: String) -> DialogContent {
+        DialogContent(icon: .glyph("!", .error), title: "\(host) cannot be opened here", paragraphs: [reason],
+                      actions: [.init(title: "OK", kind: .primary) { _ in }])
+    }
+
     /// Forget the old key? (§7.2b)
     static func forgetConfirm(host: String, forget: @escaping () -> Void) -> DialogContent {
         DialogContent(
@@ -133,9 +139,9 @@ enum Dialogs {
     static func renameTab(name: String, automatic: String, rename: @escaping (String) -> Void) -> DialogContent {
         DialogContent(
             icon: .glyph("✎", .tint),
-            title: "Rename Tab",
-            paragraphs: ["The name stays whatever runs in the tab, until you clear it. Empty: the tab is named after what "
-                         + "runs in it."],
+            title: "Rename Desk",
+            paragraphs: ["The name stays whatever runs on the desk, until you clear it. Empty: the desk is named after "
+                         + "what runs on it."],
             field: .init(label: "Name", secure: false, initial: name, prompt: automatic),
             actions: [.init(title: "Cancel") { _ in },
                       .init(title: "Clear Name") { _ in rename("") },

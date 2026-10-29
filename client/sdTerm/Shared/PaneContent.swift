@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-28
 //
 //  The settings are the device's (TerminalSettingsStore, from the environment). Links open on this device: a page on
 //  the shell's own machine (`http://localhost:8188`) in a pane beside it (DESIGN.md §6.1.1, `openPage`), other web
@@ -65,6 +65,9 @@ struct PaneContent: View {
     var openWeb: ((URL) -> Void)?
     /// The key row's { } menu (the snippets for the pane's host), made when it opens.
     var snippetMenu: @MainActor () -> [TerminalMenuItem] = { [] }
+    /// The key row's Hosts menu (the iPad and iPhone): the hosts of the book, each opened in a new tab. Until
+    /// 2026-10-28 nothing was passed, and the key opened an empty menu.
+    var hostMenu: @MainActor () -> [TerminalMenuItem] = { [] }
     /// The key row's { } opens this instead of the menu (the iPhone's snippets sheet); nil: the menu.
     var openSnippets: (@MainActor () -> Void)?
     /// A host's file downloaded to be shown.
@@ -215,6 +218,7 @@ struct PaneContent: View {
                                         paths: paths, answer: answer)
             },
             snippets: snippetMenu,
+            hosts: hostMenu,
             openSnippets: openSnippets,
             // Control-Option-1 … 9 run the snippets (the app's Snippets menu), not the program's keys.
             isAppShortcut: { key, modifiers in

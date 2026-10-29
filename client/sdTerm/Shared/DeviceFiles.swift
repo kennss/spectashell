@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-29
 //
 //  The core does the work on these files as on a host's (core/internal/files' Device); the app tells it the folders at
 //  Start (`home`, `downloads`, `trash`).
@@ -61,6 +61,16 @@ enum DeviceFiles {
         home.appendingPathComponent("Downloads", isDirectory: true)
         #else
         URL.documentsDirectory
+        #endif
+    }
+
+    /// `downloads` as a sentence names it: "Downloads" on the Mac; elsewhere the app's folder as Files shows it. A page
+    /// said "Saved … to Downloads" on the iPad until 2026-10-29, where no Downloads folder had it.
+    static var downloadsName: String {
+        #if os(macOS)
+        "Downloads"
+        #else
+        "the \(AppName.shown) folder in Files"
         #endif
     }
 

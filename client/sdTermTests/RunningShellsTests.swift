@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 
 import Foundation
@@ -243,5 +243,43 @@ struct ContinueTests {
         let tailnet = SCDestination.with { $0.host = "100.64.0.20"; $0.user = "kennt" }
         #expect(RunningShells.continuable([found], on: tailnet, hostID: "TAILNET").map(\.id) == ["t"])
         #expect(RunningShells.continuable([found], on: lan, hostID: "LAN").isEmpty)
+    }
+
+    // MARK: Lines per machine (2026-10-29)
+
+    private func shell(_ id: String, host: String, hostID: String = "", state: RunningShell.State) -> RunningShell {
+        RunningShell(id: id, name: "bash", host: host, folder: "~", state: state, preview: [], handle: nil, destination: nil,
+                     kept: nil, hostBoot: "", look: .glyph("G", .gray), hostID: hostID)
+    }
+
+    /// Shells are lined up by machine — the book's host, else the place's name — those needing the user first.
+    @Test func runningListsALinePerMachineThoseNeedingTheUserFirst() {
+        let shells = [shell("a", host: "this Mac", state: .running(since: nil)),
+                      shell("b", host: "GPU Box", hostID: "gpu", state: .running(since: nil)),
+                      shell("c", host: "GPU Box", hostID: "gpu", state: .waiting),
+                      shell("d", host: "NAS", hostID: "nas", state: .lost("reset"))]
+        let groups = RunningShells.groups(shells)
+        #expect(groups.map(\.host) == ["NAS", "GPU Box", "this Mac"])
+        #expect(groups[1].shells.map(\.id) == ["b", "c"] && groups[1].mark == .waiting)
+        #expect(groups[1].summary == "2 shells · 1 waiting" && groups[0].summary == "1 shell · 1 need you")
+        #expect(groups[0].opensByItself && groups[1].opensByItself && !groups[2].opensByItself)
+    }
+
+    /// The user's open or closed line is kept on the device, until the line asks more of them than when they chose.
+    @MainActor @Test func aLineStaysAsTheUserLeftItUntilItAsksMore() {
+        let defaults = UserDefaults(suiteName: "running-groups-\(UUID().uuidString)")!
+        let choices = RunningGroupChoices(defaults: defaults)
+        var quiet = RunningShells.groups([shell("a", host: "GPU Box", hostID: "gpu", state: .running(since: nil))])[0]
+        #expect(!choices.isOpen(quiet))
+        choices.toggle(quiet)
+        #expect(choices.isOpen(quiet))
+        #expect(RunningGroupChoices(defaults: defaults).isOpen(quiet)) // kept on the device
+        choices.toggle(quiet)
+        #expect(!choices.isOpen(quiet))
+        // Closed while running: a shell waiting there opens it again.
+        quiet = RunningShells.groups([shell("a", host: "GPU Box", hostID: "gpu", state: .waiting)])[0]
+        #expect(choices.isOpen(quiet))
+        choices.toggle(quiet)
+        #expect(!choices.isOpen(quiet))
     }
 }

@@ -284,7 +284,8 @@ with its tab when you open SpectaShell again. On the iPhone it is shown one at a
 - **The address field**: the host's name, then the address as the shell printed it
   (`http://localhost:8188/lab`). Type an address, or words to search for, and press Return. An
   address of the host's loopback opens that host's port.
-- What the page last downloaded, such as "Saved report.csv to Downloads".
+- What the page last downloaded, such as "Saved report.csv to Downloads" (on the iPad and iPhone,
+  "to the SpectaShell folder in Files").
 - **Open in Browser** opens the page in your browser: on the Mac your default browser, on the iPad
   and iPhone Safari inside SpectaShell.
 - **Close Page**.

@@ -1,6 +1,6 @@
 # USERS — how people use a terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 >
 > Status: a working note, from a conversation with Kennt on 2026-10-27. It is drawn from how
 > terminals and their neighbours are used, and from this project's own use (the GPU box, Claude
@@ -216,8 +216,11 @@ is proposed in [TEAM-ACCOUNTS.md](TEAM-ACCOUNTS.md).
 
 ## 3. Smaller groups
 
-- **Network and embedded engineers** reach routers and boards over a serial console. SpectaShell
-  speaks SSH only.
+- **Network and embedded engineers** reach routers and boards over a serial console, and lab
+  devices and console servers over telnet. Planned (Kennt, 2026-10-27; DESIGN.md §5.8): telnet on
+  every device (`engine/telnet` is built), and a serial port of a Mac or Linux host held by its
+  keeper, so a board's console stays open with the app closed and other devices open or watch it
+  there. A USB adapter plugged straight into an iPad waits for a driver Apple approves.
 - **Keyboard purists** live in tmux and vim, with their own key maps. They need every key to reach
   the program (the kitty keyboard protocol's first level is in, §1.2) and may keep their own tmux
   inside a keeper.

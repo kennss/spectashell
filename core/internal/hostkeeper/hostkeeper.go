@@ -1,6 +1,6 @@
 // hostkeeper.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-26
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: sdterm-keeper on a host, driven over SSH (Docs/DESIGN.md §5.3): what its start and list
 // commands read and print, and running them — start a keeper for a terminal, list the keepers
@@ -51,9 +51,22 @@ import (
 	"github.com/kennss/sdTerm/engine/paneinfo"
 )
 
+// Itself, as the first word of a program a keeper runs, names the keeper program on that machine
+// (KeeperProgram): a console — `sdterm-keeper serial …`, `sdterm-keeper telnet …` (Docs/DESIGN.md
+// §5.8) — runs from wherever that machine has it, which the app does not know.
+const Itself = "sdterm-keeper"
+
+// KeeperProgram is argv with Itself, as its first word, made path: the keeper program here.
+func KeeperProgram(argv []string, path string) []string {
+	if len(argv) == 0 || argv[0] != Itself {
+		return argv
+	}
+	return append([]string{path}, argv[1:]...)
+}
+
 // StartRequest is what `sdterm-keeper start` reads: a terminal's program and how to hold it.
 type StartRequest struct {
-	// Argv is the program; empty: the user's login shell.
+	// Argv is the program; empty: the user's login shell. A first word Itself is this keeper program.
 	Argv []string `json:"argv,omitempty"`
 	// Dir is its folder; empty: home.
 	Dir string `json:"dir,omitempty"`
@@ -299,6 +312,33 @@ func List(r Runner, p Program) (ListAnswer, error) {
 			return ListAnswer{}, err
 		}
 		return ParseList(out)
+	})
+}
+
+// SerialPort is a serial port as `sdterm-keeper serial-ports` prints it.
+type SerialPort struct {
+	Path string `json:"path"`
+	Name string `json:"name,omitempty"`
+}
+
+// SerialPorts lists the host's serial ports (Docs/DESIGN.md §5.8).
+func SerialPorts(r Runner, p Program) ([]SerialPort, error) {
+	return again(p, func() ([]SerialPort, error) {
+		cmd, err := command(p.Build, "serial-ports")
+		if err != nil {
+			return nil, err
+		}
+		out, err := run(r, p.Build, cmd, nil)
+		if err != nil {
+			return nil, err
+		}
+		var answer struct {
+			Ports []SerialPort `json:"ports"`
+		}
+		if err := json.Unmarshal(out, &answer); err != nil {
+			return nil, fmt.Errorf("the keeper listed the serial ports as %q", out)
+		}
+		return answer.Ports, nil
 	})
 }
 

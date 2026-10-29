@@ -7,11 +7,11 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  The menu bar holds the keys, not the views (TerminalKit's TerminalActions.swift): a key equivalent is answered by
-//  the menu first, so every shortcut lives here. Shell's keys are sdterm's (sdterm.md §2.3): Command-W closes the pane
-//  in use, Option-Command-W the tab, Shift-Command-W the window with all its tabs. Edit's Undo, Redo, Cut, Copy, Paste
+//  the menu first, so every shortcut lives here. Command-W closes the tab in use of its pane (the pane with its last),
+//  Option-Command-W the desk, Shift-Command-W the window with all its desks (2026-10-29: desks hold panes, panes tabs). Edit's Undo, Redo, Cut, Copy, Paste
 //  and Select All go to whatever holds the keyboard: a text field, a terminal, or the file manager's table, which
 //  titles Undo after the change it undoes (FilesTableMac.swift).
 //
@@ -74,7 +74,9 @@ enum MainMenu {
     private static func shellMenu() -> NSMenu {
         let menu = NSMenu(title: "Shell")
         menu.addItem(item("New Window", #selector(AppDelegate.newWindow(_:)), "n"))
-        menu.addItem(item("New Tab", #selector(NSResponder.newWindowForTab(_:)), "t"))
+        // A desk (Kennt, 2026-10-29: CDE's desks) is what the window's strip holds; a tab, what a pane holds.
+        menu.addItem(item("New Tab", #selector(MacWindowController.newTabInPane(_:)), "t"))
+        menu.addItem(item("New Desk", #selector(NSResponder.newWindowForTab(_:)), "t", [.command, .shift]))
         menu.addItem(item("New Connection…", #selector(AppDelegate.newConnection(_:)), "k", [.command, .shift]))
         menu.addItem(item("Split Left and Right", #selector(MacWindowController.splitLeftAndRight(_:)), "d"))
         menu.addItem(item("Split Top and Bottom", #selector(MacWindowController.splitTopAndBottom(_:)), "d",
@@ -84,10 +86,10 @@ enum MainMenu {
                           [.command, .control]))
         // The address of the page in use, else a page of the web beside the pane in use (DESIGN.md §6.1.1).
         menu.addItem(item("Open Location…", #selector(MacWindowController.openLocation(_:)), "l"))
-        menu.addItem(item("Rename Tab…", #selector(MacWindowController.renameTab(_:)), "r", [.command, .shift]))
+        menu.addItem(item("Rename Desk…", #selector(MacWindowController.renameTab(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())
-        menu.addItem(item("Close Pane", #selector(MacWindowController.closePaneInUse(_:)), "w"))
-        menu.addItem(item("Close Tab", #selector(MacWindowController.closeTabInFront(_:)), "w", [.command, .option]))
+        menu.addItem(item("Close Tab", #selector(MacWindowController.closePaneInUse(_:)), "w"))
+        menu.addItem(item("Close Desk", #selector(MacWindowController.closeTabInFront(_:)), "w", [.command, .option]))
         menu.addItem(item("Close Window", #selector(MacWindowController.closeWindowGroup(_:)), "w",
                           [.command, .shift]))
         return menu
@@ -118,6 +120,12 @@ enum MainMenu {
     private static func viewMenu() -> NSMenu {
         let menu = NSMenu(title: "View")
         menu.addItem(item("Bigger Text", #selector(AppDelegate.makeTextBigger(_:)), "+"))
+        // Command-= too, hidden, as Safari takes it: "+" is Shift-= on most keyboards, and a menu matches the character
+        // typed, so Command-= alone made nothing bigger (2026-10-29).
+        let equals = item("Bigger Text", #selector(AppDelegate.makeTextBigger(_:)), "=")
+        equals.isHidden = true
+        equals.allowsKeyEquivalentWhenHidden = true
+        menu.addItem(equals)
         menu.addItem(item("Smaller Text", #selector(AppDelegate.makeTextSmaller(_:)), "-"))
         menu.addItem(item("Actual Size", #selector(AppDelegate.makeTextActualSize(_:)), "0"))
         menu.addItem(.separator())
@@ -133,9 +141,20 @@ enum MainMenu {
         menu.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
         menu.addItem(item("Zoom", #selector(NSWindow.performZoom(_:))))
         menu.addItem(.separator())
-        // The window's own tabs (MacWindowController), not the system's.
-        menu.addItem(item("Select Previous Tab", #selector(MacWindowController.showPreviousTab(_:)), "[", [.command, .shift]))
-        menu.addItem(item("Select Next Tab", #selector(MacWindowController.showNextTab(_:)), "]", [.command, .shift]))
+        // The window's own desks (MacWindowController), not the system's tabs; then the pane in use's tabs.
+        menu.addItem(item("Select Previous Desk", #selector(MacWindowController.showPreviousTab(_:)), "[", [.command, .shift]))
+        menu.addItem(item("Select Next Desk", #selector(MacWindowController.showNextTab(_:)), "]", [.command, .shift]))
+        // Command-1 … 9: a desk by its number, as cmux's workspaces; kept out of sight, the strip numbers them.
+        for number in 1...9 {
+            let desk = item("Desk \(number)", #selector(MacWindowController.selectDesk(_:)), String(number))
+            desk.tag = number - 1
+            desk.isHidden = true
+            desk.allowsKeyEquivalentWhenHidden = true
+            menu.addItem(desk)
+        }
+        menu.addItem(item("Select Previous Tab", #selector(MacWindowController.showPreviousPaneTab(_:)), "\t",
+                          [.control, .shift]))
+        menu.addItem(item("Select Next Tab", #selector(MacWindowController.showNextPaneTab(_:)), "\t", .control))
         menu.addItem(.separator())
         menu.addItem(item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))))
         return menu

@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  The states and their actions are DESIGN.md's (§5.2, §5.3); their words follow round 3 §8 where the app knows what
 //  they say. The transfer line is hidden while a state line shows.
@@ -88,7 +88,11 @@ struct PaneState {
                              actions: [], dim: 0.6)
         case .lost(let takenOver, let reason):
             if takenOver || (handle.isRemote && !handle.keeperID.isEmpty && reason.isEmpty) {
-                let title = handle.isRemote ? "The connection to \(host) ended" : "Another device took this shell over"
+                // Taken over, it says so on a host too: until 2026-10-29 a host's shell taken by another device read
+                // "The connection to … ended", as a dropped network does. A keeper's link on a host that ended with no
+                // word is the takeover the keeper could not tell, and keeps the connection's words.
+                let title = takenOver || !handle.isRemote ? "Another device took this shell over"
+                    : "The connection to \(host) ended"
                 let place = handle.isRemote ? "on \(host)" : "here"
                 return PaneState(tone: .neutral, icon: "⇆", title: title,
                                  detail: "Another device opened this shell. It still runs \(place).",
@@ -102,7 +106,8 @@ struct PaneState {
         case .exited(let code, let signal):
             return PaneState(tone: .neutral, icon: "■",
                              title: signal.isEmpty ? "Process exited with code \(code)" : "Process ended by \(signal)",
-                             detail: "", actions: handle.isRemote ? [.reconnect] : [], dim: 0.45)
+                             // A console runs again (an adapter plugged back in, a session logged into anew).
+                             detail: "", actions: handle.isRemote || handle.console != nil ? [.reconnect] : [], dim: 0.45)
         case .failed(let reason):
             if handle.hostKeyChanged != nil {
                 return PaneState(tone: .error, icon: "✕", title: "Could not connect to \(host)",

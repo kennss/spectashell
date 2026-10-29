@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  At launch the windows saved last time come back from the shells still in their keepers (MacWindows.restore).
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
@@ -85,10 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard !AppDelegate.isTestHost else { return }
         NSApp.mainMenu = MainMenu.build(snippets: snippetsMenu.menu)
         session.onReady = { [weak self] kept, localUnavailable in
-            self?.ready(kept: kept, localUnavailable: localUnavailable)
+            guard let self else { return }
+            connectModel.thisMachine = session.thisMachine
+            ready(kept: kept, localUnavailable: localUnavailable)
         }
         session.onFinished = { [weak self] handle in self?.windows.finished(handle) }
-        followShellIntegration()
+        session.follow(shellIntegrationOf: settings)
         followAppearance()
         attention.isInView = { [unowned self] in windows.isInView($0) }
         attention.show = { [unowned self] in windows.show($0) }
@@ -116,7 +118,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             keyRecords.refusedKey(changed, destination: handle?.destination.map(ConnectModel.key) ?? "")
         }
         session.onHostKeyForgotten = { [unowned self] host in keyRecords.forgot(host) }
+        session.consoleOf = { [unowned self] origin in connectModel.console(origin: origin) }
+        connectModel.listSerialPorts = { [unowned self] destination, answer in
+            session.listSerialPorts(on: destination, answer)
+        }
         session.onDeviceKeyInstalled = { [unowned self] installed, handle in
+            guard installed.error.isEmpty else {
+                keyRecords.installFailure = (installed.host, installed.error)
+                return
+            }
             guard let identity = session.identity else { return }
             keyRecords.installed(identity.keyBlob, retired: identity.retired, on: installed.host,
                                  hostID: handle?.destination.flatMap { connectModel.savedHost($0)?.id })
@@ -184,15 +194,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             session.setColors(settings.colorScheme.reported(dark: dark))
         } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.sendColors() } }
-        }
-    }
-
-    /// Keeps the session's shell integration setting the user's.
-    private func followShellIntegration() {
-        withObservationTracking {
-            session.shellIntegration = settings.shellIntegration
-        } onChange: { [weak self] in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.followShellIntegration() } }
         }
     }
 
@@ -287,6 +288,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         // A page that went to another port of its host: that port in its place, in the window holding it.
         context.pages.onLocal = { [unowned self] page, local in windows.openPort(local, inPlaceOf: page) }
+        context.openConsole = { [unowned self] host, window in
+            if let problem = windows.openConsole(host, besides: window) {
+                MacDialog.show(Dialogs.consoleUnavailable(host: host.title, reason: problem), on: window ?? NSApp.keyWindow)
+            }
+        }
         context.reconnectRunning = { [unowned self] shell in
             if let handle = shell.handle { windows.reconnect(handle) }
         }

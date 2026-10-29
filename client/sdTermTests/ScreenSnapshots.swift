@@ -304,10 +304,10 @@ struct ScreenSnapshots {
                 HostEditorSheet(model: model, host: model.book.hosts[0], isNew: false, done: {})
             }
             try snapshot("host-panel-new", size: NSSize(width: 380, height: 1000), dark: dark) {
-                HostEditorPanel(model: model, host: SavedHost(), isNew: true, connect: { _ in }, done: {})
+                HostEditorPanel(model: model, host: SavedHost(), isNew: true, connect: { _, _ in }, done: {})
             }
             try snapshot("host-panel-edit", size: NSSize(width: 380, height: 1000), dark: dark) {
-                HostEditorPanel(model: model, host: model.book.hosts[0], isNew: false, connect: { _ in }, done: {})
+                HostEditorPanel(model: model, host: model.book.hosts[0], isNew: false, connect: { _, _ in }, done: {})
             }
             try snapshot("dialog-keep", size: NSSize(width: 470, height: 400), dark: dark) {
                 SDDialog(content: Dialogs.keepShells(host: "gpu-box", account: "stan@100.88.12.4", tile: .kind(.linux, .hue(160)),

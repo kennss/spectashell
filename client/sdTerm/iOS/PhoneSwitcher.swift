@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-29
 //
 //  The picture is the screen's last lines as text (RunningShells.lastLines), as a Running card shows them: drawing the
 //  terminal itself small would cost a renderer per tab for a glance. A tab that waits for the user is ringed in amber.
@@ -30,7 +30,7 @@ struct PhoneSwitcher: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(model.tabs.count == 1 ? "1 Tab" : "\(model.tabs.count) Tabs")
+                Text(model.tabs.count == 1 ? "1 Desk" : "\(model.tabs.count) Desks")
                     .font(.system(size: 17, weight: .semibold))
                 Spacer()
                 Button("Done") { model.showsSwitcher = false }
@@ -62,7 +62,7 @@ struct PhoneSwitcher: View {
             HStack {
                 Text("Hold a tab, or swipe it away, to close it").font(.system(size: 12.5)).foregroundStyle(SD.faint)
                 Spacer()
-                Button(action: newTab) { Label("New Tab", systemImage: "plus") }
+                Button(action: newTab) { Label("New Desk", systemImage: "plus") }
                     .font(.system(size: 15, weight: .semibold))
                     .accessibilityIdentifier("switcher.new")
             }

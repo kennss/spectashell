@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-21
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskSSH/HostBook.swift on 2026-10-23. Changed: the
 //  fields a terminal's connection needs (jump, forward agent) in place of SiliconDesk's desktop ones (resume, last
@@ -15,6 +15,11 @@
 //
 //  An empty field is ssh's default or ~/.ssh/config's: no user is the local one, port 0 is 22, no jump goes directly.
 //  Passwords are never kept (§5.2).
+//
+//  A host is reached over SSH unless the user chose telnet or a serial port (`connection`, DESIGN.md §5.8): telnet at
+//  the address and port (23 by default); a serial port by its device and settings (`serial`), on the Mac named by
+//  `through` — a host of the book — or `throughMachine` — this Mac, as its machine digest, so another device opens it
+//  through the book's host that is that Mac.
 //
 //  Whether a host's shells are kept running there (a keeper, §5.3) is the user's choice, asked the first time and kept
 //  per host — for the app's hosts and for any other, such as ~/.ssh/config's — under the host as the app connects to
@@ -182,6 +187,65 @@ public struct HostGroup: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// How a host is reached (DESIGN.md §5.8).
+public enum HostConnection: String, Codable, Hashable, Sendable, CaseIterable {
+    /// SSH: a shell, plain or kept.
+    case ssh
+    /// Telnet, cleartext: a console server, a lab device, a device without SSH.
+    case telnet
+    /// A serial port of a Mac or Linux machine, held by its keeper.
+    case serial
+
+    /// Telnet's own port, and none for a serial port.
+    public var defaultPort: Int {
+        switch self {
+        case .ssh: 22
+        case .telnet: 23
+        case .serial: 0
+        }
+    }
+}
+
+/// A serial port's settings, as sdterm-keeper serial takes them (DESIGN.md §5.8).
+public struct SerialSettings: Codable, Hashable, Sendable {
+    /// Its path on the machine it is on: /dev/cu.usbserial-110, /dev/ttyUSB0, /dev/serial/by-id/….
+    public var device: String
+    /// Bits per second.
+    public var speed: Int
+    /// 5 to 8.
+    public var dataBits: Int
+    /// "none", "even" or "odd".
+    public var parity: String
+    /// 1 or 2.
+    public var stopBits: Int
+    /// "none", "rts/cts" or "xon/xoff".
+    public var flow: String
+
+    public init(device: String = "", speed: Int = 115_200, dataBits: Int = 8, parity: String = "none",
+                stopBits: Int = 1, flow: String = "none") {
+        self.device = device
+        self.speed = speed
+        self.dataBits = dataBits
+        self.parity = parity
+        self.stopBits = stopBits
+        self.flow = flow
+    }
+
+    /// The speeds a console is usually at, for the editor's menu; any other may be typed.
+    public static let speeds = [9600, 19_200, 38_400, 57_600, 115_200, 230_400, 460_800, 921_600, 1_500_000]
+
+    /// The framing as a console's manual writes it: "8N1".
+    public var framing: String {
+        "\(dataBits)\(["none": "N", "even": "E", "odd": "O"][parity] ?? "?")\(stopBits)"
+    }
+
+    /// sdterm-keeper serial's arguments for it.
+    public var arguments: [String] {
+        ["serial", "--speed", String(speed), "--data", String(dataBits), "--parity", parity, "--stop", String(stopBits),
+         "--flow", flow, device]
+    }
+}
+
 /// A host the user keeps.
 public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     public let id: UUID
@@ -217,11 +281,24 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
     public var groupID: UUID?
     /// The cloud machine it is (DESIGN.md §6.8); nil: a host the user added.
     public var cloud: CloudOrigin?
+    /// How it is reached: SSH, unless the user chose telnet or a serial port (DESIGN.md §5.8).
+    public var connection: HostConnection
+    /// A serial port's settings; nil unless `connection` is serial.
+    public var serial: SerialSettings?
+    /// The host of the book a console runs on, in its keeper: a serial port's machine, or a telnet session's way
+    /// into a network only that host reaches; nil: this Mac's own keeper (`throughMachine` names which Mac), or, for
+    /// telnet on an iPad or iPhone, the app's own connection.
+    public var through: UUID?
+    /// With no `through`: the Mac a serial port is on, as its machine digest (SeenSystem.machine), so another device
+    /// opens it through the book's host that is that Mac; empty: not known.
+    public var throughMachine: String
 
     public init(id: UUID = UUID(), label: String = "", address: String = "", user: String = "", port: Int = 0,
                 jump: String = "", forwardAgent: Bool = false, created: Date = .now, modified: Date = .now,
                 kind: HostKind? = nil, system: String = "", platform: String = "", os: String = "", machine: String = "",
-                colour: TileColour? = nil, groupID: UUID? = nil, cloud: CloudOrigin? = nil) {
+                colour: TileColour? = nil, groupID: UUID? = nil, cloud: CloudOrigin? = nil,
+                connection: HostConnection = .ssh, serial: SerialSettings? = nil, through: UUID? = nil,
+                throughMachine: String = "") {
         self.id = id
         self.label = label
         self.address = address
@@ -239,11 +316,15 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         self.colour = colour
         self.groupID = groupID
         self.cloud = cloud
+        self.connection = connection
+        self.serial = serial
+        self.through = through
+        self.throughMachine = throughMachine
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, label, address, user, port, jump, forwardAgent, created, modified, kind, system, platform, os, machine, colour
-        case groupID, cloud
+        case groupID, cloud, connection, serial, through, throughMachine
     }
 
     /// A field added later is read as empty from a book saved before it.
@@ -266,6 +347,11 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         colour = try f.decodeIfPresent(TileColour.self, forKey: .colour)
         groupID = try f.decodeIfPresent(UUID.self, forKey: .groupID)
         cloud = try f.decodeIfPresent(CloudOrigin.self, forKey: .cloud)
+        connection = try f.decodeIfPresent(String.self, forKey: .connection).flatMap(HostConnection.init(rawValue:))
+            ?? .ssh
+        serial = try f.decodeIfPresent(SerialSettings.self, forKey: .serial)
+        through = try f.decodeIfPresent(UUID.self, forKey: .through)
+        throughMachine = try f.decodeIfPresent(String.self, forKey: .throughMachine) ?? ""
     }
 
     /// The kind shown: the user's, else what it was seen to be, else Other.
@@ -278,9 +364,13 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         colour ?? shownKind.colour
     }
 
-    /// Whether it can be connected to: an address, and a port in range.
+    /// The telnet port it is reached at: its own, or telnet's.
+    public var telnetPort: Int { port == 0 ? HostConnection.telnet.defaultPort : port }
+
+    /// Whether it can be connected to: an address and a port in range, or a serial port's device.
     public var isComplete: Bool {
-        !address.trimmingCharacters(in: .whitespaces).isEmpty && (0...65_535).contains(port)
+        if connection == .serial { return !(serial?.device.trimmingCharacters(in: .whitespaces).isEmpty ?? true) }
+        return !address.trimmingCharacters(in: .whitespaces).isEmpty && (0...65_535).contains(port)
     }
 
     /// How the app names it: the user's name for it, else user@address, else "New Host".
@@ -290,10 +380,13 @@ public struct SavedHost: Codable, Hashable, Identifiable, Sendable {
         return target.isEmpty ? "New Host" : target
     }
 
-    /// Where it goes, as ssh would be told: [user@]address[:port].
+    /// Where it goes, as ssh would be told: [user@]address[:port]; for telnet address[:port], and for a serial port its
+    /// device.
     public var target: String {
+        if connection == .serial { return serial?.device.trimmingCharacters(in: .whitespaces) ?? "" }
         let address = address.trimmingCharacters(in: .whitespaces)
         guard !address.isEmpty else { return "" }
+        if connection == .telnet { return port != 0 && port != 23 ? "\(address):\(port)" : address }
         let user = user.trimmingCharacters(in: .whitespaces)
         var s = user.isEmpty ? address : "\(user)@\(address)"
         if port != 0 && port != 22 { s += ":\(port)" }

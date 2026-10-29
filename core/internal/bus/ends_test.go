@@ -1,6 +1,6 @@
 // ends_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-26
+// Created: 2026-10-26 · Last updated: 2026-10-29
 //
 // Purpose: a shell another device closed, opened again from a pane that held it (ends.go,
 // Docs/KEEPER.md §7): on a host and on this Mac, the pane is told it is gone with how its keeper
@@ -25,7 +25,9 @@ import (
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
 	pb "github.com/kennss/sdTerm/engine/gen/terminal/v1"
+	"github.com/kennss/sdTerm/engine/keeper"
 	"golang.org/x/crypto/ssh/knownhosts"
+	"time"
 )
 
 func TestAShellClosedOnAHostIsGoneWithWhoClosedIt(t *testing.T) {
@@ -65,7 +67,7 @@ func TestAShellClosedOnAHostIsGoneWithWhoClosedIt(t *testing.T) {
 }
 
 func TestAShellClosedOnThisMacIsGoneWithWhoClosedIt(t *testing.T) {
-	testKeepers(t) // this Mac's keepers' folder (SDTERM_TEST_KEEPERS); hung up when the test ends
+	_, keepers := testKeepers(t) // this Mac's keepers' folder (SDTERM_TEST_KEEPERS); hung up when the test ends
 	a := newApp(t)
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Start{Start: &cpb.Start{
 		AppName: "sdTerm", AppVersion: "0.0-test", KeeperPath: os.Args[0], KeepersFolder: "sdTerm-test",
@@ -76,6 +78,16 @@ func TestAShellClosedOnThisMacIsGoneWithWhoClosedIt(t *testing.T) {
 	opened := a.find("Opened 1", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Close{Close: &pb.TerminalClose{TerminalId: 1}}})
 	a.find("Closed 1", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == 1 })
+	// Closed is said as the hangup is sent, not when the keeper has gone; adopted before it went, it was
+	// attached and ended there — the test failed so under load (2026-10-29). The keeper is gone once its
+	// program no longer runs in the folder's listing.
+	deadline := time.Now().Add(5 * time.Second)
+	for keeperIn(keeper.List(keepers), opened.GetKeeperId()) {
+		if time.Now().After(deadline) {
+			t.Fatal("the closed shell's keeper did not go")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
 		TerminalId: 2, Adopt: opened.GetKeeperId(), Columns: 60, Rows: 24}}})

@@ -1,12 +1,13 @@
 //
 //  @file        PaneMenu.swift
 //  @description The ⋯ menu of the pane in use, the Mac's, the iPad's and the iPhone's (Docs/DESIGN.md §6.1; ROUND3.md
-//               §1.4): Rename Tab…, Send File to Host… (and on the iPad and iPhone Send Photo to Host…), Open Folder in
-//               SFTP, Find…, Close Pane.
+//               §1.4): Rename Desk…, Send File to Host… (and on the iPad and iPhone Send Photo to Host…), Open Folder in
+//               SFTP, Find…, a serial console's Release Port, Reopen Port and Send Break, Close Tab (the tab in use, its
+//               pane with its last; 2026-10-29).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Taken out of the iPad's WindowView on 2026-10-25, when the Mac's strip took the menu too (Kennt: the iPad had it and
 //  the Mac did not). The splits left it then for buttons of their own in the strip, beside it (WindowTabStrip), as
@@ -28,7 +29,7 @@ struct PaneMenu: View {
 
     var body: some View {
         if let tab = model.currentTab {
-            Button("Rename Tab…", systemImage: "pencil") { rename(tab) }
+            Button("Rename Desk…", systemImage: "pencil") { rename(tab) }
             Button("Send File to Host…", systemImage: "doc", action: sendFile).disabled(!model.canSend)
             if let sendPhoto {
                 Button("Send Photo to Host…", systemImage: "photo", action: sendPhoto).disabled(!model.canSend)
@@ -41,8 +42,15 @@ struct PaneMenu: View {
             Button("Find…", systemImage: "magnifyingglass", action: find)
             Button("Equalize Splits", systemImage: "square.split.2x2") { model.equalizeSplits() }
                 .disabled(!model.canEqualize)
+            // A serial console's own (DESIGN.md §5.8): its keeper's bridge reads them from what the app types.
+            if let console = model.serialConsoleInUse {
+                Divider()
+                Button("Release Port", systemImage: "eject") { model.session.control(console, .release) }
+                Button("Reopen Port", systemImage: "cable.connector") { model.session.control(console, .reopen) }
+                Button("Send Break", systemImage: "bolt") { model.session.control(console, .break) }
+            }
             Divider()
-            Button("Close Pane", systemImage: "xmark", role: .destructive) { model.closePaneInUse() }
+            Button("Close Tab", systemImage: "xmark", role: .destructive) { model.closePaneInUse() }
         }
     }
 }

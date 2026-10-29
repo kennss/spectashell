@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  A tab split on the iPad keeps its panes here (DESIGN.md §6.1): the pane in use is shown, the others wait in the
 //  strip, and choosing one makes it the pane in use, so the iPad finds the same one in use. The panes are the iPad's
@@ -40,7 +40,7 @@ struct PhoneTerminal<Menu: View>: View {
     static var swipeDistance: CGFloat { 70 }
 
     var body: some View {
-        let panes = tab.tab.tree.leaves
+        let panes = tab.tab.panes
         VStack(spacing: 0) {
             header
             if panes.count > 1 { paneStrip(panes) }
@@ -112,7 +112,7 @@ struct PhoneTerminal<Menu: View>: View {
             .accessibilityIdentifier("terminal.more")
             Button { model.showsSwitcher = true } label: { tabCount }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(model.tabs.count) Tabs")
+                .accessibilityLabel("\(model.tabs.count) Desks")
                 .accessibilityIdentifier("terminal.tabs")
         }
         .padding(.horizontal, 10)

@@ -1,6 +1,6 @@
 // main.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: sdterm-keeper, the program that holds a shell (Docs/DESIGN.md §5.1, §5.3; the keeper
 // itself is the engine's, engine/keeper). The Mac app carries it for its local shells; the core
@@ -24,6 +24,10 @@
 //   sdterm-keeper page <cmd>   a coding agent's command to the page beside its shell in SpectaShell
 //                              (core/internal/pages, cli.go; Docs/DESIGN.md §6.1.2)
 //   sdterm-keeper mcp          the same commands as an MCP server on standard input and output
+//   sdterm-keeper serial [options] <device>, sdterm-keeper telnet <host> [port]
+//                              a serial port, or a telnet session, as the program a keeper runs
+//                              where a shell would be (console.go; Docs/DESIGN.md §5.8)
+//   sdterm-keeper serial-ports prints {"ports": […]}: this machine's serial ports
 //   sdterm-keeper pages-relay <device>
 //                              run by the core over an exec channel: the device's socket for page
 //                              commands on this host, passed through the channel (pages/relay.go)
@@ -136,6 +140,12 @@ func main() {
 			fmt.Fprintln(os.Stderr, "sdterm-keeper mcp:", err)
 			os.Exit(1)
 		}
+	case "serial":
+		os.Exit(serial(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
+	case "telnet":
+		os.Exit(telnetCommand(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
+	case "serial-ports":
+		serialPorts(os.Stdout)
 	case "pages-relay":
 		if len(os.Args) != 3 {
 			usage()
@@ -154,7 +164,8 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: sdterm-keeper start | attach <id> | join <id> | list | version | builds | keep | page <command> | mcp")
+	fmt.Fprintln(os.Stderr, "usage: sdterm-keeper start | attach <id> | join <id> | list | version | builds | keep | page <command> | mcp | "+
+		"serial [options] <device> | telnet <host> [port] | serial-ports")
 	os.Exit(2)
 }
 
@@ -187,8 +198,9 @@ func start(in io.Reader) StartAnswer {
 	for k, v := range req.Env {
 		extra[k] = v
 	}
-	launch := termhost.Launch{Argv: req.Argv, Dir: req.Dir, Env: os.Environ(), TermProgram: req.TermProgram,
-		Extra: extra}
+	launch := termhost.Launch{Argv: hostkeeper.KeeperProgram(req.Argv, self), Dir: req.Dir, Env: os.Environ(),
+		TermProgram: req.TermProgram,
+		Extra:       extra}
 	if req.ShellIntegration {
 		launch.IntegrationDir = filepath.Join(filepath.Dir(self), "shell-integration")
 	}

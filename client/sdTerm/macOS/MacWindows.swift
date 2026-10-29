@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Was TerminalWindows, which kept a window per tab in the system's tab groups; since 2026-10-25 a window holds its
 //  tabs (MacWindowController, WindowModel), as the iPad's does.
@@ -37,6 +37,7 @@
 //
 
 import AppKit
+import Hosts
 import Layout
 import SDCoreBridge
 import TerminalKit
@@ -136,6 +137,14 @@ final class MacWindows: WindowServices {
         let controller = target(window)
         controller.model.open(destination)
         front(controller)
+    }
+
+    /// A console (DESIGN.md §5.8), in a new tab of the window of `window`; why it could not open, if it could not.
+    func openConsole(_ host: SavedHost, besides window: NSWindow? = nil) -> String? {
+        let controller = target(window)
+        let problem = controller.model.openConsole(host)
+        front(controller)
+        return problem
     }
 
     /// A shell kept on a host, taken over from whoever holds it, in a new tab of the window of `window`.
@@ -270,14 +279,19 @@ final class MacWindows: WindowServices {
         for tab in window.tabs {
             var back: [String: PaneID] = [:]
             var handles: [UInt64: TerminalHandle] = [:]
-            for pane in tab.root.tree?.leaves ?? [] where pane.page == nil {
+            let members = tab.root.tree?.leaves.flatMap(\.members) ?? []
+            for pane in members where pane.page == nil {
                 guard let handle = shell(pane) else { continue }
                 back[pane.keeper] = .terminal(handle.id)
                 handles[handle.id] = handle
             }
-            guard let (restored, pages) = restore(tab, shells: back) else { continue }
-            let rebuilt = WindowTab(tree: restored.tree, focus: restored.focus, handles: handles, pages: pages)
+            guard let (restored, pages, named) = restore(tab, shells: back) else { continue }
+            let rebuilt = WindowTab(tree: restored.tree, focus: restored.focus, handles: handles, pages: pages,
+                                    stacks: restored.stacks)
             rebuilt.tab.name = restored.name
+            for member in members where !member.tabName.isEmpty {
+                if let pane = named[member.name] { rebuilt.tab.tabNames[pane] = member.tabName }
+            }
             tabs.append(rebuilt)
         }
         guard !tabs.isEmpty else { return nil }
@@ -297,11 +311,11 @@ final class MacWindows: WindowServices {
     /// A saved tab rebuilt from its shells that came back (`shells`: keeper → pane) and its pages, opened again; nil
     /// when none of its shells came back, its pages then not opened (a page keeps no tab, DESIGN.md §6.1.1).
     private func restore(_ tab: SavedTab, shells: [String: PaneID])
-        -> (tab: RestoredTab<PaneID>, pages: [UInt64: WebPage])? {
+        -> (tab: RestoredTab<PaneID>, pages: [UInt64: WebPage], back: [String: PaneID])? {
         guard !shells.isEmpty else { return nil }
         var back = shells
         var pages: [UInt64: WebPage] = [:]
-        for pane in tab.root.tree?.leaves ?? [] {
+        for pane in tab.root.tree?.leaves.flatMap(\.members) ?? [] {
             guard let saved = pane.page else { continue }
             let page = context.pages.restore(saved)
             back[saved.id] = .page(page.id)
@@ -311,7 +325,7 @@ final class MacWindows: WindowServices {
             for page in pages.values { context.pages.close(page) }
             return nil
         }
-        return (restored, pages)
+        return (restored, pages, back)
     }
 
     // MARK: After a restart

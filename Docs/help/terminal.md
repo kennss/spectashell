@@ -1,76 +1,94 @@
 # Working in the terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 A window holds terminal tabs, and each tab can be split into panes, side by side or stacked, each
 pane with a shell of its own. A shell runs on a host you connect to, or, on a Mac, on the Mac
 itself.
 
-## Windows, tabs and panes
+## Desks, panes and tabs
 
-The Mac's **Shell** menu opens more shells. An iPad with a keyboard has the same keys, but for
-New Window and Close Window.
+A window holds **desks**, named in the strip along its top: each desk is a place to work on one
+thing, as CDE's desktops were. A desk holds **panes**, side by side or stacked, and a pane can hold
+several **tabs**, shells and pages, one shown at a time. A pane of one tab looks as it always has;
+a pane of more shows a thin bar of its tabs above it.
+
+The Mac's **Shell** menu opens more. An iPad with a keyboard has the same keys, but for New Window
+and Close Window.
 
 - **New Window** (Command-N), on the Mac, opens another window with a shell on the Mac, in your
   home folder.
-- **New Tab** (Command-T), or the + button in the tab strip, opens a shell in a new tab on the
-  host of the pane you are working in. On the Mac, when that pane is a shell on the Mac, the new
-  one is on the Mac too, in the same folder; from a page such as Hosts, it is a shell on the Mac in
-  your home folder. On the iPad, with no pane to follow, it shows Hosts, to choose one.
+- **New Desk** (Shift-Command-T), or the + button in the strip, opens a new desk with a shell on
+  the host of the pane you are working in. On the Mac, beside a shell on the Mac, the new one is on
+  the Mac too, in the same folder; from a page such as Hosts, it is a shell on the Mac in your home
+  folder. On the iPad, with no pane to follow, it shows Hosts, to choose one.
+- **New Tab** (Command-T), or the + at the end of a pane's bar of tabs, opens a shell as a new tab
+  of the pane you are working in, on the same host.
 - **Split Left and Right** (Command-D) puts a new pane beside the one you are working in;
   **Split Top and Bottom** (Shift-Command-D) puts one under it. The two split buttons at the right
-  of the tab strip do the same. The new pane opens on the same host — or, beside a shell on the
-  Mac, a shell on the Mac in the same folder. Split again to make more panes. The iPhone shows one
-  pane at a time and has no splits (see [On the iPad and iPhone](ipad-iphone.md)).
+  of the strip do the same. The new pane opens on the same host — or, beside a shell on the Mac, a
+  shell on the Mac in the same folder. Split again to make more panes. The iPhone shows one pane at
+  a time and has no splits (see [On the iPad and iPhone](ipad-iphone.md)).
+- A page opened from a shell — a port it listens on, a link it prints — opens as a tab of that
+  shell's pane on the iPad and iPhone, so each has the whole width in turn; on the Mac it opens in
+  a pane beside the shell.
 - Drag the line between two panes to change their sizes. Double-click it (double-tap it on the
   iPad) to give the two panes beside it the same size.
-- **Equalize Splits** (Control-Command-=), also in the ⋯ menu, gives every pane of the tab its
+- **Equalize Splits** (Control-Command-=), also in the ⋯ menu, gives every pane of the desk its
   even share, split by split.
-- **Select Next Tab** (Shift-Command-]) and **Select Previous Tab** (Shift-Command-[), in the
-  **Window** menu, move along the tab strip. The page at its start, such as Hosts, counts as its
-  first tab.
+- **Select Next Desk** (Shift-Command-]) and **Select Previous Desk** (Shift-Command-[), in the
+  **Window** menu, move along the strip; the page at its start, such as Hosts, counts as its first.
+  Command-1 to Command-9 show the desk of that number.
+- **Select Next Tab** (Control-Tab) and **Select Previous Tab** (Control-Shift-Tab) go round the
+  tabs of the pane you are working in. Click or tap a tab to show it.
 
-Click in a pane to type in it; it is then the pane you are working in, the one the menus act on.
+Click in a pane to type in it; it is then the pane you are working in, the one the menus act on. A
+tab that waits for you shows an amber dot in its pane's bar, and its desk and Running are marked as
+for any shell.
 
-### How tabs are named
+### How desks and tabs are named
 
-A tab is named after the pane you are working in:
+A desk is named after its first shell, so its name stays as you move between its panes:
 
-- A shell on a host by the host, as you named it in your hosts ("GPU Box", not
-  `stan@100.88.12.4`).
-- A shell on the Mac by the title its program sets, or else by its folder's name.
+- A shell on a host by the host, as you named it in your hosts, and the folder it is in
+  (`GPU Box · sdTerm`; just `GPU Box` in its home folder).
+- A shell on the Mac by its folder's name.
 
-When several tabs would have the same name, each says more, after a ·: what runs in it
-(`GPU Box · claude`), then its folder (`GPU Box · bash · app`), and where even that is the same, a
-number from the second on (`GPU Box · zsh · ~ 2`).
+When several desks would have the same name, each says more, after a ·: what runs in it, and where
+even that is the same, a number from the second on.
 
-**Rename Tab…** (Shift-Command-R), also in the ⋯ menu and in a tab's own menu (a right click, or
-touch and hold on the iPad), gives the tab a name of your own, kept whatever runs in it.
-**Clear Name** names it after its pane again. The name stays on this device.
+A tab in a pane is named after what it shows: a shell by the program in front (`claude`, `vim`),
+or at its prompt by its folder's name; a page by its title, else its address. Tabs of one pane on
+different hosts say the host first.
 
-## Closing panes, tabs and windows
+**Rename Desk…** (Shift-Command-R), also in the ⋯ menu and in a desk's own menu (a right click, or
+touch and hold on the iPad), gives the desk a name of your own, kept whatever runs on it. A tab's
+own menu, in its pane's bar, has **Rename Tab…**. **Clear Name** gives either its automatic name
+again. Names stay on this device.
 
-Closing a pane, a tab or a window ends the shells in it, and the programs running there — on a
-host too, even when it keeps shells running.
+## Closing tabs, panes, desks and windows
 
-- **Close Pane** (Command-W) closes the pane you are working in, and the pane before it gets the
-  keyboard. Closing the last pane of a tab closes the tab. On the Mac, on a page with no tab open,
-  Command-W closes the window.
-- **Close Tab** (Option-Command-W) closes the tab in front, with all its panes. A tab's own menu
-  also has **Close Other Tabs**, and **Close Ended Tabs** when other tabs hold only shells that
-  have ended. On the Mac, a tab's close button (on the tab in front, or the one under the pointer)
-  closes it too.
-- **Close Window** (Shift-Command-W), on the Mac, closes the window and every tab in it. When it
-  holds a tab, it asks first: "Close this window?"
+Closing a tab, a pane, a desk or a window ends the shells in it, and the programs running there —
+on a host too, even when it keeps shells running.
+
+- **Close Tab** (Command-W) closes the tab you are working in; its pane shows its next tab, and a
+  pane closes with its last tab, the pane before it getting the keyboard. On the Mac, on a page with
+  no desk open, Command-W closes the window. A tab's own menu has Close Tab too.
+- **Close Desk** (Option-Command-W) closes the desk in front, with all its panes. A desk's own menu
+  also has **Close Other Desks**, and **Close Ended Desks** when other desks hold only shells that
+  have ended. On the Mac, a desk's close button (on the desk in front, or the one under the
+  pointer) closes it too.
+- **Close Window** (Shift-Command-W), on the Mac, closes the window and every desk in it. When it
+  holds a desk, it asks first: "Close this window?"
 
 Quitting SpectaShell is different: it ends nothing. Shells in keepers — every shell on the Mac,
-and those on hosts that keep shells running — go on, and come back in their windows the next time
-SpectaShell opens. On the iPad, a window you close with the system's controls leaves its shells
-running in the same way (see [Shells that keep running](keepers.md)).
+and those on hosts that keep shells running — go on, and come back in their windows, desks, panes
+and tabs the next time SpectaShell opens. On the iPad, a window you close with the system's
+controls leaves its shells running in the same way (see [Shells that keep running](keepers.md)).
 
-When you leave a shell with `exit`, its pane closes by itself. If a program ends with an error, the
-pane stays with its last screen and a line under it that says why, such as "Process exited with
-code 1"; a shell on a host offers **Reconnect** there. Close it with Close Pane.
+When you leave a shell with `exit`, its tab closes by itself. If a program ends with an error, the
+tab stays with its last screen and a line under it that says why, such as "Process exited with
+code 1"; a shell on a host offers **Reconnect** there. Close it with Close Tab.
 
 ## Shells on the Mac and on hosts
 
@@ -147,8 +165,8 @@ iPhone. A find bar opens over the terminal; on the iPhone, the system's find bar
   the terminal wrapped onto several rows is searched as one line.
 - Click **.\*** to search with a regular expression, such as `loss[=:] ?nan` or `^Epoch \d+`. If
   the expression has a mistake, the bar says "Not a regular expression".
-- Click **All Tabs** to search every pane of the tab, not only the one you are in: going past the
-  last match of one pane moves on to the next.
+- Click **All Tabs** to search every shell of the window, in every tab, not only the one you are
+  in: going past the last match of one moves on to the next, and shows its tab.
 - Press Escape, or click **Done**, to close the bar.
 
 The search covers the whole history of the terminal, not only what is on the screen.
@@ -368,11 +386,11 @@ View menu. It fits on the Mac and on the iPad in landscape. Its three parts:
 - A new tab or split on a host starts in your home folder there, not in the folder of the pane
   beside it; only a shell on the Mac starts in the folder of the pane you were in.
 - Find matches within one line a program printed, not across lines (a line the terminal wrapped
-  counts as one). **All Tabs** searches the panes of the tab you are in.
+  counts as one). **All Tabs** searches the shells of the window you are in, not other windows.
 - Dropping text (rather than files) on a terminal does nothing; copy and paste it instead.
-- Find, Paste from History, the prompt and output commands and the text size have their keys on
-  the Mac only. On the iPad, use **Find…** in the ⋯ menu, touch and hold in a command for its
-  output, and **Settings ▸ Text** for the size; Paste from History is not there.
+- On the iPad and iPhone, Find, Paste from History, the prompt and output commands and the text
+  size have the Mac's keys with a hardware keyboard. Without one, use **Find…** in the ⋯ menu,
+  touch and hold in a command for its output, and **Settings ▸ Text** for the size.
 - The terminal keeps the last 10,000 lines of each shell; History keeps commands for 30 days.
 - Text size, font, colours and the other terminal settings are this device's; snippets and
   triggers sync to your other devices.

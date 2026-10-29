@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Send to Host uploads files picked from Files or photos from the library into the user's Downloads on the host of
 //  the pane in use, and types their paths there, as a drop does (HostFiles.swift, DESIGN.md §5.5) — on an iPad a
@@ -127,7 +127,8 @@ private struct WindowContent: View {
         Group {
             if usesPhoneLayout {
                 PhoneWindow(model: model, actions: PhoneWindowActions(connect: connect, openRunning: openRunning,
-                                                                      reconnect: reconnect, newTab: newTab,
+                                                                      reconnect: reconnect, openConsole: openConsole,
+                                                                      newTab: newTab,
                                                                       pane: pane, page: page),
                             menu: { terminalMenu })
             } else {
@@ -249,7 +250,8 @@ private struct WindowContent: View {
                     HelpView(navigation: model.help, search: $model.search)
                 default:
                     HostsView(model: app.connect, running: app.running, session: app.session,
-                              actions: HostsActions(connect: connect, openRunning: openRunning, reconnect: reconnect),
+                              actions: HostsActions(connect: connect, openRunning: openRunning, reconnect: reconnect,
+                                                    openConsole: openConsole),
                               search: $model.search)
                 }
             } else if let tab = model.currentTab {
@@ -286,11 +288,13 @@ private struct WindowContent: View {
 
     private func panes(_ tab: WindowTab) -> some View {
         PaneSplitView(tree: tab.tab.tree, resize: { model.resize(tab, at: $0, to: $1) }) { pane in
-            switch pane {
-            case .terminal(let id):
-                if let handle = tab.handles[id] { self.pane(handle, of: tab) }
-            case .page(let id):
-                if let page = tab.tab.pages[id] { self.page(page, of: tab) }
+            PaneStack(model: model, tab: tab, shown: pane) {
+                switch pane {
+                case .terminal(let id):
+                    if let handle = tab.handles[id] { self.pane(handle, of: tab) }
+                case .page(let id):
+                    if let page = tab.tab.pages[id] { self.page(page, of: tab) }
+                }
             }
         }
     }
@@ -308,7 +312,7 @@ private struct WindowContent: View {
     /// A terminal of a tab, wired to the window: the iPad's split view and the iPhone's single pane draw the same.
     private func pane(_ handle: TerminalHandle, of tab: WindowTab) -> PaneContent {
         let id = handle.id
-        return PaneContent(handle: handle, session: app.session, find: tab.find, look: model.look(of: handle),
+        return PaneContent(handle: handle, session: app.session, find: model.find, look: model.look(of: handle),
                            focusRequest: tab.tab.focusRequests[.terminal(id)] ?? 0,
                            focusChanged: { took in if took { model.paneTookKeyboard(.terminal(id), in: tab) } },
                            takeBack: { model.takeBack(id) },
@@ -319,7 +323,8 @@ private struct WindowContent: View {
                            forwardPort: { port in forward(port, of: handle) },
                            openPage: { port, path in model.openPage(port: port, path: path, beside: handle, in: tab) },
                            openWeb: app.settings.webLinksBeside ? { url in model.openWeb(url, beside: handle, in: tab) } : nil,
-                           snippetMenu: { snippetMenu(for: handle) })
+                           snippetMenu: { snippetMenu(for: handle) },
+                           hostMenu: { hostMenu })
     }
 
     /// The ⋯ menu of the pane in use (PaneMenu; ROUND3.md §1.4).
@@ -348,6 +353,17 @@ private struct WindowContent: View {
         return items
     }
 
+    /// The key row's Hosts menu: the hosts of the book, each opened in a new tab as a card on Hosts opens it; then
+    /// All Hosts, the Hosts page.
+    private var hostMenu: [TerminalMenuItem] {
+        var items = app.connect.book.hosts.map { host in
+            TerminalMenuItem(host.title) { connect(app.connect.destination(host)) }
+        }
+        if !items.isEmpty { items.append(TerminalMenuItem.divider) }
+        items.append(TerminalMenuItem("All Hosts…") { model.showPage(.hosts) })
+        return items
+    }
+
     // MARK: Actions
 
     /// Connects to a host in a new tab, asking first whether to keep its shells running (ROUND3.md §2.6).
@@ -367,6 +383,14 @@ private struct WindowContent: View {
             var destination = destination
             destination.keeper = keep
             model.open(destination)
+        }
+    }
+
+    /// A console (DESIGN.md §5.8) in a new tab; why not, in a dialog, when it cannot be opened here.
+    private func openConsole(_ host: SavedHost) {
+        if let problem = model.openConsole(host) {
+            dialogQuestion = nil
+            dialog = Dialogs.consoleUnavailable(host: host.title, reason: problem)
         }
     }
 

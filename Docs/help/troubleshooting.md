@@ -1,6 +1,6 @@
 # When something goes wrong
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-27
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
 
 When a shell is not simply running, a line under its pane takes the place of the status line and
 says why, with what you can do about it. For a shell in a keeper, **Running** says the same in a
@@ -90,6 +90,9 @@ and the next login needs no password. **Not Now** asks again at the next login.
 
 If you are still asked for a password:
 
+- If the key could not go on the host, SpectaShell says so as the shell opens — "This device's key
+  is not on *host*" — with the host's reason, such as a `~/.ssh` there that is not a folder you can
+  write to.
 - **Show Logs** says which keys were offered and whether the host took one. A host can refuse keys
   in its SSH server's settings, or when your home folder or `~/.ssh` there can be written by others.
 - Until iCloud has been read, SpectaShell puts no key on any host (see [Keys wait for

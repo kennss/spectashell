@@ -2,11 +2,12 @@
 //  @file        sdTermApp.swift
 //  @description The iPad and iPhone app (Docs/DESIGN.md §6.4): windows as scenes, each a WindowView, sharing one
 //               AppModel; and the commands a hardware keyboard reaches — New Tab, New Connection, the splits, closing a
-//               pane or a tab, moving between tabs, Go to Next Waiting, Help.
+//               pane or a tab, moving between tabs; Edit's Paste from History, find, prompts and output; View's text
+//               size, status line, side panel and Go to Next Waiting; Help.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  AppDelegate is the app's UIKit delegate for what SwiftUI does not pass on: remote notifications, by which CloudKit
 //  says another device changed what syncs (AppSync) — a SwiftUI app receives none without a delegate (SpectaBooks
@@ -14,8 +15,9 @@
 //  invitations to a team the user accepted (DESIGN.md §6.9), which iOS hands to a scene's delegate only: SceneDelegate
 //  is each scene's, SwiftUI still drawing its window.
 //
-//  The keys are the Mac's (MainMenu.swift; sdterm.md §2.3). The terminal's own commands — Find, prompts, copy and paste
-//  — are the terminal view's (TerminalKit), which takes them while it has the keyboard.
+//  The keys are the Mac's (MainMenu.swift; sdterm.md §2.3), in the Mac's menus. The terminal's own commands — Paste
+//  from History, Find, prompts and output — are sent through the responder chain to the terminal view that has the
+//  keyboard (TerminalKit's TerminalAction), as the Mac's menu items send them; the view has no key commands of its own.
 //
 
 import CloudKit
@@ -32,6 +34,7 @@ struct SDTermApp: App {
         WindowGroup {
             WindowView()
                 .modifier(TeamInvitationAlert())
+                .modifier(DeviceKeyFailureAlert(records: app.keyRecords))
                 .environment(app)
                 .environment(app.settings)
                 .environment(app.sync)
@@ -46,16 +49,42 @@ struct SDTermApp: App {
 private struct TerminalCommands: Commands {
     let app: AppModel
     @FocusedValue(\.window) private var window
+    private var settings: TerminalSettingsStore { app.settings }
+
+    /// A terminal command with its shortcut, sent to the terminal that holds the keyboard; with none holding it, the
+    /// chain finds no one to answer, and nothing happens.
+    @ViewBuilder private func terminalButton(_ action: TerminalAction) -> some View {
+        let button = Button(action.title) {
+            UIApplication.shared.sendAction(action.selector, to: nil, from: nil, for: nil)
+        }
+        if let shortcut = action.shortcut {
+            button.keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
+        } else {
+            button
+        }
+    }
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
+            // A desk (Kennt, 2026-10-29: CDE's desks) is what the window's strip holds; a tab, what a pane holds.
             Button("New Tab") {
+                guard let window else { return }
+                if window.hostsInFront || window.tabs.isEmpty {
+                    if !window.newTabOnSameHost() {
+                        NotificationCenter.default.post(name: .sdTermNewConnection, object: window.id)
+                    }
+                } else {
+                    window.newTabInPane()
+                }
+            }
+            .keyboardShortcut("t")
+            Button("New Desk") {
                 guard let window else { return }
                 if !window.newTabOnSameHost() {
                     NotificationCenter.default.post(name: .sdTermNewConnection, object: window.id)
                 }
             }
-            .keyboardShortcut("t")
+            .keyboardShortcut("t", modifiers: [.command, .shift])
             Button("New Connection…") {
                 if let window { NotificationCenter.default.post(name: .sdTermNewConnection, object: window.id) }
             }
@@ -72,19 +101,56 @@ private struct TerminalCommands: Commands {
             Button("Open Location…") { window?.openLocation() }
                 .keyboardShortcut("l")
                 .disabled(!(window?.canOpenWeb ?? false))
-            Button("Rename Tab…") { window?.renaming = window?.currentTab }
+            Button("Rename Desk…") { window?.renaming = window?.currentTab }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
             Divider()
-            Button("Close Pane") { window?.closePaneInUse() }
+            Button("Close Tab") { window?.closePaneInUse() }
                 .keyboardShortcut("w")
-            Button("Close Tab") { if let window { window.closeTab(at: window.selected) } }
+            Button("Close Desk") { if let window { window.closeTab(at: window.selected) } }
                 .keyboardShortcut("w", modifiers: [.command, .option])
             Divider()
-            Button("Select Previous Tab") { window?.selectNextTab(-1) }
+            Button("Select Previous Desk") { window?.selectNextTab(-1) }
                 .keyboardShortcut("[", modifiers: [.command, .shift])
-            Button("Select Next Tab") { window?.selectNextTab(1) }
+            Button("Select Next Desk") { window?.selectNextTab(1) }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
+            Button("Select Previous Tab") { window?.showNeighbourTab(-1) }
+                .keyboardShortcut(.tab, modifiers: [.control, .shift])
+            Button("Select Next Tab") { window?.showNeighbourTab(1) }
+                .keyboardShortcut(.tab, modifiers: .control)
+            // Command-1 … 9: a desk by its number.
+            ForEach(1...9, id: \.self) { number in
+                Button("Desk \(number)") { window?.selectTab(number - 1) }
+                    .keyboardShortcut(KeyEquivalent(Character(String(number))))
+                    .disabled(!(window.map { $0.tabs.indices.contains(number - 1) } ?? false))
+            }
+        }
+        // Edit, as the Mac's: Paste from History after the system's Paste, then find, prompts and output. They go to
+        // the terminal that holds the keyboard through the responder chain (TerminalAction's selectors, which
+        // TerminalUIView answers); until 2026-10-28 the iPad had none of them, and Paste from History could not be
+        // reached at all.
+        CommandGroup(after: .pasteboard) {
+            terminalButton(.pasteHistory)
             Divider()
+            ForEach([TerminalAction.find, .findNext, .findPrevious], id: \.self) { terminalButton($0) }
+            Divider()
+            ForEach([TerminalAction.previousPrompt, .nextPrompt, .selectOutput, .copyOutput], id: \.self) {
+                terminalButton($0)
+            }
+        }
+        // View, as the Mac's: text size, the status line, the side panel, Go to Next Waiting.
+        CommandGroup(before: .toolbar) {
+            Button("Bigger Text") { settings.makeBigger() }
+                .keyboardShortcut("+")
+            Button("Smaller Text") { settings.makeSmaller() }
+                .keyboardShortcut("-")
+            Button("Actual Size") { settings.actualSize() }
+                .keyboardShortcut("0")
+            Divider()
+            Toggle("Show Status Line", isOn: Binding(get: { settings.showStatusLine },
+                                                     set: { settings.showStatusLine = $0 }))
+            Button("Show Side Panel") { window?.panelOpen.toggle() }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .disabled(window == nil)
             Button("Go to Next Waiting") { app.attention.goToNextWaiting() }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
         }

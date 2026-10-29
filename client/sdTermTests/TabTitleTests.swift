@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Three "MacBook pro" tabs on the iPad and two "GPU Box" ones could not be told apart (Kennt, 2026-10-24).
 //
@@ -45,10 +45,11 @@ struct TabTitleTests {
         #expect(titles == ["GPU Box · claude", "GPU Box · bash", "GPU Box · top"])
     }
 
-    @Test func tabsRunningTheSameThereSayTheirFolder() {
+    /// A desk is named "host · folder" (2026-10-29): desks on one host in other folders need nothing more.
+    @Test func desksOnAHostAreNamedByTheirFolder() {
         let titles = TabModel.titles([tab(1, folder: "/home/stan/app"), tab(2, folder: "/home/stan/web"),
                                       tab(3, program: "claude")])
-        #expect(titles == ["GPU Box · bash · app", "GPU Box · bash · web", "GPU Box · claude"])
+        #expect(titles == ["GPU Box · app", "GPU Box · web", "GPU Box"])
     }
 
     /// Two shells of this device in one folder were both named after it (a review of 2026-10-27): they are told apart

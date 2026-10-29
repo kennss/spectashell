@@ -11,7 +11,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-29
 //
 //  Replaces HostsSidebarTests, whose first test is here; its Hosts tab among the system's window tabs is gone (Kennt,
 //  2026-10-25: the Mac's tabs became the iPad's strip, in the title bar's row). The shells here are never opened:
@@ -24,6 +24,7 @@ import Hosts
 import Layout
 import SDCoreBridge
 import SwiftUI
+import TerminalKit
 import Testing
 @testable import sdTerm
 
@@ -67,6 +68,20 @@ struct WindowTabsTests {
     /// Where the window stands: "page", or the tab in front's shell.
     private func front(_ model: WindowModel) -> String {
         model.hostsInFront ? "page" : "\(model.focused?.id ?? 0)"
+    }
+
+    /// Find is the window's: All Tabs searches every tab's shells, in the strip's order, and a match in another tab
+    /// shows that tab. Until 2026-10-29 each tab kept its own, which saw its own panes only.
+    @Test func findSearchesEveryTabAndShowsTheOneAMatchIsIn() {
+        let services = Services()
+        let model = window(tabs: 3, services: services)
+        model.selectTab(0)
+        #expect(model.find.terminals().map(\.id.rawValue) == [1, 2, 3])
+        model.find.showTerminal(TerminalID(3))
+        #expect(model.selected == 2 && front(model) == "3")
+        model.showsHosts = true
+        model.find.showTerminal(TerminalID(1))
+        #expect(front(model) == "1")
     }
 
     @Test func aTabOpenedComesToTheFront() {

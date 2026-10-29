@@ -250,6 +250,47 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 // on the same connection, and the pane opens: adopting a shell (list, attach) and starting one
 // (start). The Mac's MacbookPro pane, 2026-10-25, failed instead with "sdterm-keeper: No such
 // file or directory".
+// A console on a host (Docs/DESIGN.md §5.8): the terminal's program is given to the host's keeper,
+// its first word sdterm-keeper meaning the keeper program there, wherever it was put. Until
+// 2026-10-29 the program was left out and every keeper on a host ran the login shell.
+func TestAProgramAsksTheHostsKeeperProgramByItsName(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	a := newApp(t)
+	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20, Argv: []string{"sdterm-keeper", "version"}},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}}}})
+	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
+	a.waitScreen(1, "sdterm-keeper test-build")
+}
+
+// A host's serial ports, for the host editor (Docs/DESIGN.md §5.8): listed by the keeper program
+// there, put there first; what is plugged in is the host's own (here this Mac's), so only that the
+// listing came back whole is checked.
+func TestAHostsSerialPortsAreListedByItsKeeperProgram(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	a := newApp(t)
+	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListSerialPorts{ListSerialPorts: &cpb.ListSerialPorts{
+		RequestId: 7, Destination: &cpb.Destination{Host: "box"}}}})
+	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
+	ports := a.find("SerialPorts", func(m *cpb.CoreToApp) bool { return m.GetSerialPorts().GetRequestId() == 7 }).GetSerialPorts()
+	if ports.GetError() != "" {
+		t.Fatalf("SerialPorts = %v", ports)
+	}
+	for _, p := range ports.GetPorts() {
+		if !strings.HasPrefix(p.GetPath(), "/dev/") {
+			t.Fatalf("a port %q", p.GetPath())
+		}
+	}
+}
+
 func TestAKeeperProgramGoneFromTheHostIsPutBack(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
 	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)

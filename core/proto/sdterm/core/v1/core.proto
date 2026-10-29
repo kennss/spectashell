@@ -1,6 +1,6 @@
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-27
+// Created: 2026-10-23 · Last updated: 2026-10-29
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start (Docs/DESIGN.md
@@ -141,6 +141,10 @@ message AppToCore {
     SetRevokedKeys set_revoked_keys = 45;
     // This device's new keys, made after its old ones were taken off the hosts: they replace Start's.
     SetDeviceKeys set_device_keys = 46;
+    // A telnet session the app connects itself (Docs/DESIGN.md §5.8).
+    OpenTelnet open_telnet = 47;
+    // The serial ports a host has, for the host editor (Docs/DESIGN.md §5.8).
+    ListSerialPorts list_serial_ports = 48;
   }
 }
 
@@ -431,6 +435,37 @@ message Destination {
   bool this_device = 7;
 }
 
+// A telnet session the app connects itself, on an iPad or iPhone with no host to go through
+// (Docs/DESIGN.md §5.8): no keeper holds it, so it ends with its connection, as a plain SSH shell
+// does. Its progress and failure are told as a host's are (ConnectProgress, OpenFailed).
+message OpenTelnet {
+  terminal.v1.TerminalOpen terminal = 1;
+  string host = 2;
+  // 0: telnet's, 23.
+  uint32 port = 3;
+}
+
+// The serial ports of a host, as its keeper program lists them (sdterm-keeper serial-ports), for
+// the host editor's menu (Docs/DESIGN.md §5.8). Connecting may ask what a login needs.
+message ListSerialPorts {
+  uint64 request_id = 1;
+  Destination destination = 2;
+}
+
+message SerialPorts {
+  uint64 request_id = 1;
+  repeated SerialPort ports = 2;
+  // Why they could not be listed; empty when they were.
+  string error = 3;
+}
+
+message SerialPort {
+  // Its path on the host: /dev/ttyUSB0, /dev/serial0.
+  string path = 1;
+  // What it is, where the host says (/dev/serial/by-id's name); empty otherwise.
+  string name = 2;
+}
+
 message OpenHost {
   // The terminal: its id, size, shell integration and restoration id; adopt names a keeper on the
   // host to attach to (with Destination.keeper).
@@ -622,6 +657,8 @@ message CoreToApp {
     KeysRemoved keys_removed = 36;
     // Revoked keys taken off a host at a login (SetRevokedKeys).
     RevokedTakenOff revoked_taken_off = 37;
+    // The answer to ListSerialPorts.
+    SerialPorts serial_ports = 38;
   }
 }
 
@@ -940,6 +977,8 @@ message DeviceKeyInstalled {
   uint64 terminal_id = 1;
   // The host as the question named it (Question.host).
   string host = 2;
+  // Why the key could not be put on the host, after the user said yes; empty: it was put on.
+  string error = 3;
 }
 
 message ReadSSHFolder {
@@ -1268,6 +1307,10 @@ message Ready {
   string local_unavailable = 2;
   // The Go runtime's report of the previous run's crash, if it had one (Start.crash_file).
   string previous_crash = 3;
+  // This Mac, as hosts are named (Opened.host_machine: a digest of its IOPlatformUUID), so a serial
+  // port on it is opened by another device through the book's host that is this Mac (Docs/DESIGN.md
+  // §5.8); empty on the iPad and iPhone.
+  string machine = 4;
 }
 
 message Clipboard {

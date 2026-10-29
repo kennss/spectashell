@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-26
+//  @lastUpdated 2026-10-29
 //
 //  No password field: a password is never kept (DESIGN.md §5.2) — it is asked when connecting, or this device's key
 //  logs in. The hosts beside the panel stay in view, a new host's card among them as it is typed (`onDraft`).
@@ -18,7 +18,8 @@ import Hosts
 import SDCoreBridge
 import SwiftUI
 
-/// The host editor's fields, in cards: the address with the host's tile, General, SSH, Shells, Appearance, and for a
+/// The host editor's fields, in cards: how it is reached (SSH, telnet, a serial port; DESIGN.md §5.8) and that
+/// connection's own — for SSH the address with the host's tile, SSH and Shells — then General, Appearance, and for a
 /// host already kept its trusted key and Remove Host.
 struct HostEditorFields: View {
     let model: ConnectModel
@@ -31,19 +32,27 @@ struct HostEditorFields: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            EditorCard(title: "Address") {
-                HStack(spacing: 12) {
-                    HostTile(look: .of(host), size: 40, radius: 11)
-                    EditorField(prompt: ConnectModel.needsUser ? "IP or host name" : "IP, host name or ~/.ssh/config name",
-                                text: $host.address)
-                        .focused($addressFocused)
+            // How it is reached (DESIGN.md §5.8): SSH, telnet, or a serial port held by a machine's keeper.
+            Picker("", selection: $host.connection) {
+                Text("SSH").tag(HostConnection.ssh)
+                Text("Telnet").tag(HostConnection.telnet)
+                Text("Serial Port").tag(HostConnection.serial)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .accessibilityIdentifier("hostEditor.connection")
+            .onChange(of: host.connection) { _, connection in
+                if connection == .serial && host.serial == nil { host.serial = SerialSettings() }
+                #if os(macOS)
+                // A serial port made here is this Mac's, until another host is chosen to run it.
+                if connection == .serial && host.through == nil && host.throughMachine.isEmpty {
+                    host.throughMachine = model.thisMachine
                 }
-                if let origin = host.cloud, let cloud = model.book.cloud(origin.inventory) {
-                    // A cloud's machine (DESIGN.md §6.8): the listing keeps its address current.
-                    Text("A \(String(cloud.provider.machines.dropLast())) of \(cloud.name): its address follows "
-                         + "\(cloud.provider.name) at each listing.")
-                        .font(.system(size: 12)).foregroundStyle(SD.faint)
-                }
+                #endif
+            }
+            switch host.connection {
+            case .ssh: sshFields
+            case .telnet: telnetFields
+            case .serial: SerialPortFields(model: model, host: $host)
             }
             EditorCard(title: "General") {
                 EditorField(icon: "tag", prompt: "Label (the address names it when empty)", text: $host.label)
@@ -57,34 +66,6 @@ struct HostEditorFields: View {
                     }
                     .labelsHidden().fixedSize()
                 }
-            }
-            EditorCard(title: "SSH") {
-                HStack(spacing: 8) {
-                    Text("SSH on").font(.system(size: EditorField.textSize, weight: .medium))
-                    EditorField(prompt: "22", text: portText).frame(width: 84)
-                    Text("port").font(.system(size: EditorField.textSize, weight: .medium))
-                    Spacer(minLength: 0)
-                }
-                EditorField(icon: "person", prompt: ConnectModel.needsUser ? "Username" : "Username (optional)",
-                            text: $host.user)
-                EditorField(icon: "point.3.connected.trianglepath.dotted", prompt: "Through: user@host:port, …",
-                            text: $host.jump, mono: true)
-                EditorRow(icon: "key.horizontal", label: "Agent Forwarding") {
-                    Toggle("", isOn: $host.forwardAgent).labelsHidden().toggleStyle(.switch)
-                }
-                if host.forwardAgent {
-                    Text("Anyone with root on this host can use your keys while you are connected.")
-                        .font(.system(size: 12)).foregroundStyle(SD.amber)
-                }
-                Text("Passwords are never kept: one is asked when you connect, or this device's key logs in.")
-                    .font(.system(size: 12)).foregroundStyle(SD.faint)
-            }
-            EditorCard(title: "Shells") {
-                Picker("", selection: $keep) {
-                    ForEach(HostEditorSheet.KeepSetting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden()
-                Text(keepFooter).font(.system(size: 12)).foregroundStyle(SD.faint)
             }
             EditorCard(title: "Appearance") {
                 EditorRow(icon: "square.on.square", label: "Kind") {
@@ -122,6 +103,90 @@ struct HostEditorFields: View {
             }
         }
         .onAppear { if isNew { addressFocused = true } }
+    }
+
+    /// A host reached over SSH: its address, its login, and whether its shells are kept.
+    @ViewBuilder private var sshFields: some View {
+        EditorCard(title: "Address") {
+            HStack(spacing: 12) {
+                HostTile(look: .of(host), size: 40, radius: 11)
+                EditorField(prompt: ConnectModel.needsUser ? "IP or host name" : "IP, host name or ~/.ssh/config name",
+                            text: $host.address)
+                    .focused($addressFocused)
+            }
+            if let origin = host.cloud, let cloud = model.book.cloud(origin.inventory) {
+                // A cloud's machine (DESIGN.md §6.8): the listing keeps its address current.
+                Text("A \(String(cloud.provider.machines.dropLast())) of \(cloud.name): its address follows "
+                     + "\(cloud.provider.name) at each listing.")
+                    .font(.system(size: 12)).foregroundStyle(SD.faint)
+            }
+        }
+        EditorCard(title: "SSH") {
+            HStack(spacing: 8) {
+                Text("SSH on").font(.system(size: EditorField.textSize, weight: .medium))
+                EditorField(prompt: "22", text: portText).frame(width: 84)
+                Text("port").font(.system(size: EditorField.textSize, weight: .medium))
+                Spacer(minLength: 0)
+            }
+            EditorField(icon: "person", prompt: ConnectModel.needsUser ? "Username" : "Username (optional)",
+                        text: $host.user)
+            EditorField(icon: "point.3.connected.trianglepath.dotted", prompt: "Through: user@host:port, …",
+                        text: $host.jump, mono: true)
+            EditorRow(icon: "key.horizontal", label: "Agent Forwarding") {
+                Toggle("", isOn: $host.forwardAgent).labelsHidden().toggleStyle(.switch)
+            }
+            if host.forwardAgent {
+                Text("Anyone with root on this host can use your keys while you are connected.")
+                    .font(.system(size: 12)).foregroundStyle(SD.amber)
+            }
+            #if os(iOS)
+            // The setting syncs, and a Mac connecting forwards its agent; this device has none to forward, so the
+            // toggle changed nothing here without saying so (2026-10-29).
+            Text("Used when you connect from a Mac. An iPad or iPhone has no SSH agent to forward.")
+                .font(.system(size: 12)).foregroundStyle(SD.faint)
+            #endif
+            Text("Passwords are never kept: one is asked when you connect, or this device's key logs in.")
+                .font(.system(size: 12)).foregroundStyle(SD.faint)
+        }
+        EditorCard(title: "Shells") {
+            Picker("", selection: $keep) {
+                ForEach(HostEditorSheet.KeepSetting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            Text(keepFooter).font(.system(size: 12)).foregroundStyle(SD.faint)
+        }
+    }
+
+    /// A telnet host (DESIGN.md §5.8): its address and port, where it runs, and that it is cleartext.
+    @ViewBuilder private var telnetFields: some View {
+        EditorCard(title: "Address") {
+            HStack(spacing: 12) {
+                HostTile(look: .of(host), size: 40, radius: 11)
+                EditorField(prompt: "IP or host name", text: $host.address)
+                    .focused($addressFocused)
+            }
+        }
+        EditorCard(title: "Telnet") {
+            HStack(spacing: 8) {
+                Text("Telnet on").font(.system(size: EditorField.textSize, weight: .medium))
+                EditorField(prompt: "23", text: portText).frame(width: 84)
+                Text("port").font(.system(size: EditorField.textSize, weight: .medium))
+                Spacer(minLength: 0)
+            }
+            ConsoleThroughPicker(model: model, host: $host, here: Self.telnetHere)
+            Text("Telnet is not encrypted: what you type, passwords included, crosses the network as it is. "
+                 + "\(AppName.shown) never types a saved password into it.")
+                .font(.system(size: 12)).foregroundStyle(SD.amber)
+        }
+    }
+
+    /// Where telnet runs with no host to go through.
+    private static var telnetHere: String {
+        #if os(macOS)
+        "This Mac, kept running"
+        #else
+        "This device"
+        #endif
     }
 
     private var keepFooter: String {
@@ -211,8 +276,8 @@ struct HostEditorPanel: View {
     let isNew: Bool
     /// Each change to the host, for its card among the hosts while it is new.
     var onDraft: (SavedHost) -> Void = { _ in }
-    /// Opens the host saved (Connect).
-    let connect: (SCDestination) -> Void
+    /// Opens the host saved (Connect): its shells, or the console it is.
+    let connect: (SavedHost, SCDestination) -> Void
     let done: () -> Void
     @State private var host: SavedHost
     @State private var keep: HostEditorSheet.KeepSetting
@@ -221,7 +286,7 @@ struct HostEditorPanel: View {
     static let width: CGFloat = 380
 
     init(model: ConnectModel, host: SavedHost, isNew: Bool, onDraft: @escaping (SavedHost) -> Void = { _ in },
-         connect: @escaping (SCDestination) -> Void, done: @escaping () -> Void) {
+         connect: @escaping (SavedHost, SCDestination) -> Void, done: @escaping () -> Void) {
         self.model = model
         self.original = host
         self.isNew = isNew
@@ -257,7 +322,7 @@ struct HostEditorPanel: View {
                 Button {
                     let destination = store()
                     done()
-                    connect(destination)
+                    connect(host, destination)
                 } label: {
                     Text("Connect").frame(maxWidth: .infinity)
                 }
@@ -272,11 +337,11 @@ struct HostEditorPanel: View {
         .onChange(of: host) { onDraft(host) }
         .confirmationDialog("Remove \(original.title)?", isPresented: $removing, titleVisibility: .visible) {
             Button("Remove Host", role: .destructive) {
-                model.remove(original.id)
+                model.removeHost(original)
                 done()
             }
         } message: {
-            Text("It is removed on all your devices. Shells running there keep running.")
+            Text(model.removalNote(original))
         }
     }
 
