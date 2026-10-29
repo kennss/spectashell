@@ -38,9 +38,10 @@
 //   closes the connections that do not answer within checkTimeout). It asks the user only what a
 //   login needs. Once back, the same terminal id is attached anew and the keeper's replay
 //   rebuilds its screen; a keeper found gone ends the trying.
-// - A terminal closed while its link is lost has its keeper hung up once the host can be reached
-//   without asking anything (hangUpLater); otherwise it runs on there, to be found by a list. A
-//   terminal that watched, or was opened to watch, never hangs the shell up: closing it only leaves.
+// - A terminal closed while its link is lost has its keeper hung up: the host is reached again,
+//   asking what its login needs, since the user closed it (hangUpClosed, 2026-10-29); a host that
+//   cannot be reached within closeTimeout keeps the shell, to be found by a list. A terminal that
+//   watched, or was opened to watch, never hangs the shell up: closing it only leaves.
 // - A terminal that joined to watch, or watched when its link was lost, joins again; it takes the
 //   keyboard back only when the user asks, so a teammate who holds it then keeps it.
 // - Each attempt at connecting a terminal — the first and each one again — is told to the app as it
@@ -89,6 +90,9 @@ const (
 	checkTimeout = 2 * time.Second
 	// reconnectMax is the longest wait between attempts to connect a lost terminal again.
 	reconnectMax = 30 * time.Second
+	// closeTimeout is how long ending a shell closed while its link was lost may take, a question
+	// to the user (Face ID, a password) included.
+	closeTimeout = 2 * time.Minute
 )
 
 // remote is a terminal in a keeper on a host: where it connects, and its keeper.
@@ -658,39 +662,50 @@ func (c *Core) onRemoveKept(r *cpb.RemoveKept) {
 	conn.Hangup(who(start))
 }
 
-// hangUpLater hangs up the keeper of a terminal closed while its link was lost, once its host can
-// be reached without asking the user anything.
-func (c *Core) hangUpLater(rm *remote) {
+// hangUpClosed hangs up the keeper of a terminal closed while its link was lost: closing is the
+// user's own doing, so the host is reached as a pane reaches it, asking what its login needs — on
+// an iPhone or iPad, the device key's Face ID. Until 2026-10-29 it asked nothing (silent), and a
+// host whose login asks, as every one does from an iPhone, kept the shell running after Close Tab.
+func (c *Core) hangUpClosed(rm *remote) {
 	if rm.keeperID == "" || rm.joins() {
 		return // a watcher's close only leaves
 	}
 	c.mu.Lock()
 	start := c.start
 	c.mu.Unlock()
-	ctx, cancel := context.WithTimeout(c.ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(c.ctx, closeTimeout)
 	defer cancel()
 	d := rm.dest
+	failed := func(err error) {
+		c.log(cpb.Log_LEVEL_INFO, fmt.Sprintf("the shell closed on %s still runs: %v", d.GetHost(), err))
+	}
 	hops, err := sshc.Route(sshc.Destination{Host: d.GetHost(), User: d.GetUser(), Port: int(d.GetPort()),
 		Jump: d.GetJump()}, c.routeEnv(start))
 	if err != nil {
+		failed(err)
 		return
 	}
+	asker := &asker{c: c}
 	dialer := c.dialer(start)
 	client, release, err := c.pool.Get(ctx, sshc.RouteKey(hops), func(ctx context.Context) (*sshc.Client, error) {
-		return dialer.Dial(ctx, hops, silent{})
+		return dialer.Dial(ctx, hops, asker)
 	})
 	if err != nil {
+		failed(err)
 		return
 	}
 	hk := c.hostKeeper(client, start, nil)
 	if hk.err != nil {
 		release()
+		failed(hk.err)
 		return
 	}
 	conn, err := keeperssh.Attach(client, hk.program, rm.keeperID, release, nil)
-	if err == nil {
-		conn.Hangup(who(start))
+	if err != nil {
+		failed(err)
+		return
 	}
+	conn.Hangup(who(start))
 }
 
 // silent answers no question: a connection made without the user, which fails if it needs one.

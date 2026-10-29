@@ -7,7 +7,9 @@
 // host and a shell started in it; the network drops and the terminal connects again by itself,
 // its screen back from the keeper; the host's kept shells are listed, and another terminal adopting
 // one takes it over from the first, as another device does, the host it was opened from kept
-// whoever adopts it; Close hangs the keeper up; and a keeper
+// whoever adopts it, and the status its program reported (waiting for permission) comes with it;
+// Close hangs the keeper up, and so does a Close while the link is lost, on a host whose login
+// asks (as every one does from an iPhone); and a keeper
 // to adopt that is gone is reported, with the host's restart; an ended shell is removed; the
 // listing key lists a host with no one asked; and listing keys that arrive later go on a host
 // connected to; and the keeper program gone from the host after the connection put it there is
@@ -253,6 +255,73 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 // A console on a host (Docs/DESIGN.md §5.8): the terminal's program is given to the host's keeper,
 // its first word spectashell-keeper meaning the keeper program there, wherever it was put. Until
 // 2026-10-29 the program was left out and every keeper on a host ran the login shell.
+// openKept opens terminal 1 in a new keeper on box, answering the first login's questions, and
+// returns what Opened said.
+func openKept(t *testing.T, a *app) *cpb.Opened {
+	t.Helper()
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20, Origin: "host-a"},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}}}})
+	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
+	return a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
+}
+
+// A shell whose program waits for permission (OSC 7501, as Claude Code reports it) is taken over by
+// another device's terminal: that terminal is told the status after its replay, as found, not news
+// (restored), so it is marked waiting there and not announced again.
+func TestAShellTakenOverKeepsItsWaitingStatus(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	a := newApp(t)
+	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
+	opened := openKept(t, a)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: `printf '\033]7501;state=blocked:kind=permission\007'; sleep 30` + "\n"}}}})
+	if st := a.find("blocked on 1", func(m *cpb.CoreToApp) bool {
+		return m.GetEvent().GetTerminalId() == 1 && m.GetEvent().GetStatus().GetState() == "blocked"
+	}).GetEvent().GetStatus(); st.GetRestored() {
+		t.Fatalf("the status as it happened came restored: %v", st)
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 5, Adopt: opened.GetKeeperId(), Origin: "host-a"},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}, HostBoot: opened.GetHostBoot()}}})
+	st := a.find("blocked on 5", func(m *cpb.CoreToApp) bool {
+		return m.GetEvent().GetTerminalId() == 5 && m.GetEvent().GetStatus().GetState() == "blocked"
+	}).GetEvent().GetStatus()
+	if !st.GetRestored() || st.GetKind() != "permission" {
+		t.Fatalf("the adopting terminal's status: %v", st)
+	}
+}
+
+// A terminal closed while its link is lost hangs its keeper up on a host whose login asks — a
+// password here, the device key's Face ID on an iPhone: the host is reached again, asking. Until
+// 2026-10-29 it was reached only if nothing had to be asked, and an iPhone's Close Tab left the
+// shell running.
+func TestAShellClosedWhileLostEndsOnAHostThatAsks(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	a := newApp(t)
+	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
+	openKept(t, a)
+	box.DropAll()
+	a.find("Lost, reconnecting", func(m *cpb.CoreToApp) bool {
+		return m.GetLost().GetTerminalId() == 1 && m.GetLost().GetReconnecting()
+	})
+	a.question(4, "connecting again asking for the password") // left unanswered: the user closes instead
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Close{Close: &pb.TerminalClose{TerminalId: 1}}})
+	a.find("Closed 1", func(m *cpb.CoreToApp) bool { return m.GetClosed().GetTerminalId() == 1 })
+	a.answer(a.question(5, "the password, to end the shell").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	deadline := time.Now().Add(10 * time.Second)
+	for len(keeper.List(runtimeDir)) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the shell closed while lost runs on: %+v", keeper.List(runtimeDir))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestAProgramAsksTheHostsKeeperProgramByItsName(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
 	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)

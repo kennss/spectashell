@@ -894,8 +894,9 @@ func (c *Core) release(id uint64, hangup bool) {
 	if rm != nil {
 		rm.cancel()
 		if hangup && rm.lost.Load() {
-			// Closed while its link was lost: the keeper on the host is hung up once it can be reached.
-			go c.hangUpLater(rm)
+			// Closed while its link was lost: the keeper on the host is hung up, the host reached
+			// again for it (hangUpClosed).
+			go c.hangUpClosed(rm)
 		}
 	}
 	if t == nil {
