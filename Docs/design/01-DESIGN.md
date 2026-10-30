@@ -363,6 +363,8 @@ The app's parts are in documents of their own, with their decisions and evidence
   DigitalOcean and AWS.
 - **Teams** (07-TEAMS.md §1): a group of hosts shared through iCloud, each member with their own
   key, and a shell watched or taken by a teammate.
+- **Push** (08-PUSH.md, designed 2026-10-30, not built): a notification to a device that is away,
+  sealed on the host and sent through Calida Lab's relay to APNs, host by host when turned on.
 - **Help** (04-APP.md §7): the user help in `Docs/help`, shown as SiliconDesk's Help Viewer shows
   its documents.
 
@@ -431,7 +433,7 @@ sdTerm/
 ├── Docs/
 │   ├── design/                this design, numbered in reading order: 01-DESIGN.md (the whole in
 │   │                          brief), 02-CONNECTIONS.md, 03-FILES.md, 04-APP.md, 05-WINDOWS.md,
-│   │                          06-SYNC.md, 07-TEAMS.md
+│   │                          06-SYNC.md, 07-TEAMS.md, 08-PUSH.md
 │   ├── USERS.md, TEAM-ACCOUNTS.md
 │   └── help/                  the user help, bundled with the app
 ├── engine/                    THE TERMINAL ENGINE AND THE KEEPER — submodule kennss/spectashell-keeper,

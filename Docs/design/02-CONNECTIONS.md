@@ -410,7 +410,8 @@ its keepers attached again. While in front, a keepalive every 15 seconds finds a
 way. *Target:* a keeper's pane is back within 3 seconds of returning, as SiliconDesk's are; M4 is
 not done before that is measured on the iPad. Notifications from a program (a waiting agent, a
 long command's end) reach the user only while the app still runs; reaching a suspended iPhone
-needs a push service, which stays out of scope as in SiliconDesk (`PUSH-RELAY.md`).
+needs a push service: designed on 2026-10-30, not yet built (08-PUSH.md), a relay of Calida Lab's
+that a host turned on for sends sealed notifications through.
 
 ## 5. Port forwarding
 
