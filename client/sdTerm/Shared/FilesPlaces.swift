@@ -11,7 +11,8 @@
 //
 //  The design handoff draws no sidebar of the file manager's own (README §5): the window's sidebar takes its places
 //  while SFTP is shown with a host open, as the Finder's sidebar lists its places, so the page keeps its path bar and
-//  table as drawn. Favourites belong to a host of the book and sync with it (HostBook's SavedFavourite); a host of
+//  table as drawn. They are set under SFTP's row, indented, headed by the host's tile and name (Kennt, 2026-10-30, a
+//  review: at the foot of the list, under Library, they read as the app's own menu). Favourites belong to a host of the book and sync with it (HostBook's SavedFavourite); a host of
 //  ~/.ssh/config has none. Items dropped on a place's row go into it (`drop`).
 //
 //  This device on the iPad and iPhone shows its home (the app's Documents) and, under Folders, the folders the user
@@ -96,7 +97,13 @@ struct FilesPlacesSection: View {
         let favourites = model.hostID.map { connect.book.favourites(of: $0) } ?? []
         let rows = model.placeRows(favourites: favourites)
         VStack(alignment: .leading, spacing: 2) {
-            heading(model.hostName)
+            // The place's tile beside its name, so the rows read as that host's, not the app's.
+            HStack(spacing: 6) {
+                HostTile(look: connect.look(of: model.destination), size: 14, radius: 4)
+                Text(model.hostName).font(.system(size: 11, weight: .semibold)).foregroundStyle(SD.faint).lineLimit(1)
+            }
+            .padding(.top, 6).padding(.bottom, 5).padding(.horizontal, 8)
+            .accessibilityElement(children: .combine)
             ForEach(rows.places) { row($0) }
             if !rows.favourites.isEmpty {
                 heading("Favourites")

@@ -195,6 +195,8 @@ final class FilesModel {
     var ascending = true
     var showsHidden = false
     var selection: Set<String> = []
+    /// Raised to give the pane's collection the keyboard: Tab in the pane beside (FilesPage, FileEdit.switchSide).
+    var keyboardRequest = 0
     /// The icon view rather than the table; the last chosen is the next window's (sdfile.md §2).
     var asIcons = UserDefaults.standard.bool(forKey: FilesModel.iconsKey) {
         didSet { UserDefaults.standard.set(asIcons, forKey: Self.iconsKey) }
@@ -764,6 +766,23 @@ final class FilesModel {
     var canPaste: Bool {
         destination != nil && !path.isEmpty
             && (!FilesClipboard.hostItems().isEmpty || FilesClipboard.hasFiles || !FilesClipboard.paths().isEmpty)
+    }
+
+    /// Whether Move Item Here has anything to move: items of this app on the clipboard, all of the place shown —
+    /// another place's are never moved (03-FILES.md §2.1).
+    var canPasteMoving: Bool {
+        guard destination != nil, !path.isEmpty, !isTrash else { return false }
+        let ours = FilesClipboard.hostItems()
+        return !ours.isEmpty && ours.allSatisfy { $0.host == hostKey }
+    }
+
+    /// Move Item Here (the Finder's Option-Command-V): the items copied or cut here, moved into the folder shown rather
+    /// than copied. Those already in it stay.
+    func pasteMoving() {
+        guard canPasteMoving else { return }
+        let paths = FilesClipboard.hostItems().map(\.path)
+        Self.clip = nil
+        place(paths.filter { ($0 as NSString).deletingLastPathComponent != path }, into: path, .move)
     }
 
     /// Paste into `folder` (the folder shown when nil).

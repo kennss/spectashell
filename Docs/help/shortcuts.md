@@ -51,8 +51,10 @@ Window the window with all its desks. See [Working in the terminal](terminal.md)
 | Command-X | Cut |
 | Command-C | Copy |
 | Command-V | Paste |
+| Option-Command-V | Move Item Here |
 | Shift-Command-H | Paste from History… |
 | Command-A | Select All |
+| Shift-Command-N | New Folder |
 | Command-F | Find… |
 | Command-G | Find Next |
 | Shift-Command-G | Find Previous |
@@ -61,7 +63,9 @@ Window the window with all its desks. See [Working in the terminal](terminal.md)
 | Shift-Command-A | Select Output |
 
 Find Next goes up, to older output, and Find Previous down, to newer, since a terminal is searched
-from the bottom up. **Copy Output**, at the end of the Edit menu, has no key.
+from the bottom up. **Copy Output**, at the end of the Edit menu, has no key. **Move Item Here**
+and **New Folder** are SFTP's: the first moves the items you copied into the folder you are in,
+rather than copying them, as the Finder's does (see [In SFTP](#in-sftp)).
 
 ## Snippets
 
@@ -114,6 +118,30 @@ These keys are not menu items.
 | Shift-drag | Select text while a program uses the mouse |
 | Return, Shift-Return | In the find bar: go to the older match, or the newer one |
 | Escape | In the find bar: close it, and type in the terminal again |
+
+## In SFTP
+
+While a pane of the SFTP page has the keyboard (click in its list first):
+
+| Keys | What they do |
+|---|---|
+| Tab, Shift-Tab | Go to the other pane, when two are shown |
+| Shift-Command-Right Arrow, Shift-Command-Left Arrow | Copy the selection to the other pane, the one the arrow points to |
+| Option-Shift-Command-Right Arrow, Option-Shift-Command-Left Arrow | Move the selection to the other pane, when both show the same place |
+| Shift-Command-N | New Folder |
+| Option-Command-V | Move Item Here: move the items you copied into this folder |
+| Command-Delete | Move to Trash |
+| Return, Command-Down Arrow | Open |
+| Space | Quick Look |
+
+**For Norton Commander users**, its keys work too: **F5** copies to the other pane, **F6** moves
+there, **F7** makes a folder and **F8** moves to the Trash (rather than deleting, so Undo brings
+items back). On a Mac keyboard, hold **fn** with them, unless the keys are set to work as standard
+function keys in System Settings › Keyboard. The iPad's Magic Keyboard has no function keys; the
+other keys above work there.
+
+Between two places — this device and a host, or two hosts — items are only copied: the originals
+stay. Move, and its keys, works between two panes on the same place.
 
 ## On the iPad
 

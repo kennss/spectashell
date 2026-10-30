@@ -29,8 +29,10 @@
 //
 //  The keyboard (FilesGridKeys, behind the tiles, never hit): a click or tap on the view gives it the keyboard. The
 //  arrows move the selection by a tile or a line (with Shift they extend it), Return and Command-Down open, Space is
-//  Quick Look's (not while a name is typed), Command-Delete moves to the Trash, letters select by name; Copy, Cut,
-//  Paste, Select All, Undo and Redo are its responder methods, validated by the file manager, as the tables' are.
+//  Quick Look's (not while a name is typed), Command-Delete moves to the Trash, the page's keys are FileShortcut's,
+//  letters select by name; Copy, Cut, Paste, Select All, Undo and Redo (and on the Mac New Folder and Move Item Here)
+//  are its responder methods, validated by the file manager, as the tables' are. Its selection is grey while its pane
+//  is not the one in use.
 //
 
 import SwiftUI
@@ -107,6 +109,12 @@ struct FilesGrid: View {
         .onChange(of: selection) { keys.grid = self.handler }
         .onChange(of: columns) { keys.grid = self.handler }
         .onChange(of: anchor) { keys.grid = self.handler }
+        .onChange(of: actions.active) { keys.grid = self.handler }
+        // Tab in the pane beside: the keyboard here.
+        .onChange(of: actions.keyboardRequest) {
+            keys.grid = self.handler
+            keys.focus()
+        }
     }
 
     /// Tiles per line in a grid `width` points wide.
@@ -115,7 +123,7 @@ struct FilesGrid: View {
     }
 
     private func tile(_ item: FileItem, index: Int) -> some View {
-        FilesGridTile(item: item, selected: selection.contains(item.id), thumbnail: thumbnail(item),
+        FilesGridTile(item: item, selected: selection.contains(item.id), active: actions.active, thumbnail: thumbnail(item),
                       host: host, actions: actions, dragged: { pressed(item) })
             .simultaneousGesture(TapGesture(count: 2).onEnded { actions.open(pressed(item)) })
             .simultaneousGesture(TapGesture().onEnded { click(index) })
@@ -192,6 +200,8 @@ struct FilesGrid: View {
 private struct FilesGridTile: View {
     let item: FileItem
     let selected: Bool
+    /// Whether its pane is the one in use: the selection in the tint, else in grey (FilesCollectionActions.active).
+    let active: Bool
     let thumbnail: Image?
     let host: String
     let actions: FilesCollectionActions
@@ -211,7 +221,7 @@ private struct FilesGridTile: View {
             .frame(width: 72, height: 72)
             Text(item.name)
                 .font(.system(size: 12))
-                .foregroundStyle(selected ? SD.tint : (item.broken ? SD.faint : SD.text))
+                .foregroundStyle(selected && active ? SD.tint : (item.broken ? SD.faint : SD.text))
                 .fontWeight(selected ? .medium : .regular)
                 .multilineTextAlignment(.center)
                 .lineLimit(2).truncationMode(.middle)
@@ -220,7 +230,7 @@ private struct FilesGridTile: View {
         .padding(6)
         .frame(width: FilesGrid.tileWidth)
         .background {
-            if selected { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SD.tintSoft) }
+            if selected { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(active ? SD.tintSoft : SD.sel) }
         }
         .contentShape(Rectangle())
         .help(item.link ? "Links to \(item.linkTarget)" : item.name)
@@ -422,6 +432,11 @@ private struct FilesGridKeyCatcher: NSViewRepresentable {
 
         override func keyDown(with event: NSEvent) {
             guard let keys else { return super.keyDown(with: event) }
+            // The page's keys (FileShortcut), when they can act.
+            if let page = FileShortcut(event)?.edit, keys.canEdit(page) {
+                keys.edit(page)
+                return
+            }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             let plain = flags.isDisjoint(with: [.command, .control, .option])
             let shift = flags.contains(.shift)
@@ -449,9 +464,13 @@ private struct FilesGridKeyCatcher: NSViewRepresentable {
         @objc func delete(_ sender: Any?) { keys?.edit(.trash) }
         @objc func undo(_ sender: Any?) { keys?.edit(.undo) }
         @objc func redo(_ sender: Any?) { keys?.edit(.redo) }
+        @objc func newFolder(_ sender: Any?) { keys?.edit(.newFolder) }
+        @objc func pasteMoving(_ sender: Any?) { keys?.edit(.pasteMoving) }
 
         func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
             let edit: FileEdit? = switch item.action {
+            case #selector(newFolder(_:)): .newFolder
+            case #selector(pasteMoving(_:)): .pasteMoving
             case #selector(copy(_:)): .copy
             case #selector(cut(_:)): .cut
             case #selector(paste(_:)): .paste
@@ -574,6 +593,11 @@ private struct FilesGridKeyCatcher: UIViewRepresentable {
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             let unhandled = presses.filter { press in
                 guard let keys, let key = press.key else { return true }
+                // The page's keys (FileShortcut), when they can act.
+                if let page = FileShortcut(key)?.edit, keys.canEdit(page) {
+                    keys.edit(page)
+                    return false
+                }
                 let flags = key.modifierFlags
                 let plain = flags.isDisjoint(with: [.command, .control, .alternate])
                 let shift = flags.contains(.shift)

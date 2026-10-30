@@ -1,6 +1,6 @@
 # Files, ports and pages
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
 
 Your shells are not the only thing on your hosts that you need. SpectaShell moves files between a
 host and your device, opens the ports of a host's programs on your device, and shows the pages they
@@ -157,8 +157,9 @@ An item on another disk than the Trash cannot be moved to it.
 
 ### Places and favourites
 
-While SFTP shows a place on the Mac or the iPad, the sidebar lists its places under Library, and the
-place's name in the path bar opens them as a menu on every device:
+While SFTP shows a place on the Mac or the iPad, the sidebar lists its places under SFTP, headed by
+the place's tile and name, and the place's name in the path bar opens them as a menu on every
+device:
 
 - **Home**, Desktop, Documents and Downloads, the ComfyUI folders in the home, and **Computer**
   (`/`);
@@ -176,19 +177,24 @@ this device only. **Remove from Folders** lets one go.
 ### Two places side by side
 
 On the Mac and the iPad, **Show Two Panes**, at the right of the path bar, opens a second pane
-beside the first; **Show One Pane** closes it. The second starts at Choose a place, so you can open
-this device beside a host, or two hosts.
+beside the first. Each of the two then has **Close Pane** (✕) in its path bar, and in its ⋯ menu:
+the other pane stays, as the only one. A second pane always starts at Choose a place, so you can
+open this device beside a host, or two hosts.
 
 - Drag items from one pane to the other to copy them there. Between two places they are always
   copied; the originals stay.
-- **Copy to GPU Box › outputs**, in an item's menu, copies it into the folder the other pane shows.
+- **Copy to GPU Box › outputs**, in an item's menu, copies it into the folder the other pane shows
+  (Shift-Command and the arrow toward that pane). When both panes show the same place, **Move to
+  …** moves it there (Option-Shift-Command and the arrow).
 - A copy between two hosts goes straight from one to the other through SpectaShell, never stored on
   your device. The status line shows how far it is ("Copying “model.safetensors” — 1.2 GB of 6.9
   GB"), with **Stop**, which removes the part copied.
 - Two panes on one host copy on the host itself.
 
-The pane you last clicked in has a coloured line along its top. The sidebar's places, the path bar's
-menus and the Edit menu act on it.
+The pane you are working in has a coloured line along its top, and its selection is in colour while
+the other's is grey. The sidebar's places, the path bar's menus, the Edit menu and the keys act on
+it; **Tab** goes to the other pane. See [In SFTP](shortcuts.md#in-sftp) for every key, Norton
+Commander's F5 to F8 among them.
 
 The iPhone shows one place at a time: its back button returns to Choose a place.
 

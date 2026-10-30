@@ -75,8 +75,9 @@ extension UTType {
 /// A command of an item menu, drawn as SwiftUI's menu (the iPhone's list, the icon view) or as AppKit's or UIKit's (the
 /// tables), so every collection offers the same commands.
 enum FileMenuEntry {
+    /// `keys`: the keys that do it too, shown beside it where the platform's menu shows keys (AppKit's).
     case action(title: String, symbol: String, destructive: Bool = false, enabled: Bool = true,
-                run: @MainActor () -> Void)
+                keys: FileShortcut? = nil, run: @MainActor () -> Void)
     case divider
     case submenu(title: String, symbol: String, entries: [FileMenuEntry])
 }
@@ -88,7 +89,7 @@ struct FileMenu: View {
     var body: some View {
         ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
             switch entry {
-            case .action(let title, let symbol, let destructive, let enabled, let run):
+            case .action(let title, let symbol, let destructive, let enabled, _, let run):
                 Button(title, systemImage: symbol, role: destructive ? .destructive : nil) { run() }
                     .disabled(!enabled)
             case .divider:
@@ -108,9 +109,11 @@ extension NSMenu {
         autoenablesItems = false
         for entry in entries {
             switch entry {
-            case .action(let title, let symbol, _, let enabled, let run):
+            case .action(let title, let symbol, _, let enabled, let keys, let run):
                 let action = FileMenuAction(run)
-                let item = NSMenuItem(title: title, action: #selector(FileMenuAction.fire), keyEquivalent: "")
+                let item = NSMenuItem(title: title, action: #selector(FileMenuAction.fire),
+                                      keyEquivalent: keys?.equivalent ?? "")
+                if let keys { item.keyEquivalentModifierMask = keys.modifierFlags }
                 item.target = action
                 item.representedObject = action
                 item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
@@ -146,7 +149,7 @@ extension UIMenu {
         var sections: [[UIMenuElement]] = [[]]
         for entry in entries {
             switch entry {
-            case .action(let title, let symbol, let destructive, let enabled, let run):
+            case .action(let title, let symbol, let destructive, let enabled, _, let run):
                 var attributes: UIMenuElement.Attributes = []
                 if destructive { attributes.insert(.destructive) }
                 if !enabled { attributes.insert(.disabled) }
@@ -289,8 +292,141 @@ struct FileCell: View {
 
 // MARK: - Commands
 
-/// The keyboard's and the Edit menu's editing commands a collection passes on.
-enum FileEdit: Hashable { case copy, cut, paste, selectAll, trash, undo, redo }
+/// A pane of the SFTP page's two (FilesPage), named by its side.
+enum FileSide: Hashable, Sendable { case left, right }
+
+/// The keyboard's and the Edit menu's editing commands a collection passes on. The page's own (03-FILES.md §2.1,
+/// Kennt 2026-10-30): `newFolder`; `pasteMoving`, the Finder's Move Item Here; `copyToOther` and `moveToOther`, the
+/// selection into the folder the pane beside shows — toward a side (the arrow pressed: nothing when the pane beside is
+/// not there), or nil, whichever it is (F5, F6); `switchSide`, the keyboard to the pane beside.
+enum FileEdit: Hashable {
+    case copy, cut, paste, selectAll, trash, undo, redo
+    case newFolder, pasteMoving, switchSide
+    case copyToOther(toward: FileSide?)
+    case moveToOther(toward: FileSide?)
+}
+
+/// The file manager's own keys, the same in every collection (03-FILES.md §2.1, Kennt 2026-10-30) — Tab and
+/// Shift-Tab to the pane beside; Shift-Command-Right or Left copies the selection to the pane on that side, with
+/// Option moves it; Shift-Command-N makes a folder, Option-Command-V moves what was copied here (the Finder's keys) —
+/// and Norton Commander's beside them for those who know them: F5 copies, F6 moves, F7 makes a folder, F8 moves to the
+/// Trash (Norton Commander's F8 deletes; the Trash can be undone). A collection names the key; `edit` says the command.
+struct FileShortcut: Equatable, Sendable {
+    enum Key: Equatable, Sendable { case tab, left, right, n, v, f5, f6, f7, f8 }
+
+    let key: Key
+    var command = false
+    var shift = false
+    var option = false
+    var control = false
+
+    /// The command of the key pressed; nil: not the file manager's.
+    var edit: FileEdit? {
+        switch key {
+        case .tab where !command && !option && !control: return .switchSide
+        case .left where command && shift && !control, .right where command && shift && !control:
+            let side: FileSide = key == .left ? .left : .right
+            return option ? .moveToOther(toward: side) : .copyToOther(toward: side)
+        case .n where command && shift && !option && !control: return .newFolder
+        case .v where command && option && !shift && !control: return .pasteMoving
+        case .f5, .f6, .f7, .f8:
+            guard !command && !option && !control else { return nil }
+            return switch key {
+            case .f5: .copyToOther(toward: nil)
+            case .f6: .moveToOther(toward: nil)
+            case .f7: .newFolder
+            default: .trash
+            }
+        default: return nil
+        }
+    }
+
+    /// The main keys of `edit`, shown in menus beside it.
+    static func shown(for edit: FileEdit, toward side: FileSide) -> FileShortcut? {
+        let key: Key = side == .left ? .left : .right
+        return switch edit {
+        case .copyToOther: FileShortcut(key: key, command: true, shift: true)
+        case .moveToOther: FileShortcut(key: key, command: true, shift: true, option: true)
+        case .newFolder: FileShortcut(key: .n, command: true, shift: true)
+        case .pasteMoving: FileShortcut(key: .v, command: true, option: true)
+        default: nil
+        }
+    }
+
+    #if os(macOS)
+    /// The key as an AppKit menu item's key equivalent, and its modifiers.
+    var equivalent: String {
+        switch key {
+        case .tab: "\t"
+        case .left: String(UnicodeScalar(NSLeftArrowFunctionKey)!)
+        case .right: String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        case .n: "n"
+        case .v: "v"
+        case .f5: String(UnicodeScalar(NSF5FunctionKey)!)
+        case .f6: String(UnicodeScalar(NSF6FunctionKey)!)
+        case .f7: String(UnicodeScalar(NSF7FunctionKey)!)
+        case .f8: String(UnicodeScalar(NSF8FunctionKey)!)
+        }
+    }
+
+    var modifierFlags: NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if command { flags.insert(.command) }
+        if shift { flags.insert(.shift) }
+        if option { flags.insert(.option) }
+        if control { flags.insert(.control) }
+        return flags
+    }
+
+    /// The key of an AppKit key event, with its modifiers; nil: none of the file manager's.
+    init?(_ event: NSEvent) {
+        let key: Key
+        switch event.keyCode {
+        case 48: key = .tab
+        case 123: key = .left
+        case 124: key = .right
+        case 45: key = .n
+        case 9: key = .v
+        case 96: key = .f5
+        case 97: key = .f6
+        case 98: key = .f7
+        case 100: key = .f8
+        default: return nil
+        }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        self.init(key: key, command: flags.contains(.command), shift: flags.contains(.shift),
+                  option: flags.contains(.option), control: flags.contains(.control))
+    }
+    #else
+    /// The key of a UIKit key press, with its modifiers; nil: none of the file manager's.
+    @MainActor init?(_ pressed: UIKey) {
+        let key: Key
+        switch pressed.keyCode {
+        case .keyboardTab: key = .tab
+        case .keyboardLeftArrow: key = .left
+        case .keyboardRightArrow: key = .right
+        case .keyboardN: key = .n
+        case .keyboardV: key = .v
+        case .keyboardF5: key = .f5
+        case .keyboardF6: key = .f6
+        case .keyboardF7: key = .f7
+        case .keyboardF8: key = .f8
+        default: return nil
+        }
+        let flags = pressed.modifierFlags
+        self.init(key: key, command: flags.contains(.command), shift: flags.contains(.shift),
+                  option: flags.contains(.alternate), control: flags.contains(.control))
+    }
+    #endif
+
+    init(key: Key, command: Bool = false, shift: Bool = false, option: Bool = false, control: Bool = false) {
+        self.key = key
+        self.command = command
+        self.shift = shift
+        self.option = option
+        self.control = control
+    }
+}
 
 /// What the user's actions in a collection do: the file manager's (FilesView) to say.
 @MainActor struct FilesCollectionActions {
@@ -313,6 +449,11 @@ enum FileEdit: Hashable { case copy, cut, paste, selectAll, trash, undo, redo }
     var canEdit: @MainActor (FileEdit) -> Bool
     /// The Edit menu's title for it ("Undo Move"); nil: the plain one.
     var editTitle: @MainActor (FileEdit) -> String?
+    /// Whether the collection's pane is the one in use (FilesPage): another's selection is drawn in grey, so the
+    /// pane the keys act on is plain (Kennt, 2026-10-30, a review: a 2-point line over the pane said too little).
+    var active = true
+    /// Raised to give the collection the keyboard: the pane beside passed it on (Tab).
+    var keyboardRequest = 0
 }
 
 /// What passes the editing commands on to the file manager: a table's coordinator, the icon view's keyboard.

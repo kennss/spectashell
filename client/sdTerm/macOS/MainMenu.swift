@@ -9,8 +9,10 @@
 //  @lastUpdated 2026-10-30
 //
 //  The menu bar holds the keys, not the views (TerminalKit's TerminalActions.swift): a key equivalent is answered by
-//  the menu first, so every shortcut lives here. Command-W closes the tab in use of its pane (the pane with its last),
-//  Option-Command-W the desk, Shift-Command-W the window with all its desks (2026-10-29: desks hold panes, panes tabs). Edit's Undo, Redo, Cut, Copy, Paste
+//  the menu first, so every shortcut lives here; the file manager's keys that would take a text field's own
+//  (Shift-Command-Left and Right, Tab, F5 to F8) are its collections' (FileShortcut), shown in its items' menus.
+//  Command-W closes the tab in use of its pane (the pane with its last), Option-Command-W the desk, Shift-Command-W
+//  the window with all its desks (2026-10-29: desks hold panes, panes tabs). Edit's Undo, Redo, Cut, Copy, Paste
 //  and Select All go to whatever holds the keyboard: a text field, a terminal, or the file manager's table, which
 //  titles Undo after the change it undoes (FilesTableMac.swift).
 //
@@ -107,8 +109,11 @@ enum MainMenu {
         menu.addItem(item("Cut", #selector(NSText.cut(_:)), "x"))
         menu.addItem(item("Copy", #selector(NSText.copy(_:)), "c"))
         menu.addItem(item("Paste", #selector(NSText.paste(_:)), "v"))
+        // The file manager's, as the Finder's (03-FILES.md §2.1): the items copied, moved here rather than copied.
+        menu.addItem(item("Move Item Here", #selector(FilesTableView.pasteMoving(_:)), "v", [.command, .option]))
         menu.addItem(terminalItem(.pasteHistory))
         menu.addItem(item("Select All", #selector(NSText.selectAll(_:)), "a"))
+        menu.addItem(item("New Folder", #selector(FilesTableView.newFolder(_:)), "n", [.command, .shift]))
         menu.addItem(.separator())
         for action in [TerminalAction.find, .findNext, .findPrevious] {
             menu.addItem(terminalItem(action))

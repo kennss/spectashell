@@ -34,7 +34,10 @@
 //  items dragged) into that folder, anywhere else into the folder shown.
 //
 //  The keyboard: Return and Command-Down open, Space is Quick Look's (not while a name is typed), Command-Delete moves
-//  to the Trash, letters select by name (TypeSelectRun; AppKit's own type-select is off). Copy, Cut, Paste, Select All,
+//  to the Trash, the page's own keys are FileShortcut's (Tab to the pane beside, the copies and moves across, F5 to
+//  F8), letters select by name (TypeSelectRun; AppKit's own type-select is off). The Edit menu's New Folder and Move
+//  Item Here are the table's responder methods too. Its selection is drawn grey while its pane is not the one in use
+//  (FilesCollectionActions.active). Copy, Cut, Paste, Select All,
 //  Undo and Redo are the table's responder methods, validated by the actions, the Undo item titled after the change it
 //  undoes — so they apply only while the table holds the keyboard, and a text field keeps its own.
 //
@@ -174,10 +177,14 @@ final class FilesTableView: NSTableView {
     @objc func delete(_ sender: Any?) { coordinator?.edit(.trash) }
     @objc func undo(_ sender: Any?) { coordinator?.edit(.undo) }
     @objc func redo(_ sender: Any?) { coordinator?.edit(.redo) }
+    @objc func newFolder(_ sender: Any?) { coordinator?.edit(.newFolder) }
+    @objc func pasteMoving(_ sender: Any?) { coordinator?.edit(.pasteMoving) }
 
     /// The command a selector stands for, among those the table passes on.
     static func edit(for action: Selector?) -> FileEdit? {
         switch action {
+        case #selector(newFolder(_:)): .newFolder
+        case #selector(pasteMoving(_:)): .pasteMoving
         case #selector(copy(_:)): .copy
         case #selector(cut(_:)): .cut
         case #selector(paste(_:)): .paste
@@ -202,9 +209,14 @@ final class FilesTableView: NSTableView {
 /// "emphasized": AppKit then has the cells of a selected row draw for its own highlight, which SiliconDesk found
 /// turning their SwiftUI text black; the cells colour their text themselves.
 final class FilesRowView: NSTableRowView {
+    /// Whether its pane is the one in use: the selection in `tintSoft`, else in `sel`'s grey.
+    var active = true {
+        didSet { if active != oldValue { needsDisplay = true } }
+    }
+
     override func drawSelection(in dirtyRect: NSRect) {
         guard selectionHighlightStyle != .none else { return }
-        NSColor(SD.tintSoft).setFill()
+        NSColor(active ? SD.tintSoft : SD.sel).setFill()
         bounds.fill()
     }
 
@@ -297,6 +309,9 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
     private var shownColumns: FilesColumns?
     /// The table is being set from the view's state: its delegate callbacks are not the user's.
     private var applying = false
+    /// Whether the table's pane is the one in use (FilesCollectionActions.active), and the keyboard request last met.
+    private var active = true
+    private var keyboardRequest = 0
     /// The columns are being replaced: the table shows no rows meanwhile (setColumns).
     private var replacingColumns = false
     private var typeSelect = TypeSelectRun()
@@ -350,7 +365,13 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
         if table.selectedRowIndexes != wanted {
             table.selectRowIndexes(wanted, byExtendingSelection: false)
         }
+        active = view.actions.active
         refreshSelection()
+        // Tab in the pane beside: the keyboard here.
+        if view.actions.keyboardRequest != keyboardRequest {
+            keyboardRequest = view.actions.keyboardRequest
+            table.window?.makeFirstResponder(table)
+        }
 
         let key = view.sort.rawValue
         let descriptors = table.tableColumns.contains { $0.identifier.rawValue == key }
@@ -405,7 +426,8 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
     private func refreshSelection() {
         guard let table else { return }
         table.enumerateAvailableRowViews { rowView, row in
-            let selected = table.isRowSelected(row)
+            let selected = table.isRowSelected(row) && self.active
+            (rowView as? FilesRowView)?.active = self.active
             for column in 0..<rowView.numberOfColumns {
                 guard let cell = rowView.view(atColumn: column) as? FilesCellView, var content = cell.content,
                       content.selected != selected else { continue }
@@ -422,7 +444,7 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
             for column in 0..<rowView.numberOfColumns {
                 guard let cell = rowView.view(atColumn: column) as? FilesCellView, let content = cell.content else { continue }
                 cell.show(FileCellContent(item: self.items[row], column: content.column,
-                                          selected: table.isRowSelected(row), home: content.home))
+                                          selected: table.isRowSelected(row) && self.active, home: content.home))
             }
         }
     }
@@ -438,12 +460,16 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
         let index = tableColumn.flatMap { tableView.tableColumns.firstIndex(of: $0) } ?? 0
         let columns = shown.columns.columns
         guard index < columns.count else { return cell }
-        cell.show(FileCellContent(item: items[row], column: columns[index], selected: tableView.isRowSelected(row),
+        cell.show(FileCellContent(item: items[row], column: columns[index], selected: tableView.isRowSelected(row) && active,
                                   home: shown.home))
         return cell
     }
 
-    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { FilesRowView() }
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = FilesRowView()
+        view.active = active
+        return view
+    }
 
     // MARK: Selection and opening
 
@@ -490,8 +516,8 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
 
     // MARK: Keys
 
-    /// Return and Command-Down open the selection, Space is Quick Look's, Command-Delete moves to the Trash, letters
-    /// select by name. False: the table's own (arrows, Page Up and Down, Home and End).
+    /// Return and Command-Down open the selection, Space is Quick Look's, Command-Delete moves to the Trash, the page's
+    /// keys are FileShortcut's, letters select by name. False: the table's own (arrows, Page Up and Down, Home and End).
     func handle(_ event: NSEvent) -> Bool {
         guard let shown, let table else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -510,6 +536,11 @@ final class FilesTableCoordinator: NSObject, FilesEditing, NSTableViewDataSource
         }
         if flags.contains(.command), event.keyCode == 51 {  // Command-Delete
             edit(.trash)
+            return true
+        }
+        // The page's keys, when they can act: Tab with one pane shown moves the keyboard on as AppKit's does.
+        if let page = FileShortcut(event)?.edit, canEdit(page) {
+            edit(page)
             return true
         }
         guard flags.isDisjoint(with: [.command, .control]), let characters = event.characters,

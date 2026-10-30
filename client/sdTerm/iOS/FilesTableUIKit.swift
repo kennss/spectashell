@@ -31,10 +31,11 @@
 //  or between and below the rows, the folder's.
 //
 //  The keyboard: a tap gives the table the keyboard. Up and Down select (with Shift they extend), Return opens, Space is
-//  Quick Look's (not while a name is typed), Command-Delete moves to the Trash, letters select by name. Copy, Cut,
+//  Quick Look's (not while a name is typed), Command-Delete moves to the Trash, the page's keys are FileShortcut's
+//  (Tab to the pane beside, the copies and moves across, New Folder, Move Item Here), letters select by name. Copy, Cut,
 //  Paste, Select All and Delete are the table's edit actions, validated by the file manager; Undo and Redo go through
 //  the table's undo manager, which UIKit asks for the Edit menu, Command-Z and the three-finger gestures (UIResponder's
-//  `undoManager`; it has no undo action of its own).
+//  `undoManager`; it has no undo action of its own). Its selection is grey while its pane is not the one in use.
 //
 //  Dragging out carries the rows pressed — the selection when the press was on a selected row, else that row — each its
 //  item provider (FilesDrag.provider: the file, downloaded on the drop, then the host item); this app's drops know them
@@ -227,6 +228,10 @@ final class FilesRowCell: UITableViewCell {
 
     /// What the row shows; its `selected` follows the cell's state.
     var content: FilesRowContent?
+    /// Whether its pane is the one in use: the selection in `tintSoft`, else in `sel`'s grey.
+    var active = true {
+        didSet { if active != oldValue { setNeedsUpdateConfiguration() } }
+    }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -242,7 +247,7 @@ final class FilesRowCell: UITableViewCell {
     override func updateConfiguration(using state: UICellConfigurationState) {
         let selected = state.isSelected || state.isHighlighted
         if var content {
-            content.selected = selected
+            content.selected = selected && active
             let shown = content
             contentConfiguration = UIHostingConfiguration { shown }
                 .margins(.horizontal, FilesTableMetrics.margin)
@@ -252,7 +257,7 @@ final class FilesRowCell: UITableViewCell {
             contentConfiguration = nil
         }
         var background = UIBackgroundConfiguration.clear()
-        background.backgroundColor = selected ? UIColor(SD.tintSoft) : .clear
+        background.backgroundColor = selected ? UIColor(active ? SD.tintSoft : SD.sel) : .clear
         backgroundConfiguration = background
     }
 }
@@ -332,6 +337,9 @@ final class FilesTableCoordinator: NSObject, FilesEditing, UITableViewDataSource
     var table: FilesTableView? { container?.table }
     private(set) var items: [FileItem] = []
     private var shown: FilesTable?
+    /// Whether the table's pane is the one in use (FilesCollectionActions.active), and the keyboard request last met.
+    private var active = true
+    private var keyboardRequest = 0
     private var shownColumns: FilesColumns?
     /// The number of rows the table has been told of, which the data source answers: it changes only with a reload or
     /// inside the batch update that inserts or deletes those rows, never with the items alone (see the file's notes).
@@ -398,6 +406,15 @@ final class FilesTableCoordinator: NSObject, FilesEditing, UITableViewDataSource
             refreshRows(table)
         }
         showSelection(view.selection)
+        if view.actions.active != active {
+            active = view.actions.active
+            for case let cell as FilesRowCell in table.visibleCells { cell.active = active }
+        }
+        // Tab in the pane beside: the keyboard here.
+        if view.actions.keyboardRequest != keyboardRequest {
+            keyboardRequest = view.actions.keyboardRequest
+            table.becomeFirstResponder()
+        }
     }
 
     /// The table selects the rows of `ids`, without telling anyone (the view's selection, already known).
@@ -444,6 +461,7 @@ final class FilesTableCoordinator: NSObject, FilesEditing, UITableViewDataSource
         cell.content = FilesRowContent(item: items[indexPath.row], columns: fitted.isEmpty ? shown.columns.columns : fitted,
                                        selected: false,
                                        home: shown.home)
+        cell.active = active
         cell.setNeedsUpdateConfiguration()
         return cell
     }
@@ -578,6 +596,11 @@ final class FilesTableCoordinator: NSObject, FilesEditing, UITableViewDataSource
         }
         if flags.contains(.command), code == .keyboardDeleteOrBackspace {
             edit(.trash)
+            return true
+        }
+        // The page's keys, when they can act: Tab with one pane shown goes on to UIKit.
+        if let page = FileShortcut(key)?.edit, canEdit(page) {
+            edit(page)
             return true
         }
         guard flags.isDisjoint(with: [.command, .control]), let typed = typeSelect.type(key.characters, at: now)

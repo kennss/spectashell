@@ -13,6 +13,14 @@
 //  second pane opens empty, as Termius's "Select Host" does, with this device first. The panes are the window's while
 //  it is open; what a file manager shows is not saved.
 //
+//  The pane in use is said three ways (Kennt, 2026-10-30, a review: the line over it was the only sign, and weak): the
+//  line, its selection in the tint while the other's is grey, and the sidebar's places. Tab in a pane's collection
+//  gives the other the keyboard (FileEdit.switchSide), as Norton Commander's does.
+//
+//  Each of two panes closes itself with the ✕ in its path bar (`close`; Kennt, 2026-10-30: the one button, a square
+//  in both panes, closed the right pane whichever was pressed, and did not read as closing): the other stays, as the
+//  one pane, and the pane closed forgets its place, so a second pane opens at Choose a place again.
+//
 //  The iPhone keeps one pane: its screen holds one list.
 //
 
@@ -22,8 +30,8 @@ import SwiftUI
 /// A window's file manager: its panes, whether two are shown, and which is in focus.
 @MainActor @Observable
 final class FilesPanes {
-    let left: FilesModel
-    let right: FilesModel
+    private(set) var left: FilesModel
+    private(set) var right: FilesModel
     var split = false {
         didSet { if !split { focusedRight = false } }
     }
@@ -36,6 +44,14 @@ final class FilesPanes {
 
     /// The pane the sidebar and what opens a folder act on.
     var focused: FilesModel { split && focusedRight ? right : left }
+
+    /// Closes the pane on `side` of two: the other stays as the one pane, on the left; the one closed forgets its place.
+    func close(_ side: FileSide) {
+        guard split else { return }
+        if side == .left { swap(&left, &right) }
+        right.close()
+        split = false
+    }
 }
 
 /// The page: one pane, or two.
@@ -59,6 +75,7 @@ struct FilesPage: View {
         } else {
             FilesView(model: panes.left, connect: connect, search: $search,
                       split: canSplit ? $panes.split : nil)
+                .id(ObjectIdentifier(panes.left))
         }
     }
 
@@ -66,7 +83,9 @@ struct FilesPage: View {
         @Bindable var panes = panes
         let focused = panes.focusedRight == right
         return FilesView(model: model, connect: connect, search: right ? $otherSearch : $search,
-                         other: right ? panes.left : panes.right, split: $panes.split)
+                         other: right ? panes.left : panes.right, split: $panes.split, side: right ? .right : .left,
+                         active: focused, switchSide: { switchSide(from: right) }, closePane: { close(right) })
+            .id(ObjectIdentifier(model))
             .overlay(alignment: .top) {
                 Rectangle().fill(focused ? SD.tint : .clear).frame(height: 2).allowsHitTesting(false)
             }
@@ -81,5 +100,20 @@ struct FilesPage: View {
 
     private func focus(_ right: Bool) {
         if panes.focusedRight != right { panes.focusedRight = right }
+    }
+
+    /// A pane's ✕: the other stays, with its search, as the one pane.
+    private func close(_ right: Bool) {
+        if !right {
+            search = otherSearch
+        }
+        otherSearch = ""
+        panes.close(right ? .right : .left)
+    }
+
+    /// Tab: the pane beside in use, its collection with the keyboard.
+    private func switchSide(from right: Bool) {
+        focus(!right)
+        (right ? panes.left : panes.right).keyboardRequest += 1
     }
 }

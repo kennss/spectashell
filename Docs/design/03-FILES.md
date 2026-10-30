@@ -293,12 +293,37 @@ between two hosts only through the device by hand (download, then upload).
 - **A copy between places says how far it is** (FileOpProgress: bytes done of the bytes counted
   first, and the item on its way, every 0.25 s), in the status line with Stop. Two panes on one
   host copy there, as a drop within one pane does, never through the device.
-- **The second pane is the Mac's and the iPad's**, opened from the path bar (Split) and closed
-  there; it starts as Termius's "Select Host": this device first, then the book's groups and hosts.
-  Each pane is a FilesModel of its own with its history in the app's one. The iPhone keeps one
-  pane, its screen holding one list: this device is in its host list. The panes are
-  the window's while it is open, as the one pane is: what a file manager shows is not saved.
+- **The second pane is the Mac's and the iPad's**, opened from the path bar (Split); each of two
+  closes itself with the ✕ in its own path bar, the other staying as the one pane (Kennt,
+  2026-10-30: one square button in both panes closed the right whichever was pressed, and did not
+  read as closing); it starts as Termius's "Select Host": this device first, then the book's groups
+  and hosts. Each pane is a FilesModel of its own with its history in the app's one. The iPhone
+  keeps one pane, its screen holding one list: this device is in its host list. The panes are the
+  window's while it is open, as the one pane is: what a file manager shows is not saved.
 - **The places in the sidebar are the focused pane's** (§2): a click in a pane makes it the one
-  the sidebar, the path bar's menus and the Edit menu act on.
+  the sidebar, the path bar's menus and the Edit menu act on. They are set under SFTP's row,
+  indented as Running is under Hosts, headed by the place's tile and name (Kennt, 2026-10-30, a
+  review: at the foot of the list, under Library, "CalidaLab: Home, Computer, Trash" read as the
+  app's own menu).
+- **The pane in use is said by its selection too**: the other pane's is drawn grey
+  (`FilesCollectionActions.active`), as the Finder greys a window's not in front; the 2-point line
+  over the pane was the only sign, and a review found it weak once Tab moves between them.
+
+**The two panes have Norton Commander's keys, the Mac's first** (Kennt, 2026-10-30, after a review
+of the page: "Norton Commander as it was"; `FileShortcut`, one table for every collection). Tab and
+Shift-Tab give the other pane the keyboard; Shift-Command and an arrow copy the selection to the
+pane on that side, with Option move it; Shift-Command-N makes a folder and Option-Command-V moves
+what was copied here (Move Item Here), the Finder's keys; F5 copies, F6 moves, F7 makes a folder
+and F8 moves to the Trash beside them. The F keys come second because a Mac keyboard sends its
+brightness and media keys without fn, and the iPad's Magic Keyboard has none.
+- *Where they are handled:* in the collections, as Return and Space are — the Mac's and the iPad's
+  tables and the icon view — not as key equivalents of the menu bar, which AppKit answers before the
+  view holding the keyboard: Shift-Command-Left and Right select to a line's ends in the search
+  field and a name being typed, and Tab moves out of them. New Folder and Move Item Here, which no
+  text field uses, are the Mac's Edit menu's too; the items' menus show the arrows beside Copy to
+  and Move to.
+- *A move between two places stays a copy* (above): Move to and its keys act when both panes show
+  the same place, and are not offered otherwise. F8 moves to the Trash rather than deleting, as
+  Norton Commander's did, so Undo brings the items back.
 
 [sdfile]: ../../../SiliconDesk/Docs/apps/sdfile.md

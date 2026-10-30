@@ -21,7 +21,9 @@
 //  this device's own files are themselves.
 //
 //  A page may show two of these side by side (FilesPage, 03-FILES.md §2.1): each a place, a host or this device, with
-//  `other` the pane beside it, which "Copy to …" in an item's menu copies into, as a drag across does.
+//  `other` the pane beside it, which "Copy to …" in an item's menu copies into, as a drag across does, and "Move to …"
+//  moves into when both show one place (between places items are only copied, §2.1). The keys of both, Tab to the pane
+//  beside, New Folder and Move Item Here are FileShortcut's, the same in every collection (Kennt, 2026-10-30).
 //
 //  On the iPhone (compact width) the place chosen is pushed onto the tab's navigation stack over the chooser, so the
 //  system's back button and edge swipe go back to choose another; swapped in place, the folder left only the last item
@@ -47,6 +49,14 @@ struct FilesView: View {
     var other: FilesModel?
     /// Whether the page shows two panes, and its switch (nil: the page cannot, as on the iPhone).
     var split: Binding<Bool>?
+    /// This pane's side of two; nil: the page shows one.
+    var side: FileSide?
+    /// Whether this pane is the one in use, of two (FilesPage): another's selection is drawn grey.
+    var active = true
+    /// Gives the pane beside the keyboard (Tab); nil: none.
+    var switchSide: (() -> Void)?
+    /// Closes this pane of two, the other staying (FilesPage); nil: the page shows one.
+    var closePane: (() -> Void)?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var editMode = EditMode.inactive
@@ -187,13 +197,17 @@ struct FilesView: View {
                                         addFolder: model.isDevice && FilesModel.picksFolders ? { pickingFolder = true } : nil)
                     } label: {
                         Text(model.hostName).foregroundStyle(SD.sub)
+                            .frame(height: Self.barButtonSize).contentShape(Rectangle())
                     }
                     .menuStyle(.button).buttonStyle(.plain).fixedSize()
                     .accessibilityIdentifier("files.places")
                     ForEach(Array(model.steps.enumerated()), id: \.offset) { index, step in
                         Text("›").foregroundStyle(SD.faint)
                         let last = index == model.steps.count - 1
-                        Button(step.name) { model.go(to: step.path) }
+                        Button { model.go(to: step.path) } label: {
+                            // The bar's height, not the text's, is hit.
+                            Text(step.name).frame(height: Self.barButtonSize).contentShape(Rectangle())
+                        }
                             .buttonStyle(.plain)
                             .foregroundStyle(last ? SD.tint : SD.sub)
                             .fontWeight(last ? .semibold : .regular)
@@ -223,12 +237,13 @@ struct FilesView: View {
                           height: 32)
                 .frame(minWidth: halved ? 96 : 220, maxWidth: halved ? 140 : 220)
             folderMenu
-            if let split {
-                barButton(split.wrappedValue ? "rectangle" : "rectangle.split.2x1",
-                          split.wrappedValue ? "Show One Pane" : "Show Two Panes", enabled: true) {
-                    split.wrappedValue.toggle()
-                }
-                .accessibilityIdentifier("files.split")
+            // One pane opens a second; each of two closes itself (FilesPage's notes).
+            if let closePane {
+                barButton("xmark", "Close Pane", enabled: true, action: closePane)
+                    .accessibilityIdentifier("files.closePane")
+            } else if let split, !split.wrappedValue {
+                barButton("rectangle.split.2x1", "Show Two Panes", enabled: true) { split.wrappedValue = true }
+                    .accessibilityIdentifier("files.split")
             }
             Button { pickingFiles = true } label: {
                 // Two panes leave each half the width: the button's word goes, its symbol stays.
@@ -252,9 +267,20 @@ struct FilesView: View {
         .frame(height: 52)
     }
 
+    /// A path bar button's square, points: the Mac's pointer, the iPad's finger (the bar is 52 high).
+    #if os(macOS)
+    private static let barButtonSize: CGFloat = 32
+    #else
+    private static let barButtonSize: CGFloat = 40
+    #endif
+
+    /// A button of the path bar: its whole square is hit, not its symbol's strokes alone, which a plain button takes
+    /// (Kennt, 2026-10-30: Back and Forward were hard to hit); a finger's on the iPad.
     private func barButton(_ symbol: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).frame(width: 30, height: 30)
+            Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+                .frame(width: Self.barButtonSize, height: Self.barButtonSize)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled ? SD.text : SD.faint)
@@ -298,8 +324,14 @@ struct FilesView: View {
             }
             Button("Reload", systemImage: "arrow.clockwise") { model.reload() }
             Button("Choose Another Place", systemImage: "server.rack") { model.close() }
+            if let closePane {
+                Button("Close Pane", systemImage: "xmark", action: closePane)
+            }
         } label: {
+            // Its whole square is hit, as the bar's buttons' (barButton).
             Image(systemName: "ellipsis.circle").font(.system(size: 17)).foregroundStyle(SD.sub)
+                .frame(width: Self.barButtonSize, height: Self.barButtonSize)
+                .contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).fixedSize()
         .accessibilityLabel("Folder")
@@ -352,10 +384,32 @@ struct FilesView: View {
                 case .redo: model.history.redoTitle
                 default: nil
                 }
-            })
+            },
+            active: active,
+            keyboardRequest: model.keyboardRequest)
     }
 
     private var selected: [FileItem] { model.items(model.selection) }
+
+    /// The pane beside, when the selection can go there: it shows a folder and does nothing else, and it is on the side
+    /// `toward` (any side when nil).
+    private func otherPane(toward: FileSide?) -> FilesModel? {
+        guard let other, other.destination != nil, !other.path.isEmpty, !other.isTrash, other.running == nil else {
+            return nil
+        }
+        if let toward, let side, toward == side { return nil }
+        return other
+    }
+
+    /// Whether items can be moved to `other`: it shows the same place (between places they are only copied, §2.1).
+    private func movesTo(_ other: FilesModel) -> Bool { other.hostKey == model.hostKey && !model.isTrash }
+
+    /// Moves `items` into the folder the pane beside shows, on the same place.
+    private func moveToOther(_ items: [FileItem], _ other: FilesModel) {
+        guard movesTo(other) else { return }
+        other.place(items.map(\.path).filter { ($0 as NSString).deletingLastPathComponent != other.path },
+                    into: other.path, .move)
+    }
 
     /// Copies `items` into the folder the pane beside shows: there, on one host; by the core, between two places.
     private func copyToOther(_ items: [FileItem], _ other: FilesModel) {
@@ -381,6 +435,13 @@ struct FilesView: View {
             }
         case .undo: model.undo()
         case .redo: model.redo()
+        case .newFolder: ask(.newFolder)
+        case .pasteMoving: model.pasteMoving()
+        case .switchSide: switchSide?()
+        case .copyToOther(let toward):
+            if let other = otherPane(toward: toward) { copyToOther(selected, other) }
+        case .moveToOther(let toward):
+            if let other = otherPane(toward: toward) { moveToOther(selected, other) }
         }
     }
 
@@ -393,6 +454,12 @@ struct FilesView: View {
         case .trash: !selected.isEmpty && model.running == nil
         case .undo: model.canUndo
         case .redo: model.canRedo
+        case .newFolder: model.destination != nil && !model.path.isEmpty && !model.isTrash && model.running == nil
+        case .pasteMoving: model.canPasteMoving && model.running == nil
+        case .switchSide: switchSide != nil
+        case .copyToOther(let toward): !selected.isEmpty && otherPane(toward: toward) != nil
+        case .moveToOther(let toward):
+            !selected.isEmpty && model.running == nil && otherPane(toward: toward).map(movesTo) == true
         }
     }
 
@@ -404,8 +471,11 @@ struct FilesView: View {
                                 enabled: !model.items.isEmpty, run: { dialog = FilesQuestions.emptyTrash(model: model) })]
             }
             return [
-                .action(title: "New Folder…", symbol: "folder.badge.plus", run: { ask(.newFolder) }),
+                .action(title: "New Folder…", symbol: "folder.badge.plus",
+                        keys: FileShortcut.shown(for: .newFolder, toward: .right), run: { ask(.newFolder) }),
                 .action(title: "Paste", symbol: "doc.on.clipboard", enabled: model.canPaste, run: { model.paste() }),
+                .action(title: "Move Item Here", symbol: "arrow.down.doc", enabled: model.canPasteMoving,
+                        keys: FileShortcut.shown(for: .pasteMoving, toward: .right), run: { model.pasteMoving() }),
                 .action(title: "Upload…", symbol: "arrow.up", run: { pickingFiles = true }),
             ]
         }
@@ -449,9 +519,20 @@ struct FilesView: View {
         if let other, other.destination != nil, !other.path.isEmpty, !other.isTrash {
             // The place by its name, and the folder there unless it is its home: "Copy to GPU Box › outputs".
             let folder = other.path == other.home ? "" : " \u{203A} " + (other.steps.last?.name ?? "")
+            // Toward the pane beside, as the keys say it (Shift-Command and the arrow to its side).
+            let toward: FileSide = side == .right ? .left : .right
             entries.append(.action(title: "Copy to \(other.hostName)\(folder)",
                                    symbol: "rectangle.righthalf.inset.filled.arrow.right",
-                                   enabled: other.running == nil, run: { copyToOther(items, other) }))
+                                   enabled: other.running == nil,
+                                   keys: FileShortcut.shown(for: .copyToOther(toward: toward), toward: toward),
+                                   run: { copyToOther(items, other) }))
+            if movesTo(other) {
+                entries.append(.action(title: "Move to \(other.hostName)\(folder)",
+                                       symbol: "rectangle.righthalf.inset.filled.arrow.right",
+                                       enabled: other.running == nil && model.running == nil,
+                                       keys: FileShortcut.shown(for: .moveToOther(toward: toward), toward: toward),
+                                       run: { moveToOther(items, other) }))
+            }
         }
         entries.append(.divider)
         if let one { entries.append(.action(title: "Rename…", symbol: "pencil", run: { ask(.rename(one)) })) }

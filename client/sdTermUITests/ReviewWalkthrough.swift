@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-10-30
 //
 //  As the other walkthroughs, it runs only with TEST_RUNNER_SDTERM_WALKTHROUGH=1, on the device's own data. Pictures are
 //  kept as attachments.
@@ -49,10 +49,10 @@ final class ReviewWalkthrough: XCTestCase {
         let second = app.buttons.matching(identifier: "files.device").firstMatch
         XCTAssertTrue(second.waitForExistence(timeout: 10), "the second pane starts with the place picker")
         second.tap()
-        let splits = app.buttons.matching(identifier: "files.split")
+        let closes = app.buttons.matching(identifier: "files.closePane")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"),
-                                                                      object: splits)], timeout: 10),
-                       .completed, "two panes are shown, each with its own bar")
+                                                                      object: closes)], timeout: 10),
+                       .completed, "two panes are shown, each with its own bar and its own close")
         // Each half's path has room for its place's name: it scrolled, cut, in a strip narrower than "This iPad".
         for place in app.buttons.matching(identifier: "files.places").allElementsBoundByIndex {
             let strip = app.scrollViews.containing(.button, identifier: "files.places")
@@ -61,7 +61,7 @@ final class ReviewWalkthrough: XCTestCase {
                                         "the path shows \(place.label) whole")
         }
         picture("5-two-panes")
-        tapID("files.split")
+        tapID("files.closePane")
     }
 
     /// Taps the sidebar's row `id` and waits for the tab strip to name `page`: a tap that did not land fails here, not

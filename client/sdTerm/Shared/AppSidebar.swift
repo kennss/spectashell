@@ -133,16 +133,20 @@ struct AppSidebar: View {
                         .accessibilityValue(RunningShells.summary(of: running.shells))
                         .help("Running: " + RunningShells.summary(of: running.shells))
                     row(.files, symbol: "arrow.up.arrow.down", title: "SFTP", count: 0)
+                    // The places of the pane in use, under SFTP as a part of it, as Running is of Hosts: at the foot
+                    // of the list under the host's name alone, they read as the app's own (Kennt, 2026-10-30, a review).
+                    if selection == .files, let files, files.destination != nil, let connect, let openPlace {
+                        FilesPlacesSection(model: files, connect: connect, open: openPlace, rowText: metrics.text,
+                                           rowHeight: metrics.rowHeight)
+                            .padding(.leading, 18)
+                            .padding(.bottom, 6)
+                    }
                     row(.forwarding, symbol: "arrow.left.arrow.right", title: "Port Forwarding", count: forwardCount)
                     heading("Library")
                     row(.snippets, symbol: "curlybraces", title: "Snippets", count: snippetCount)
                     row(.keys, symbol: "key", title: "Keys", count: 0)
                     row(.knownHosts, symbol: "checkmark.shield", title: "Known Hosts", count: knownHostCount)
                     row(.history, symbol: "clock.arrow.circlepath", title: "History", count: 0)
-                    if selection == .files, let files, files.destination != nil, let connect, let openPlace {
-                        FilesPlacesSection(model: files, connect: connect, open: openPlace, rowText: metrics.text,
-                                           rowHeight: metrics.rowHeight)
-                    }
                 }
                 .padding(.horizontal, 10)
             }
