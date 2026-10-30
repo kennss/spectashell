@@ -68,9 +68,11 @@ struct PaneState {
         switch handle.state {
         case .running:
             guard handle.watching else { return nil }
+            // Short enough for an iPhone's width; who holds the keyboard is the detail (Kennt, 2026-10-31: "Watching ·
+            // MacBook Pro h…" was cut off).
             let holder = handle.holderName.map { "\($0) has the keyboard" } ?? "No one has the keyboard"
-            return PaneState(tone: .neutral, icon: "◉", title: "Watching · \(holder)",
-                             detail: "What you type here goes nowhere until you take the keyboard.",
+            return PaneState(tone: .neutral, icon: "◉", title: "Watching",
+                             detail: "\(holder). What you type here goes nowhere until you take it.",
                              actions: [.takeKeyboard], dim: 0)
         case .opening:
             guard let destination = handle.destination else { return nil }

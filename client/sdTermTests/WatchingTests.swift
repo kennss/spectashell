@@ -50,16 +50,17 @@ struct WatchingTests {
 
         handle.present = present(holding: false, holder: ("Studio of Tests", "mac-id"))
         let state = try #require(PaneState.of(handle, hostName: "box"))
-        #expect(state.title == "Watching · Studio of Tests has the keyboard")
+        // The title short, for an iPhone's width; who holds the keyboard is the detail.
+        #expect(state.title == "Watching" && state.detail.hasPrefix("Studio of Tests has the keyboard."))
         #expect(state.actions == [.takeKeyboard] && state.dim == 0)
 
         handle.present = present(holding: false, holder: (TerminalSession.deviceName, "another-id"))
-        #expect(PaneState.of(handle, hostName: "box")?.title
-                == "Watching · another \(TerminalSession.deviceName) has the keyboard")
+        #expect(PaneState.of(handle, hostName: "box")?.detail
+                .hasPrefix("another \(TerminalSession.deviceName) has the keyboard.") == true)
         handle.present = present(holding: false, holder: ("", ""))
-        #expect(PaneState.of(handle, hostName: "box")?.title == "Watching · another device has the keyboard")
+        #expect(PaneState.of(handle, hostName: "box")?.detail.hasPrefix("another device has the keyboard.") == true)
         handle.present = present(holding: false, holder: nil)
-        #expect(PaneState.of(handle, hostName: "box")?.title == "Watching · No one has the keyboard")
+        #expect(PaneState.of(handle, hostName: "box")?.detail.hasPrefix("No one has the keyboard.") == true)
     }
 
     @Test func aShellTakenOverCanBeWatched() {

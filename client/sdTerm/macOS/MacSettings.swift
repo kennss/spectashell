@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  AppKit's tab view controller in its toolbar style is the Mac's own Settings window, glyph above label, the window
 //  titled after the tab shown. The window is 700 points wide; its height follows the tab's form, up to 640.

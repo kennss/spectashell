@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  The note texts and burst rules follow SiliconDesk's host/internal/apps/terminal/attention_test.go. Nothing is posted
 //  to the real notification centre: every pane is out of view only where a test says so, and posting is observed
@@ -151,6 +151,28 @@ struct AttentionTests {
         handles[0].keeperID = "k9"
         attention.seen(handles[0])
         #expect(attention.notices.unread == 0)
+    }
+
+    @Test func aWaitThatPassedIsShownSo() {
+        let (attention, handles, _) = setUp()
+        let push = { (id: String, keeper: String) in
+            Attention.Pushed(identifier: id, title: "GPU Box · aurora", body: "Claude Code: Needs your permission",
+                             hostRef: "host-1", keeper: keeper, state: "blocked", at: Date())
+        }
+        attention.takeIn(push("r1", "k1"))
+        attention.takeIn(push("r2", "k2"))
+        attention.takeIn(push("r3", "k3"))
+        // Running lists the host: k1 answered, k2 still waiting, k3 gone.
+        attention.listed([TKKeptTerminal.with { $0.keeperID = "k1"; $0.status = "working" },
+                          TKKeptTerminal.with { $0.keeperID = "k2"; $0.status = "blocked" }], hostRef: "host-1")
+        let passed = { (keeper: String) in attention.notices.items.first { $0.keeper == keeper }!.passed }
+        #expect(passed("k1") && !passed("k2") && passed("k3"))
+        #expect(attention.notices.urgent, "k2 still waits")
+        // Its pane here leaves blocked: passed too.
+        handles[0].keeperID = "k2"
+        attention.status(TKTerminalStatus.with { $0.state = "blocked"; $0.kind = "permission" }, in: handles[0])
+        attention.status(TKTerminalStatus.with { $0.state = "working" }, in: handles[0])
+        #expect(passed("k2"))
     }
 
     @Test func aShellFoundGoneIsNotAFailedConnection() {

@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/attention.go, whose rules it keeps:
 //  - A bell is only a mark: the pane is unread while the user is not looking at it; nothing is posted (the pane already
@@ -96,6 +96,8 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
     /// Whether a pane's notifications are its keeper's to push now: the device is away, the keeper pushes, and its
     /// host has files for the user's receiving devices (08-PUSH.md §4.3).
     var leftToKeeper: (TerminalHandle) -> Bool = { _ in false }
+    /// Lists the kept shells again, so the bell's waits are settled by their status now (the bell opened).
+    var refreshShells: () -> Void = {}
     /// Opens a keeper's shell from the saved host a tapped push names, when no pane here holds it (08-PUSH.md §6).
     var openKept: (_ hostRef: String, _ keeper: String) -> Void = { _, _ in }
 
@@ -151,6 +153,8 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         let before = handle.attention.status.state
         handle.attention.status = status
         guard status.state != before else { return }
+        // No longer waiting: what said it was, here or pushed, has passed.
+        if before == "blocked" { waitPassed(keeper: handle.keeperID) }
         handle.attention.acked = false
         if status.state == "blocked" || status.state == "done" {
             handle.attention.waitingSince = Date()
@@ -192,6 +196,31 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         }
         handle.attention.unread = false
         if handle.attention.status.state == "blocked" { handle.attention.acked = true }
+    }
+
+    /// What Running listed on a host (`hostRef`, the saved host's id; nil when it is none of the book's): a wait whose
+    /// keeper is no longer blocked, has ended, or — for one pushed from that host — is gone has passed. The same rule
+    /// as the keeper's, which does not send a wait late once it passed (08-PUSH.md §4.4).
+    func listed(_ kept: [TKKeptTerminal], hostRef: String?) {
+        let waiting = notices.waitingKeepers
+        guard !waiting.isEmpty else { return }
+        let byID = Dictionary(kept.map { ($0.keeperID, $0) }, uniquingKeysWith: { first, _ in first })
+        for keeper in waiting {
+            if let shell = byID[keeper] {
+                if shell.exited || shell.status != "blocked" { waitPassed(keeper: keeper) }
+            } else if let hostRef, notices.items.contains(where: { $0.keeper == keeper && $0.hostRef == hostRef }) {
+                waitPassed(keeper: keeper)
+            }
+        }
+    }
+
+    /// Keeper `keeper`'s program no longer waits for the user: its notices say so, and the system's notifications
+    /// that said it waited go from the Notification Center and the lock screen, where they would still say "Needs
+    /// your permission" (Kennt, 2026-10-31). One delivered before the app came forward is set right only then; a
+    /// notification replacing it while the app is away is a later step (08-PUSH.md §4.4).
+    private func waitPassed(keeper: String) {
+        notices.passed(keeper: keeper)
+        removeDelivered(keeper: keeper, waitsOnly: true)
     }
 
     /// Opens a notice's pane: the pane by its terminal, or, reopened since, by its keeper.
@@ -342,15 +371,17 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         deliver(title, body, handle)
     }
 
-    /// Removes the delivered notifications of a keeper's shell, pushed or posted: the user is looking at it.
-    /// Removes keeper `keeper`'s notifications from the system's Notification Center, a pushed one taken in as a
-    /// read notice first, so what it said stays under the bell.
-    private func removeDelivered(keeper: String) {
+    /// Removes keeper `keeper`'s notifications from the system's Notification Center — all of them, the user looking
+    /// at its shell, or with `waitsOnly` those that said it waited, the wait having passed — a pushed one taken in as
+    /// a read notice first, so what it said stays under the bell.
+    private func removeDelivered(keeper: String, waitsOnly: Bool = false) {
         guard !keeper.isEmpty else { return }
         Task { @MainActor in
             let center = UNUserNotificationCenter.current()
-            let delivered = await center.deliveredNotifications()
-                .filter { $0.request.content.userInfo["keeper"] as? String == keeper }
+            let delivered = await center.deliveredNotifications().filter {
+                let info = $0.request.content.userInfo
+                return info["keeper"] as? String == keeper && (!waitsOnly || info["state"] as? String == "blocked")
+            }
             for notification in delivered { Self.pushed(notification.request, at: notification.date).map(takeIn) }
             notices.markRead(terminal: 0, keeper: keeper)
             let ids = delivered.map(\.request.identifier)
@@ -404,7 +435,8 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.userInfo = ["keeper": handle.keeperID, "terminal": handle.id]
+        // The pane's status as it was posted, so a notification that said it waited goes once the wait passed.
+        content.userInfo = ["keeper": handle.keeperID, "terminal": handle.id, "state": handle.attention.status.state]
         // One per keeper, as pushes have a collapse id: a later one replaces the earlier rather than sitting beside it.
         let identifier = handle.keeperID.isEmpty ? UUID().uuidString : "keeper-" + handle.keeperID
         if !handle.keeperID.isEmpty { content.targetContentIdentifier = handle.keeperID }

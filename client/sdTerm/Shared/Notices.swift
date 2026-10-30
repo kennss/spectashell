@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Kennt, 2026-10-25: the waiting marks were small, on tabs and in the Dock; notices belong at the top right, where they
 //  are seen. A notice is kept only for a pane out of view, as the system's notification is posted only then: what the
@@ -20,6 +20,10 @@
 //  is away, so the system's notification is the only record of what a program said. It is taken in when it arrives
 //  with the app in front, when it is tapped, and whenever the app comes forward, from those still in the system's
 //  Notification Center (Kennt, 2026-10-30: "푸시 메세지를 보고 들어가도 메세지 본문을 읽을 곳이 없어").
+//
+//  A wait that has passed — its program no longer blocked, ended, or gone from its host, as its pane or Running's
+//  listing says — is kept, faded, as "No longer waiting" (`passed`; Attention.listed), so a request already answered
+//  does not look as if it still waited.
 //
 
 import Observation
@@ -56,6 +60,9 @@ struct Notice: Identifiable, Equatable {
     /// here holds it; empty for the app's own.
     var hostRef = ""
     var read = false
+    /// A program's wait that has passed — answered, or its shell ended — as the app learned from the shell's status
+    /// (its pane, or Running's listing): no longer what it says, so shown as passed (Kennt, 2026-10-31).
+    var passed = false
 }
 
 /// The notices, newest first.
@@ -71,7 +78,9 @@ final class Notices {
 
     var unread: Int { items.count(where: { !$0.read }) }
     /// A notice wants the user now: a program waits on them, or a connection ended.
-    var urgent: Bool { items.contains { !$0.read && ($0.kind == .waiting || $0.kind == .connection) } }
+    var urgent: Bool {
+        items.contains { !$0.read && (($0.kind == .waiting && !$0.passed) || $0.kind == .connection) }
+    }
 
     func add(_ kind: Notice.Kind, title: String, body: String, place: String, terminal: UInt64, keeper: String,
              at time: Date = Date()) {
@@ -101,6 +110,19 @@ final class Notices {
         items.insert(notice, at: index)
         nextID += 1
         if items.count > Self.kept { items.removeLast(items.count - Self.kept) }
+    }
+
+    /// Keeper `keeper`'s waits have passed: its program is no longer blocked, or ended.
+    func passed(keeper: String) {
+        guard !keeper.isEmpty else { return }
+        for index in items.indices where items[index].keeper == keeper && items[index].kind == .waiting {
+            items[index].passed = true
+        }
+    }
+
+    /// The keepers whose waits are still shown as waiting.
+    var waitingKeepers: Set<String> {
+        Set(items.filter { $0.kind == .waiting && !$0.passed && !$0.keeper.isEmpty }.map(\.keeper))
     }
 
     /// The pane `terminal`, of keeper `keeper`, was looked at: its notices are read, pushed ones too.
@@ -221,6 +243,8 @@ struct NoticesList: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(SD.win)
         .accessibilityIdentifier("notices")
+        // Opened: the shells are listed again, so a wait answered meanwhile shows as passed.
+        .onAppear { attention.refreshShells() }
     }
 
     private func open(_ notice: Notice) {
@@ -234,6 +258,14 @@ private struct NoticeRow: View {
     static let estimatedHeight: CGFloat = 72
 
     let notice: Notice
+
+    /// The row's last line: that a wait has passed; else where it ran, unless the title says it already (a pushed
+    /// one's "GPU Box · aurora").
+    private var foot: String? {
+        if notice.passed { return "No longer waiting" }
+        if notice.place.isEmpty || notice.title.hasPrefix(notice.place) { return nil }
+        return notice.place
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -252,13 +284,15 @@ private struct NoticeRow: View {
                     // A program's words are what the user came to read: up to four lines of them.
                     Text(verbatim: notice.body).font(.system(size: 12)).foregroundStyle(SD.sub).lineLimit(4)
                 }
-                Text(verbatim: notice.place).font(.system(size: 11)).foregroundStyle(SD.faint).lineLimit(1)
+                if let foot { Text(verbatim: foot).font(.system(size: 11)).foregroundStyle(SD.faint).lineLimit(1) }
             }
             if !notice.read {
                 Circle().fill(SD.tint).frame(width: 7, height: 7).padding(.top, 6)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
+        // A wait that has passed stays, faded, so what was asked can still be read.
+        .opacity(notice.passed ? 0.5 : 1)
         .contentShape(Rectangle())
     }
 
@@ -275,7 +309,7 @@ private struct NoticeRow: View {
 
     private var colour: Color {
         switch notice.kind {
-        case .waiting: SD.amber
+        case .waiting: notice.passed ? SD.sub : SD.amber
         case .failed, .connection: SD.red
         default: SD.tint
         }

@@ -176,6 +176,11 @@ final class RunningShells {
     private var listed: [String: (kept: [TKKeptTerminal], boot: String, home: String, destination: SCDestination?)] = [:]
     @ObservationIgnored private var asking: Set<String> = []
     @ObservationIgnored private var timer: Timer?
+    /// Each listing as it comes, with the saved host it is of (nil: none of the book's), for Attention to see which
+    /// waits have passed.
+    @ObservationIgnored var onListed: ((_ kept: [TKKeptTerminal], _ hostRef: String?) -> Void)?
+    /// The saved host this Mac is, for its own listing (PushModel.thisMacHost).
+    @ObservationIgnored var thisMacHost: () -> SavedHost? = { nil }
     /// How many views on screen show the shells or their count.
     @ObservationIgnored private var viewers = 0
     @ObservationIgnored private let session: TerminalSession
@@ -233,6 +238,7 @@ final class RunningShells {
                 guard let self else { return }
                 asking.remove(Self.thisMac)
                 listed[Self.thisMac] = answer.error.isEmpty ? (answer.kept, answer.hostBoot, answer.hostHome, nil) : nil
+                if answer.error.isEmpty { onListed?(answer.kept, thisMacHost()?.id.uuidString) }
             }
         }
         #endif
@@ -246,6 +252,7 @@ final class RunningShells {
                 asking.remove(key)
                 if answer.error.isEmpty {
                     listed[key] = (answer.kept, answer.hostBoot, answer.hostHome, destination)
+                    onListed?(answer.kept, connect.savedHost(destination)?.id.uuidString)
                 }
             }
         }

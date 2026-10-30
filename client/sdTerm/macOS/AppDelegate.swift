@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  At launch the windows saved last time come back from the shells still in their keepers (MacWindows.restore).
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
@@ -51,6 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private lazy var running: RunningShells = {
         let running = RunningShells(session: session, connect: connectModel)
         running.desksHere = { [unowned self] in DeskSharing.arrangements(windows.models) }
+        // What each listing says of a shell's status settles the bell's waits (Notices.swift).
+        running.onListed = { [unowned self] kept, hostRef in attention.listed(kept, hostRef: hostRef) }
+        running.thisMacHost = { [unowned self] in push.thisMacHost }
+        attention.refreshShells = { [unowned running] in running.refresh() }
         return running
     }()
     private lazy var history = CommandHistory(url: AppFolders.support.appendingPathComponent("history.json"))

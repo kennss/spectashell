@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  One core serves every window: a pane moved between windows, or two windows on one host, share its connections.
 //
@@ -55,6 +55,9 @@ final class AppModel: WindowServices {
     @ObservationIgnored private(set) lazy var running: RunningShells = {
         let running = RunningShells(session: session, connect: connect)
         running.desksHere = { [unowned self] in DeskSharing.arrangements(Array(windows.values)) }
+        // What each listing says of a shell's status settles the bell's waits (Notices.swift).
+        running.onListed = { [unowned self] kept, hostRef in attention.listed(kept, hostRef: hostRef) }
+        attention.refreshShells = { [unowned running] in running.refresh() }
         return running
     }()
     /// The commands run in this device's panes (local only, 30 days).

@@ -1,6 +1,6 @@
 # Push — a notification to a device that is away
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-31
 >
 > Status: **built: the relay deployed, the keeper's side and the app's; the model made a messenger's
 > the same day** (§2, §11: one switch per device, every host, one set of rules). Decided with Kennt
@@ -288,10 +288,12 @@ A late `blocked` still matters; a `done` an hour old does not (`apns-expiration`
 a `blocked` that is no longer its program's status — answered at the Mac meanwhile — is dropped, as
 is a `done` whose program went back to work, and a push while a device now holds a lease is held or
 dropped as §4.2 says. Otherwise a permission given at the Mac would arrive on the iPhone minutes
-later as still waiting. A later step may also clear one already delivered: a `passive` notification
-(no sound, no lit screen) with the same collapse id, replacing "needs your permission" with
-"answered" in the Notification Center; a background push to remove it is rationed by iOS and not
-sure to run.
+later as still waiting. One already delivered is removed by the app once it learns the wait passed
+— when it comes forward and its pane or Running's listing says so — from the Notification Center and
+the lock screen (`Attention.waitPassed`, 2026-10-31); until the app is opened it stays. A later step
+may set that right too: a `passive` notification (no sound, no lit screen) with the same collapse
+id, replacing "needs your permission" with "answered"; a background push to remove it is rationed
+by iOS and not sure to run.
 
 **Sending never holds the shell back.** It runs on its own goroutine, never under the lock the
 output is written under, with HTTPS only, no redirects, a 10-second timeout, the system's
@@ -498,6 +500,12 @@ program said; the app takes each into its notices (04-APP.md §5) — when it ar
 front, when it is tapped, and whenever the app comes forward, from those still in the Notification
 Center, each once by its request's identifier — and a notice of a push opens its shell as a tap
 does. The iPhone, which had no bell, has one on Hosts and in the terminal's header.
+
+**A wait that has passed is shown so** (Kennt, 2026-10-31). A notice that a program waits for the
+user is set against the shell's status as the app learns it — its pane's, or Running's listing,
+listed again when the bell opens — and once the program is no longer blocked, has ended or is gone
+from its host, the notice stays, faded, as "No longer waiting": the rule the keeper follows when it
+does not send a wait late (§4.4). Its foot line names the host only where its title does not.
 
 **What the lock screen shows** is the system's choice: with Show Previews set to When Unlocked, a
 locked phone shows "SpectaShell" alone. The help says so (security.md).
