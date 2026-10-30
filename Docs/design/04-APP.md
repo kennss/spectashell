@@ -1,6 +1,6 @@
 # The app — screens, menus, settings, attention and help
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-31
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -453,6 +453,9 @@ New Connection…, and on the iPad's key row by its Hosts key; no Ports item —
 its status line and in the side panel.
 
 ## 3. Settings
+
+> The font and the colour schemes are designed anew in [09-LOOKS.md](09-LOOKS.md) (2026-10-31): what
+> follows is what is built until it is.
 
 The platform's Settings window (Mac) and screen (iPad, iPhone), from the logic of sdterm's Terminal
 Options (`StyleManager.swift`'s Terminal section): font (SF Mono, D2Coding — the default on a device

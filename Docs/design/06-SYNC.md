@@ -1,6 +1,6 @@
 # Sync — iCloud, and hosts from elsewhere
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-31
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -17,7 +17,8 @@
 | Groups: name, colour, the host to go through | Passwords and passphrases: never stored anywhere |
 | Snippets and triggers; saved port forwards; the file manager's favourite folders (03-FILES.md §2) | The Mac's `~/.ssh/config` and `~/.ssh` keys: the Mac's files, read there, never uploaded |
 | Cloud inventories (§2): provider, name, group, login user, regions, machines removed; their machines as hosts | Cloud credentials: in the Keychain, never in CloudKit; through iCloud Keychain to the other devices only with the cloud's On All Devices on, else this device's alone |
-| Trusted host keys (public; once one device has checked a host, the others need not ask), with when and where each was trusted | Settings (fonts and sizes differ by device), windows and tabs |
+| Trusted host keys (public; once one device has checked a host, the others need not ask), with when and where each was trusted | Settings — the text size above all, as screens differ — windows and tabs |
+| The terminal's looks (09-LOOKS.md §6, Kennt 2026-10-31): fonts and themes imported, and the font, theme, Automatic pair, ligatures, line spacing and minimum contrast chosen, field by field, where every device can load them | A Mac's installed font chosen, unless taken to every device |
 | Each device's public keys, its login key and listing key, and its seal key while it receives notifications from hosts; which devices are approved; the keys taken off the hosts | |
 | Notifications from hosts (08-PUSH.md §3): the user's rules, and the host keys written on hosts for each receiving device | Push's management key, the seal key's private half |
 | | History (a command line can hold a token), refused keys, where the device key was put |

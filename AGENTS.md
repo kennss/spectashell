@@ -1,6 +1,6 @@
 # AGENTS.md — working on sdTerm
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-31
 
 Instructions for coding agents (and people) changing this repository. Read this first, then the
 document for the part you touch. [`CLAUDE.md`](CLAUDE.md) only points here.
@@ -64,8 +64,9 @@ The design is in [Docs/design](Docs/design), numbered in the order to read it:
 [01-DESIGN.md](Docs/design/01-DESIGN.md), the whole in brief, then a document for each part —
 [02-CONNECTIONS.md](Docs/design/02-CONNECTIONS.md), [03-FILES.md](Docs/design/03-FILES.md),
 [04-APP.md](Docs/design/04-APP.md), [05-WINDOWS.md](Docs/design/05-WINDOWS.md),
-[06-SYNC.md](Docs/design/06-SYNC.md), [07-TEAMS.md](Docs/design/07-TEAMS.md) and
-[08-PUSH.md](Docs/design/08-PUSH.md); read the section for the part you change.
+[06-SYNC.md](Docs/design/06-SYNC.md), [07-TEAMS.md](Docs/design/07-TEAMS.md),
+[08-PUSH.md](Docs/design/08-PUSH.md) and [09-LOOKS.md](Docs/design/09-LOOKS.md); read the section
+for the part you change.
 
 | Directory | What | Language |
 |---|---|---|
@@ -76,7 +77,7 @@ The design is in [Docs/design](Docs/design), numbered in the order to read it:
 | `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, 06-SYNC.md §1), `Cloud` (a cloud's machines and their credentials, 06-SYNC.md §2), `Push` (notifications from hosts, 08-PUSH.md; the extension's too, so CryptoKit and Foundation alone) | Swift 6 |
 | `client/sdTerm/` | The app: Mac and iOS targets, and their Notification Service Extension (`Notifications`, one source built for each) (XcodeGen, `client/project.yml`) | Swift 6 |
 | `scripts/` | Builds (`build-core.sh`; the keeper's is `engine/scripts/build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
-| `Docs/` | The design in `design/`, numbered in reading order: the whole in brief (`01-DESIGN.md`), then each part (`02-CONNECTIONS.md`, `03-FILES.md`, `04-APP.md`, `05-WINDOWS.md`, `06-SYNC.md`, `07-TEAMS.md`, `08-PUSH.md`); how people use a terminal (`USERS.md`); proposals under review (`TEAM-ACCOUNTS.md`); the user help (`help/`) | Markdown |
+| `Docs/` | The design in `design/`, numbered in reading order: the whole in brief (`01-DESIGN.md`), then each part (`02-CONNECTIONS.md`, `03-FILES.md`, `04-APP.md`, `05-WINDOWS.md`, `06-SYNC.md`, `07-TEAMS.md`, `08-PUSH.md`, `09-LOOKS.md`); how people use a terminal (`USERS.md`); proposals under review (`TEAM-ACCOUNTS.md`); the user help (`help/`) | Markdown |
 
 ## Build and test
 

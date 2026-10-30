@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-31
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -365,6 +365,9 @@ The app's parts are in documents of their own, with their decisions and evidence
   key, and a shell watched or taken by a teammate.
 - **Push** (08-PUSH.md, designed 2026-10-30, not built): a notification to a device that is away,
   sealed on the host and sent through Calida Lab's relay to APNs, host by host when turned on.
+- **Looks** (09-LOOKS.md, designed 2026-10-31, not built): the terminal's fonts — three bundled,
+  a fallback by range for Hangul and the Nerd Fonts' icons, box drawing drawn — and colour themes as
+  data, bundled and imported.
 - **Help** (04-APP.md §7): the user help in `Docs/help`, shown as SiliconDesk's Help Viewer shows
   its documents.
 
@@ -433,7 +436,7 @@ sdTerm/
 ├── Docs/
 │   ├── design/                this design, numbered in reading order: 01-DESIGN.md (the whole in
 │   │                          brief), 02-CONNECTIONS.md, 03-FILES.md, 04-APP.md, 05-WINDOWS.md,
-│   │                          06-SYNC.md, 07-TEAMS.md, 08-PUSH.md
+│   │                          06-SYNC.md, 07-TEAMS.md, 08-PUSH.md, 09-LOOKS.md
 │   ├── USERS.md, TEAM-ACCOUNTS.md
 │   └── help/                  the user help, bundled with the app
 ├── engine/                    THE TERMINAL ENGINE AND THE KEEPER — submodule kennss/spectashell-keeper,
