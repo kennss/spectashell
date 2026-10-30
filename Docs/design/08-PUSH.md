@@ -457,14 +457,16 @@ each is next reached, telling the user how many hosts still need it.
 
 ### 7.2 The APNs key
 
-**A key of its own**, in the developer account of the team SnowChat and SpectaShell share
-(8677QL77VJ), limited to the topic `ai.calidalab.sdterm`, for both environments; so the relay holds
-no key of SnowChat's and either can be revoked alone. The portal is checked first for both things
-this relies on: whether a key can be limited to a topic and an environment (an option Apple added
-lately; without it the relay's own fixed topic, §3.1, is the only guard) and how many APNs keys the
-team may have — Apple has long allowed few (two); and if a new key would take the last place,
-keeping one free to rotate into decides between that and sharing SnowChat's. The `.p8` can be
-downloaded once: a copy is kept offline. On the droplet it is `/opt/spectashell-push/AuthKey.p8`,
+**A key of its own**, `SpectaShell Push`, in the developer account of the team SnowChat and
+SpectaShell share (8677QL77VJ), for both environments; so the relay holds no key of SnowChat's and
+either can be revoked alone (made 2026-10-30). The portal offers to limit a key to one topic only
+for a key of one environment — for Sandbox & Production it offers Team Scoped alone (seen
+2026-10-30) — and both are needed: the builds put on devices for testing are signed for
+development and get sandbox tokens, TestFlight and the App Store production ones. So the key is
+Team Scoped, as SnowChat's is, and what keeps it to SpectaShell is the relay's own fixed topic
+(§3.1); two keys, one per environment, would have taken the team's places in APNs keys, of which
+Apple has long allowed few. The `.p8` can be downloaded once: a copy is kept offline, never in a
+repository (`.gitignore` refuses `*.p8`). On the droplet it is `/opt/spectashell-push/AuthKey.p8`,
 owned by the container's user (65532), mode 0400, mounted read-only; never in an image, the
 repository or the environment.
 
@@ -475,9 +477,13 @@ repository or the environment.
   time, the size, and the body — a `key_id`, a tag, a signature and sealed bytes of one size.
   Nothing it sees lets it read a notification, send one, or tie two hosts to one device. It can tell
   an urgent push from another by `urgent`, and when the user is away by when pushes come; that is
-  inherent, and the help says so. Its bot protection is checked for the zone before launch: a
-  challenge to a POST from a datacenter's address (a GPU box, a VPS) would stop every push, and
-  `push.calidalab.ai` gets a rule that skips it.
+  inherent, and the help says so. Its bot protection was checked for the zone (2026-10-30): Bot
+  Fight Mode and Precursor are off, the managed rulesets and HTTP DDoS protection are on (they stop
+  known attacks, not a keeper), and the Browser Integrity Check is on — it refuses requests whose
+  headers do not look like a browser's, which a keeper's are not. So the keeper program names
+  itself (`User-Agent: spectashell-keeper/<build>`, never Go's default), and `push.calidalab.ai`
+  gets a Configuration Rule that turns the check off for that host alone, the zone's other sites
+  keeping it.
 - **nginx** writes every site's requests, with the visitor's real address, to one shared access log
   kept 14 days, and logs the address with every error. The relay's site has `access_log off`,
   `error_log` at `crit`, and `limit_req_log_level` below it.
@@ -489,6 +495,17 @@ repository or the environment.
 - **Apple** sees what it sees for any push: the device's token, the time, the sealed bytes.
 
 ### 7.4 Running it
+
+**Deployed 2026-10-30**: the container `spectashell-push` (11 MB) on `127.0.0.1:3300`, built on the
+droplet from the relay's sources (Docker was not running on the Mac), the key `SpectaShell Push`
+mounted read-only, the nginx site with its certificate, the Cloudflare rule and DNS record. Checked
+from outside: `/health` 200 through Cloudflare; an unsigned push refused by the relay (401), not by
+Cloudflare, under the keeper program's name and Go's alike; a registration with a made-up token
+answered `BadDeviceToken` by APNs in both environments — the key, the team and the topic accepted;
+SnowChat untouched. Its first minute logged scanners' requests in the shared access log through
+certbot's port 80 block, which had no `access_log off` until it was given it. Not yet: the nightly
+copies sent off the droplet, and the outside monitor and daily push that would alert Kennt.
+
 
 - `docker/compose.yml` beside the relay's code; the image built on the Mac (`linux/amd64`) and
   loaded on the droplet (`docker save | ssh calidalab docker load`); `/opt/spectashell-push/` holds

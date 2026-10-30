@@ -13,12 +13,13 @@
 #   to the relay as X-Real-IP, which counts registrations in memory and never writes it.
 # - limit_req is a first fence, in nginx's memory; a generous burst, as one company's hosts share
 #   an address.
+# - As deployed on 2026-10-30: certbot --nginx added the TLS lines and the port 80 block that sends
+#   http to https — without `access_log off`, so its first minute logged scanners' requests in the
+#   shared log until the block was given it too. A site made again from this file keeps both.
 
 limit_req_zone $binary_remote_addr zone=spectashell_push:10m rate=10r/s;
 
 server {
-    listen 80;
-    listen [::]:80;
     server_name push.calidalab.ai;
 
     access_log off;
@@ -40,4 +41,29 @@ server {
         proxy_read_timeout 15s;
         proxy_send_timeout 15s;
     }
+
+    listen [::]:443 ssl ipv6only=on; # managed by Certbot
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/push.calidalab.ai/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/push.calidalab.ai/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+
+}
+
+
+server {
+    if ($host = push.calidalab.ai) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+
+    listen 80;
+    listen [::]:80;
+    server_name push.calidalab.ai;
+    access_log off;
+    error_log /var/log/nginx/error.log crit;
+    return 404; # managed by Certbot
+
+
 }
