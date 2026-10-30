@@ -169,6 +169,18 @@ func List(r Runner, p Program) (hostkeeper.ListAnswer, error) {
 	})
 }
 
+// Push runs `spectashell-keeper push <command> <args>` with input on its standard input, and
+// returns what it printed (Docs/design/08-PUSH.md §3.2).
+func Push(r Runner, p Program, verb string, args []string, input []byte) ([]byte, error) {
+	return again(p, func() ([]byte, error) {
+		cmd, err := command(p.Build, append([]string{"push", verb}, args...)...)
+		if err != nil {
+			return nil, err
+		}
+		return run(r, p.Build, cmd, input)
+	})
+}
+
 // SerialPorts lists the host's serial ports (Docs/design/02-CONNECTIONS.md §6), as
 // `spectashell-keeper serial-ports` prints them.
 func SerialPorts(r Runner, p Program) ([]console.Found, error) {

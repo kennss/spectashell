@@ -148,6 +148,13 @@ message AppToCore {
     // Where a terminal sits among others, for its keeper to keep (05-WINDOWS.md §1, a desk told to
     // its keepers). 2026-10-30.
     SetArrangement set_arrangement = 49;
+    // This device is in front, looking at its shells, or went away (08-PUSH.md §4.2): the core
+    // tells every keeper attached a lease while it is, again before it runs out, and that it went
+    // away when it does. 2026-10-30.
+    SetFront set_front = 50;
+    // Runs the keeper program's push command on a host or this Mac (08-PUSH.md §3.2): add, remove,
+    // list a device's registration; answered with PushCommandDone. 2026-10-30.
+    PushCommand push_command = 51;
   }
 }
 
@@ -502,6 +509,31 @@ message SetArrangement {
   string arrangement = 2;
 }
 
+// Whether this device is in front, looking (08-PUSH.md §4.2).
+message SetFront {
+  bool front = 1;
+}
+
+// `spectashell-keeper push <command> <args>` on a host (destination) or this Mac (here), with input
+// on its standard input: add (a registration's JSON in, {key_id, public} out), remove <device tag>
+// ({key_id} out), list (the registrations out). Its login asks what it needs, as a pane's does.
+message PushCommand {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  bool here = 3;
+  string command = 4;
+  repeated string args = 5;
+  bytes input = 6;
+}
+
+message PushCommandDone {
+  uint64 request_id = 1;
+  // What the command printed: its JSON answer.
+  bytes output = 2;
+  // Why it failed; empty when it did not.
+  string error = 3;
+}
+
 // This device's new name, which replaces Start.device_name for every keeper attached from now on.
 message SetDeviceName {
   string name = 1;
@@ -671,6 +703,8 @@ message CoreToApp {
     RevokedTakenOff revoked_taken_off = 37;
     // The answer to ListSerialPorts.
     SerialPorts serial_ports = 38;
+    // The answer to PushCommand.
+    PushCommandDone push_command_done = 39;
   }
 }
 

@@ -27,6 +27,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 	"os"
@@ -636,5 +638,58 @@ func TestAnEndedShellOnAHostIsRemoved(t *testing.T) {
 			t.Fatalf("the keeper runs on: %+v", keeper.List(runtimeDir))
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A device's push registration is made on a host by its keeper program (Docs/design/08-PUSH.md
+// §3.2): the host's signing key made there, only its public half printed; listed without keys;
+// removed, its key id said for the device to remove at the relay.
+func TestAPushRegistrationIsMadeOnTheHostByItsKeeperProgram(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	a := newApp(t)
+	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
+	seal := make([]byte, 32)
+	seal[0] = 9 // any 32 bytes are an X25519 public key
+	input, _ := json.Marshal(map[string]any{"device_tag": "device-tag-1", "relay": "https://push.example.com",
+		"seal_key": base64.StdEncoding.EncodeToString(seal), "host_ref": "host-ref",
+		"events": map[string]any{"blocked": true}})
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_PushCommand{PushCommand: &cpb.PushCommand{RequestId: 7,
+		Destination: &cpb.Destination{Host: "box"}, Command: "add", Input: input}}})
+	a.answer(a.question(1, "the host key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
+	done := func(id uint64) *cpb.PushCommandDone {
+		return a.find("PushCommandDone", func(m *cpb.CoreToApp) bool { return m.GetPushCommandDone().GetRequestId() == id }).GetPushCommandDone()
+	}
+	added := done(7)
+	var key struct {
+		KeyID  string `json:"key_id"`
+		Public string `json:"public"`
+	}
+	if added.GetError() != "" || json.Unmarshal(added.GetOutput(), &key) != nil || key.KeyID == "" || key.Public == "" ||
+		strings.Contains(string(added.GetOutput()), "sign_key") {
+		t.Fatalf("add: %q, %q", added.GetOutput(), added.GetError())
+	}
+	file, err := os.ReadFile(filepath.Join(box.Home, ".local", "share", "spectashell-push", "device-tag-1.json"))
+	if err != nil || !strings.Contains(string(file), `"sign_key"`) {
+		t.Fatalf("the registration on the host: %v", err)
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_PushCommand{PushCommand: &cpb.PushCommand{RequestId: 8,
+		Destination: &cpb.Destination{Host: "box"}, Command: "list"}}})
+	if listed := done(8); listed.GetError() != "" || !strings.Contains(string(listed.GetOutput()), key.KeyID) ||
+		strings.Contains(string(listed.GetOutput()), "sign_key") {
+		t.Fatalf("list: %q, %q", listed.GetOutput(), listed.GetError())
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_PushCommand{PushCommand: &cpb.PushCommand{RequestId: 9,
+		Destination: &cpb.Destination{Host: "box"}, Command: "remove", Args: []string{"device-tag-1"}}}})
+	if removed := done(9); removed.GetError() != "" || !strings.Contains(string(removed.GetOutput()), key.KeyID) {
+		t.Fatalf("remove: %q, %q", removed.GetOutput(), removed.GetError())
+	}
+	// A command the keeper program has not is refused before reaching the host.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_PushCommand{PushCommand: &cpb.PushCommand{RequestId: 10,
+		Destination: &cpb.Destination{Host: "box"}, Command: "rm -rf"}}})
+	if refused := done(10); refused.GetError() == "" {
+		t.Fatal("an unknown command ran")
 	}
 }

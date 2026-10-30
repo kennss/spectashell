@@ -92,6 +92,9 @@ type Core struct {
 	// each attach: a terminal taken back from another device is given this device's desk again.
 	arrangements map[uint64]string
 	environment  []string
+	// Whether the device is in front (SetFront, push.go), and what stops renewing its lease.
+	front     bool
+	frontStop chan struct{}
 
 	// Connections to hosts (hosts.go).
 	pool         sshc.Pool
@@ -403,6 +406,10 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		c.onTriggers(k.Triggers)
 	case *cpb.AppToCore_SetArrangement:
 		c.onSetArrangement(k.SetArrangement)
+	case *cpb.AppToCore_SetFront:
+		c.onSetFront(k.SetFront)
+	case *cpb.AppToCore_PushCommand:
+		go c.onPushCommand(k.PushCommand)
 	case *cpb.AppToCore_StartForward:
 		go c.onStartForward(k.StartForward)
 	case *cpb.AppToCore_StopForward:
@@ -826,6 +833,8 @@ func (c *Core) attach(id uint64, a attachment) {
 	if arranged {
 		t.host.RememberArrangement(arrangement)
 	}
+	// A keeper attached while the device is in front knows at once (08-PUSH.md §4.2).
+	c.frontNow(t)
 	if old != nil {
 		// The terminal's earlier link, which was lost: its program is the keeper's, not ended.
 		if p := old.pacer.Load(); p != nil {
