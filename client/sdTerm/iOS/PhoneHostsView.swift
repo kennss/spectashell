@@ -16,6 +16,7 @@
 //
 
 import Hosts
+import Layout
 import SDCoreBridge
 import SwiftUI
 import TerminalKit
@@ -70,7 +71,24 @@ struct PhoneHostsView: View {
         }
         .navigationDestination(for: PhoneRunningPage.self) { _ in
             List {
-                ForEach(running.shells) { shell in runningRow(shell) }
+                // Another device's desks of several shells (05-WINDOWS.md §1), opened whole: the iPhone shows a desk's
+                // panes one at a time, a swipe apart (PhoneTerminal).
+                let shells = running.shells
+                let byKeeper = Dictionary(shells.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                let desks = running.desks
+                if !desks.isEmpty {
+                    Section {
+                        ForEach(desks) { desk in
+                            let members = desk.members.compactMap { byKeeper[$0] }
+                            RunningDeskCard(desk: desk, shells: members, height: 160) {
+                                actions.open(desk, members, room: nil)
+                            }
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                            .listRowBackground(Color.clear)
+                        }
+                    }
+                }
+                ForEach(RunningShells.outsideDesks(shells, desks)) { shell in runningRow(shell) }
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)

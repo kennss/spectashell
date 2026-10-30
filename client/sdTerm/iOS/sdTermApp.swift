@@ -108,6 +108,8 @@ private struct TerminalCommands: Commands {
                 .keyboardShortcut("w")
             Button("Close Desk") { if let window { window.closeTab(at: window.selected) } }
                 .keyboardShortcut("w", modifiers: [.command, .option])
+            Button("End Shell") { window?.endShellInUse() }
+                .disabled(window?.shellToEndInUse == nil)
             Divider()
             Button("Select Previous Desk") { window?.selectNextTab(-1) }
                 .keyboardShortcut("[", modifiers: [.command, .shift])

@@ -326,6 +326,13 @@ public struct RestoredTab<Leaf: Hashable & Sendable>: Sendable {
     public var stacks: [Leaf: [Leaf]] = [:]
     /// The user's name for the tab; empty for none.
     public var name: String
+
+    public init(tree: PaneTree<Leaf>, focus: Leaf, stacks: [Leaf: [Leaf]] = [:], name: String) {
+        self.tree = tree
+        self.focus = focus
+        self.stacks = stacks
+        self.name = name
+    }
 }
 
 extension SavedTab {

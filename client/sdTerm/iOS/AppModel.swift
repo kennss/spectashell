@@ -50,7 +50,11 @@ final class AppModel: WindowServices {
     let triggers: TriggersModel
     let sync: AppSync
     /// The Hosts view's Running section, shared by the windows.
-    @ObservationIgnored private(set) lazy var running = RunningShells(session: session, connect: connect)
+    @ObservationIgnored private(set) lazy var running: RunningShells = {
+        let running = RunningShells(session: session, connect: connect)
+        running.desksHere = { [unowned self] in DeskSharing.arrangements(Array(windows.values)) }
+        return running
+    }()
     /// The commands run in this device's panes (local only, 30 days).
     let history = CommandHistory(url: AppFolders.support.appendingPathComponent("history.json"))
     /// The hosts the device key went on, and the host keys refused (local only).
@@ -74,6 +78,8 @@ final class AppModel: WindowServices {
     @ObservationIgnored private let store: LayoutStore
     @ObservationIgnored private var saved: SavedLayout
     @ObservationIgnored private var pendingSave: DispatchWorkItem?
+    /// Tells each desk of several shells to its keepers with every save (05-WINDOWS.md §1).
+    @ObservationIgnored private lazy var desks = DeskSharing(session: session)
     @ObservationIgnored private let network = NWPathMonitor()
     private let saveDelay: TimeInterval = 0.3
 
@@ -217,6 +223,9 @@ final class AppModel: WindowServices {
     /// The user looked at a pane (WindowServices).
     func paneSeen(_ handle: TerminalHandle) { attention.seen(handle) }
 
+    /// A window open now, for a pane or desk dragged from it to another (05-WINDOWS.md §1).
+    func openWindow(_ id: String) -> WindowModel? { windows[id] }
+
     func changed() {
         pendingSave?.cancel()
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.save() } }
@@ -246,6 +255,7 @@ final class AppModel: WindowServices {
             return kept
         }
         saved = layout
+        desks.share(Array(windows.values))
         do {
             try store.save(layout)
         } catch {

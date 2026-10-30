@@ -42,6 +42,9 @@ struct PaneMenu: View {
             Button("Find…", systemImage: "magnifyingglass", action: find)
             Button("Equalize Splits", systemImage: "square.split.2x2") { model.equalizeSplits() }
                 .disabled(!model.canEqualize)
+            if let tab = model.currentTab, tab.tab.panes.count > 1 {
+                Button("Move to New Desk", systemImage: "rectangle") { model.moveToNewDesk(tab.tab.focus, of: tab) }
+            }
             // A serial console's own (02-CONNECTIONS.md §6): its keeper's bridge reads them from what the app types.
             if let console = model.serialConsoleInUse {
                 Divider()
@@ -51,6 +54,9 @@ struct PaneMenu: View {
             }
             Divider()
             Button("Close Tab", systemImage: "xmark", role: .destructive) { model.closePaneInUse() }
+            if model.shellToEndInUse != nil {
+                Button("End Shell", systemImage: "stop.circle", role: .destructive) { model.endShellInUse() }
+            }
         }
     }
 }

@@ -334,7 +334,7 @@ func (c *Core) openKeeper(ctx context.Context, id uint64, client *sshc.Client, r
 			ShellIntegration: open.GetShellIntegration(), Agent: forward,
 			Columns: int(open.GetColumns()), Rows: int(open.GetRows()), Env: remoteEnv(rm.start),
 			Meta: keeper.Meta{Owner: rm.start.GetAppName(), Persist: true, RestorationID: open.GetRestorationId(),
-				Origin: open.GetOrigin()}}
+				Origin: open.GetOrigin(), StartedBy: startedBy(rm.start)}}
 		delete(req.Env, "TERM_PROGRAM") // the keeper sets it from TermProgram
 		delete(req.Env, "COLORTERM")
 		if dir := open.GetWorkingDirectory(); dir != "" {

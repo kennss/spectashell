@@ -126,7 +126,13 @@ day, against the handoff's round 2:
   its search field, which takes what is left down to 96 points, and a path longer than its room
   scrolls to its end, so the place's name and the folder shown are not cut (the iPad's read "This
   iPa", 2026-10-25). The Mac's sidebar is the handoff's 220 points at its narrowest; at 200 a
-  scroller's room wrapped "Port Forwarding" and cut the sync line.
+  scroller's room wrapped "Port Forwarding" and cut the sync line. The iPad's is 220 at its
+  narrowest and 240 at first (Kennt, 2026-10-30: the system's, about 280, was too wide): its
+  header, "SpectaShell" at 20 points bold and two buttons, takes 217, and "Port Forwarding" with
+  its count 191, measured that day.
+- **A desk of several panes closes the iPad's sidebar** as it comes to the front — tapped in the
+  strip, opened from Running, or a desk a drag made front (Kennt, 2026-10-30): its panes need the
+  width. The strip's toggle opens it again, and it stays open until another such desk comes.
 - **The Mac's sidebar size is SpectaShell's own setting** (Settings › Colours › Sidebar): Automatic
   takes the system's (System Settings › Appearance › Sidebar icon size), read from AppKit — a source
   list's row measured — and again when it changes; Small, Medium and Large are the system's sizes of

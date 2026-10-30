@@ -47,6 +47,103 @@ Equalize Splits are untouched; a pane of tabs is saved with its tabs and the one
   Windows and desks do not sync between devices (06-SYNC.md §1), so the deeper layout is this
   device's file only.
 
+**Tabs and desks move by dragging, as in cmux** (Kennt, 2026-10-30: "in cmux each tab could be
+dragged to move it"). Until then nothing moved once opened: a shell stayed in the pane and desk it
+was opened in.
+- *A pane's tab* is dragged from its pane's bar (`PaneTabs.swift`). Dropped on a bar, it becomes a
+  tab of that pane, before the tab it is dropped on, or last on the bar's empty end — the same bar
+  to reorder, another pane's to move it. Dropped on a pane, it splits it: a quarter of the pane's
+  width or height from an edge, beside it on that side, as Split does but on any side; nearer the
+  middle, a tab of it. Dropped on a desk in the strip, it becomes a tab of that desk's pane in use;
+  on the strip's empty end, a desk of its own. The pane it is dropped where it shows its place
+  while the drag is over it.
+- *A desk* is dragged from the strip: dropped on another desk, it goes before it; on the strip's
+  empty end, last. On the Mac it may go to another window's strip, as one process holds every
+  window; so may an iPad's to another window of the app.
+- *What moves is the pane, alive:* its shell, its connection and its keeper stay as they were, and
+  nothing is hung up. A desk left with no shell closes, its pages with it, as Close does; a desk
+  left empty goes. The pane moved takes the keyboard, and its desk comes to the front.
+- *The drag is the app's own* (`ai.calidalab.sdterm.pane`, the process's only, as a file's
+  `host-item` is), so a pane dropped on a terminal is not pasted into it as text, and another app
+  sees nothing. What is dragged is read from the drag the app started (`PaneDrag.current`), not
+  loaded from the item, which comes only asynchronously, after the pane under the drag has had to
+  say where it would go.
+- *The iPhone* moves desks only, in its switcher: it shows one pane at a time and has no bars to
+  drop on.
+- *Turned down:* dropping a desk on a pane to merge it into that desk, which cmux does not do
+  either — a desk merges from its menu instead (below); a drag out of every window into a new
+  one, which the strip gave up with the system's tabs (§1, the Mac's tabs).
+
+**A tab goes out to a desk of its own with a button, and a desk merges into another from its
+menu** (Kennt, 2026-10-30: a desk from another device opens whole, and is taken apart and put
+together again where it opened). On the iPad a drag starts with a touch and hold, which the tab's
+menu shares; a button is found.
+- *Move to New Desk* — the pane bar's last button (a plain rectangle), and the pane's menu — puts
+  the tab shown into a desk of its own, just after its desk (`WindowModel.moveToNewDesk`). It is
+  offered while the desk holds another tab.
+- *Merge Into ▸* — in a desk's menu, in the strip and the iPhone's switcher — lists the window's
+  other desks, those whose first shell is on the same host first, then the rest in the strip's
+  order: shells of several hosts on one desk is common (the Mac's beside a GPU box's), as a drag
+  allows already. The desk's columns go to the right of the other's — a desk side by side is its
+  columns, any other one column — each desk's width its share of the columns, so a column keeps
+  its width (`RestoredTab.merging`); then the iPad fits it to the window as a desk from another
+  device is fitted (40 columns a pane, the rest tabs; below), and closes the sidebar. The Mac and
+  the iPhone keep it whole: the Mac's splits keep no minimum, and the iPhone shows a desk's panes
+  one at a time. Nothing is hung up.
+
+**A desk of several shells is told to their keepers, and another device opens it whole from
+Running** (Kennt, 2026-10-30: three panes split on the Mac came to the iPad as three cards, and
+nothing put them back side by side). Each device still lays out its own windows; what is new is a
+way to take another device's desk on purpose, never one that follows by itself.
+- *Where it is kept:* in each of the desk's shells' keepers, as their `arrangement`
+  (`engine/Docs/KEEPER.md §3`): the desk's id, the device's name, when it last changed, and its
+  panes as the layout saves them, by keeper id, its pages left out (`SharedArrangement`). The desk
+  is where its shells are, so it ends with them, needs no iCloud record, and reaches whichever
+  device lists those keepers — a teammate's included, as Running already shows them the shells.
+  A keeper started by a build from before reads Meta into its own fields and drops this one
+  (`keeper.go`, its Meta frame), so a shell kept since then is in no desk until it is started
+  again; keepers outlive builds, and nothing can teach a running one a field.
+- *When it is written:* with the layout, at every change, for a desk of two shells or more, and
+  only by the device that started each shell (`started_by`, `engine/Docs/KEEPER.md §3`; Kennt,
+  2026-10-30). Another device that opens the desk, takes a pane out or merges it into a desk of
+  its own leaves the starter's desk as it was, so Running offers it as it was laid out where its
+  shells began. *Evidence:* until then the device holding the shells wrote, and the M5 iPad, having
+  opened one of the Mac's three shells alone and the other two as a desk, wrote its own desk of two
+  over the Mac's: the card read "2 shells · Open as on iPad Pro 11-inch (M5)". A desk of one writes
+  nothing. The time changes only when the desk does, and a keeper is written only when what it
+  holds differs, so a save with nothing new writes nothing. A shell watched writes nothing
+  (07-TEAMS.md §1), nor a shell whose keeper does not say who started it.
+- *How a device reads it:* the shells kept elsewhere that carry one desk's id form that desk, the
+  newest of their copies saying which: a shell whose own copy is older and not in the newest was
+  moved out of it. A desk of two shells or more is a card at the top of its machine's line in
+  Running (`RunningDeskCard`): its panes drawn as they were split, each its shell's last lines,
+  above "developments · 3 shells" and "Open as on MacBook Pro". Its shells have no cards of their
+  own (Kennt, 2026-10-30: a card of the desk above a card of each shell said them twice); one is
+  taken out of the desk once it is open (Move to New Desk, above). A desk of several shells of
+  this device's own windows is a card too, first, "Show Desk" bringing it to the front
+  (`RunningShells.desksHere`): the desk opened from another device's card, taken apart and merged
+  again on the M5 iPad, came back to Running as three cards. Its shells another device took over
+  from its panes are still this device's desk, "Take Back" taking each back in the pane it left
+  (`RunningShell.takenFrom`), as a single shell's card does: the Mac's own desk, taken over by the
+  iPad, read "Open as on MacBook Pro" on the Mac and opened a second desk beside the first
+  (Kennt, 2026-10-30). A card is two of the page's columns
+  wide and a tall card high, its panes in what is left above its name: across the Mac's whole
+  page, a desk of three was far larger than anything beside it.
+- *How it opens:* its shells not open here are taken over, as their cards' taps do, into one new
+  desk built as the layout restores one (`SavedTab.restore`); shells open here already stay where
+  they are, and ended ones are left out. Where the window is too small for a pane to keep 40
+  columns and 12 rows, the smallest pane of that split leaves it, again until all fit, and each
+  pane that left becomes a tab of the pane before it in reading order — after it, for the first —
+  so the desk stays one (`RestoredTab.fitted`; Kennt, 2026-10-30: "what does not fit goes to
+  tabs"). The first build kept 60 columns and opened each pane that left as a desk of its own: the
+  Mac's three panes came to the M5 iPad's 131 columns as three desks, the desk lost. The iPhone
+  opens it whole, as it shows a desk's panes one at a time, a swipe apart (`PhoneTerminal.swift`).
+  The room is the window's own at that moment, in the user's font; on the iPad its whole width,
+  less the right-hand panel when it is open, as a desk of several panes closes the sidebar.
+- *Turned down:* syncing desks through iCloud, a record that outlives its shells and needs a
+  schema of its own for what the keepers can hold; and opening another device's desk by itself,
+  which would undo the decision above that each device lays out its own windows.
+
 - **The Mac's tabs are the iPad's: one strip of the app's own, in the title bar's row** (Kennt,
   2026-10-25: "the Mac design is cluttered — tidy it into traditional tabs", beside Termius's one
   row and the iPad's strip). A window holds its tabs as the iPad's does (`WindowModel`, shared): the
@@ -94,6 +191,18 @@ Equalize Splits are untouched; a pane of tabs is saved with its tabs and the one
   The system names the closed scene session, not the window, and may do so only at the next
   launch, so each window saves the scene it lives in. Before this, a closed scene's window stayed
   in memory with its connections until the app quit, and in the saved layout for good.
+- **Close ends only a shell this device started; End Shell ends any** (Kennt, 2026-10-30). Closing
+  a tab, a desk or a Mac window ends each shell this device started, as before, and leaves a shell
+  another device started to its keeper, for that device to take back (`TerminalSession.dismiss`).
+  End Shell — in the pane's menu, a tab's menu and the Shell menu, and End Shells in a desk's —
+  ends it; it is offered only where Close would not, so for a shell this device started there is
+  one way, Close. The keeper keeps who started it (`started_by`, `engine/Docs/KEEPER.md §3`),
+  given at its start and never changed by a client; a keeper that does not say, started before, is
+  taken as another device's, as ending a shell is what cannot be undone. *Evidence (2026-10-30):*
+  Kennt opened on the M5 iPad the Mac's desk of three shells, closed the iPad's desks, and the
+  Mac's four shells ended — their keepers' ends say "closed by iPad Pro 11-inch (M5)".
+  *Turned down:* asking at every Close (a question each time for the common case), and Close never
+  ending a keeper's shell (a shell started here would then outlive every Close).
 - **Panes** are laid out by one SwiftUI split view on both platforms, the terminal views inside it
   as representables, as in SiliconDesk; dividers drag. Each split keeps its children's shares of its
   length, saved with the layout, so a divider dragged stays where it was put across launches —
@@ -165,12 +274,12 @@ Equalize Splits are untouched; a pane of tabs is saved with its tabs and the one
   Code · ~". **Tabs that share a host say what runs in each** ("GPU Box · claude"), and where that
   is the same too, their folder ("GPU Box · bash · app"), and where even that is, their number from
   the second on ("MacBook pro · zsh · ~ 2") (Kennt, 2026-10-24: three "MacBook pro" tabs could not
-  be told apart): among a window's tabs on the iPad, among all the app's on the Mac, where a tab can
-  be dragged to any window (`TabModel.titles`). This device's own tabs alike are told apart the same
-  way since 2026-10-27, when two shells in the home folder were both "kennt"; a word the title says
-  already is not said again. It is the tab's, saved with the layout (`SavedTab.name`), and stays on
-  the device: a shell taken over on another device is named there by what runs in it. The Mac's
-  system tabs offer no rename of their own, so it is a menu command.
+  be told apart): among a window's tabs on the iPad, among all the app's on the Mac, where a desk
+  can be dragged to any window (`TabModel.titles`). This device's own tabs alike are told apart
+  the same way since 2026-10-27, when two shells in the home folder were both "kennt"; a word the
+  title says already is not said again. It is the tab's, saved with the layout (`SavedTab.name`),
+  and stays on the device: a shell taken over on another device is named there by what runs in
+  it. The Mac's system tabs offer no rename of their own, so it is a menu command.
 
 ## 2. Pages beside a shell
 

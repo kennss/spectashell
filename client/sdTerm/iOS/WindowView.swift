@@ -22,6 +22,11 @@
 //  (beside another app, or in Slide Over), take the iPhone's layout instead (PhoneWindow.swift): a tab bar, and one pane
 //  at a time. An iPhone keeps it in landscape too, where the largest are of regular width.
 //
+//  The sidebar is 220 points at its narrowest and 240 at first (Kennt, 2026-10-30: the system's ~280 was too wide):
+//  measured that day, its header — "SpectaShell" at 20 points bold, 113, and its two buttons — takes 217, and its widest
+//  row, "Port Forwarding" with its count, 191. A desk of several panes brought to the front closes it, as its panes
+//  need the width (Kennt, 2026-10-30); the strip's toggle opens it again.
+//
 //  The window's id lives in its scene storage, so iPadOS's own restoration of the scene brings its tabs back
 //  (AppModel.window); the window tells AppModel the scene session it lives in (SceneSessionReader), so a scene closed
 //  for good forgets its window. The keys of the window's commands are TerminalCommands', through the focused window.
@@ -111,6 +116,9 @@ private struct WindowContent: View {
     @SceneStorage("sdTerm.sidebarClosed") private var sidebarClosed = false
     /// The window is wider than tall: the iPad in landscape, or a wide window beside another app.
     @State private var isLandscape = false
+    /// The window's size, points: the room a desk of several panes has, as it closes the sidebar (deskRoom).
+    @State private var windowSize = CGSize.zero
+    @Environment(\.displayScale) private var displayScale
     @State private var showsSettings = false
     /// The dialog shown, and the question it answers when it is one.
     @State private var dialog: DialogContent?
@@ -129,12 +137,14 @@ private struct WindowContent: View {
             if usesPhoneLayout {
                 PhoneWindow(model: model, actions: PhoneWindowActions(connect: connect, openRunning: openRunning,
                                                                       reconnect: reconnect, openConsole: openConsole,
+                                                                      openDesk: openDesk,
                                                                       newTab: newTab,
                                                                       pane: pane, page: page),
                             menu: { terminalMenu })
             } else {
                 NavigationSplitView(columnVisibility: $columns) {
                     sidebar.toolbar(.hidden, for: .navigationBar)
+                        .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 360)
                 } detail: {
                     detail.toolbar(.hidden, for: .navigationBar)
                 }
@@ -142,7 +152,24 @@ private struct WindowContent: View {
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscape = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { windowSize = $0 }
+        // The room a desk opened or merged here is fitted to (WindowModel.deskRoom).
+        .onChange(of: DeskRoomInputs(size: windowSize, panel: showsPanel && model.panelOpen, fontSize: settings.fontSize,
+                                     font: settings.font, scale: displayScale, phone: usesPhoneLayout),
+                  initial: true) { _, inputs in model.deskRoom = deskRoom(inputs) }
         .onAppear { if sidebarClosed { columns = .detailOnly } }
+        // A desk of several panes brought to the front — tapped in the strip, opened from Running, moved — closes the
+        // sidebar, which its panes need the width of; it opens again from the strip.
+        .onChange(of: model.hostsInFront ? nil : model.currentTab?.id) { _, front in
+            guard front != nil, !usesPhoneLayout, columns != .detailOnly,
+                  model.currentTab?.tab.tree.hasSplit == true else { return }
+            setSidebar(open: false)
+        }
+        // So does a desk merged into the one in front (Merge Into).
+        .onChange(of: model.deskRearranged) {
+            guard !usesPhoneLayout, columns != .detailOnly, model.currentTab?.tab.tree.hasSplit == true else { return }
+            setSidebar(open: false)
+        }
         // A program asking the terminal's colours (OSC 10, 11) is told the ones the panes draw with, as on the Mac.
         .onChange(of: TerminalColorsKey(scheme: settings.colorScheme, dark: colorScheme == .dark), initial: true) {
             _, key in app.session.setColors(key.scheme.reported(dark: key.dark))
@@ -252,7 +279,7 @@ private struct WindowContent: View {
                 default:
                     HostsView(model: app.connect, running: app.running, session: app.session,
                               actions: HostsActions(connect: connect, openRunning: openRunning, reconnect: reconnect,
-                                                    openConsole: openConsole),
+                                                    openConsole: openConsole, openDesk: openDesk),
                               search: $model.search)
                 }
             } else if let tab = model.currentTab {
@@ -395,22 +422,48 @@ private struct WindowContent: View {
         }
     }
 
-    /// A running shell: its pane, in whichever window holds it; else taken into a new tab here.
+    /// A running shell: its pane, in whichever window holds it; taken back, or watched, in the pane another device
+    /// took it over from; else taken into a new tab here.
     private func openRunning(_ shell: RunningShell) {
         if let handle = shell.handle {
             if let window = app.windows.values.first(where: { $0.holds(handle) }) { window.show(handle) }
+        } else if let pane = shell.takenFrom {
+            takeBack(pane, joining: shell.joins)
         } else if var destination = shell.destination, let kept = shell.kept {
             destination.keeper = true
             model.adopt(destination, kept, hostBoot: shell.hostBoot, join: shell.joins)
         }
     }
 
+    /// Another device's desk of several shells, opened whole in a new desk here (05-WINDOWS.md §1), fitted to the
+    /// window's room (deskRoom) rather than Hosts' own: a desk of several panes closes the sidebar as it comes to the
+    /// front.
+    private func openDesk(_ desk: ArrangedDesk, room: DeskRoom?) {
+        model.openDesk(desk, shells: app.running.byKeeper, room: room == nil ? nil : model.deskRoom ?? room)
+    }
+
+    /// The room a desk of this window has: the window's width, less the right-hand panel when it is open, as the
+    /// sidebar closes for a desk of several panes; its height, less the desk strip. None in the iPhone's layout, which
+    /// shows a desk's panes one at a time, or before the window is measured.
+    private func deskRoom(_ inputs: DeskRoomInputs) -> DeskRoom? {
+        guard !inputs.phone, inputs.size.width > 0 else { return nil }
+        let size = CGSize(width: inputs.size.width - (inputs.panel ? TerminalSidePanel.width : 0),
+                          height: inputs.size.height - TabStripMetrics.pad.height)
+        return DeskRoom(size: size, fontSize: inputs.fontSize, font: inputs.font, scale: inputs.scale)
+    }
+
     /// A running shell open here whose link is lost, connected again in its pane, in whichever window holds it.
     private func reconnect(_ shell: RunningShell) {
-        guard let handle = shell.handle, let window = app.windows.values.first(where: { $0.holds(handle) }) else { return }
-        // Its tab first: Reconnect puts a new pane in the old one's place.
+        if let handle = shell.handle { takeBack(handle) }
+    }
+
+    /// `handle`'s shell taken back in its pane, in whichever window holds it — or watched there, `joining` — as the
+    /// pane's Take Back and Watch do; a lost link connected again. Shows the pane.
+    private func takeBack(_ handle: TerminalHandle, joining: Bool = false) {
+        guard let window = app.windows.values.first(where: { $0.holds(handle) }) else { return }
+        // Its tab first: the new pane takes the old one's place.
         window.show(handle)
-        window.takeBack(handle.id)
+        if joining { window.watch(handle.id) } else { window.takeBack(handle.id) }
     }
 
     /// "+": a new tab on the host of the pane in use, else Hosts.
@@ -489,4 +542,14 @@ extension FocusedValues {
 private struct TerminalColorsKey: Equatable {
     let scheme: TerminalColorScheme
     let dark: Bool
+}
+
+/// What the room of a window's desks is made of (WindowContent.deskRoom), to make it again when one changes.
+private struct DeskRoomInputs: Equatable {
+    var size: CGSize
+    var panel: Bool
+    var fontSize: Double
+    var font: TerminalFontChoice
+    var scale: CGFloat
+    var phone: Bool
 }

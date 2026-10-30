@@ -260,6 +260,9 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
         model.closeTab(at: model.selected)
     }
 
+    /// End Shell: the shell of the pane in use, which another device started and Close would leave running.
+    @objc func endShellInUse(_ sender: Any?) { model.endShellInUse() }
+
     /// Shift-Command-W: the window, with its tabs.
     @objc func closeWindowGroup(_ sender: Any?) { window?.performClose(nil) }
 
@@ -289,6 +292,8 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
             model.canEqualize
         case #selector(openLocation(_:)):
             model.canOpenWeb
+        case #selector(endShellInUse(_:)):
+            model.shellToEndInUse != nil
         default:
             true
         }
@@ -301,8 +306,10 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
         let count = model.tabs.count
         let alert = NSAlert()
         alert.messageText = "Close this window?"
-        alert.informativeText = count == 1 ? "Its tab's shells end, as closing the tab ends them."
-            : "Its \(count) tabs' shells end, as closing each tab ends them."
+        // As closing each desk does (TerminalSession.dismiss): a shell another device started runs on.
+        alert.informativeText = (count == 1 ? "Its desk's shells end, as closing the desk ends them."
+            : "Its \(count) desks' shells end, as closing each desk ends them.")
+            + " Shells another device started keep running."
         alert.addButton(withTitle: "Close")
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: sender) { [weak self] response in
@@ -404,7 +411,8 @@ private struct MacPage: View {
                       actions: HostsActions(connect: { context.connectTo($0, window) },
                                             openRunning: { context.openRunning($0, window) },
                                             reconnect: { context.reconnectRunning($0) },
-                                            openConsole: { context.openConsole($0, window) }),
+                                            openConsole: { context.openConsole($0, window) },
+                                            openDesk: { context.openDesk($0, $1, window) }),
                       search: $model.search)
         }
     }

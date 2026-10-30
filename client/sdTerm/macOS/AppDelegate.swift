@@ -45,7 +45,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let settings = TerminalSettingsStore()
     /// The app's windows; read by the tests too (MacWindowsTests).
     private(set) lazy var windows = MacWindows(session: session, settings: settings, context: context)
-    private lazy var running = RunningShells(session: session, connect: connectModel)
+    private lazy var running: RunningShells = {
+        let running = RunningShells(session: session, connect: connectModel)
+        running.desksHere = { [unowned self] in DeskSharing.arrangements(windows.models) }
+        return running
+    }()
     private lazy var history = CommandHistory(url: AppFolders.support.appendingPathComponent("history.json"))
     private lazy var keyRecords = KeyRecords(url: AppFolders.support.appendingPathComponent("key-records.json"))
     private lazy var forwards = ForwardsModel(session: session, connect: connectModel)
@@ -278,6 +282,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         context.openRunning = { [unowned self] shell, window in
             if let handle = shell.handle {
                 windows.show(handle)
+            } else if let pane = shell.takenFrom {
+                windows.takeBack(pane, joining: shell.joins)
             } else if let destination = shell.destination, let kept = shell.kept {
                 var destination = destination
                 destination.keeper = true
@@ -292,6 +298,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let problem = windows.openConsole(host, besides: window) {
                 MacDialog.show(Dialogs.consoleUnavailable(host: host.title, reason: problem), on: window ?? NSApp.keyWindow)
             }
+        }
+        context.openDesk = { [unowned self] desk, room, window in
+            windows.openDesk(desk, shells: running.byKeeper, room: room, besides: window)
         }
         context.reconnectRunning = { [unowned self] shell in
             if let handle = shell.handle { windows.reconnect(handle) }

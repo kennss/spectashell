@@ -1,6 +1,6 @@
 # Working in the terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
 
 A window holds terminal tabs, and each tab can be split into panes, side by side or stacked, each
 pane with a shell of its own. A shell runs on a host you connect to, or, on a Mac, on the Mac
@@ -49,6 +49,34 @@ Click in a pane to type in it; it is then the pane you are working in, the one t
 tab that waits for you shows an amber dot in its pane's bar, and its desk and Running are marked as
 for any shell.
 
+### Moving tabs and desks
+
+Drag a tab by its name in its pane's bar — on the iPad, touch and hold it, then drag. Where it would
+go is marked while you drag:
+
+- **On a pane's bar**: it becomes a tab of that pane, before the tab you drop it on, or last on the
+  bar's empty end. Drop it on its own bar to change the order of the tabs.
+- **On a pane, near a side**: the pane splits, and the tab takes that side — left, right, top or
+  bottom. Near the middle of the pane, it becomes one of its tabs.
+- **On a desk in the strip**: it becomes a tab of the pane you were working in on that desk. On the
+  strip's empty end, it becomes a desk of its own.
+
+Without dragging:
+
+- **Move to New Desk** — the rectangle at the right of a pane's bar, or in the pane's menu — puts
+  the tab you see into a desk of its own, next to this one.
+- **Merge Into**, in a desk's menu, puts that desk's panes to the right of another desk's. The
+  desks on the same host are listed first. On the iPad, panes that would be narrower than 40
+  columns become tabs of the pane beside them.
+
+Drag a desk in the strip to move it: drop it on another desk to put it before that one, or on the
+strip's empty end to put it last. On the Mac, you can drop it on another window's strip; on the
+iPad, on the strip of another of the app's windows. On the iPhone, touch and hold a desk among
+your desks, then drag it before another.
+
+Moving ends nothing: the shell keeps running as it was, with its connection. A desk you take its
+last shell from closes, with any pages left in it.
+
 ### How desks and tabs are named
 
 A desk is named after its first shell, so its name stays as you move between its panes:
@@ -71,8 +99,11 @@ again. Names stay on this device.
 
 ## Closing tabs, panes, desks and windows
 
-Closing a tab, a pane, a desk or a window ends the shells in it, and the programs running there —
-on a host too, even when it keeps shells running.
+Closing a tab, a pane, a desk or a window ends the shells in it that this device started, and the
+programs running there — on a host too, even when it keeps shells running. A shell another device
+started — one you opened from Running — keeps running when you close it here, so that device can
+take it back. To end it, choose **End Shell** in the tab's menu or the pane's menu (on the Mac, in
+the Shell menu too), or **End Shells** in the desk's menu.
 
 - **Close Tab** (Command-W) closes the tab you are working in; its pane shows its next tab, and a
   pane closes with its last tab, the pane before it getting the keyboard. On the Mac, on a page with

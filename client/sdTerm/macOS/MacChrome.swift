@@ -18,6 +18,7 @@
 
 import AppKit
 import Hosts
+import Layout
 import SDCoreBridge
 import Snippets
 import SwiftUI
@@ -47,6 +48,8 @@ final class MacContext {
     var openConsole: (SavedHost, NSWindow?) -> Void = { _, _ in }
     /// Connects a running shell open here whose link is lost again, in its pane.
     var reconnectRunning: (RunningShell) -> Void = { _ in }
+    /// Opens another device's desk of several shells whole beside `window`, fitted to the room given (05-WINDOWS.md §1).
+    var openDesk: (ArrangedDesk, DeskRoom?, NSWindow?) -> Void = { _, _, _ in }
     /// Shows a sidebar page (Hosts, Running, Snippets) in the Hosts tab beside `window`.
     var show: (SidebarDestination, NSWindow?) -> Void = { _, _ in }
     var openSettings: () -> Void = {}

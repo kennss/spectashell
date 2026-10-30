@@ -21,6 +21,10 @@
 //  A pill's menu (right-click, or held on the iPad) closes it, the others, or the tabs whose shells have all ended
 //  (TabCloseMenu, the iPhone switcher's cells' menu too).
 //
+//  A desk is dragged by its pill (PaneDrag.swift, 05-WINDOWS.md §1, 2026-10-30): dropped on another pill it goes before
+//  it, on the strip's empty end last, a window's strip on the Mac or an iPad's another's included. A pane's tab dropped
+//  on a pill becomes a tab of that desk's pane in use; on the empty end, a desk of its own.
+//
 
 import SwiftUI
 
@@ -82,6 +86,8 @@ struct WindowTabStrip<Menu: View>: View {
                         .accessibilityIdentifier("tab.new")
                 }
             }
+            // The strip's empty end: a pane dropped there is a desk of its own, a desk goes last.
+            .deskDrop(model: model, desk: nil)
             if !model.hostsInFront {
                 // The splits and the page globe are each pane's own, in its bar (PaneTabs.swift, 2026-10-29), as cmux
                 // has them; the desk keeps its ⋯ menu.
@@ -149,6 +155,8 @@ struct WindowTabStrip<Menu: View>: View {
             }
         }
         .onTapGesture { model.selectTab(index) }
+        .paneDrag { PaneDragItem(window: model.id, desk: tab.id, kind: .desk) }
+        .deskDrop(model: model, desk: tab)
         .onHover { inside in
             if inside { hovered = tab.id } else if hovered == tab.id { hovered = nil }
         }
@@ -190,15 +198,27 @@ struct WindowTabStrip<Menu: View>: View {
     }
 }
 
-/// What a tab's menu offers for closing — the strip's pills', the iPhone switcher's cells': the tab, the others, and the
-/// tabs whose shells have all ended (WindowModel.endedTabs: left by shells closed elsewhere or a host that restarted),
-/// when there are others than this one.
+/// What a tab's menu offers for merging and closing — the strip's pills', the iPhone switcher's cells': merging it into
+/// another desk (Merge Into), the tab, the others, and the tabs whose shells have all ended (WindowModel.endedTabs: left
+/// by shells closed elsewhere or a host that restarted), when there are others than this one.
 struct TabCloseMenu: View {
     let model: WindowModel
     let tab: WindowTab
 
     var body: some View {
+        // Its panes beside another desk's (Kennt, 2026-10-30), those of the same host listed first.
+        let targets = model.mergeTargets(for: tab)
+        if !targets.isEmpty {
+            SwiftUI.Menu("Merge Into", systemImage: "rectangle.split.3x1") {
+                ForEach(targets, id: \.id) { target in
+                    Button(model.title(of: target)) { model.merge(tab, into: target) }
+                }
+            }
+        }
         Button("Close Desk", systemImage: "xmark", role: .destructive) { close { $0 === tab } }
+        if model.offersEnd(tab) {
+            Button("End Shells", systemImage: "stop.circle", role: .destructive) { model.endShells(of: tab) }
+        }
         if model.tabs.count > 1 {
             Button("Close Other Desks", role: .destructive) { close { $0 !== tab } }
         }

@@ -50,24 +50,25 @@ public indirect enum PaneTree<Leaf: Hashable & Sendable>: Equatable, Sendable {
 
     public var first: Leaf { leaves[0] }
 
-    /// The tree with `new` after the leaf `at` along `axis`; unchanged when `at` is not in it.
-    public func splitting(_ at: Leaf, with new: Leaf, along axis: SplitAxis) -> PaneTree {
+    /// The tree with `new` after the leaf `at` along `axis` — or before it, with `before` (a pane dropped on the left or
+    /// top of another, 05-WINDOWS.md §1); unchanged when `at` is not in it.
+    public func splitting(_ at: Leaf, with new: Leaf, along axis: SplitAxis, before: Bool = false) -> PaneTree {
         switch self {
         case .leaf(let leaf):
             guard leaf == at else { return self }
-            return .split(axis: axis, children: [self, .leaf(new)], fractions: [0.5, 0.5])
+            return .split(axis: axis, children: before ? [.leaf(new), self] : [self, .leaf(new)], fractions: [0.5, 0.5])
         case .split(let ownAxis, var children, var fractions):
             for (i, child) in children.enumerated() {
                 if case .leaf(let leaf) = child, leaf == at, ownAxis == axis {
                     // In its own split: the new pane takes half of the one it was split from.
                     let half = fractions[i] / 2
                     fractions[i] = half
-                    children.insert(.leaf(new), at: i + 1)
-                    fractions.insert(half, at: i + 1)
+                    children.insert(.leaf(new), at: before ? i : i + 1)
+                    fractions.insert(half, at: before ? i : i + 1)
                     return .split(axis: ownAxis, children: children, fractions: fractions)
                 }
                 if child.contains(at) {
-                    children[i] = child.splitting(at, with: new, along: axis)
+                    children[i] = child.splitting(at, with: new, along: axis, before: before)
                     return .split(axis: ownAxis, children: children, fractions: fractions)
                 }
             }

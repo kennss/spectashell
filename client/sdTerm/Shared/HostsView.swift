@@ -21,6 +21,7 @@
 //
 
 import Hosts
+import Layout
 import SDCoreBridge
 import SwiftUI
 import TerminalKit
@@ -30,12 +31,26 @@ import UniformTypeIdentifiers
 struct HostsActions {
     /// Connect to a host: a new tab with a shell there (asking about keeping shells the first time).
     var connect: (SCDestination) -> Void
-    /// Show a shell open here, or take one kept elsewhere into a new tab — joined to watch, when the shell `joins`.
+    /// Show a shell open here; take one another device took over back in its pane here (RunningShell.takenFrom); or
+    /// take one kept elsewhere into a new tab — joined to watch, when the shell `joins`.
     var openRunning: (RunningShell) -> Void
     /// Connect a shell open here whose link is lost again, in its pane, as the pane's Reconnect does.
     var reconnect: (RunningShell) -> Void
     /// Open a console — a serial port or a telnet session (02-CONNECTIONS.md §6) — in a new tab.
     var openConsole: (SavedHost) -> Void = { _ in }
+    /// Open another device's desk of several shells whole (05-WINDOWS.md §1), fitted to `DeskRoom` — nil: unfitted,
+    /// the iPhone showing a desk's panes one at a time.
+    var openDesk: (ArrangedDesk, DeskRoom?) -> Void = { _, _ in }
+
+    /// A desk card's tap (RunningDeskCard): this device's own desk to the front, each of its shells taken back in its
+    /// pane, the first last so it is in front; another device's opened whole, fitted to `room`.
+    @MainActor func open(_ desk: ArrangedDesk, _ shells: [RunningShell], room: @autoclosure () -> DeskRoom?) {
+        if RunningDeskCard.isHere(shells) {
+            for shell in shells.reversed() { openRunning(shell) }
+        } else {
+            openDesk(desk, room())
+        }
+    }
 }
 
 struct HostsView: View {
@@ -46,6 +61,9 @@ struct HostsView: View {
     /// The search text, the window's.
     @Binding var search: String
 
+    /// The font a desk opened from Running is fitted in (DeskRoom).
+    @Environment(TerminalSettingsStore.self) private var settings
+    @Environment(\.displayScale) private var displayScale
     @State private var editing: HostEditorItem?
     /// A new host as typed in the panel, shown among the hosts.
     @State private var draft: SavedHost?
@@ -156,7 +174,7 @@ struct HostsView: View {
                         noHosts
                     } else {
                         if let quick = quickConnect { quickCard(quick) }
-                        runningSection(columns: columns)
+                        runningSection(columns: columns, area: geometry.size)
                         if !model.book.groups.isEmpty || !model.book.hosts.isEmpty { groupsSection(columns: columns) }
                         hostsSection(filteredHosts, columns: columns)
                         if !filteredConfigHosts.isEmpty { configSection(columns: columns) }
@@ -220,8 +238,11 @@ struct HostsView: View {
 
     // MARK: Running
 
-    private func runningSection(columns: Int) -> some View {
+    /// The Running section; `area` is the page's size, the room a desk opened from it has, as the desk takes its place.
+    private func runningSection(columns: Int, area: CGSize) -> some View {
         let shells = running.shells
+        let desks = running.desks
+        let byKeeper = Dictionary(shells.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return VStack(alignment: .leading, spacing: 10) {
             SectionHeading(title: "Running", note: shells.isEmpty ? "" : "the last lines of each, wherever it is open") {
                 let ended = RunningShells.removable(shells).count
@@ -250,11 +271,44 @@ struct HostsView: View {
                     ForEach(RunningShells.groups(shells)) { group in
                         let open = running.groupChoices.isOpen(group)
                         RunningGroupLine(group: group, open: open) { running.groupChoices.toggle(group) }
-                        if open { runningGrid(group.shells, columns: columns).padding(.bottom, 6) }
+                        if open {
+                            // A desk's shells are drawn in its card alone (RunningDeskCard), two cards wide and a
+                            // tall card high (Kennt, 2026-10-30: across the Mac's whole page it was too large).
+                            let groupDesks = RunningShells.desks(desks, of: group)
+                            if !groupDesks.isEmpty {
+                                LazyVGrid(columns: deskColumns(columns, width: area.width - 44), alignment: .leading,
+                                          spacing: Self.runningGap) {
+                                    ForEach(groupDesks) { desk in
+                                        let members = desk.members.compactMap { byKeeper[$0] }
+                                        RunningDeskCard(desk: desk, shells: members,
+                                                        height: Self.runningRow * 2 + Self.runningGap) {
+                                            actions.open(desk, members, room: DeskRoom(
+                                                size: area, fontSize: settings.fontSize, font: settings.font,
+                                                scale: displayScale))
+                                        }
+                                    }
+                                }
+                            }
+                            runningGrid(RunningShells.outsideDesks(group.shells, groupDesks), columns: columns)
+                                .padding(.bottom, 6)
+                        }
                     }
                 }
             }
         }
+    }
+
+    /// A short Running card's height, and the gap between cards, points.
+    static let runningRow: CGFloat = 62
+    static let runningGap: CGFloat = 12
+
+    /// The columns of desk cards: each two of the page's `columns` wide, the page `width` points; one across all of a
+    /// page of one column.
+    private func deskColumns(_ columns: Int, width: CGFloat) -> [GridItem] {
+        guard columns > 1 else { return [GridItem(.flexible())] }
+        let cell = (width - Self.runningGap * CGFloat(columns - 1)) / CGFloat(columns)
+        return Array(repeating: GridItem(.fixed(cell * 2 + Self.runningGap), spacing: Self.runningGap),
+                     count: max(columns / 2, 1))
     }
 
     /// Tall cards one to a cell, short cards two to a cell (ROUND3.md §1.2).
@@ -272,7 +326,7 @@ struct HostsView: View {
             }
         }
         if let last = pendingShort { cells.append([last]) }
-        let rowHeight: CGFloat = 62, gap: CGFloat = 12
+        let rowHeight = Self.runningRow, gap = Self.runningGap
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: columns), spacing: gap) {
             ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
                 VStack(spacing: gap) {
@@ -789,6 +843,150 @@ struct RunningGroupLine: View {
         .accessibilityLabel("\(group.host), \(group.summary)")
         .accessibilityValue(open ? "open" : "closed")
         .accessibilityIdentifier("running.group.\(group.host)")
+    }
+}
+
+/// A desk of several shells (05-WINDOWS.md §1): its panes drawn as they are split, each with its shell's last lines,
+/// above its name and what a tap does (Kennt, 2026-10-30: a card of the desk above a card of each of its shells said the
+/// same shells twice). Another device's opens whole ("Open as on MacBook Pro"), a pane taken out of it afterwards, in the
+/// desk (Move to New Desk); this device's own comes to the front ("Show Desk"), its shells taken back first where
+/// another device took them over ("Take Back"). Its shells have no cards of their own.
+struct RunningDeskCard: View {
+    let desk: ArrangedDesk
+    /// Its shells as Running lists them, in its reading order.
+    let shells: [RunningShell]
+    /// The card's height, points: the panes' and the 52 of its name.
+    var height: CGFloat = 200
+    let open: () -> Void
+
+    /// The desk's name: the one the user gave it, else its first shell's folder, as a desk is named.
+    private var title: String {
+        if !desk.arrangement.tab.name.isEmpty { return desk.arrangement.tab.name }
+        guard let first = shells.first else { return "Desk" }
+        let folder = (first.folder as NSString).lastPathComponent
+        return folder.isEmpty ? first.name : folder
+    }
+
+    private var detail: String {
+        "\(shells.count) shells · " + shells.map(\.name).joined(separator: ", ")
+    }
+
+    private var waiting: Bool { shells.contains { $0.state == .waiting } }
+
+    /// Whether a desk's shells are all in panes here, open or taken over from them: this device's own desk, which the
+    /// card brings to the front.
+    static func isHere(_ shells: [RunningShell]) -> Bool { !shells.isEmpty && shells.allSatisfy(\.isInPaneHere) }
+
+    /// What a tap does, on the card's right: this device's own desk is shown, its shells taken back first when another
+    /// device took any over; another device's is opened as that device has it.
+    static func action(_ desk: ArrangedDesk, _ shells: [RunningShell]) -> String {
+        guard isHere(shells) else { return "Open as on \(desk.arrangement.device)" }
+        return shells.contains { $0.takenFrom != nil } ? "Take Back" : "Show Desk"
+    }
+
+    private var action: String { Self.action(desk, shells) }
+
+    var body: some View {
+        let byKeeper = Dictionary(shells.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        Button(action: open) {
+            VStack(spacing: 0) {
+                Group {
+                    if let tree = desk.arrangement.tab.root.tree {
+                        DeskMiniature(tree: tree, shells: byKeeper)
+                    } else {
+                        SD.termBg
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .bottom) { Rectangle().fill(SD.sep).frame(height: 1) }
+                HStack(spacing: 10) {
+                    Image(systemName: "rectangle.split.3x1")
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(SD.tint)
+                        .frame(width: 30, height: 30)
+                        .background(SD.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(SD.sub).lineLimit(1)
+                    }
+                    .layoutPriority(1)
+                    Spacer(minLength: 0)
+                    Text(action)
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(SD.tint)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 52)
+            }
+            .frame(height: height)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .sdCard(radius: 14, waiting: waiting)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("\(title), \(detail)")
+        .accessibilityHint(!Self.isHere(shells) ? "Opens the desk as on \(desk.arrangement.device)"
+                           : shells.contains { $0.takenFrom != nil } ? "Takes the desk's shells back" : "Shows the desk")
+        .accessibilityIdentifier("running.desk")
+    }
+}
+
+/// A desk's panes as its device split them, each its shell's last lines (RunningDeskCard): a pane of several tabs shows
+/// the one it shows, and how many it has; a pane whose shell is not listed here — ended, or open here — stays empty.
+private struct DeskMiniature: View {
+    let tree: PaneTree<SavedPane>
+    let shells: [String: RunningShell]
+
+    var body: some View { node(tree) }
+
+    /// A split's children laid along its axis at their shares, a point apart; a leaf, its pane. Type-erased, as the
+    /// tree is drawn recursively.
+    private func node(_ tree: PaneTree<SavedPane>) -> AnyView {
+        switch tree {
+        case .leaf(let pane):
+            return AnyView(paneView(pane))
+        case .split(let axis, let children, let fractions):
+            return AnyView(GeometryReader { geometry in
+                let along = axis == .horizontal ? geometry.size.width : geometry.size.height
+                let room = max(along - CGFloat(children.count - 1), 0)
+                let layout = axis == .horizontal ? AnyLayout(HStackLayout(spacing: 1)) : AnyLayout(VStackLayout(spacing: 1))
+                layout {
+                    ForEach(children.indices, id: \.self) { index in
+                        let length = room * fractions[index]
+                        node(children[index])
+                            .frame(width: axis == .horizontal ? length : nil, height: axis == .vertical ? length : nil)
+                    }
+                }
+            }
+            .background(SD.sep))
+        }
+    }
+
+    private func paneView(_ pane: SavedPane) -> some View {
+        let members = pane.members
+        let shown = pane.tabs.isEmpty ? pane : pane.tabs[min(max(pane.selected, 0), pane.tabs.count - 1)]
+        let shell = shells[shown.keeper]
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array((shell?.preview ?? []).enumerated()), id: \.offset) { _, line in
+                Text(line.isEmpty ? " " : line).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 9.5, design: .monospaced))
+        .foregroundStyle(SD.termDim)
+        .padding(.horizontal, 9).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(SD.termBg)
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 4) {
+                if members.count > 1 {
+                    Text("\(members.count) tabs").font(.system(size: 9.5, weight: .medium)).foregroundStyle(SD.faint)
+                }
+                if shell?.state == .waiting { StatusDot(colour: SD.amber, size: 6) }
+            }
+            .padding(6)
+        }
+        .clipped()
     }
 }
 

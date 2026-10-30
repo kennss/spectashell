@@ -89,6 +89,8 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(item("Close Tab", #selector(MacWindowController.closePaneInUse(_:)), "w"))
         menu.addItem(item("Close Desk", #selector(MacWindowController.closeTabInFront(_:)), "w", [.command, .option]))
+        // Close leaves a shell another device started to its keeper; this ends it (05-WINDOWS.md §1).
+        menu.addItem(item("End Shell", #selector(MacWindowController.endShellInUse(_:)), ""))
         menu.addItem(item("Close Window", #selector(MacWindowController.closeWindowGroup(_:)), "w",
                           [.command, .shift]))
         return menu

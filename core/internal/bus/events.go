@@ -4,7 +4,8 @@
 //
 // Purpose: the engine's callbacks turned into the messages the app hears: a program's status,
 // a finished command, and the triggers an app gives in TerminalOpen and changes with
-// TerminalTriggers (Docs/design/01-DESIGN.md §4.2, 04-APP.md §3).
+// TerminalTriggers (Docs/design/01-DESIGN.md §4.2, 04-APP.md §3); and the arrangement an app gives a
+// terminal for its keeper (SetArrangement, 05-WINDOWS.md §1).
 //
 // Notes:
 // - Taken from SiliconDesk's host/internal/session/termstatus.go (statusMessage, the command
@@ -62,6 +63,19 @@ func (c *Core) onTriggers(m *pb.TerminalTriggers) {
 	c.mu.Unlock()
 	if t != nil {
 		t.host.SetTriggers(triggers)
+	}
+}
+
+// onSetArrangement keeps a terminal's arrangement among others (05-WINDOWS.md §1) and tells its
+// keeper now, when it is attached; attach tells it at every later attach.
+func (c *Core) onSetArrangement(m *cpb.SetArrangement) {
+	id := m.GetTerminalId()
+	c.mu.Lock()
+	c.arrangements[id] = m.GetArrangement()
+	t := c.terminals[id]
+	c.mu.Unlock()
+	if t != nil {
+		t.host.RememberArrangement(m.GetArrangement())
 	}
 }
 

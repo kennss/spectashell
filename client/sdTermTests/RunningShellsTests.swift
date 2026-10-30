@@ -7,17 +7,21 @@
 //               Mac lists too, are this Mac's; a device of this one's name, another by its id, holds its shells.
 //               Remove is offered for an ended shell only; a host's card continues its shells that run. One machine
 //               saved twice shows, opens and continues a shell under the host it was opened from. A shell elsewhere whose
-//               program is blocked waits; a card's title is its project folder; a team's host is marked so.
+//               program is blocked waits; a card's title is its project folder; a team's host is marked so. Another
+//               device's desk of several shells is offered of those that can be opened here, under its first shell's
+//               machine (2026-10-30), and its shells have no cards of their own; and a desk of this device's, of its
+//               shells open here, is shown first — taken back in its panes when another device took them over.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 
 import Foundation
 import Testing
 import SDCoreBridge
 import Hosts
+import Layout
 import TerminalKit
 @testable import sdTerm
 
@@ -348,3 +352,97 @@ struct TeamMarkTests {
     }
 }
 
+
+/// Another device's desk of several shells in Running (05-WINDOWS.md §1): offered of the shells that can be opened here —
+/// kept elsewhere, not open here, not ended — when two or more can, under the line of its first shell's machine.
+struct RunningDeskTests {
+    private let desk = SharedArrangement(id: "d1", device: "MacBook Pro", at: 1, tab: SavedTab(
+        root: SavedPane(axis: .horizontal, children: [SavedPane(keeper: "a"), SavedPane(keeper: "b"), SavedPane(keeper: "c")],
+                        fractions: [1 / 3, 1 / 3, 1 / 3]), focus: "a")).encoded
+
+    private func shell(_ id: String, on host: String, _ state: RunningShell.State) -> RunningShell {
+        RunningShell(id: id, name: "claude", host: host, folder: "~/dev/\(id)", state: state, preview: [], handle: nil,
+                     destination: SCDestination.with { $0.host = host; $0.user = "kennt" },
+                     kept: TKKeptTerminal.with { $0.keeperID = id; $0.arrangement = desk }, hostBoot: "",
+                     look: .kind(.macOS, .gray))
+    }
+
+    @Test func aDeskIsOfferedOfTheShellsThatCanBeOpenedHere() {
+        let shells = [shell("a", on: "mac", .running(since: nil)), shell("b", on: "mac", .heldElsewhere("MacBook Pro")),
+                      shell("c", on: "mac", .ended(code: 0, signal: ""))]
+        let desks = RunningShells.desks(shells)
+        #expect(desks.map(\.members) == [["a", "b"]])
+        #expect(desks.first?.arrangement.device == "MacBook Pro")
+        // With one left to open, there is no desk to offer.
+        #expect(RunningShells.desks([shells[0], shells[2]]).isEmpty)
+    }
+
+    @Test func aDeskIsShownUnderItsFirstShellsMachine() {
+        let shells = [shell("a", on: "mac", .running(since: nil)), shell("b", on: "gpu", .running(since: nil))]
+        let desks = RunningShells.desks(shells)
+        let groups = RunningShells.groups(shells)
+        let mac = groups.first { $0.host == "mac" }!
+        let gpu = groups.first { $0.host == "gpu" }!
+        #expect(RunningShells.desks(desks, of: mac).map(\.id) == ["d1"])
+        #expect(RunningShells.desks(desks, of: gpu).isEmpty)
+    }
+
+    @MainActor @Test func aDeskOfThisDeviceIsShownToo() throws {
+        func openHere(_ id: String) -> RunningShell {
+            RunningShell(id: id, name: "zsh", host: "mac", folder: "~", state: .atPrompt(since: nil), preview: [],
+                         handle: TerminalHandle(id: 1, destination: nil), destination: nil, kept: nil, hostBoot: "",
+                         look: .kind(.macOS, .gray))
+        }
+        let own = try #require(SharedArrangement(id: "here", device: "iPad", tab: SavedTab(
+            root: SavedPane(axis: .horizontal, children: [SavedPane(keeper: "x"), SavedPane(keeper: "y")],
+                            fractions: [0.5, 0.5]), focus: "x")))
+        let shells = [openHere("x"), openHere("y"), shell("a", on: "mac", .running(since: nil)),
+                      shell("b", on: "mac", .running(since: nil))]
+        let desks = RunningShells.desks(shells, here: [own])
+        // This device's first, then the other device's.
+        #expect(desks.map(\.id) == ["here", "d1"] && desks[0].members == ["x", "y"])
+        #expect(RunningDeskCard.isHere([shells[0], shells[1]]) && !RunningDeskCard.isHere([shells[2]]))
+        // A desk here with one of its shells listed is no desk to show.
+        #expect(RunningShells.desks([openHere("x")], here: [own]).isEmpty)
+    }
+
+    /// Kennt, 2026-10-30: the Mac's own desk, which the iPad took over, read "Open as on MacBook Pro" on the Mac, and
+    /// opened a second desk beside the panes the shells were taken from.
+    @MainActor @Test func aDeskOfThisDeviceTakenOverIsTakenBack() throws {
+        let own = try #require(SharedArrangement(id: "here", device: "MacBook Pro", tab: SavedTab(
+            root: SavedPane(axis: .horizontal, children: [SavedPane(keeper: "a"), SavedPane(keeper: "b")],
+                            fractions: [0.5, 0.5]), focus: "a")))
+        var shells = [shell("a", on: "mac", .heldElsewhere("iPad")), shell("b", on: "mac", .heldElsewhere("iPad"))]
+        for index in shells.indices {
+            let pane = TerminalHandle(id: UInt64(index + 1), destination: nil)
+            pane.keeperID = shells[index].id
+            pane.state = .lost(takenOver: true, reason: "")
+            #expect(RunningShells.wasTakenOver(pane))
+            shells[index].takenFrom = pane
+        }
+        // This device's desk, once: not offered again as the keepers' to open in a new desk.
+        let desks = RunningShells.desks(shells, here: [own])
+        #expect(desks.map(\.id) == ["here"] && desks[0].members == ["a", "b"])
+        #expect(RunningDeskCard.isHere(shells))
+        #expect(RunningDeskCard.action(desks[0], shells) == "Take Back")
+        // Nothing here to take back in: the device that has the desk is named.
+        let away = [shell("a", on: "mac", .heldElsewhere("iPad")), shell("b", on: "mac", .heldElsewhere("iPad"))]
+        #expect(RunningDeskCard.action(RunningShells.desks(away)[0], away) == "Open as on MacBook Pro")
+    }
+
+    @MainActor @Test func aPaneThatLostItsLinkWasNotTakenOver() {
+        let pane = TerminalHandle(id: 1, destination: nil)
+        pane.keeperID = "a"
+        pane.state = .lost(takenOver: false, reason: "network")
+        #expect(!RunningShells.wasTakenOver(pane))
+    }
+
+    @Test func aDesksShellsHaveNoCardsOfTheirOwn() {
+        let shells = [shell("a", on: "mac", .running(since: nil)), shell("b", on: "mac", .running(since: nil)),
+                      shell("c", on: "mac", .ended(code: 0, signal: ""))]
+        let desks = RunningShells.desks(shells)
+        // The ended one, not in the desk offered, keeps its card.
+        #expect(RunningShells.outsideDesks(shells, desks).map(\.id) == ["c"])
+        #expect(RunningShells.outsideDesks(shells, []).map(\.id) == ["a", "b", "c"])
+    }
+}

@@ -98,6 +98,9 @@ final class TerminalHandle: Identifiable {
     private(set) var size = TerminalSize(columns: 0, rows: 0)
     /// The keeper holding the program (Opened), to attach to it again.
     var keeperID = ""
+    /// The device that started the keeper, by its id (Opened.keeper_started_by_id); empty until the keeper is reached,
+    /// and for a keeper started before keepers kept it (2026-10-30).
+    var keeperStartedByID = ""
     var title = ""
     var directory = ""
     var state = State.opening
@@ -220,6 +223,11 @@ final class TerminalHandle: Identifiable {
     var console: Console?
 
     var isRemote: Bool { destination != nil || telnet != nil }
+
+    /// Whether this device started the shell: one with no keeper, or a keeper not yet reached that this device is
+    /// starting, or one whose keeper says so. A shell another device started — or whose keeper does not say, as one
+    /// started before 2026-10-30 — is left to its keeper by Close, and ended only by End Shell (05-WINDOWS.md §1).
+    var startedHere: Bool { keeperID.isEmpty || keeperStartedByID == TerminalSession.deviceID }
 
     /// The host as the user names it ("nas", "me@10.0.0.2:2222"; a telnet server "switch" or "10.0.0.5:2003").
     var hostLabel: String {
@@ -1080,6 +1088,17 @@ final class TerminalSession {
         core.send(SCAppToCore.with { $0.take = TKTerminalTake.with { $0.terminalID = handle.id } })
     }
 
+    /// Tells the keeper of `handle`'s shell the desk it is in (05-WINDOWS.md §1, DeskSharing): now, and at each attach
+    /// of the terminal after, the keeper writing it only when it differs from what it keeps.
+    func setArrangement(_ handle: TerminalHandle, _ arrangement: String) {
+        core.send(SCAppToCore.with {
+            $0.setArrangement = SCSetArrangement.with {
+                $0.terminalID = handle.id
+                $0.arrangement = arrangement
+            }
+        })
+    }
+
     /// Asks the core to check every connection now (02-CONNECTIONS.md §4).
     func checkConnections() {
         core.send(SCAppToCore.with { $0.checkConnections = SCCheckConnections() })
@@ -1283,7 +1302,18 @@ final class TerminalSession {
         core.send(SCAppToCore.with { $0.resize = resize })
     }
 
-    /// Hangs a terminal up: its program ends with its keeper.
+    /// Closes a terminal as Close does (05-WINDOWS.md §1): a shell this device started hangs up; one another device
+    /// started is left to its keeper, for that device to take back — Kennt, 2026-10-30: closing on the iPad the desk of
+    /// the Mac's shells it had opened ended the Mac's shells.
+    func dismiss(_ handle: TerminalHandle) {
+        if handle.startedHere {
+            close(handle)
+        } else {
+            leave(handle)
+        }
+    }
+
+    /// Hangs a terminal up: its program ends with its keeper (End Shell, or Close of a shell started here).
     func close(_ handle: TerminalHandle) {
         guard terminals[handle.id] != nil else { return }
         core.send(SCAppToCore.with { $0.close = TKTerminalClose.with { $0.terminalID = handle.id } })
@@ -1322,6 +1352,7 @@ final class TerminalSession {
         case .opened(let opened):
             guard let handle = terminals[opened.terminalID] else { return }
             handle.keeperID = opened.keeperID
+            handle.keeperStartedByID = opened.keeperStartedByID
             // The keeper's own origin names the pane, as on every device; one started before keeps the pane's.
             if !opened.keeperOrigin.isEmpty { handle.origin = opened.keeperOrigin }
             handle.console = console(handle.origin)

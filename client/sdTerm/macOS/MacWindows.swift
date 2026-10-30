@@ -45,11 +45,15 @@ import TerminalKit
 @MainActor
 final class MacWindows: WindowServices {
     let session: TerminalSession
+    /// Tells each desk of several shells to its keepers with every save (05-WINDOWS.md §1).
+    private let desks: DeskSharing
     private let settings: TerminalSettingsStore
     private let store: LayoutStore
     /// Told when a pane is looked at; given to every window.
     var attention: Attention?
     private var controllers: [MacWindowController] = []
+    /// Every window's model.
+    var models: [WindowModel] { controllers.map(\.model) }
     private var pendingSave: DispatchWorkItem?
     /// Windows a restart took, kept until the user answers.
     private var pending: [SavedWindow] = []
@@ -61,6 +65,7 @@ final class MacWindows: WindowServices {
 
     init(session: TerminalSession, settings: TerminalSettingsStore, context: MacContext) {
         self.session = session
+        desks = DeskSharing(session: session)
         self.settings = settings
         self.context = context
         self.store = LayoutStore(url: AppFolders.support.appendingPathComponent("layout.json"))
@@ -72,6 +77,9 @@ final class MacWindows: WindowServices {
     var pages: WebPages { context.pages }
 
     func paneSeen(_ handle: TerminalHandle) { attention?.seen(handle) }
+
+    /// A window open now, for a pane or desk dragged from it to another (05-WINDOWS.md §1).
+    func openWindow(_ id: String) -> WindowModel? { controllers.first { $0.model.id == id }?.model }
 
     // MARK: Windows
 
@@ -164,6 +172,14 @@ final class MacWindows: WindowServices {
         front(controller)
     }
 
+    /// Another device's desk of several shells, opened whole in a new desk of the window of `window`, fitted to `room`
+    /// (05-WINDOWS.md §1).
+    func openDesk(_ desk: ArrangedDesk, shells: [String: RunningShell], room: DeskRoom?, besides window: NSWindow?) {
+        let controller = target(window)
+        controller.model.openDesk(desk, shells: shells, room: room)
+        front(controller)
+    }
+
     // MARK: Attention
 
     /// Every pane of every window.
@@ -214,11 +230,15 @@ final class MacWindows: WindowServices {
     }
 
     /// Connects `handle`'s pane again, whose link is lost, as its Reconnect does, and shows it.
-    func reconnect(_ handle: TerminalHandle) {
+    func reconnect(_ handle: TerminalHandle) { takeBack(handle) }
+
+    /// Takes `handle`'s shell back in its pane, which another device took it over from — or watches it there, `joining`
+    /// (07-TEAMS.md §1) — as the pane's Take Back and Watch do; or connects a lost link again. Shows the pane.
+    func takeBack(_ handle: TerminalHandle, joining: Bool = false) {
         guard let controller = controller(of: handle) else { return }
-        // Its tab first: Reconnect puts a new pane in the old one's place.
+        // Its tab first: the new pane takes the old one's place.
         controller.model.show(handle)
-        controller.model.takeBack(handle.id)
+        if joining { controller.model.watch(handle.id) } else { controller.model.takeBack(handle.id) }
         front(controller)
     }
 
@@ -420,6 +440,7 @@ final class MacWindows: WindowServices {
             layout.windows.append(saved)
         }
         layout.windows += pending // not answered yet: kept with their own boot
+        desks.share(controllers.map(\.model))
         do {
             try store.save(layout)
         } catch {

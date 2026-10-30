@@ -24,9 +24,12 @@
 //  Tabs on one host share its name, so where several do, each says what runs in it ("GPU Box · claude"), and where that
 //  is the same too, its folder ("GPU Box · bash · app"), and where even that is, its number among them, from the second
 //  on ("GPU Box · zsh · ~ 2": three shells at the same prompt) (`titles`; Kennt, 2026-10-24): on the iPad among a
-//  window's tabs, on the Mac among the app's, as a tab can be dragged to any window. Local tabs alike are told apart the
+//  window's tabs, on the Mac among the app's, as a desk can be dragged to any window. Local tabs alike are told apart the
 //  same way: two shells in the home folder were both "kennt" (a review of 2026-10-27). A word the title says already is
 //  not said again ("kennt · zsh · ~", not "kennt · zsh · kennt").
+//
+//  A pane moves by dragging (05-WINDOWS.md §1, 2026-10-30): `lift` takes it out alive, as Close takes it out but
+//  without ending it, and `put` places it — a tab of a pane, or beside one on any side.
 //
 
 import Foundation
@@ -46,6 +49,24 @@ enum PaneID: Hashable, Sendable {
     var page: UInt64? {
         if case .page(let id) = self { id } else { nil }
     }
+}
+
+/// A side of a pane, where a pane dropped on it goes (05-WINDOWS.md §1).
+enum PaneEdge: CaseIterable, Sendable {
+    case left, right, top, bottom
+
+    /// The split it makes: side by side for left and right, stacked for top and bottom.
+    var axis: SplitAxis { self == .left || self == .right ? .horizontal : .vertical }
+    /// Whether the pane dropped goes before the one it is dropped on.
+    var before: Bool { self == .left || self == .top }
+}
+
+/// Where a pane dropped in a desk goes.
+enum PanePlace: Equatable, Sendable {
+    /// A tab of the pane showing `of`, before its tab `before`; last when nil.
+    case tab(of: PaneID, before: PaneID?)
+    /// Beside the pane showing `of`, on `edge`.
+    case beside(PaneID, PaneEdge)
 }
 
 /// One tab's panes, which the window draws.
@@ -144,6 +165,47 @@ final class TabModel {
         tree = tree.replacing(pane, with: next)
         if focus == pane { requestFocus(next) }
         return .replacedBy(next)
+    }
+
+    // MARK: Moving panes
+
+    /// A pane lifted out of a desk (`lift`): the name the user gave it as a tab, if any, for where it goes.
+    struct Lifted: Equatable {
+        let name: String?
+    }
+
+    /// Takes `pane` out of the desk alive — out of its pane's tabs, or out of the tree, the keyboard going to its
+    /// neighbour; nil, with nothing changed, when it is the desk's only pane, or not the desk's.
+    func lift(_ pane: PaneID) -> Lifted? {
+        guard panes.contains(pane) else { return nil }
+        let name = tabNames[pane]
+        if removeTab(pane) == .notATab {
+            guard let rest = tree.removing(pane) else { return nil }
+            let neighbour = tree.neighbour(of: pane)
+            tree = rest
+            if focus == pane, let neighbour { requestFocus(neighbour) }
+        }
+        tabNames[pane] = nil
+        return Lifted(name: name)
+    }
+
+    /// Puts `pane`, lifted from this desk or another, at `place`, named `name` as a tab when given, with the keyboard;
+    /// nothing when `place` names a pane the desk does not show.
+    func put(_ pane: PaneID, at place: PanePlace, name: String? = nil) {
+        switch place {
+        case .tab(let shown, let before):
+            guard tree.contains(shown) else { return }
+            var members = tabs(of: shown)
+            members.insert(pane, at: before.flatMap { members.firstIndex(of: $0) } ?? members.count)
+            stacks[shown] = nil
+            stacks[pane] = members
+            tree = tree.replacing(shown, with: pane)
+        case .beside(let shown, let edge):
+            guard tree.contains(shown) else { return }
+            tree = tree.splitting(shown, with: pane, along: edge.axis, before: edge.before)
+        }
+        if let name { tabNames[pane] = name }
+        requestFocus(pane)
     }
 
     /// Puts `new` in `old`'s place, shown or a tab behind (a shell opened again, a page that went to another port).

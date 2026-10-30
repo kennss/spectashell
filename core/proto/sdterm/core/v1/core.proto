@@ -145,6 +145,9 @@ message AppToCore {
     OpenTelnet open_telnet = 47;
     // The serial ports a host has, for the host editor (Docs/design/02-CONNECTIONS.md §6).
     ListSerialPorts list_serial_ports = 48;
+    // Where a terminal sits among others, for its keeper to keep (05-WINDOWS.md §1, a desk told to
+    // its keepers). 2026-10-30.
+    SetArrangement set_arrangement = 49;
   }
 }
 
@@ -490,6 +493,13 @@ message RemoveKept {
   string keeper_id = 3;
   // This Mac's own keeper (ListKept.here).
   bool here = 4;
+}
+
+// A terminal's arrangement among others (engine/Docs/KEEPER.md §3, `arrangement`): told to its
+// keeper now, and again each time the terminal attaches to it, until another replaces it.
+message SetArrangement {
+  uint64 terminal_id = 1;
+  string arrangement = 2;
 }
 
 // This device's new name, which replaces Start.device_name for every keeper attached from now on.
@@ -1308,6 +1318,10 @@ message Opened {
   // For a terminal in a keeper: where the app that started it opened it from (TerminalOpen.origin,
   // the saved host's id), whichever address this device reached it by; empty when it was given none.
   string keeper_origin = 10;
+  // For a terminal in a keeper: the device that started it (keeper Meta started_by), by its id
+  // (Start.device_id); empty for a keeper started before keepers kept it. The app closes a terminal
+  // another device started by leaving it to its keeper (Docs/design/05-WINDOWS.md §1).
+  string keeper_started_by_id = 11;
 }
 
 // The answer to Start.

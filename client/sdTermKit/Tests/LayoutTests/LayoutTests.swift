@@ -6,7 +6,8 @@
 //               its place; a saved layout comes back without the shells that are gone, its splits and tabs folding
 //               away, a tab with the name the user gave it, and survives the file; a window of a scene the system
 //               closed for good is forgotten; a pane that watched its shell is saved so, and one saved before reads as
-//               holding it; a pane on a host keeps the saved host it was opened from.
+//               holding it; a pane on a host keeps the saved host it was opened from; a pane dropped before another goes
+//               before it.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -21,6 +22,20 @@ import Testing
 
 struct PaneTreeTests {
     typealias Tree = PaneTree<Int>
+
+    @Test func aPaneDroppedBeforeAnotherGoesBeforeIt() {
+        // Alone: a new split with it first.
+        #expect(Tree.leaf(1).splitting(1, with: 2, along: .horizontal, before: true)
+            == .split(axis: .horizontal, children: [.leaf(2), .leaf(1)], fractions: [0.5, 0.5]))
+        // In a split of its axis: before it, taking half of its share.
+        let row = Tree.split(axis: .horizontal, children: [.leaf(1), .leaf(3)], fractions: [0.6, 0.4])
+        #expect(row.splitting(3, with: 2, along: .horizontal, before: true)
+            == .split(axis: .horizontal, children: [.leaf(1), .leaf(2), .leaf(3)], fractions: [0.6, 0.2, 0.2]))
+        // Across the axis: a split of its own in its place, it below the new one.
+        #expect(row.splitting(1, with: 2, along: .vertical, before: true)
+            == .split(axis: .horizontal, children: [.split(axis: .vertical, children: [.leaf(2), .leaf(1)],
+                                                          fractions: [0.5, 0.5]), .leaf(3)], fractions: [0.6, 0.4]))
+    }
 
     @Test func aSplitGoesAfterThePaneAndNestsAcrossAxes() {
         var tree = Tree.leaf(1)

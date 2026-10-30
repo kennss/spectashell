@@ -3,7 +3,8 @@
 //  @description A pane's own tabs (Docs/design/05-WINDOWS.md §1, Kennt 2026-10-29, as cmux has them): every pane of a
 //               desk has a thin bar above it naming its tabs — what runs in a shell, a page's title — with the mark of
 //               one that waits for the user, which switches, closes and renames them; and at its right the pane's own
-//               buttons: New Tab, a page (a port of its shell, or the web) as a tab, and its two splits.
+//               buttons: New Tab, a page (a port of its shell, or the web) as a tab, its two splits, and Move to New
+//               Desk.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-29
@@ -16,6 +17,10 @@
 //
 //  Rename Tab… asks in an alert of the bar's own; an empty name gives the tab back its automatic one
 //  (WindowModel.tabTitle). New Tab (+) opens a shell beside the one in use, on its host.
+//
+//  A tab is dragged from the bar to another place (PaneDrag.swift, 05-WINDOWS.md §1, 2026-10-30): a tab of the bar
+//  takes it before itself, the bar's empty end last, and the pane below splits on the side it is dropped near or takes
+//  it as a tab in its middle.
 //
 
 import SwiftUI
@@ -31,7 +36,7 @@ struct PaneStack<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             PaneTabBar(model: model, tab: tab, tabs: tab.tab.tabs(of: shown), shown: shown)
-            content()
+            content().paneDrop(model: model, tab: tab, shown: shown)
         }
     }
 }
@@ -59,6 +64,8 @@ struct PaneTabBar: View {
                 }
                 .padding(.horizontal, 4)
             }
+            // The bar's empty end: a tab dropped there goes last.
+            .paneTabDrop(model: model, tab: tab, shown: shown, before: nil)
             paneButton("plus", "New Tab") { model.newTabInPane() }
             SwiftUI.Menu { pageMenu } label: {
                 Image(systemName: "globe").font(.system(size: 12)).foregroundStyle(SD.sub)
@@ -74,6 +81,11 @@ struct PaneTabBar: View {
             if model.canSplit {
                 paneButton("rectangle.split.2x1", "Split Left and Right") { model.split(along: .horizontal) }
                 paneButton("rectangle.split.1x2", "Split Top and Bottom") { model.split(along: .vertical) }
+            }
+            // Out of a desk of several panes or tabs, the tab shown into a desk of its own (Kennt, 2026-10-30); a desk's
+            // menu merges it back (Merge Into).
+            if tab.tab.panes.count > 1 {
+                paneButton("rectangle", "Move to New Desk") { model.moveToNewDesk(shown, of: tab) }
             }
         }
         .padding(.trailing, 4)
@@ -154,12 +166,17 @@ struct PaneTabBar: View {
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? SD.sel : .clear))
         .contentShape(Rectangle())
         .onTapGesture { model.showTab(pane, in: tab) }
+        .paneDrag { PaneDragItem(window: model.id, desk: tab.id, kind: .pane(pane)) }
+        .paneTabDrop(model: model, tab: tab, shown: shown, before: pane)
         .contextMenu {
             Button("Rename Tab…", systemImage: "pencil") {
                 newName = tab.tab.tabNames[pane] ?? ""
                 renaming = pane
             }
             Button("Close Tab", systemImage: "xmark", role: .destructive) { model.close(pane) }
+            if WindowModel.offersEnd(handle), let id = pane.terminal {
+                Button("End Shell", systemImage: "stop.circle", role: .destructive) { model.endShell(id) }
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

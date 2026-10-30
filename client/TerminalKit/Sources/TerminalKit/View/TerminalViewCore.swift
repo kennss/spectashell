@@ -116,7 +116,7 @@ final class TerminalViewCore {
     private var pathsAsked: Set<String> = []
     /// A path clicked before its answer came: opened when it names a file.
     private var openWhenAnswered: (key: String, mention: TerminalPathMention)?
-    let inset: CGFloat = 6
+    let inset = TerminalGrid.inset
 
     private(set) var model: TerminalModel?
     private var observation: TerminalModel.Observation?

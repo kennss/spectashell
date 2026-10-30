@@ -87,8 +87,11 @@ type Core struct {
 	// its last client's size, so a link attached again — after a lost connection, or taken back
 	// from another device — is given this one: the pane reports its size once, and an iPhone's
 	// pane drew an iPad's 131 x 41 (2026-10-24).
-	sizes       map[uint64][2]int
-	environment []string
+	sizes map[uint64][2]int
+	// The arrangement each terminal's app last gave (SetArrangement), told to its keeper again at
+	// each attach: a terminal taken back from another device is given this device's desk again.
+	arrangements map[uint64]string
+	environment  []string
 
 	// Connections to hosts (hosts.go).
 	pool         sshc.Pool
@@ -163,8 +166,9 @@ type terminal struct {
 func New(out func([]byte)) *Core {
 	c := &Core{out: out, queue: make(chan []byte, queueLength), tasks: make(chan func(), queueLength), done: make(chan struct{}),
 		terminals: map[uint64]*terminal{}, opening: map[uint64][]*cpb.AppToCore{}, usedIDs: map[uint64]bool{},
-		sizes:       map[uint64][2]int{},
-		environment: os.Environ(), connecting: map[uint64]*connecting{}, questions: map[uint64]chan *cpb.Answer{},
+		sizes:        map[uint64][2]int{},
+		arrangements: map[uint64]string{},
+		environment:  os.Environ(), connecting: map[uint64]*connecting{}, questions: map[uint64]chan *cpb.Answer{},
 		remotes: map[uint64]*remote{}, hostKeepers: map[*sshc.Client]*hostKeeper{},
 		hostOf: map[uint64]*cpb.Destination{}, fileHosts: map[*sshc.Client]*fileHost{},
 		hostNames: map[*sshc.Client]*hostFactsRead{}, listingPut: map[string]string{}, listingRefused: map[string]bool{},
@@ -397,6 +401,8 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		go c.onReadSSHFolder(k.ReadSshFolder)
 	case *cpb.AppToCore_Triggers:
 		c.onTriggers(k.Triggers)
+	case *cpb.AppToCore_SetArrangement:
+		c.onSetArrangement(k.SetArrangement)
 	case *cpb.AppToCore_StartForward:
 		go c.onStartForward(k.StartForward)
 	case *cpb.AppToCore_StopForward:
@@ -536,7 +542,8 @@ func keptTerminal(d keeper.Description, program string) *pb.KeptTerminal {
 		Exited: d.Exited, RestorationId: d.Meta.RestorationID, Program: program, Started: d.Started,
 		HeldBy: d.Meta.Client, HeldById: d.Meta.ClientID, Attached: d.Attached, Preview: d.Preview,
 		FullScreen: d.FullScreen, ScreenTitle: d.ScreenTitle, Watchers: peersOf(d.Watchers), Origin: d.Meta.Origin,
-		Status: d.Status, StatusKind: d.StatusKind}
+		Arrangement: d.Meta.Arrangement,
+		Status:      d.Status, StatusKind: d.StatusKind}
 	if d.Exit != nil {
 		k.ExitCode, k.ExitSignal = int32(d.Exit.Code), d.Exit.Signal
 	}
@@ -681,7 +688,7 @@ func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*kee
 		Path: prog.Path, Argv: prog.Argv, Dir: prog.Dir, Env: prog.Env,
 		Columns: int(o.GetColumns()), Rows: int(o.GetRows()),
 		Meta: keeper.Meta{Owner: start.GetAppName(), Persist: o.GetPersist(), RestorationID: o.GetRestorationId(),
-			Origin: o.GetOrigin()},
+			Origin: o.GetOrigin(), StartedBy: startedBy(start)},
 		Build: start.GetBuild(),
 	}, keeperStartup)
 }
@@ -812,7 +819,13 @@ func (c *Core) attach(id uint64, a attachment) {
 	}
 	old := c.terminals[id]
 	c.terminals[id] = t
+	// Read once t is stored: a SetArrangement after this finds t, one before left its arrangement
+	// here, so none is missed (one told twice is written once, termhost comparing).
+	arrangement, arranged := c.arrangements[id]
 	c.mu.Unlock()
+	if arranged {
+		t.host.RememberArrangement(arrangement)
+	}
 	if old != nil {
 		// The terminal's earlier link, which was lost: its program is the keeper's, not ended.
 		if p := old.pacer.Load(); p != nil {
@@ -823,7 +836,7 @@ func (c *Core) attach(id uint64, a attachment) {
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Opened{Opened: &cpb.Opened{TerminalId: id, KeeperId: keeperID,
 		HostBoot: a.hostBoot, HostSystem: a.host.system, HostHome: a.host.home,
 		HostPlatform: a.host.platform, HostOs: a.host.os, HostMachine: a.host.machine,
-		LoginUser: a.host.user, KeeperOrigin: info.Meta.Origin}}})
+		LoginUser: a.host.user, KeeperOrigin: info.Meta.Origin, KeeperStartedById: startedByID(info.Meta)}}})
 	p := termhost.NewPacer(t.host, id, func(f *pb.TerminalFrame) {
 		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Frame{Frame: f}})
 	})
@@ -884,6 +897,7 @@ func (c *Core) release(id uint64, hangup bool) {
 	t := c.terminals[id]
 	delete(c.terminals, id)
 	delete(c.sizes, id)
+	delete(c.arrangements, id)
 	rm := c.remotes[id]
 	delete(c.remotes, id)
 	delete(c.hostOf, id)

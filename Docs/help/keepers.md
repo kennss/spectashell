@@ -1,6 +1,6 @@
 # Shells that keep running
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
 
 A shell in SpectaShell can outlive the connection that opened it. A small program,
 `spectashell-keeper`, holds the shell and its last output on the machine where it runs. When the
@@ -125,6 +125,33 @@ device that has it.
 One machine saved under two names — the book's "GPU Box" and `~/.ssh/config`'s `gpu`, or one address
 on the LAN and another over a VPN — shows each of its shells once, under the host it was opened
 from.
+
+### A desk from another device
+
+A desk of several shells split side by side on one device shows on your other devices as one card
+at the top of its machine's line: its panes drawn as they are split, each with its shell's last
+lines, and under them its name, its shells, and **Open as on MacBook Pro** — the name of the
+device it was laid out on. Click or tap it to take its shells into one new desk here, split as
+they were, with the tabs each pane held. To work with one of them alone, open the desk, then move
+that tab to a desk of its own (see [Moving tabs and desks](terminal.md#moving-tabs-and-desks)).
+A desk of several shells open on this device has a card too, first, with **Show Desk**: it brings
+that desk to the front. When another device took its shells over, the card says **Take Back**: it
+takes them back into the panes they left, rather than opening the desk a second time. A single
+shell's card does the same for a shell taken from a pane here.
+
+- **Where the window is too small** for a pane to keep 40 columns and 12 rows in your font, the
+  smallest panes leave the split until the rest fit, and each becomes a tab of the pane beside it,
+  so the desk stays together. The iPhone opens the desk whole and shows its panes one at a time:
+  swipe sideways to move between them.
+- **Shells open here already stay where they are**, and shells that ended are left out. The card
+  shows while two or more of its shells can be opened here.
+- **Your devices still lay out their own windows.** A desk opens only when you ask; nothing follows
+  another device by itself. The card shows the desk as it is on the device that started its shells:
+  taking it apart or merging it on another device changes nothing there.
+- The desk is kept by its shells' keepers, so it lasts as long as they do and needs no iCloud. It
+  holds the shells' keeper names and how the desk is split — no host, folder or command.
+- Shells started by a SpectaShell from before 30 October 2026 are in no desk: their keepers are
+  older and do not keep it. A shell started since is.
 
 ### The Running dot
 
@@ -289,8 +316,11 @@ and the resume commands do.
 ## Leaving and coming back
 
 - **On the Mac**, quitting SpectaShell leaves every shell in its keeper, on the Mac and on your
-  hosts. Closing a window does not: it asks "Close this window?", and its shells end. A shell on a
-  host without a keeper ends when SpectaShell quits.
+  hosts. Closing a window does not: it asks "Close this window?", and the shells it started end;
+  those another device started keep running. A shell on a host without a keeper ends when
+  SpectaShell quits.
+- **Closing a shell another device started** — one you opened from Running — leaves it running
+  for that device to take back. **End Shell**, in the tab's or pane's menu, ends it.
 - **On the iPad and iPhone**, the system stops SpectaShell soon after it leaves the screen, and its
   connections with it. Shells in keepers lose nothing: when you come back, each pane connects again
   and its screen is drawn as the shell left it. A plain shell is usually gone and offers Reconnect.

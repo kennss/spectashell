@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-10-30
 //
 //  The picture is the screen's last lines as text (RunningShells.lastLines), as a Running card shows them: drawing the
 //  terminal itself small would cost a renderer per tab for a glance. A tab that waits for the user is ringed in amber.
@@ -17,6 +17,9 @@
 //  Closing a tab hangs up its shells, as Close Tab does; their keepers keep them (WindowModel.closeTab). The menu is
 //  there because a swipe is not found by looking (Kennt on the iPhone, 2026-10-26: one would hold a tab and expect a
 //  menu); it is how tabs left by shells that ended go, all at once.
+//
+//  A tab held and dragged onto another goes before it (PaneDrag.swift, 05-WINDOWS.md §1): the iPhone moves desks only,
+//  as it shows one pane at a time.
 //
 
 import SwiftUI
@@ -50,6 +53,9 @@ struct PhoneSwitcher: View {
                             if let index = model.tabs.firstIndex(where: { $0 === tab }) { model.closeTab(at: index) }
                         }
                         .contextMenu { TabCloseMenu(model: model, tab: tab) }
+                        // Dragged onto another tab, it goes before it (05-WINDOWS.md §1, 2026-10-30).
+                        .paneDrag { PaneDragItem(window: model.id, desk: tab.id, kind: .desk) }
+                        .deskDrop(model: model, desk: tab)
                         // One element per tab, a button, as VoiceOver and the tests find it.
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(.isButton)

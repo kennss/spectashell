@@ -6,7 +6,8 @@
 // Docs/design/02-CONNECTIONS.md §3): every hangup names this device to the keeper (who), and a
 // keeper found gone is told to the app with the end it left (keeperEnd) and written in the
 // connection's log (endSentence). Kennt, 2026-10-26: the Mac closed two shells, and the iPads' tabs
-// said only that their programs had ended.
+// said only that their programs had ended. And who started a keeper (startedBy): this device, kept
+// by every keeper it starts, so another device closing the shell leaves it running.
 //
 // Notes:
 // - The log line is the core's, in the device's local time; the pane's words are the app's.
@@ -26,6 +27,25 @@ import (
 // who is this device as it names itself to keepers (termhost.Config.Client, ClientID).
 func who(start *cpb.Start) keeper.Who {
 	return keeper.Who{Client: start.GetDeviceName(), ClientID: start.GetDeviceId()}
+}
+
+// startedBy is this device as a keeper it starts keeps it (keeper.Meta.StartedBy); nil when the
+// app named no device.
+func startedBy(start *cpb.Start) *keeper.Who {
+	if start.GetDeviceId() == "" {
+		return nil
+	}
+	w := who(start)
+	return &w
+}
+
+// startedByID is the id of the device that started the keeper meta describes; empty when it
+// keeps none.
+func startedByID(meta keeper.Meta) string {
+	if meta.StartedBy == nil {
+		return ""
+	}
+	return meta.StartedBy.ClientID
 }
 
 // keeperEnd is end as the app reads it; nil for nil.

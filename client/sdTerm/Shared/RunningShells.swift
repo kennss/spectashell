@@ -47,9 +47,15 @@
 //  program on Stop ends with it and is listed no more — a kept shell killed is the system's doing, the OOM killer's.
 //  A pane reconnecting by itself is neither running nor in trouble: every pane passes through it as a Mac wakes.
 //
+//  A desk of several shells another device holds is read from their keepers (`desks`, Docs/design/05-WINDOWS.md §1) and
+//  shown as a card above its machine's shells, which opens it whole; its shells have no cards of their own
+//  (`outsideDesks`; Kennt, 2026-10-30). So is a desk of several shells of this device's windows (`desksHere`), which
+//  its card's tap brings to the front.
+//
 
 import Foundation
 import Hosts
+import Layout
 import Observation
 import SDCoreBridge
 import TerminalKit
@@ -117,6 +123,10 @@ struct RunningShell: Identifiable {
 
     /// Opened from its card to watch, without taking it from whoever holds it (Watch, 07-TEAMS.md §1).
     var joins = false
+    /// The pane here another device took it over from, which says so (TerminalHandle.State.lost, taken over): its card
+    /// takes it back, or watches it, in that pane, rather than in a new tab beside it (Kennt, 2026-10-30: the Mac's own
+    /// desk, taken over by the iPad, read "Open as on MacBook Pro" on the Mac and opened a second desk).
+    var takenFrom: TerminalHandle?
     /// The saved host it is named after, by its id: the one it was opened from, else the one its address is; empty when
     /// it is none of the book's (this Mac, an alias of ~/.ssh/config, an address typed).
     var hostID = ""
@@ -128,6 +138,8 @@ struct RunningShell: Identifiable {
     var hostTitle: String { number > 1 ? "\(host) · \(number)" : host }
 
     var isOpenHere: Bool { handle != nil }
+    /// Whether a pane here holds it, or held it until another device took it over (`takenFrom`).
+    var isInPaneHere: Bool { handle != nil || takenFrom != nil }
     /// Whether it is known to run: not ended, and not waiting for its link.
     var isRunning: Bool {
         switch state {
@@ -154,6 +166,11 @@ struct RunningShell: Identifiable {
 
 @MainActor @Observable
 final class RunningShells {
+    /// The desks of several shells of this device's windows, as they lay them out (DeskSharing.arrangements; the app
+    /// sets it): Running shows their shells in one card each, as it does another device's desk (Kennt, 2026-10-30: a
+    /// desk opened here, taken apart and merged again showed its shells as three cards).
+    @ObservationIgnored var desksHere: () -> [SharedArrangement] = { [] }
+
     /// Shells kept on hosts, by the host as the app connects to it ([user@]host[:port]), and this Mac's under
     /// `thisMac` with no destination, as last listed.
     private var listed: [String: (kept: [TKKeptTerminal], boot: String, home: String, destination: SCDestination?)] = [:]
@@ -282,6 +299,43 @@ final class RunningShells {
         }.map(\.element)
     }
 
+    /// The desks of several shells Running shows (05-WINDOWS.md §1): this device's own of `here` (desksHere), of their
+    /// shells in its panes — open, or taken over from them — first; then another device's, as their keepers keep them,
+    /// of `shells` that can be opened here — kept elsewhere, in no pane here, not ended. Each of two shells or more.
+    nonisolated static func desks(_ shells: [RunningShell], here: [SharedArrangement] = []) -> [ArrangedDesk] {
+        let openHere = Set(shells.filter(\.isInPaneHere).map(\.id).filter { !$0.isEmpty })
+        let own = here.compactMap { desk -> ArrangedDesk? in
+            let members = desk.keepers.filter(openHere.contains)
+            return members.count > 1 ? ArrangedDesk(arrangement: desk, members: members) : nil
+        }
+        let openable = shells.compactMap { shell -> (keeper: String, arrangement: String)? in
+            guard let kept = shell.kept, !shell.isInPaneHere else { return nil }
+            if case .ended = shell.state { return nil }
+            return (shell.id, kept.arrangement)
+        }
+        return own + SharedDesks.desks(openable)
+    }
+
+    /// Running's desks now: this device's windows' and other devices'.
+    var desks: [ArrangedDesk] { Self.desks(shells, here: desksHere()) }
+
+    /// `shells` but those of `desks`, which their desks' cards show (RunningDeskCard).
+    nonisolated static func outsideDesks(_ shells: [RunningShell], _ desks: [ArrangedDesk]) -> [RunningShell] {
+        let inDesks = Set(desks.flatMap(\.members))
+        return shells.filter { !inDesks.contains($0.id) }
+    }
+
+    /// The desks of `desks` Running shows under `group`'s line: those whose first shell is the group's.
+    nonisolated static func desks(_ desks: [ArrangedDesk], of group: RunningGroup) -> [ArrangedDesk] {
+        let ids = Set(group.shells.map(\.id))
+        return desks.filter { $0.members.first.map(ids.contains) ?? false }
+    }
+
+    /// The shells by keeper id, the first listed of any alike (a desk names its shells so).
+    var byKeeper: [String: RunningShell] {
+        Dictionary(shells.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// How many of `shells` wait for the user while the dot is red, which hides them: shown beside the count in amber,
     /// so a shell waiting is not lost behind one in trouble (a review of 2026-10-27). 0 when the dot shows them itself.
     nonisolated static func waitingBehind(_ shells: [RunningShell]) -> Int {
@@ -366,7 +420,9 @@ final class RunningShells {
     var shells: [RunningShell] {
         var out: [RunningShell] = []
         var here: Set<String> = []
+        var taken: [String: TerminalHandle] = [:]
         for handle in session.terminals.values {
+            if Self.wasTakenOver(handle) { taken[handle.keeperID] = handle }
             guard let state = Self.state(of: handle, started: startedOf(handle)) else { continue }
             here.insert(handle.keeperID)
             out.append(openHere(handle, state))
@@ -379,7 +435,9 @@ final class RunningShells {
         }
         for (key, kept) in Self.distinct(listings, here: here) {
             guard let entry = listed[key] else { continue }
-            out.append(elsewhere(kept, destination: entry.destination, boot: entry.boot, home: entry.home, now: now))
+            var shell = elsewhere(kept, destination: entry.destination, boot: entry.boot, home: entry.home, now: now)
+            shell.takenFrom = taken[kept.keeperID]
+            out.append(shell)
         }
         return Self.numbered(out.sorted { a, b in
             if a.isOpenHere != b.isOpenHere { return a.isOpenHere }
@@ -466,6 +524,15 @@ final class RunningShells {
                 : shells.contains(program) ? .atPrompt(since: started) : .running(since: started)
         default: return nil
         }
+    }
+
+    /// Whether `handle`'s pane lost its shell to another device, which took it over: Running lists the shell as its
+    /// host does, with this pane to take it back in (RunningShell.takenFrom).
+    static func wasTakenOver(_ handle: TerminalHandle) -> Bool {
+        guard !handle.keeperID.isEmpty, handle.gone == nil, case .lost(takenOver: true, _) = handle.state else {
+            return false
+        }
+        return true
     }
 
     /// The state Running shows a shell kept elsewhere in, as its host listed it: ended; waiting while its program says

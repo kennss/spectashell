@@ -13,7 +13,10 @@
 // reported, with the host's restart; an ended shell is removed; the listing key lists a host with
 // no one asked; and listing keys that arrive later go on a host connected to; and the keeper
 // program gone from the host after the connection put it there is put back by the next pane's
-// commands. How each connecting went is told as it goes (ConnectProgress), an attempt each.
+// commands. How each connecting went is told as it goes (ConnectProgress), an attempt each. A
+// terminal's arrangement reaches its keeper, and one given while its link is lost reaches it when
+// the link is made again (2026-10-30), and the device that started a keeper is told whoever adopts it
+// (2026-10-30).
 
 //go:build unix
 
@@ -116,7 +119,8 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 	a.answer(a.question(2, "the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
 	a.answer(a.question(3, "the device key").GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: false}})
 	opened := a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
-	if !keeper.ValidID(opened.GetKeeperId()) || opened.GetHostBoot() == "" || opened.GetKeeperOrigin() != "host-a" {
+	if !keeper.ValidID(opened.GetKeeperId()) || opened.GetHostBoot() == "" || opened.GetKeeperOrigin() != "host-a" ||
+		opened.GetKeeperStartedById() != "test-mac-id" {
 		t.Fatalf("Opened = %v", opened)
 	}
 	// With the user it logged in as: ~/.ssh/config's for box, where the destination named none.
@@ -204,8 +208,9 @@ func TestAShellInAKeeperOnAHost(t *testing.T) {
 		Terminal:    &pb.TerminalOpen{TerminalId: 5, Adopt: opened.GetKeeperId(), Origin: "host-b"},
 		Destination: &cpb.Destination{Host: "box", Keeper: true}, HostBoot: opened.GetHostBoot()}}})
 	opened5 := a.find("Opened 5", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 5 }).GetOpened()
-	if opened5.GetKeeperOrigin() != "host-a" {
-		t.Fatalf("adopted, the keeper's origin is %q", opened5.GetKeeperOrigin())
+	if opened5.GetKeeperOrigin() != "host-a" || opened5.GetKeeperStartedById() != "test-mac-id" {
+		t.Fatalf("adopted, the keeper's origin is %q, started by %q", opened5.GetKeeperOrigin(),
+			opened5.GetKeeperStartedById())
 	}
 	a.find("terminal 1 taken over", func(m *cpb.CoreToApp) bool {
 		return m.GetLost().GetTerminalId() == 1 && m.GetLost().GetTakenOver() && !m.GetLost().GetReconnecting()
@@ -319,6 +324,42 @@ func TestAShellClosedWhileLostEndsOnAHostThatAsks(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// A terminal's arrangement (SetArrangement, 05-WINDOWS.md §1) reaches its keeper's description;
+// one given while the link is lost is told to the keeper when the terminal connects again, as the
+// app gives it once, at the layout's save.
+func TestAnArrangementReachesTheKeeperAlsoWhenGivenWhileLost(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	a := newApp(t)
+	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
+	openKept(t, a)
+	described := func(want string) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			if list := keeper.List(runtimeDir); len(list) == 1 && list[0].Meta.Arrangement == want {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the keeper's arrangement is not %q: %+v", want, keeper.List(runtimeDir))
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetArrangement{SetArrangement: &cpb.SetArrangement{
+		TerminalId: 1, Arrangement: `{"id":"desk-1"}`}}})
+	described(`{"id":"desk-1"}`)
+
+	box.DropAll()
+	a.find("Lost, reconnecting", func(m *cpb.CoreToApp) bool {
+		return m.GetLost().GetTerminalId() == 1 && m.GetLost().GetReconnecting()
+	})
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetArrangement{SetArrangement: &cpb.SetArrangement{
+		TerminalId: 1, Arrangement: `{"id":"desk-2"}`}}})
+	a.answer(a.question(4, "connecting again asking for the password").GetId(), &cpb.Answer{Kind: &cpb.Answer_Text{Text: "pw"}})
+	described(`{"id":"desk-2"}`)
 }
 
 func TestAProgramAsksTheHostsKeeperProgramByItsName(t *testing.T) {

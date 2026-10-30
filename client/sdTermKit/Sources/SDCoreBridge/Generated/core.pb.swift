@@ -509,6 +509,16 @@ public nonisolated struct SCAppToCore: Sendable {
     set {kind = .listSerialPorts(newValue)}
   }
 
+  /// Where a terminal sits among others, for its keeper to keep (05-WINDOWS.md §1, a desk told to
+  /// its keepers). 2026-10-30.
+  public var setArrangement: SCSetArrangement {
+    get {
+      if case .setArrangement(let v)? = kind {return v}
+      return SCSetArrangement()
+    }
+    set {kind = .setArrangement(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -632,6 +642,9 @@ public nonisolated struct SCAppToCore: Sendable {
     case openTelnet(SCOpenTelnet)
     /// The serial ports a host has, for the host editor (Docs/design/02-CONNECTIONS.md §6).
     case listSerialPorts(SCListSerialPorts)
+    /// Where a terminal sits among others, for its keeper to keep (05-WINDOWS.md §1, a desk told to
+    /// its keepers). 2026-10-30.
+    case setArrangement(SCSetArrangement)
 
   }
 
@@ -1643,6 +1656,22 @@ public nonisolated struct SCRemoveKept: Sendable {
   public init() {}
 
   fileprivate var _destination: SCDestination? = nil
+}
+
+/// A terminal's arrangement among others (engine/Docs/KEEPER.md §3, `arrangement`): told to its
+/// keeper now, and again each time the terminal attaches to it, until another replaces it.
+public nonisolated struct SCSetArrangement: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var terminalID: UInt64 = 0
+
+  public var arrangement: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// This device's new name, which replaces Start.device_name for every keeper attached from now on.
@@ -3934,6 +3963,11 @@ public nonisolated struct SCOpened: Sendable {
   /// the saved host's id), whichever address this device reached it by; empty when it was given none.
   public var keeperOrigin: String = String()
 
+  /// For a terminal in a keeper: the device that started it (keeper Meta started_by), by its id
+  /// (Start.device_id); empty for a keeper started before keepers kept it. The app closes a terminal
+  /// another device started by leaving it to its keeper (Docs/design/05-WINDOWS.md §1).
+  public var keeperStartedByID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4066,7 +4100,7 @@ fileprivate nonisolated let _protobuf_package = "sdterm.core.v1"
 
 nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AppToCore"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}start\0\u{3}open_local\0\u{1}input\0\u{1}resize\0\u{1}ack\0\u{1}write\0\u{1}close\0\u{1}detach\0\u{1}colors\0\u{3}start_over\0\u{3}open_host\0\u{1}answer\0\u{3}list_hosts\0\u{3}forget_host_key\0\u{3}check_connections\0\u{3}list_kept\0\u{3}trust_host_keys\0\u{1}upload\0\u{1}download\0\u{3}cancel_transfer\0\u{3}find_remote_paths\0\u{3}read_ssh_folder\0\u{1}triggers\0\u{3}check_pattern\0\u{3}start_forward\0\u{3}stop_forward\0\u{3}list_folder\0\u{3}file_op\0\u{3}cancel_file_op\0\u{3}answer_name_taken\0\u{3}get_info\0\u{3}search_files\0\u{3}list_places\0\u{3}make_thumbnail\0\u{3}read_file\0\u{3}write_file\0\u{3}remove_kept\0\u{3}set_device_name\0\u{3}set_listing_keys\0\u{3}page_reply\0\u{1}take\0\u{3}host_keys\0\u{3}set_team_hosts\0\u{3}remove_keys\0\u{3}set_revoked_keys\0\u{3}set_device_keys\0\u{3}open_telnet\0\u{3}list_serial_ports\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}start\0\u{3}open_local\0\u{1}input\0\u{1}resize\0\u{1}ack\0\u{1}write\0\u{1}close\0\u{1}detach\0\u{1}colors\0\u{3}start_over\0\u{3}open_host\0\u{1}answer\0\u{3}list_hosts\0\u{3}forget_host_key\0\u{3}check_connections\0\u{3}list_kept\0\u{3}trust_host_keys\0\u{1}upload\0\u{1}download\0\u{3}cancel_transfer\0\u{3}find_remote_paths\0\u{3}read_ssh_folder\0\u{1}triggers\0\u{3}check_pattern\0\u{3}start_forward\0\u{3}stop_forward\0\u{3}list_folder\0\u{3}file_op\0\u{3}cancel_file_op\0\u{3}answer_name_taken\0\u{3}get_info\0\u{3}search_files\0\u{3}list_places\0\u{3}make_thumbnail\0\u{3}read_file\0\u{3}write_file\0\u{3}remove_kept\0\u{3}set_device_name\0\u{3}set_listing_keys\0\u{3}page_reply\0\u{1}take\0\u{3}host_keys\0\u{3}set_team_hosts\0\u{3}remove_keys\0\u{3}set_revoked_keys\0\u{3}set_device_keys\0\u{3}open_telnet\0\u{3}list_serial_ports\0\u{3}set_arrangement\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4698,6 +4732,19 @@ nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._Message
           self.kind = .listSerialPorts(v)
         }
       }()
+      case 49: try {
+        var v: SCSetArrangement?
+        var hadOneofValue = false
+        if let current = self.kind {
+          hadOneofValue = true
+          if case .setArrangement(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.kind = .setArrangement(v)
+        }
+      }()
       default: break
       }
     }
@@ -4900,6 +4947,10 @@ nonisolated extension SCAppToCore: SwiftProtobuf.Message, SwiftProtobuf._Message
     case .listSerialPorts?: try {
       guard case .listSerialPorts(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 48)
+    }()
+    case .setArrangement?: try {
+      guard case .setArrangement(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 49)
     }()
     case nil: break
     }
@@ -6309,6 +6360,41 @@ nonisolated extension SCRemoveKept: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if lhs._destination != rhs._destination {return false}
     if lhs.keeperID != rhs.keeperID {return false}
     if lhs.here != rhs.here {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension SCSetArrangement: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetArrangement"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{1}arrangement\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.terminalID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.arrangement) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.terminalID != 0 {
+      try visitor.visitSingularUInt64Field(value: self.terminalID, fieldNumber: 1)
+    }
+    if !self.arrangement.isEmpty {
+      try visitor.visitSingularStringField(value: self.arrangement, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: SCSetArrangement, rhs: SCSetArrangement) -> Bool {
+    if lhs.terminalID != rhs.terminalID {return false}
+    if lhs.arrangement != rhs.arrangement {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -9943,7 +10029,7 @@ nonisolated extension SCPageState: SwiftProtobuf.Message, SwiftProtobuf._Message
 
 nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Opened"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{3}keeper_id\0\u{3}host_boot\0\u{3}host_system\0\u{3}host_home\0\u{3}host_platform\0\u{3}host_os\0\u{3}host_machine\0\u{3}login_user\0\u{3}keeper_origin\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{3}keeper_id\0\u{3}host_boot\0\u{3}host_system\0\u{3}host_home\0\u{3}host_platform\0\u{3}host_os\0\u{3}host_machine\0\u{3}login_user\0\u{3}keeper_origin\0\u{3}keeper_started_by_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9961,6 +10047,7 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
       case 8: try { try decoder.decodeSingularStringField(value: &self.hostMachine) }()
       case 9: try { try decoder.decodeSingularStringField(value: &self.loginUser) }()
       case 10: try { try decoder.decodeSingularStringField(value: &self.keeperOrigin) }()
+      case 11: try { try decoder.decodeSingularStringField(value: &self.keeperStartedByID) }()
       default: break
       }
     }
@@ -9997,6 +10084,9 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if !self.keeperOrigin.isEmpty {
       try visitor.visitSingularStringField(value: self.keeperOrigin, fieldNumber: 10)
     }
+    if !self.keeperStartedByID.isEmpty {
+      try visitor.visitSingularStringField(value: self.keeperStartedByID, fieldNumber: 11)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -10011,6 +10101,7 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if lhs.hostMachine != rhs.hostMachine {return false}
     if lhs.loginUser != rhs.loginUser {return false}
     if lhs.keeperOrigin != rhs.keeperOrigin {return false}
+    if lhs.keeperStartedByID != rhs.keeperStartedByID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

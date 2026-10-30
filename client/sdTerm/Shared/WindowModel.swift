@@ -49,6 +49,13 @@ protocol WindowServices: AnyObject {
     func paneSeen(_ handle: TerminalHandle)
     /// Something the saved layout holds changed.
     func changed()
+    /// The app's open window of `id`, where a pane or desk dragged from it is taken (05-WINDOWS.md §1); nil when none
+    /// is open.
+    func openWindow(_ id: String) -> WindowModel?
+}
+
+extension WindowServices {
+    func openWindow(_ id: String) -> WindowModel? { nil }
 }
 
 /// One tab of a window: its panes and their terminals.
@@ -84,6 +91,13 @@ final class WindowModel {
     var selected = 0
     /// The Hosts tab is in front (design round 2: the iPad's first tab, always there); with no tab open it always is.
     var showsHosts = false
+    /// The room a desk of this window has, which a desk merged into another is fitted to (DeskRoom): the iPad's window
+    /// sets it as its size or text changes; nil on the Mac, whose splits keep no minimum, and on the iPhone, which shows
+    /// a desk's panes one at a time.
+    @ObservationIgnored var deskRoom: DeskRoom?
+    /// Raised when a desk was merged into the desk in front, which then wants the iPad's sidebar out of its way, as a
+    /// desk of several panes brought to the front does.
+    private(set) var deskRearranged = 0
     /// The sidebar's page that tab shows: Hosts (Running is its section), or Snippets. Another page starts with an empty
     /// search: what was typed to find a host is no folder's filter (2026-10-27: SFTP listed none of a host's files on
     /// the Mac, filtered by the address typed in Hosts).
@@ -239,10 +253,16 @@ final class WindowModel {
     /// (07-TEAMS.md §1). It is named after the host it was opened from (KeptTerminal.origin), whichever address
     /// `destination` reaches it by.
     func adopt(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String, join: Bool = false) {
+        add(WindowTab(shell: adopted(destination, kept, hostBoot: hostBoot, join: join)))
+    }
+
+    /// A terminal attached to a shell kept on a host, as `adopt` opens one, for a tab of the caller's.
+    func adopted(_ destination: SCDestination, _ kept: TKKeptTerminal, hostBoot: String,
+                 join: Bool = false) -> TerminalHandle {
         let origin = kept.origin.isEmpty ? app.connect.origin(of: destination) : kept.origin
         let handle = session.openHost(destination, adopt: kept.keeperID, hostBoot: hostBoot, join: join, origin: origin)
         handle.savedDirectory = kept.workingDirectory
-        add(WindowTab(shell: handle))
+        return handle
     }
 
     /// The origin of a new shell beside `handle`, on its host: the saved host `handle`'s was opened from, so both are
@@ -298,9 +318,14 @@ final class WindowModel {
     /// A new tab attached to a shell kept on this Mac, taking it over from whoever holds it — or, with `join`, watching
     /// it (the Mac).
     func adoptLocal(_ kept: TKKeptTerminal, join: Bool = false) {
+        add(WindowTab(shell: adoptedLocal(kept, join: join)))
+    }
+
+    /// A terminal attached to a shell kept on this Mac, as `adoptLocal` opens one, for a tab of the caller's.
+    func adoptedLocal(_ kept: TKKeptTerminal, join: Bool = false) -> TerminalHandle {
         let handle = session.openLocal(adopt: kept.keeperID, join: join)
         handle.savedDirectory = kept.workingDirectory
-        add(WindowTab(shell: handle))
+        return handle
     }
 
     /// New Tab on the Mac: on the host of the pane in use, else a local shell in its folder.
@@ -416,16 +441,47 @@ final class WindowModel {
         app.changed()
     }
 
-    /// Closes terminal `id`, hanging its shell up.
+    /// Closes terminal `id`, as Close does.
     func closePane(_ id: UInt64) { close(.terminal(id)) }
 
-    /// Closes a pane, or a tab of a pane of several (2026-10-29): a terminal hangs its shell up, a page lets its forward
+    /// Closes terminal `id` and ends its shell, wherever it was started (End Shell, 05-WINDOWS.md §1).
+    func endShell(_ id: UInt64) { close(.terminal(id), ending: true) }
+
+    /// Whether End Shell is offered for `handle`: Close would leave its shell running, as another device started it,
+    /// and this device holds it — a watcher's hangup only leaves (KEEPER.md §2.1), and an ended shell has nothing to end.
+    static func offersEnd(_ handle: TerminalHandle?) -> Bool {
+        guard let handle else { return false }
+        return !handle.startedHere && !handle.joined && !handle.hasEnded
+    }
+
+    /// The shell of the pane in use, when End Shell is offered for it (offersEnd).
+    var shellToEndInUse: TerminalHandle? {
+        guard !hostsInFront, let tab = currentTab, let id = tab.tab.focus.terminal, let handle = tab.handles[id],
+              Self.offersEnd(handle) else { return nil }
+        return handle
+    }
+
+    /// End Shell for the pane in use.
+    func endShellInUse() {
+        if let handle = shellToEndInUse { endShell(handle.id) }
+    }
+
+    /// Whether desk `tab` holds a shell End Shell is offered for: its menu then ends them all (End Shells).
+    func offersEnd(_ tab: WindowTab) -> Bool { tab.handles.values.contains { Self.offersEnd($0) } }
+
+    /// Closes desk `tab`, ending every shell of it (End Shells).
+    func endShells(of tab: WindowTab) {
+        if let index = tabs.firstIndex(where: { $0 === tab }) { closeTab(at: index, ending: true) }
+    }
+
+    /// Closes a pane, or a tab of a pane of several (2026-10-29): a terminal ends its shell when this device started it,
+    /// else leaves it to its keeper (TerminalSession.dismiss) — `ending`, it ends it either way; a page lets its forward
     /// go; the pane shows its next tab, or leaves the tree; the desk closes with its last shell.
-    func close(_ pane: PaneID) {
+    func close(_ pane: PaneID, ending: Bool = false) {
         guard let index = tabs.firstIndex(where: { $0.tab.panes.contains(pane) }) else { return }
         let tab = tabs[index]
         guard tab.tab.panes.contains(where: { $0 != pane && $0.terminal != nil }) else {
-            closeTab(at: index)
+            closeTab(at: index, ending: ending)
             return
         }
         switch tab.tab.removeTab(pane) {
@@ -433,7 +489,7 @@ final class WindowModel {
             break
         case .notATab:
             guard let (rest, neighbour) = tab.tab.without(pane) else {
-                closeTab(at: index)
+                closeTab(at: index, ending: ending)
                 return
             }
             tab.tab.tree = rest
@@ -441,7 +497,7 @@ final class WindowModel {
         }
         switch pane {
         case .terminal(let id):
-            if let handle = tab.handles[id] { session.close(handle) }
+            if let handle = tab.handles[id] { ending ? session.close(handle) : session.dismiss(handle) }
             tab.handles[id] = nil
         case .page(let id):
             if let page = tab.tab.pages[id] { app.pages.close(page) }
@@ -571,10 +627,11 @@ final class WindowModel {
         if let focus = currentTab?.tab.focus { close(focus) }
     }
 
-    /// Closes a tab and hangs up its shells.
-    func closeTab(at index: Int) {
+    /// Closes a tab: its shells end when this device started them, else are left to their keepers
+    /// (TerminalSession.dismiss); `ending`, they end either way.
+    func closeTab(at index: Int, ending: Bool = false) {
         guard tabs.indices.contains(index) else { return }
-        for handle in tabs[index].handles.values { session.close(handle) }
+        for handle in tabs[index].handles.values { ending ? session.close(handle) : session.dismiss(handle) }
         for page in tabs[index].tab.pages.values { app.pages.close(page) }
         tabs.remove(at: index)
         selected = min(selected, max(tabs.count - 1, 0))
@@ -594,11 +651,11 @@ final class WindowModel {
         }
     }
 
-    /// Hangs up every tab's shells and lets their pages go: the window closed (not the app quitting, which leaves them
-    /// to their keepers).
+    /// Closes every tab's shells as Close does (TerminalSession.dismiss) and lets their pages go: the window closed (not
+    /// the app quitting, which leaves them all to their keepers).
     func closeAll() {
         for tab in tabs {
-            for handle in tab.handles.values { session.close(handle) }
+            for handle in tab.handles.values { session.dismiss(handle) }
             for page in tab.tab.pages.values { app.pages.close(page) }
         }
         tabs.removeAll()
@@ -758,6 +815,145 @@ final class WindowModel {
         }
         selected = min(window.selected, max(tabs.count - 1, 0))
         showPage(.hosts)
+    }
+
+    // MARK: Moving panes and desks
+
+    /// The app's open window of `id`: this one, or another a drag came from.
+    func window(_ id: String) -> WindowModel? { id == self.id ? self : app.openWindow(id) }
+
+    /// Moves `pane` of desk `source`, in window `origin` (this one or another), to `place` in this window's desk
+    /// `target`, alive (05-WINDOWS.md §1): it takes the keyboard there, and its desk comes to the front. A desk it leaves
+    /// with no shell closes, its pages with it; a desk it leaves empty goes. Dropped where it already is, nothing moves.
+    func movePane(_ pane: PaneID, from source: WindowTab, of origin: WindowModel, to target: WindowTab,
+                  at place: PanePlace) {
+        guard origin.tabs.contains(where: { $0 === source }), tabs.contains(where: { $0 === target }),
+              source.tab.panes.contains(pane) else { return }
+        let (shown, before): (PaneID, PaneID?) = switch place {
+        case .tab(let of, let before): (of, before)
+        case .beside(let of, _): (of, nil)
+        }
+        if before == pane { return }
+        // The place by a pane that stays where it is when `pane` is lifted: another tab of the pane it names.
+        guard let anchor = target.tab.tabs(of: shown).first(where: { $0 != pane }) else { return }
+        let lifted: TabModel.Lifted
+        if let taken = source.tab.lift(pane) {
+            lifted = taken
+        } else if source !== target {
+            // Its desk's only pane: the desk goes, nothing in it closing.
+            lifted = TabModel.Lifted(name: source.tab.tabNames[pane])
+            origin.release(source)
+        } else {
+            return
+        }
+        if source !== target { carry(pane, from: source, to: target) }
+        guard let shownNow = target.tab.shown(of: anchor) else { return }
+        let resolved: PanePlace = switch place {
+        case .tab: .tab(of: shownNow, before: before)
+        case .beside(_, let edge): .beside(shownNow, edge)
+        }
+        target.tab.put(pane, at: resolved, name: lifted.name)
+        if source !== target, let index = origin.tabs.firstIndex(where: { $0 === source }),
+           !source.tab.panes.contains(where: { $0.terminal != nil }) {
+            origin.closeTab(at: index)
+        }
+        bringForward(target)
+        if origin !== self { origin.app.changed() }
+    }
+
+    /// Moves `pane` of desk `tab` into a desk of its own just after it, alive: the pane bar's Move to New Desk
+    /// (05-WINDOWS.md §1, Kennt 2026-10-30), when the desk holds another pane.
+    func moveToNewDesk(_ pane: PaneID, of tab: WindowTab) {
+        guard tab.tab.panes.count > 1, let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        movePaneToNewDesk(pane, from: tab, of: self, before: tabs.indices.contains(index + 1) ? tabs[index + 1] : nil)
+    }
+
+    /// The desks of this window `desk` can be merged into (Merge Into): the others, those whose first shell is on the
+    /// same host as `desk`'s first first, else in the strip's order.
+    func mergeTargets(for desk: WindowTab) -> [WindowTab] {
+        let host = Self.hostKey(desk.anchor)
+        let others = tabs.filter { $0 !== desk && $0.anchor != nil }
+        return others.filter { Self.hostKey($0.anchor) == host } + others.filter { Self.hostKey($0.anchor) != host }
+    }
+
+    /// The host a shell is on, to tell desks of one host from others: its destination's key, or this device's.
+    private static func hostKey(_ handle: TerminalHandle?) -> String {
+        handle?.destination.map(ConnectModel.key) ?? ""
+    }
+
+    /// Merges desk `desk` into desk `target` of this window, alive (Merge Into, 05-WINDOWS.md §1, Kennt 2026-10-30): its
+    /// panes go beside `target`'s on the right, each column keeping its width (RestoredTab.merging), then fitted to the
+    /// window's room (deskRoom) — the panes that do not fit becoming tabs of their neighbours; its pane in use takes
+    /// the keyboard, and `target` comes to the front. Nothing is hung up.
+    func merge(_ desk: WindowTab, into target: WindowTab) {
+        guard desk !== target, tabs.contains(where: { $0 === desk }), tabs.contains(where: { $0 === target }) else {
+            return
+        }
+        let into = RestoredTab(tree: target.tab.tree, focus: target.tab.focus, stacks: target.tab.stacks,
+                               name: target.tab.name)
+        let other = RestoredTab(tree: desk.tab.tree, focus: desk.tab.focus, stacks: desk.tab.stacks, name: "")
+        let merged = into.merging(other).fitted(in: deskRoom.map { ($0.width, $0.height, $0.minimum) })
+        target.handles.merge(desk.handles) { mine, _ in mine }
+        target.tab.pages.merge(desk.tab.pages) { mine, _ in mine }
+        target.tab.tabNames.merge(desk.tab.tabNames) { mine, _ in mine }
+        target.tab.tree = merged.tree
+        target.tab.stacks = merged.stacks
+        release(desk)
+        target.tab.requestFocus(merged.focus)
+        bringForward(target)
+        deskRearranged += 1
+    }
+
+    /// Moves `pane` of desk `source`, in window `origin`, into a desk of its own before this window's desk `before`, or
+    /// at the end of its strip; its desk's only pane moves with its desk.
+    func movePaneToNewDesk(_ pane: PaneID, from source: WindowTab, of origin: WindowModel, before: WindowTab? = nil) {
+        guard origin.tabs.contains(where: { $0 === source }), source.tab.panes.contains(pane) else { return }
+        guard let lifted = source.tab.lift(pane) else {
+            moveDesk(source, of: origin, before: before)
+            return
+        }
+        let tab = WindowTab(tree: .leaf(pane), focus: pane, handles: [:])
+        carry(pane, from: source, to: tab)
+        if let name = lifted.name { tab.tab.tabNames[pane] = name }
+        tabs.insert(tab, at: before.flatMap { b in tabs.firstIndex { $0 === b } } ?? tabs.count)
+        if let index = origin.tabs.firstIndex(where: { $0 === source }),
+           !source.tab.panes.contains(where: { $0.terminal != nil }) {
+            origin.closeTab(at: index)
+        }
+        bringForward(tab)
+        if origin !== self { origin.app.changed() }
+    }
+
+    /// Moves desk `desk` of window `origin` (this one or another) before this window's desk `before`, or last.
+    func moveDesk(_ desk: WindowTab, of origin: WindowModel, before: WindowTab?) {
+        guard desk !== before, origin.tabs.contains(where: { $0 === desk }) else { return }
+        origin.release(desk)
+        tabs.insert(desk, at: before.flatMap { b in tabs.firstIndex { $0 === b } } ?? tabs.count)
+        bringForward(desk)
+        if origin !== self { origin.app.changed() }
+    }
+
+    /// Takes `desk` out of the strip with nothing in it closing, the desk in front kept in front.
+    private func release(_ desk: WindowTab) {
+        let front = currentTab
+        tabs.removeAll { $0 === desk }
+        selected = front.flatMap { f in tabs.firstIndex { $0 === f } } ?? min(selected, max(tabs.count - 1, 0))
+        app.changed()
+    }
+
+    /// Moves what `pane` is — its terminal's handle, or its page — from desk `source` to desk `target`.
+    private func carry(_ pane: PaneID, from source: WindowTab, to target: WindowTab) {
+        switch pane {
+        case .terminal(let id):
+            target.handles[id] = source.handles.removeValue(forKey: id)
+        case .page(let id):
+            target.tab.pages[id] = source.tab.pages.removeValue(forKey: id)
+        }
+    }
+
+    /// Shows `desk` in front, its pane in use with the keyboard.
+    private func bringForward(_ desk: WindowTab) {
+        if let index = tabs.firstIndex(where: { $0 === desk }) { selectTab(index) }
     }
 
     /// The window as saved; nil when no pane of it can come back.

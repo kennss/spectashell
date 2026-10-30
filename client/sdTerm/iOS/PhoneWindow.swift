@@ -19,6 +19,7 @@
 //
 
 import Hosts
+import Layout
 import SDCoreBridge
 import Snippets
 import SwiftUI
@@ -34,6 +35,8 @@ struct PhoneWindowActions {
     let reconnect: (RunningShell) -> Void
     /// Open a console (02-CONNECTIONS.md §6) in a new tab.
     let openConsole: (SavedHost) -> Void
+    /// Open another device's desk of several shells (05-WINDOWS.md §1), whole: the iPhone shows its panes one at a time.
+    let openDesk: (ArrangedDesk, DeskRoom?) -> Void
     /// A new tab on the host of the pane in use, else Hosts.
     let newTab: () -> Void
     /// The pane for a terminal of a tab, wired as the iPad wires it.
@@ -81,7 +84,8 @@ struct PhoneWindow<Menu: View>: View {
                 NavigationStack {
                     PhoneHostsView(connect: app.connect, running: app.running, session: app.session,
                                    actions: HostsActions(connect: actions.connect, openRunning: actions.openRunning,
-                                                         reconnect: actions.reconnect, openConsole: actions.openConsole))
+                                                         reconnect: actions.reconnect, openConsole: actions.openConsole,
+                                                         openDesk: actions.openDesk))
                 }
             }
             // The panes waiting for the user (README §6's mark on Hosts, as the tab bar's own badge).
