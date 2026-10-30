@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
 
 Every shortcut on the Mac is an item of the menu bar, so you can also find each one there, beside
 the command it gives. Below are the menus in the menu bar's order, each with its items that have a
@@ -30,6 +30,7 @@ Option, Shift, Command, then the key.
 | Command-D | Split Left and Right |
 | Shift-Command-D | Split Top and Bottom |
 | Control-Command-= | Equalize Splits |
+| Shift-Command-Return | Zoom Pane |
 | Command-L | Open Location… |
 | Shift-Command-R | Rename Desk… |
 | Command-W | Close Tab |
@@ -123,11 +124,11 @@ keys are the Mac's:
 - **File**: **New Tab** (Command-T), **New Desk** (Shift-Command-T) and **New Connection…**
   (Shift-Command-K).
 - **Shell**: **Split Left and Right** (Command-D), **Split Top and Bottom** (Shift-Command-D),
-  **Equalize Splits** (Control-Command-=), **Open Location…** (Command-L), **Rename Desk…**
-  (Shift-Command-R), **Close Tab** (Command-W), **Close Desk** (Option-Command-W), **Select
-  Previous Desk** (Shift-Command-[), **Select Next Desk** (Shift-Command-]), **Select Previous
-  Tab** (Control-Shift-Tab), **Select Next Tab** (Control-Tab), and the desks by number,
-  Command-1 to Command-9.
+  **Equalize Splits** (Control-Command-=), **Zoom Pane** (Shift-Command-Return), **Open
+  Location…** (Command-L), **Rename Desk…** (Shift-Command-R), **Close Tab** (Command-W), **Close
+  Desk** (Option-Command-W), **Select Previous Desk** (Shift-Command-[), **Select Next Desk**
+  (Shift-Command-]), **Select Previous Tab** (Control-Shift-Tab), **Select Next Tab**
+  (Control-Tab), and the desks by number, Command-1 to Command-9.
 - **Edit**: after the system's **Copy** (Command-C), **Paste** (Command-V) and **Select All**
   (Command-A), **Paste from History…** (Shift-Command-H), **Find…** (Command-F), **Find Next**
   (Command-G), **Find Previous** (Shift-Command-G), **Previous Prompt** (Shift-Command-Up Arrow),

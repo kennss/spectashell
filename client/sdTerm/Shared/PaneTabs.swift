@@ -3,8 +3,8 @@
 //  @description A pane's own tabs (Docs/design/05-WINDOWS.md §1, Kennt 2026-10-29, as cmux has them): every pane of a
 //               desk has a thin bar above it naming its tabs — what runs in a shell, a page's title — with the mark of
 //               one that waits for the user, which switches, closes and renames them; and at its right the pane's own
-//               buttons: New Tab, a page (a port of its shell, or the web) as a tab, its two splits, and Move to New
-//               Desk.
+//               buttons: New Tab, a page (a port of its shell, or the web) as a tab, its two splits, Move to New Desk,
+//               and Zoom Pane.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-29
@@ -21,6 +21,11 @@
 //  A tab is dragged from the bar to another place (PaneDrag.swift, 05-WINDOWS.md §1, 2026-10-30): a tab of the bar
 //  takes it before itself, the bar's empty end last, and the pane below splits on the side it is dropped near or takes
 //  it as a tab in its middle.
+//
+//  Zoom Pane (05-WINDOWS.md §1, Kennt 2026-10-30) draws the pane alone over the whole desk, and back: its button is the
+//  bar's last, filled in the tint while zoomed, and a double-click (a double tap on the iPad) on the bar's empty part
+//  does it too — the quicker way by hand, as a window's title bar zooms a Mac window. A tab's own tap is not delayed by
+//  it: the tab's gesture is the inner one, and wins.
 //
 
 import SwiftUI
@@ -64,8 +69,10 @@ struct PaneTabBar: View {
                 }
                 .padding(.horizontal, 4)
             }
-            // The bar's empty end: a tab dropped there goes last.
+            // The bar's empty end: a tab dropped there goes last; a double-click there zooms the pane.
             .paneTabDrop(model: model, tab: tab, shown: shown, before: nil)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { if zooms { zoom() } }
             paneButton("plus", "New Tab") { model.newTabInPane() }
             SwiftUI.Menu { pageMenu } label: {
                 Image(systemName: "globe").font(.system(size: 12)).foregroundStyle(SD.sub)
@@ -87,6 +94,11 @@ struct PaneTabBar: View {
             if tab.tab.panes.count > 1 {
                 paneButton("rectangle", "Move to New Desk") { model.moveToNewDesk(shown, of: tab) }
             }
+            if zooms {
+                let zoomed = tab.tab.isZoomed
+                paneButton(zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                           zoomed ? "Show All Panes" : "Zoom Pane", tint: zoomed) { model.toggleZoom() }
+            }
         }
         .padding(.trailing, 4)
         .frame(height: height)
@@ -102,13 +114,23 @@ struct PaneTabBar: View {
         }
     }
 
-    /// A button of the pane's own: it makes the pane the one in use, then does `action` there.
-    private func paneButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+    /// Whether the pane can be zoomed, or is: the desk has several panes, drawn side by side (not the iPhone's layout).
+    private var zooms: Bool { tab.tab.canZoom && !model.showsPanesOneAtATime }
+
+    /// Zooms this pane, or shows the desk's panes again.
+    private func zoom() {
+        model.usePane(shown, in: tab)
+        model.toggleZoom()
+    }
+
+    /// A button of the pane's own: it makes the pane the one in use, then does `action` there; `tint` marks it on.
+    private func paneButton(_ symbol: String, _ label: String, tint: Bool = false,
+                            action: @escaping () -> Void) -> some View {
         Button {
             model.usePane(shown, in: tab)
             action()
         } label: {
-            Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(SD.sub)
+            Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(tint ? SD.tint : SD.sub)
                 .frame(width: 26, height: height - 6).contentShape(Rectangle())
         }
         .buttonStyle(.plain)

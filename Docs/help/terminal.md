@@ -39,6 +39,12 @@ and Close Window.
   iPad) to give the two panes beside it the same size.
 - **Equalize Splits** (Control-Command-=), also in the ⋯ menu, gives every pane of the desk its
   even share, split by split.
+- **Zoom Pane** (Shift-Command-Return) shows the pane you are working in alone, over the whole
+  desk; do it again (**Show All Panes**) to see the desk's panes as they were. The arrows at the
+  right of a pane's bar do the same, and so does a double-click (a double tap on the iPad) on the
+  bar's empty part. The other panes keep running behind it, and the desk's pill shows the arrows
+  while one is zoomed. Working in another pane — from Running, a notice, or a split — shows them
+  all again. Zooming changes only what you see: the desk stays split, on your other devices too.
 - **Select Next Desk** (Shift-Command-]) and **Select Previous Desk** (Shift-Command-[), in the
   **Window** menu, move along the strip; the page at its start, such as Hosts, counts as its first.
   Command-1 to Command-9 show the desk of that number.

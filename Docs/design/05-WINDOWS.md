@@ -91,6 +91,19 @@ menu shares; a button is found.
   the iPhone keep it whole: the Mac's splits keep no minimum, and the iPhone shows a desk's panes
   one at a time. Nothing is hung up.
 
+**A pane is zoomed by hand, never by itself** (Kennt, 2026-10-30). Zoom Pane — Shift-Command-Return,
+iTerm2's key for its Maximize Pane; the pane bar's last button; a double-click on the bar's empty
+part, as a Mac window's title bar zooms it; the ⋯ menu — draws the pane in use alone over the desk,
+and again shows them all. The desk's tree is not changed (`TabModel.shownTree`), so what its shells
+tell their keepers, Merge Into and Move to New Desk are as before; the panes behind keep running and
+keep their size, as a pane's tabs behind do, and the zoom is not saved. Another pane taking the
+keyboard — from Running, a notice, a split — ends it, as tmux's zoom ends; the pane's own tabs keep
+it. The desk's pill shows the arrows while it lasts. The iPhone's layout has none: it shows one pane
+at a time already.
+- *Turned down:* zooming the pane in use by itself when the iPad is upright or a pane narrower
+  than 40 columns, as the iPhone shows one pane at a time: it would hide a page or a server's pane
+  the user works beside, and a desk opened from another device is fitted already (below).
+
 **A desk of several shells is told to their keepers, and another device opens it whole from
 Running** (Kennt, 2026-10-30: three panes split on the Mac came to the iPad as three cards, and
 nothing put them back side by side). Each device still lays out its own windows; what is new is a

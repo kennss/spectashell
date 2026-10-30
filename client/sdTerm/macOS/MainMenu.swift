@@ -83,6 +83,8 @@ enum MainMenu {
         // Ghostty's key for it (equalize_splits).
         menu.addItem(item("Equalize Splits", #selector(MacWindowController.equalizeSplits(_:)), "=",
                           [.command, .control]))
+        // iTerm2's key for its Maximize Pane; titled Show All Panes while one is zoomed (MacWindowController).
+        menu.addItem(item("Zoom Pane", #selector(MacWindowController.toggleZoomPane(_:)), "\r", [.command, .shift]))
         // The address of the page in use, else a page of the web beside the pane in use (05-WINDOWS.md §2).
         menu.addItem(item("Open Location…", #selector(MacWindowController.openLocation(_:)), "l"))
         menu.addItem(item("Rename Desk…", #selector(MacWindowController.renameTab(_:)), "r", [.command, .shift]))

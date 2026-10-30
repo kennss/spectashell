@@ -1,6 +1,6 @@
 # On the iPad and iPhone
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
 
 On an iPad or an iPhone, SpectaShell is a terminal to your other machines: a server, a NAS, your
 Mac. It reaches them over SSH, as on the Mac, with the same hosts, snippets and trusted host keys
@@ -92,9 +92,9 @@ shows it again. Each window remembers whether its sidebar was hidden.
 
 Along the top of the content are the page you chose in the sidebar, such as Hosts, then your
 desks, and **+** for a new desk. Each pane of a desk has a bar of its own above it, with its tabs,
-**New Tab** (+), the globe (**Open a Page as a Tab**), **Split Left and Right** and **Split Top
-and Bottom**. With a terminal in front, the button at the strip's right is ⋯, the menu of the pane
-you are working in:
+**New Tab** (+), the globe (**Open a Page as a Tab**), **Split Left and Right**, **Split Top and
+Bottom**, **Move to New Desk** and **Zoom Pane**. With a terminal in front, the button at the
+strip's right is ⋯, the menu of the pane you are working in:
 
 - **Rename Desk…**
 - **Send File to Host…** and **Send Photo to Host…**: the files or photos you pick go to your
@@ -103,13 +103,20 @@ you are working in:
   pages](files.md).
 - **Open Folder in SFTP**
 - **Find…**: opens the find bar over the pane.
+- **Zoom Pane**: the pane alone, over the whole desk, and **Show All Panes** back (see [Desks,
+  panes and tabs](terminal.md#desks-panes-and-tabs)). The iPhone, which shows one pane at a time,
+  has none.
 - **Equalize Splits**
-- **Close Tab**
+- **Move to New Desk**: the tab shown, out to a desk of its own (see [Moving tabs and
+  desks](terminal.md#moving-tabs-and-desks)).
+- **Close Tab**, and **End Shell** for a shell another device started, which Close Tab leaves
+  running (see [Closing tabs, panes, desks and
+  windows](terminal.md#closing-tabs-panes-desks-and-windows)).
 
-Hold a desk for **Rename Desk…**, **Close Desk**, **Close Other Desks**, and **Close Ended Desks**
-when shells have ended. A page you open from a shell opens as a tab of the shell's pane, so the
-shell and its page each have the whole width; tap a tab in the pane's bar to switch, or hold it for
-**Rename Tab…** and **Close Tab**.
+Hold a desk for **Rename Desk…**, **Merge Into**, **Close Desk**, **End Shells**, **Close Other
+Desks**, and **Close Ended Desks** when shells have ended. A page you open from a shell opens as a
+tab of the shell's pane, so the shell and its page each have the whole width; tap a tab in the
+pane's bar to switch, or hold it for **Rename Tab…** and **Close Tab**.
 
 ### The side panel
 
@@ -158,8 +165,8 @@ ringed in amber. Within a desk, every pane and every tab of a pane is one page o
 reached by swiping sideways.
 
 - Tap a desk to bring it to the front.
-- Swipe a desk away to close it, or hold it for **Close Desk**, **Close Other Desks** and **Close
-  Ended Desks**.
+- Swipe a desk away to close it, or hold it for **Merge Into**, **Close Desk**, **End Shells**,
+  **Close Other Desks** and **Close Ended Desks**.
 - **New Desk** at the bottom opens one on the host of the pane you were in, or Hosts when there is
   none. **Done** goes back to the terminal.
 

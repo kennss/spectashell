@@ -31,6 +31,12 @@
 //  A pane moves by dragging (05-WINDOWS.md §1, 2026-10-30): `lift` takes it out alive, as Close takes it out but
 //  without ending it, and `put` places it — a tab of a pane, or beside one on any side.
 //
+//  A pane can be zoomed to the whole desk (Zoom Pane, 05-WINDOWS.md §1, Kennt 2026-10-30, as iTerm2's Maximize Pane and
+//  tmux's zoom): the desk is drawn as that pane alone (`shownTree`) while its tree stays as it is — so the desk its
+//  shells tell their keepers, Merge Into and Move to New Desk are unchanged — and the zoom ends when another pane takes
+//  the keyboard, as tmux's does. It is followed through the tabs of its pane (`zoomedPane` is the tab the pane shows,
+//  which changes as they do), and it is not saved: a desk restored or opened elsewhere is split.
+//
 
 import Foundation
 import Layout
@@ -75,7 +81,11 @@ final class TabModel {
     var tree: PaneTree<PaneID>
     /// The pane in use: it holds the keyboard when the tab is in front.
     var focus: PaneID {
-        didSet { if let id = focus.terminal { lastTerminal = id } }
+        didSet {
+            if let id = focus.terminal { lastTerminal = id }
+            // Another pane in use ends the zoom: the pane asked for is shown, with its neighbours.
+            if let zoomedPane, shown(of: focus) != zoomedPane { self.zoomedPane = nil }
+        }
     }
     /// Each pane's focus request (PaneContent.focusRequest): raised to give it the keyboard.
     var focusRequests: [PaneID: Int] = [:]
@@ -90,6 +100,8 @@ final class TabModel {
     var tabNames: [PaneID: String] = [:]
     /// The terminal last in use, which stays the tab's while a page is in use.
     private var lastTerminal: UInt64?
+    /// The pane zoomed to the whole desk, as the tree has it (the tab it shows); nil: none (see the file notes).
+    private(set) var zoomedPane: PaneID?
 
     init(tree: PaneTree<PaneID>, focus: PaneID, pages: [UInt64: WebPage] = [:], stacks: [PaneID: [PaneID]] = [:]) {
         self.tree = tree
@@ -98,6 +110,39 @@ final class TabModel {
         self.stacks = stacks
         self.focusRequests[focus] = 1
         lastTerminal = focus.terminal ?? tree.leaves.lazy.compactMap(\.terminal).first
+    }
+
+    // MARK: Zoom
+
+    /// Whether a pane is drawn alone, the desk's others hidden: one is zoomed, and the desk has others.
+    var isZoomed: Bool {
+        guard let zoomedPane, tree.contains(zoomedPane) else { return false }
+        return tree.leaves.count > 1
+    }
+
+    /// Whether the pane in use can be zoomed: the desk has several panes.
+    var canZoom: Bool { tree.leaves.count > 1 }
+
+    /// The tree the desk is drawn as: the zoomed pane alone, else the whole tree.
+    var shownTree: PaneTree<PaneID> {
+        guard isZoomed, let zoomedPane else { return tree }
+        return .leaf(zoomedPane)
+    }
+
+    /// Zooms the pane in use to the whole desk, or, zoomed, shows the desk's panes again; it keeps the keyboard.
+    func toggleZoom() {
+        if isZoomed {
+            zoomedPane = nil
+        } else if canZoom, let pane = shown(of: focus) {
+            zoomedPane = pane
+        }
+        requestFocus(focus)
+    }
+
+    /// Puts `new` in the tree in `shown`'s place, the zoom following the pane.
+    private func replaceShown(_ shown: PaneID, with new: PaneID) {
+        tree = tree.replacing(shown, with: new)
+        if zoomedPane == shown { zoomedPane = new }
     }
 
     // MARK: Tabs inside panes
@@ -120,7 +165,7 @@ final class TabModel {
         members.insert(new, at: (members.firstIndex(of: shown) ?? members.count - 1) + 1)
         stacks[shown] = nil
         stacks[new] = members
-        tree = tree.replacing(shown, with: new)
+        replaceShown(shown, with: new)
         requestFocus(new)
     }
 
@@ -129,7 +174,7 @@ final class TabModel {
         guard let shown = shown(of: pane) else { return }
         if shown != pane, let members = stacks.removeValue(forKey: shown) {
             stacks[pane] = members
-            tree = tree.replacing(shown, with: pane)
+            replaceShown(shown, with: pane)
         }
         requestFocus(pane)
     }
@@ -162,7 +207,7 @@ final class TabModel {
         let next = shown == pane ? members[min(index, members.count - 1)] : shown
         if members.count > 1 { stacks[next] = members }
         guard shown == pane else { return .behind }
-        tree = tree.replacing(pane, with: next)
+        replaceShown(pane, with: next)
         if focus == pane { requestFocus(next) }
         return .replacedBy(next)
     }
@@ -199,7 +244,7 @@ final class TabModel {
             members.insert(pane, at: before.flatMap { members.firstIndex(of: $0) } ?? members.count)
             stacks[shown] = nil
             stacks[pane] = members
-            tree = tree.replacing(shown, with: pane)
+            replaceShown(shown, with: pane)
         case .beside(let shown, let edge):
             guard tree.contains(shown) else { return }
             tree = tree.splitting(shown, with: pane, along: edge.axis, before: edge.before)
@@ -211,7 +256,7 @@ final class TabModel {
     /// Puts `new` in `old`'s place, shown or a tab behind (a shell opened again, a page that went to another port).
     func replacePane(_ old: PaneID, with new: PaneID) {
         if tree.contains(old) {
-            tree = tree.replacing(old, with: new)
+            replaceShown(old, with: new)
             if let members = stacks.removeValue(forKey: old) { stacks[new] = members.map { $0 == old ? new : $0 } }
         } else if let shown = shown(of: old), let members = stacks[shown] {
             stacks[shown] = members.map { $0 == old ? new : $0 }

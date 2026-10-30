@@ -157,6 +157,7 @@ private struct WindowContent: View {
         .onChange(of: DeskRoomInputs(size: windowSize, panel: showsPanel && model.panelOpen, fontSize: settings.fontSize,
                                      font: settings.font, scale: displayScale, phone: usesPhoneLayout),
                   initial: true) { _, inputs in model.deskRoom = deskRoom(inputs) }
+        .onChange(of: usesPhoneLayout, initial: true) { _, phone in model.showsPanesOneAtATime = phone }
         .onAppear { if sidebarClosed { columns = .detailOnly } }
         // A desk of several panes brought to the front — tapped in the strip, opened from Running, moved — closes the
         // sidebar, which its panes need the width of; it opens again from the strip.
@@ -315,7 +316,7 @@ private struct WindowContent: View {
     }
 
     private func panes(_ tab: WindowTab) -> some View {
-        PaneSplitView(tree: tab.tab.tree, resize: { model.resize(tab, at: $0, to: $1) }) { pane in
+        PaneSplitView(tree: tab.tab.shownTree, resize: { model.resize(tab, at: $0, to: $1) }) { pane in
             PaneStack(model: model, tab: tab, shown: pane) {
                 switch pane {
                 case .terminal(let id):

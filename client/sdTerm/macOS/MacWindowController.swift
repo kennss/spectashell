@@ -225,6 +225,8 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func equalizeSplits(_ sender: Any?) { model.equalizeSplits() }
 
+    @objc func toggleZoomPane(_ sender: Any?) { model.toggleZoom() }
+
     @objc func openLocation(_ sender: Any?) { model.openLocation() }
 
     /// New Tab (Command-T): a shell as a tab of the pane in use (2026-10-29); with no desk in front, a new desk.
@@ -278,7 +280,10 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
     @objc func showPreviousTab(_ sender: Any?) { model.selectNextTab(-1) }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        switch item.action {
+        if item.action == #selector(toggleZoomPane(_:)) {
+            item.title = model.isZoomed ? "Show All Panes" : "Zoom Pane"
+        }
+        return switch item.action {
         case #selector(splitLeftAndRight(_:)), #selector(splitTopAndBottom(_:)), #selector(renameTab(_:)),
              #selector(closeTabInFront(_:)):
             !model.hostsInFront
@@ -290,6 +295,8 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
             model.tabs.indices.contains(item.tag)
         case #selector(equalizeSplits(_:)):
             model.canEqualize
+        case #selector(toggleZoomPane(_:)):
+            model.canZoom
         case #selector(openLocation(_:)):
             model.canOpenWeb
         case #selector(endShellInUse(_:)):
@@ -426,7 +433,7 @@ private struct MacPanes: View {
     var body: some View {
         let model = controller.model
         let context = controller.context
-        PaneSplitView(tree: tab.tab.tree, resize: { model.resize(tab, at: $0, to: $1) }) { pane in
+        PaneSplitView(tree: tab.tab.shownTree, resize: { model.resize(tab, at: $0, to: $1) }) { pane in
             PaneStack(model: model, tab: tab, shown: pane) {
                 switch pane {
                 case .terminal(let id):

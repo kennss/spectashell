@@ -68,8 +68,9 @@ From left to right:
 - **Desks.** Each desk — a place to work on one thing, holding panes, each pane holding tabs (see
   [Working in the terminal](terminal.md#desks-panes-and-tabs)) — shows its host's tile, its name
   and its marks, such as one that waits for you. Click a desk to show it. Its menu (a right click,
-  or touch and hold on the iPad) has **Rename Desk…**, **Close Desk**, **Close Other Desks**, and
-  **Close Ended Desks** when shells have ended on other desks. On the Mac, the desk in front, and
+  or touch and hold on the iPad) has **Rename Desk…**, **Merge Into**, **Close Desk**, **End
+  Shells** for shells another device started, **Close Other Desks**, and **Close Ended Desks** when
+  shells have ended on other desks. On the Mac, the desk in front, and
   any desk under the pointer, has a close button.
 - The + button, **New Desk**, opens a new desk with a shell on the host of the pane you are working
   in. On the Mac, with no host there, it opens a shell on the Mac, in the folder of the pane you

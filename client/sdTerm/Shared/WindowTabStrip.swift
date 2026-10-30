@@ -2,10 +2,10 @@
 //  @file        WindowTabStrip.swift
 //  @description A window's strip of desks, the iPad's and the Mac's (Docs/design/05-WINDOWS.md §1; design README §1):
 //               the sidebar's toggle while the sidebar is closed, the sidebar's page first (Hosts, Snippets, …), always
-//               there, then a pill per desk — its host's tile, its name, its marks — then "+" (New Desk), and at the
-//               right, while a desk is in front, the ⋯ menu of the pane in use (PaneMenu), then the bell of the app's
-//               notices (Notices.swift) and the right-hand panel's toggle. Each pane's splits and page globe are in its
-//               own bar of tabs (PaneTabs.swift).
+//               there, then a pill per desk — its host's tile, its name, its zoom, its marks — then "+" (New Desk),
+//               and at the right, while a desk is in front, the ⋯ menu of the pane in use (PaneMenu), then the bell of
+//               the app's notices (Notices.swift) and the right-hand panel's toggle. Each pane's splits and page globe
+//               are in its own bar of tabs (PaneTabs.swift).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
@@ -141,6 +141,13 @@ struct WindowTabStrip<Menu: View>: View {
                 Image(systemName: "lock.open").font(.system(size: 10, weight: .semibold)).foregroundStyle(SD.amber)
                     .help("Telnet: not encrypted")
                     .accessibilityLabel("Not encrypted")
+            }
+            // A pane zoomed: the desk's other panes are hidden, not gone (Zoom Pane, 05-WINDOWS.md §1).
+            if tab.tab.isZoomed {
+                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(SD.tint)
+                    .help("A pane is zoomed; its desk's others are hidden")
+                    .accessibilityLabel("Pane zoomed")
             }
             TabMarkView(marks: model.marks(of: tab))
             if metrics.closeButtons && (selected || hovered == tab.id) {

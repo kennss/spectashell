@@ -424,10 +424,12 @@ Mac's windows. The complete list, menu by menu, is the user help's Keyboard shor
 (`Docs/help/shortcuts.md`), which a test keeps equal to the menu bar (§7).
 
 - **SpectaShell** — Settings… (Command-,), Quit.
-- **Shell** — New Window (Mac), New Tab (Command-T), New Connection… (Shift-Command-K), Split
-  Left and Right (Command-D), Split Top and Bottom (Shift-Command-D), Equalize Splits
-  (Control-Command-=), Open Location… (Command-L), Rename Tab… (Shift-Command-R), Close Pane
-  (Command-W), Close Tab (Option-Command-W), Close Window (Shift-Command-W, Mac).
+- **Shell** — New Window (Mac), New Tab (Command-T), New Desk (Shift-Command-T), New
+  Connection… (Shift-Command-K), Split Left and Right (Command-D), Split Top and Bottom
+  (Shift-Command-D), Equalize Splits (Control-Command-=), Zoom Pane (Shift-Command-Return; Show
+  All Panes while one is), Open Location… (Command-L), Rename Desk… (Shift-Command-R), Close Tab
+  (Command-W), Close Desk (Option-Command-W), End Shell, Close Window (Shift-Command-W, Mac); the
+  iPad's Shell holds the Window menu's desks and tabs too (05-WINDOWS.md §1).
 - **Edit** — the platform's Undo, Redo, Cut, Copy, Paste and Select All; then the terminal's own
   commands (TerminalKit's `TerminalAction`): Paste from History… (Shift-Command-H), Find…, Find
   Next and Previous (Command-G, Shift-Command-G), Previous and Next Prompt (Shift-Command-Up and
@@ -435,7 +437,9 @@ Mac's windows. The complete list, menu by menu, is the user help's Keyboard shor
 - **Snippets** — the first nine snippets of the host in use (Control-Option-1 … 9), Edit Snippets….
 - **View** — Bigger and Smaller Text, Actual Size, Show Status Line, Show Side Panel
   (Option-Command-I), Go to Next Waiting (Shift-Command-U).
-- **Window** — Select Previous and Next Tab (Shift-Command-[ and ]), and the platform's own.
+- **Window** — Select Previous and Next Desk (Shift-Command-[ and ]), a desk by its number
+  (Command-1 … 9), Select Previous and Next Tab of the pane in use (Control-Shift-Tab and
+  Control-Tab), and the platform's own.
 - **Help** — SpectaShell Help (Command-?, §7).
 
 **The terminal's commands go through the responder chain, on the iPad too** (2026-10-28). A menu

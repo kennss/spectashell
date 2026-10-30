@@ -2,8 +2,9 @@
 //  @file        PaneMenu.swift
 //  @description The ⋯ menu of the pane in use, the Mac's, the iPad's and the iPhone's (Docs/design/05-WINDOWS.md §1;
 //               ROUND3.md §1.4): Rename Desk…, Send File to Host… (and on the iPad and iPhone Send Photo to Host…),
-//               Open Folder in SFTP, Find…, a serial console's Release Port, Reopen Port and Send Break, Close Tab (the
-//               tab in use, its pane with its last; 2026-10-29).
+//               Open Folder in SFTP, Find…, Zoom Pane (Show All Panes while one is), Equalize Splits, Move to New
+//               Desk, a serial console's Release Port, Reopen Port and Send Break, Close Tab (the tab in use, its pane
+//               with its last; 2026-10-29), and End Shell for a shell another device started (2026-10-30).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
@@ -40,6 +41,10 @@ struct PaneMenu: View {
             }
             .disabled(model.focused?.destination == nil)
             Button("Find…", systemImage: "magnifyingglass", action: find)
+            Button(model.isZoomed ? "Show All Panes" : "Zoom Pane",
+                   systemImage: model.isZoomed ? "arrow.down.right.and.arrow.up.left"
+                       : "arrow.up.left.and.arrow.down.right") { model.toggleZoom() }
+                .disabled(!model.canZoom)
             Button("Equalize Splits", systemImage: "square.split.2x2") { model.equalizeSplits() }
                 .disabled(!model.canEqualize)
             if let tab = model.currentTab, tab.tab.panes.count > 1 {

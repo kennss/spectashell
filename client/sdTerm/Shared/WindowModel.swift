@@ -95,6 +95,9 @@ final class WindowModel {
     /// sets it as its size or text changes; nil on the Mac, whose splits keep no minimum, and on the iPhone, which shows
     /// a desk's panes one at a time.
     @ObservationIgnored var deskRoom: DeskRoom?
+    /// Whether the window shows a desk's panes one at a time (the iPhone's layout; the iPad's window sets it): no pane
+    /// is zoomed there, as each is shown whole already.
+    var showsPanesOneAtATime = false
     /// Raised when a desk was merged into the desk in front, which then wants the iPad's sidebar out of its way, as a
     /// desk of several panes brought to the front does.
     private(set) var deskRearranged = 0
@@ -716,6 +719,25 @@ final class WindowModel {
     func resize(_ tab: WindowTab, at path: [Int], to fractions: [Double]) {
         tab.tab.tree = tab.tab.tree.resizing(at: path, to: fractions)
         app.changed()
+    }
+
+    /// Whether Zoom Pane has something to do: a desk in front with several panes.
+    var canZoom: Bool {
+        guard !hostsInFront, !showsPanesOneAtATime, let tab = currentTab else { return false }
+        return tab.tab.canZoom
+    }
+
+    /// Whether the desk in front has a pane zoomed (Zoom Pane's title says Show All Panes then).
+    var isZoomed: Bool {
+        guard !hostsInFront, let tab = currentTab else { return false }
+        return tab.tab.isZoomed
+    }
+
+    /// Zoom Pane (05-WINDOWS.md §1): the pane in use of the desk in front drawn alone, or the desk's panes again.
+    /// Only the drawing changes; the desk is not changed, nor saved.
+    func toggleZoom() {
+        guard canZoom, let tab = currentTab else { return }
+        tab.tab.toggleZoom()
     }
 
     /// Whether Equalize Splits has something to do: a tab in front with its panes split.

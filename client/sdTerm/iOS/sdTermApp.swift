@@ -98,6 +98,10 @@ private struct TerminalCommands: Commands {
             Button("Equalize Splits") { window?.equalizeSplits() }
                 .keyboardShortcut("=", modifiers: [.command, .control])
                 .disabled(!(window?.canEqualize ?? false))
+            // iTerm2's key for its Maximize Pane (05-WINDOWS.md §1).
+            Button(window?.isZoomed == true ? "Show All Panes" : "Zoom Pane") { window?.toggleZoom() }
+                .keyboardShortcut(.return, modifiers: [.command, .shift])
+                .disabled(!(window?.canZoom ?? false))
             Button("Open Location…") { window?.openLocation() }
                 .keyboardShortcut("l")
                 .disabled(!(window?.canOpenWeb ?? false))
