@@ -500,11 +500,15 @@ public struct HostBook: Codable, Equatable, Sendable {
     public internal(set) var clouds: [CloudInventory]
     /// The groups shared with a team, by group (Teams.swift); this device's knowledge, never synced as a record.
     public internal(set) var teams: [UUID: GroupTeam]
+    /// Notifications from hosts (PushRecords.swift): the user's rules, nil until changed, and the host keys written.
+    public internal(set) var pushRules: PushRules?
+    public internal(set) var pushHostKeys: [PushHostKey]
 
     public init(hosts: [SavedHost] = [], keepShells: [String: KeepChoice] = [:], groups: [HostGroup] = [],
                 forwards: [SavedForward] = [], favourites: [SavedFavourite] = [], seen: [String: SeenSystem] = [:],
                 devices: [UserDevice] = [], approvals: [DeviceApproval] = [], revokedKeys: [RevokedKey] = [],
-                clouds: [CloudInventory] = [], teams: [UUID: GroupTeam] = [:]) {
+                clouds: [CloudInventory] = [], teams: [UUID: GroupTeam] = [:], pushRules: PushRules? = nil,
+                pushHostKeys: [PushHostKey] = []) {
         self.hosts = hosts
         self.keepShells = keepShells
         self.groups = groups
@@ -516,10 +520,13 @@ public struct HostBook: Codable, Equatable, Sendable {
         self.revokedKeys = revokedKeys
         self.clouds = clouds
         self.teams = teams
+        self.pushRules = pushRules
+        self.pushHostKeys = pushHostKeys
     }
 
     private enum CodingKeys: String, CodingKey {
         case hosts, keepShells, groups, forwards, favourites, seen, devices, approvals, revokedKeys, clouds, teams
+        case pushRules, pushHostKeys
     }
 
     /// Names of a book saved before.
@@ -542,6 +549,8 @@ public struct HostBook: Codable, Equatable, Sendable {
         revokedKeys = try c.decodeIfPresent([RevokedKey].self, forKey: .revokedKeys) ?? []
         clouds = try c.decodeIfPresent([CloudInventory].self, forKey: .clouds) ?? []
         teams = try c.decodeIfPresent([UUID: GroupTeam].self, forKey: .teams) ?? [:]
+        pushRules = try c.decodeIfPresent(PushRules.self, forKey: .pushRules)
+        pushHostKeys = try c.decodeIfPresent([PushHostKey].self, forKey: .pushHostKeys) ?? []
     }
 
     // MARK: Forwards

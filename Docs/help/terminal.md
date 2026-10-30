@@ -321,9 +321,40 @@ Ghostty work here.
 
 **When a command ends** after running long, while you are looking elsewhere, you get a
 notification with the command and how it ended: "Finished — 2 h 13 min", or "Failed — exit 1 —
-25 s". **Settings ▸ Shell ▸ Notify When a Command Ends** chooses after how long:
-**After 10 Seconds**, **After 20 Seconds**, which it starts with, **After 1 Minute**,
-**After 5 Minutes** or **Never**. This needs [shell integration](#prompts-and-commands).
+25 s". **Settings ▸ Notifications ▸ A Command Ends** chooses after how long: **After 10
+Seconds**, **After 20 Seconds**, **After 1 Minute**, which it starts with, **After 5 Minutes** or
+**Never**. This needs [shell integration](#prompts-and-commands).
+
+**Settings ▸ Notifications** also chooses what else notifies you: **Needs You** (a program asking
+for your permission, an answer or a sign-in), **Finished** and **From Programs**. What you turn
+off still marks the pane and its tab. These choices are the same on all your devices.
+
+### When you are away
+
+On an iPhone or iPad, SpectaShell hears nothing once it leaves the screen, and a Mac may be locked
+or off. A shell kept on a host can still reach you: turn on **Settings ▸ Notifications ▸ Notify
+This Device** on each device you want to hear on — iPhone, iPad and Mac alike. That is all: every
+host whose shells are kept, your own Mac among them, notifies every device that has it on, as a
+messenger does, once one of your devices has opened a shell there.
+
+While none of your devices is in front — the iPhone in your pocket, the Mac locked, asleep or
+untouched for as long as **The Mac Is Away** says (15 minutes unless you change it) — a host's
+keeper tells you when a program needs you, is done or sends a notification, and when a command ends
+after the time you chose, as the rules above say.
+
+- **One notification, not two.** While a device of yours is in front, the app tells you as it
+  always does and the host sends nothing; once you are away, the host does and the app stays quiet.
+- **What comes while you are at a device is kept.** An agent that began waiting while you were at
+  the Mac reaches your phone when you leave, if it is still waiting. **While I'm Using
+  SpectaShell ▸ Notify Anyway** sends everything as it happens instead.
+- **The Mac counts as in front** while its screen is unlocked and awake, whichever app is in front
+  or with SpectaShell's windows minimized.
+- **Shells started** by a keeper from before notifications existed do not notify; start them again.
+- **Tap a notification** to open that shell: watched if another of your devices holds it.
+- **Turn it off** for a device in Settings on that device.
+
+What the relay between your hosts and Apple can and cannot see is in [Security and
+privacy](security.md#notifications-from-hosts).
 
 ## Prompts and commands
 

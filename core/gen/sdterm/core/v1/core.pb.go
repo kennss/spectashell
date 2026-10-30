@@ -8885,8 +8885,12 @@ type Opened struct {
 	// (Start.device_id); empty for a keeper started before keepers kept it. The app closes a terminal
 	// another device started by leaving it to its keeper (Docs/design/05-WINDOWS.md §1).
 	KeeperStartedById string `protobuf:"bytes,11,opt,name=keeper_started_by_id,json=keeperStartedById,proto3" json:"keeper_started_by_id,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// For a terminal in a keeper: the keeper tells a device that is away what its program needs
+	// (KEEPER.md §2.2), so the app leaves its system notifications to it once the device is away
+	// (Docs/design/08-PUSH.md §4.3); false from a keeper before 2026-10-30.
+	KeeperPushes  bool `protobuf:"varint,12,opt,name=keeper_pushes,json=keeperPushes,proto3" json:"keeper_pushes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Opened) Reset() {
@@ -8994,6 +8998,13 @@ func (x *Opened) GetKeeperStartedById() string {
 		return x.KeeperStartedById
 	}
 	return ""
+}
+
+func (x *Opened) GetKeeperPushes() bool {
+	if x != nil {
+		return x.KeeperPushes
+	}
+	return false
 }
 
 // The answer to Start.
@@ -9987,7 +9998,7 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x14\n" +
 	"\x05title\x18\x03 \x01(\tR\x05title\x12\x12\n" +
-	"\x04host\x18\x04 \x01(\tR\x04host\"\xf7\x02\n" +
+	"\x04host\x18\x04 \x01(\tR\x04host\"\x9c\x03\n" +
 	"\x06Opened\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\x04R\n" +
 	"terminalId\x12\x1b\n" +
@@ -10003,7 +10014,8 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"login_user\x18\t \x01(\tR\tloginUser\x12#\n" +
 	"\rkeeper_origin\x18\n" +
 	" \x01(\tR\fkeeperOrigin\x12/\n" +
-	"\x14keeper_started_by_id\x18\v \x01(\tR\x11keeperStartedById\"\xa4\x01\n" +
+	"\x14keeper_started_by_id\x18\v \x01(\tR\x11keeperStartedById\x12#\n" +
+	"\rkeeper_pushes\x18\f \x01(\bR\fkeeperPushes\"\xa4\x01\n" +
 	"\x05Ready\x12-\n" +
 	"\x04kept\x18\x01 \x03(\v2\x19.terminal.v1.KeptTerminalR\x04kept\x12+\n" +
 	"\x11local_unavailable\x18\x02 \x01(\tR\x10localUnavailable\x12%\n" +

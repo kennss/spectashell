@@ -499,10 +499,21 @@ well as from the device row, which did not look like a button.
 
 sdterm's attention rules (`attention.go`) come as logic: a pane whose program waits for the user
 (agent status `blocked`, a notification) gets a mark on its tab until it is looked at; Go to Next
-Waiting jumps to it; a command that ran longer than the setting says "Finished — 2 h 13 min"; a
-burst of notifications is one. A notification for a pane not in front, or while sdTerm is not the
+Waiting jumps to it; a command that ran longer than the rules' time says "Finished — 2 h 13 min"; a
+burst of notifications is one. What is posted to the system follows the user's rules, Settings ▸
+Notifications, the same rules keepers push by (08-PUSH.md §3.3): what they turn off is still a mark
+and a notice. A notification for a pane not in front, or while sdTerm is not the
 front app, goes to the system's notification centre; on the iPad and iPhone only while the app
 still runs (02-CONNECTIONS.md §4).
+
+**Once the device is away, a keeper that pushes is the one sender** (2026-10-30, 08-PUSH.md §4.3).
+After a device told its keepers it went away — the iPad or iPhone leaving the screen, the Mac
+locked or idle (`MacPresence`) — a pane whose keeper pushes (Opened's `keeper_pushes`) on a host
+with files for the user's receiving devices keeps its marks and notices but posts nothing
+(`Attention.leftToKeeper`); the push will. A notification, pushed or posted, for a pane in view is
+not shown; looking at a pane removes its delivered ones; a posted one's identifier is its keeper's,
+so a later one replaces it; a tapped push whose shell is not open here opens it from its host
+(`Attention.openKept`), watched when another device holds it.
 
 **A tab shows what its programs are doing, as cmux and sdterm show it** (Kennt, 2026-10-24: "cmux's
 features are all missing"; `TabMarks.swift`, sdterm's `tabMarks`): an amber dot while a pane of it

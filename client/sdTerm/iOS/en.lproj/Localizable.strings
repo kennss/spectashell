@@ -1,0 +1,13 @@
+/*
+  @file        Localizable.strings
+  @description The words APNs shows for a host's notification when the Notification Service Extension cannot open it
+               (Docs/design/08-PUSH.md §5.2): the relay sends these keys (title-loc-key, loc-key), never words of its
+               own, so they are the app's.
+  @author      Kennt Kim
+  @company     Calida Lab
+  @created     2026-10-30
+  @lastUpdated 2026-10-30
+*/
+
+"PUSH_TITLE" = "SpectaShell";
+"PUSH_BODY" = "A shell needs you";

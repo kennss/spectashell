@@ -9,6 +9,9 @@
 //  @created     2026-10-27
 //  @lastUpdated 2026-10-30
 //
+//  A device that receives notifications from hosts publishes its seal key in its record (`pushSealKey`, 08-PUSH.md
+//  §3.1), so any other device can write a host's file for it.
+//
 //  Three kinds of record, each written by one side only, so no device's write undoes another's: a device writes its own
 //  UserDevice (its name and keys); an approved device writes a DeviceApproval for another's keys, or a RevokedKey for
 //  each key of a device it takes off the hosts. Approvals and revoked keys are never changed, only added: the later of
@@ -45,19 +48,26 @@ public struct UserDevice: Codable, Hashable, Identifiable, Sendable {
     /// device before 2026-10-27.
     public var loginKey: String
     public var loginKeyMade: Date?
+    /// Its seal key for notifications from hosts (Docs/design/08-PUSH.md §3.1), the X25519 public key, base64: the
+    /// device receives them while it publishes one; empty when it does not.
+    public var pushSealKey: String
     public var modified: Date
 
     public var id: String { deviceID }
 
     public init(deviceID: String, deviceName: String, listingKey: String, loginKey: String = "",
-                loginKeyMade: Date? = nil, modified: Date = .now) {
+                loginKeyMade: Date? = nil, pushSealKey: String = "", modified: Date = .now) {
         self.deviceID = deviceID
         self.deviceName = deviceName
         self.listingKey = listingKey
         self.loginKey = loginKey
         self.loginKeyMade = loginKeyMade
+        self.pushSealKey = pushSealKey
         self.modified = modified
     }
+
+    /// Whether it receives notifications from hosts.
+    public var receivesPush: Bool { !pushSealKey.isEmpty }
 
     /// Its listing key's blob and its login key's, nil where it has none.
     public var listingBlob: String? { HostBook.blob(of: listingKey) }
@@ -66,7 +76,7 @@ public struct UserDevice: Codable, Hashable, Identifiable, Sendable {
     public var blobs: [String] { [loginBlob, listingBlob].compactMap { $0 } }
 
     private enum CodingKeys: String, CodingKey {
-        case deviceID, deviceName, listingKey, loginKey, loginKeyMade, modified
+        case deviceID, deviceName, listingKey, loginKey, loginKeyMade, pushSealKey, modified
         /// DeviceListingKey's name for the listing key, in a book saved before 2026-10-27.
         case key
     }
@@ -79,6 +89,7 @@ public struct UserDevice: Codable, Hashable, Identifiable, Sendable {
             ?? c.decodeIfPresent(String.self, forKey: .key) ?? ""
         loginKey = try c.decodeIfPresent(String.self, forKey: .loginKey) ?? ""
         loginKeyMade = try c.decodeIfPresent(Date.self, forKey: .loginKeyMade)
+        pushSealKey = try c.decodeIfPresent(String.self, forKey: .pushSealKey) ?? ""
         modified = try c.decodeIfPresent(Date.self, forKey: .modified) ?? .distantPast
     }
 
@@ -89,6 +100,7 @@ public struct UserDevice: Codable, Hashable, Identifiable, Sendable {
         try c.encode(listingKey, forKey: .listingKey)
         if !loginKey.isEmpty { try c.encode(loginKey, forKey: .loginKey) }
         try c.encodeIfPresent(loginKeyMade, forKey: .loginKeyMade)
+        if !pushSealKey.isEmpty { try c.encode(pushSealKey, forKey: .pushSealKey) }
         try c.encode(modified, forKey: .modified)
     }
 }
@@ -179,18 +191,24 @@ extension HostBook {
     /// The revoked keys' blobs, for the core.
     public var revokedBlobs: [String] { revokedKeys.map(\.key) }
 
-    /// This device's record, its keys and name as they are now; whether it changed.
+    /// This device's record, its keys and name as they are now, its seal key for notifications kept unless given
+    /// (`pushSealKey`, "" for none); whether it changed.
     @discardableResult
     public mutating func setOwnDevice(deviceID: String, deviceName: String, listingKey: String, loginKey: String,
-                                      loginKeyMade: Date?) -> Bool {
-        if let kept = devices.first(where: { $0.deviceID == deviceID }), kept.listingKey == listingKey,
-           kept.loginKey == loginKey, kept.deviceName == deviceName, kept.loginKeyMade == loginKeyMade {
+                                      loginKeyMade: Date?, pushSealKey: String? = nil) -> Bool {
+        let kept = devices.first { $0.deviceID == deviceID }
+        let seal = pushSealKey ?? kept?.pushSealKey ?? ""
+        if let kept, kept.listingKey == listingKey, kept.loginKey == loginKey, kept.deviceName == deviceName,
+           kept.loginKeyMade == loginKeyMade, kept.pushSealKey == seal {
             return false
         }
         receive(UserDevice(deviceID: deviceID, deviceName: deviceName, listingKey: listingKey, loginKey: loginKey,
-                           loginKeyMade: loginKeyMade))
+                           loginKeyMade: loginKeyMade, pushSealKey: seal))
         return true
     }
+
+    /// The devices that receive notifications from hosts (08-PUSH.md §3.1).
+    public var pushReceivers: [UserDevice] { devices.filter(\.receivesPush) }
 
     /// A device's record, as synced: the later of two wins.
     public mutating func receive(_ device: UserDevice) {

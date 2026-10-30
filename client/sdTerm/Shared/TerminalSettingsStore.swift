@@ -12,9 +12,9 @@
 //  so the app and the engine name each setting the same way. Settings stay on the device: fonts and sizes differ by
 //  device, so they are not synced (06-SYNC.md §1).
 //
-//  `shellIntegration` and `commandNotice` are the app's own: whether new local shells start with shell integration, and
-//  after how long a command's end is announced (sdterm's Options ▸ Shell Integration, Notify When a Command Ends); and
-//  `webLinksBeside`, whether a link of the web a shell prints opens in a page beside it (05-WINDOWS.md §2); and
+//  `shellIntegration` is the app's own: whether new local shells start with shell integration (sdterm's Options ▸ Shell
+//  Integration) — after how long a command's end is announced is one of the user's rules, synced, since 2026-10-30
+//  (Settings ▸ Notifications, 08-PUSH.md §3.3); and `webLinksBeside`, whether a link of the web a shell prints opens in a page beside it (05-WINDOWS.md §2); and
 //  `searchEngine`, what a page's address field searches with.
 //
 //  `appearance` is the app's light or dark, or the system's (Settings ▸ Colours): the windows and sheets take it, and the
@@ -49,7 +49,6 @@ final class TerminalSettingsStore {
         didSet { defaults.set(scrollBar.rawValue, forKey: TerminalPreferences.scrollBarKey) }
     }
     var shellIntegration: Bool { didSet { defaults.set(shellIntegration, forKey: Self.shellIntegrationKey) } }
-    var commandNotice: CommandNotice { didSet { defaults.set(commandNotice.rawValue, forKey: CommandNotice.key) } }
     /// A line under each pane: the program in front, its folder, its branch and its ports (View ▸ Show Status Line).
     var showStatusLine: Bool { didSet { defaults.set(showStatusLine, forKey: Self.statusLineKey) } }
     static let statusLineKey = "terminal.statusLine"
@@ -82,7 +81,6 @@ final class TerminalSettingsStore {
         bell = TerminalBell.resolved(defaults.string(forKey: TerminalPreferences.bellKey))
         scrollBar = TerminalScrollBarSetting.resolved(defaults.string(forKey: TerminalPreferences.scrollBarKey))
         shellIntegration = defaults.object(forKey: Self.shellIntegrationKey) as? Bool ?? true
-        commandNotice = defaults.string(forKey: CommandNotice.key).flatMap(CommandNotice.init(rawValue:)) ?? .default
         showStatusLine = defaults.object(forKey: Self.statusLineKey) as? Bool ?? true
         keyRow = TerminalRowKey.resolved(defaults.string(forKey: TerminalPreferences.keyRowKey))
         keyRowWithKeyboard = defaults.bool(forKey: TerminalPreferences.keyRowWithKeyboardKey)

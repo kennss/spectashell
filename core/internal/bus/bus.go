@@ -550,7 +550,7 @@ func keptTerminal(d keeper.Description, program string) *pb.KeptTerminal {
 		HeldBy: d.Meta.Client, HeldById: d.Meta.ClientID, Attached: d.Attached, Preview: d.Preview,
 		FullScreen: d.FullScreen, ScreenTitle: d.ScreenTitle, Watchers: peersOf(d.Watchers), Origin: d.Meta.Origin,
 		Arrangement: d.Meta.Arrangement,
-		Status:      d.Status, StatusKind: d.StatusKind}
+		Status:      d.Status, StatusKind: d.StatusKind, Push: d.Push}
 	if d.Exit != nil {
 		k.ExitCode, k.ExitSignal = int32(d.Exit.Code), d.Exit.Signal
 	}
@@ -845,7 +845,8 @@ func (c *Core) attach(id uint64, a attachment) {
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Opened{Opened: &cpb.Opened{TerminalId: id, KeeperId: keeperID,
 		HostBoot: a.hostBoot, HostSystem: a.host.system, HostHome: a.host.home,
 		HostPlatform: a.host.platform, HostOs: a.host.os, HostMachine: a.host.machine,
-		LoginUser: a.host.user, KeeperOrigin: info.Meta.Origin, KeeperStartedById: startedByID(info.Meta)}}})
+		LoginUser: a.host.user, KeeperOrigin: info.Meta.Origin, KeeperStartedById: startedByID(info.Meta),
+		KeeperPushes: info.Push}}})
 	p := termhost.NewPacer(t.host, id, func(f *pb.TerminalFrame) {
 		c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Frame{Frame: f}})
 	})

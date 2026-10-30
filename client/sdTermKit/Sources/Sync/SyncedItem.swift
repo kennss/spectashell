@@ -3,9 +3,10 @@
 //  @description What syncs through iCloud (Docs/design/06-SYNC.md §1) — the app's hosts and their groups, the choices
 //               of keeping shells on a host, the trusted host keys with when and where each was trusted, the snippets,
 //               triggers, saved port forwards, the file manager's favourite folders, the user's devices' public keys,
-//               their approvals and the keys taken off the hosts, the cloud inventories and a team's members' device
-//               keys — one CloudKit record each, and how each is written to its record and read back. A cloud's
-//               credentials are never one: they sync through iCloud Keychain (06-SYNC.md §2).
+//               their approvals and the keys taken off the hosts, the cloud inventories, a team's members' device
+//               keys, and the rules and host keys of notifications from hosts — one CloudKit record each, and how
+//               each is written to its record and read back. A cloud's credentials are never one: they sync through
+//               iCloud Keychain (06-SYNC.md §2).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -92,13 +93,18 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     /// A team member's device key, in the team's zone (07-TEAMS.md §1); who published it is read from the record's
     /// creator and last changer, which iCloud sets.
     case memberKey(TeamMemberKey)
+    /// The user's rules for notifications from hosts (08-PUSH.md §3.3): one record.
+    case pushRules(PushRules)
+    /// A host key a device wrote a host's file with, for a receiving device (08-PUSH.md §3.2).
+    case pushHostKey(PushHostKey)
 
     /// The fields this build reads, as a number: raised whenever a record gains a field, so a record an earlier build
     /// read without it is read again (SyncLedger.catchUp). 1: up to 2026-10-24; 2: a host's platform, os and cloud
     /// machine, listing keys and clouds (2026-10-25); 3: devices, with their login keys (2026-10-27); 4: a host's
-    /// connection, serial port and the machine it runs on (2026-10-29, 02-CONNECTIONS.md §6). A kind of record
+    /// connection, serial port and the machine it runs on (2026-10-29, 02-CONNECTIONS.md §6); 5: a device's seal key for
+    /// notifications (2026-10-30, 08-PUSH.md §3.1). A kind of record
     /// added needs no raise: an earlier build keeps no record of a kind it does not know, so a later one takes it as new.
-    public static let schema = 4
+    public static let schema = 5
 
     /// The kinds of record taken out, by their record type and the name the ledger kept their items under: deleted
     /// from iCloud wherever they are found (SyncLedger.retired). Only these: a record of a kind this build does not know
@@ -121,6 +127,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .revokedKey(let revoked): "revoked-" + Self.digest(revoked.key)
         case .cloud(let cloud): "cloud-" + cloud.id.uuidString
         case .memberKey(let key): "member-" + Self.digest(key.deviceID)
+        case .pushRules: "push-rules"
+        case .pushHostKey(let key): "pushkey-" + Self.digest(key.keyID)
         }
     }
 
@@ -143,6 +151,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .revokedKey(let revoked): revoked.revoked
         case .cloud(let cloud): cloud.modified
         case .memberKey(let key): key.modified
+        case .pushRules(let rules): rules.modified
+        case .pushHostKey(let key): key.written
         }
     }
 
@@ -155,7 +165,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     private enum Kind: String {
         case host = "Host", group = "HostGroup", keepShells = "KeepShells", hostKey = "HostKey", snippet = "Snippet",
              trigger = "Trigger", forward = "Forward", favourite = "Favourite", device = "Device",
-             cloud = "CloudInventory", memberKey = "MemberKey", approval = "DeviceApproval", revokedKey = "RevokedKey"
+             cloud = "CloudInventory", memberKey = "MemberKey", approval = "DeviceApproval", revokedKey = "RevokedKey",
+             pushRules = "PushRules", pushHostKey = "PushHostKey"
     }
 
     /// Its record in `zone`, written on `base` — the server's copy, rebuilt from its system fields — or new.
@@ -243,6 +254,7 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["listingKey"] = device.listingKey.isEmpty ? nil : device.listingKey
             record["loginKey"] = device.loginKey.isEmpty ? nil : device.loginKey
             record["loginKeyMade"] = device.loginKeyMade
+            record["pushSealKey"] = device.pushSealKey.isEmpty ? nil : device.pushSealKey
             record["modified"] = device.modified
         case .approval(let approval):
             record["device"] = approval.deviceID
@@ -275,6 +287,22 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["key"] = key.key
             record["listingKey"] = key.listingKey.isEmpty ? nil : key.listingKey
             record["modified"] = key.modified
+        case .pushRules(let rules):
+            record["needsYou"] = rules.needsYou
+            record["finished"] = rules.finished
+            record["fromPrograms"] = rules.fromPrograms
+            record["commandSeconds"] = rules.commandSeconds
+            record["holdWhileLooking"] = rules.holdWhileLooking
+            record["macAwayMinutes"] = rules.macAwayMinutes
+            record["modified"] = rules.modified
+        case .pushHostKey(let key):
+            record["keyID"] = key.keyID
+            record["signPublic"] = key.signPublic
+            record["device"] = key.deviceID
+            record["host"] = key.hostRef
+            record["digest"] = key.digest
+            record["writer"] = key.writerID
+            record["written"] = key.written
         }
         return record
     }
@@ -294,6 +322,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .revokedKey: .revokedKey
         case .cloud: .cloud
         case .memberKey: .memberKey
+        case .pushRules: .pushRules
+        case .pushHostKey: .pushHostKey
         }
     }
 
@@ -395,7 +425,8 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             }
             self = .device(UserDevice(deviceID: device, deviceName: record["deviceName"] as? String ?? "",
                                       listingKey: key("listingKey"), loginKey: key("loginKey"),
-                                      loginKeyMade: record["loginKeyMade"] as? Date, modified: modified))
+                                      loginKeyMade: record["loginKeyMade"] as? Date,
+                                      pushSealKey: record["pushSealKey"] as? String ?? "", modified: modified))
         case .approval:
             guard let device = record["device"] as? String, !device.isEmpty,
                   let listing = record["listingKey"] as? String, !listing.isEmpty,
@@ -435,6 +466,25 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             self = .memberKey(TeamMemberKey(deviceID: device, deviceName: record["deviceName"] as? String ?? "",
                                             key: key, listingKey: listing.split(separator: " ").count == 2 ? listing : "",
                                             modified: modified, publisher: publisher))
+        case .pushRules:
+            guard let modified = record["modified"] as? Date else { return nil }
+            let standard = PushRules.standard
+            self = .pushRules(PushRules(needsYou: record["needsYou"] as? Bool ?? standard.needsYou,
+                                        finished: record["finished"] as? Bool ?? standard.finished,
+                                        fromPrograms: record["fromPrograms"] as? Bool ?? standard.fromPrograms,
+                                        commandSeconds: record["commandSeconds"] as? Int ?? standard.commandSeconds,
+                                        holdWhileLooking: record["holdWhileLooking"] as? Bool ?? standard.holdWhileLooking,
+                                        macAwayMinutes: record["macAwayMinutes"] as? Int ?? standard.macAwayMinutes,
+                                        modified: modified))
+        case .pushHostKey:
+            guard let keyID = record["keyID"] as? String, !keyID.isEmpty,
+                  let signPublic = record["signPublic"] as? String, !signPublic.isEmpty,
+                  let device = record["device"] as? String, !device.isEmpty,
+                  let host = record["host"] as? String, !host.isEmpty,
+                  let written = record["written"] as? Date else { return nil }
+            self = .pushHostKey(PushHostKey(keyID: keyID, signPublic: signPublic, deviceID: device, hostRef: host,
+                                            digest: record["digest"] as? String ?? "",
+                                            writerID: record["writer"] as? String ?? "", written: written))
         case nil:
             return nil
         }

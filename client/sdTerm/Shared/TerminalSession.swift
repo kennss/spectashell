@@ -101,6 +101,9 @@ final class TerminalHandle: Identifiable {
     /// The device that started the keeper, by its id (Opened.keeper_started_by_id); empty until the keeper is reached,
     /// and for a keeper started before keepers kept it (2026-10-30).
     var keeperStartedByID = ""
+    /// Its keeper tells this device, once away, what the program needs (Opened.keeper_pushes): then the keeper is the
+    /// one sender of its notifications (08-PUSH.md §4.3). False until the keeper is reached.
+    var keeperPushes = false
     var title = ""
     var directory = ""
     var state = State.opening
@@ -363,6 +366,7 @@ final class TerminalSession {
     private var pathRequests: [UInt64: ([String]) -> Void] = [:]
     private var folderRequests: [UInt64: (SCSSHFolder) -> Void] = [:]
     private var serialPortRequests: [UInt64: (SCSerialPorts) -> Void] = [:]
+    private var pushRequests: [UInt64: (SCPushCommandDone) -> Void] = [:]
     private var patternRequests: [UInt64: (String) -> Void] = [:]
     /// The triggers as every TerminalOpen carries them, and their names by id for their notifications.
     private var triggerMessages: [TKTerminalTrigger] = []
@@ -1090,6 +1094,33 @@ final class TerminalSession {
 
     /// Tells the keeper of `handle`'s shell the desk it is in (05-WINDOWS.md §1, DeskSharing): now, and at each attach
     /// of the terminal after, the keeper writing it only when it differs from what it keeps.
+    /// Whether this device is in front, looking at its shells (Docs/design/08-PUSH.md §4.2): the core tells every
+    /// keeper attached a lease while it is, and that it went away when it goes, so a keeper pushes only to a device that
+    /// is away.
+    func setFront(_ front: Bool) {
+        core.send(SCAppToCore.with { $0.setFront = SCSetFront.with { $0.front = front } })
+    }
+
+    /// Runs the keeper program's push command (`add`, `remove`, `list`) on a host — or with nil, this Mac — with
+    /// `input` on its standard input (08-PUSH.md §3.2); its login asks what it needs, as a pane's does.
+    func pushCommand(on destination: SCDestination?, _ command: String, args: [String] = [],
+                     input: Data = Data()) async -> SCPushCommandDone {
+        await withCheckedContinuation { continuation in
+            let id = nextRequest
+            nextRequest += 1
+            pushRequests[id] = { continuation.resume(returning: $0) }
+            core.send(SCAppToCore.with {
+                $0.pushCommand = SCPushCommand.with {
+                    $0.requestID = id
+                    if let destination { $0.destination = destination } else { $0.here = true }
+                    $0.command = command
+                    $0.args = args
+                    $0.input = input
+                }
+            })
+        }
+    }
+
     func setArrangement(_ handle: TerminalHandle, _ arrangement: String) {
         core.send(SCAppToCore.with {
             $0.setArrangement = SCSetArrangement.with {
@@ -1353,6 +1384,7 @@ final class TerminalSession {
             guard let handle = terminals[opened.terminalID] else { return }
             handle.keeperID = opened.keeperID
             handle.keeperStartedByID = opened.keeperStartedByID
+            handle.keeperPushes = opened.keeperPushes
             // The keeper's own origin names the pane, as on every device; one started before keeps the pane's.
             if !opened.keeperOrigin.isEmpty { handle.origin = opened.keeperOrigin }
             handle.console = console(handle.origin)
@@ -1446,6 +1478,8 @@ final class TerminalSession {
             folderRequests.removeValue(forKey: folder.requestID)?(folder)
         case .serialPorts(let ports):
             serialPortRequests.removeValue(forKey: ports.requestID)?(ports)
+        case .pushCommandDone(let done):
+            pushRequests.removeValue(forKey: done.requestID)?(done)
         case .forward(let forward):
             onForward?(forward)
         case .pageCommand(let command):

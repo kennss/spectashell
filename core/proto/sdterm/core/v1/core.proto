@@ -1356,6 +1356,10 @@ message Opened {
   // (Start.device_id); empty for a keeper started before keepers kept it. The app closes a terminal
   // another device started by leaving it to its keeper (Docs/design/05-WINDOWS.md §1).
   string keeper_started_by_id = 11;
+  // For a terminal in a keeper: the keeper tells a device that is away what its program needs
+  // (KEEPER.md §2.2), so the app leaves its system notifications to it once the device is away
+  // (Docs/design/08-PUSH.md §4.3); false from a keeper before 2026-10-30.
+  bool keeper_pushes = 12;
 }
 
 // The answer to Start.

@@ -2,16 +2,18 @@
 
 > Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
 >
-> Status: **designed and reviewed; nothing is built.** Decided with Kennt on 2026-10-30: a relay of
-> Calida Lab's, on SnowChat's droplet but apart from SnowChat, reusing what SnowChat's push does
-> ("길 1로 간다"; "중계서버는 snowchat 서버에 같이 설치"), after a way through iCloud alone was set
-> aside — it needs a device of the user's awake and connected to the host, so an agent on a Linux
-> box would reach no one while the Mac is off. Reviewed the same day by three reviewers — security,
-> the keeper and the app, the relay and APNs — and again by a fourth, and revised each time (§11).
-> Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md); sections of other documents are named
-> with them (`02-CONNECTIONS.md §4`); a bare `§2` is this document's. It replaces the rule that push
-> stays out of scope (02-CONNECTIONS.md §4) and starts from SiliconDesk's unbuilt proposal
-> (`SiliconDesk/Docs/PUSH-RELAY.md`, 2026-10-19), parts of which SnowChat's code has since outgrown.
+> Status: **built: the relay deployed, the keeper's side and the app's; the model made a messenger's
+> the same day** (§2, §11: one switch per device, every host, one set of rules). Decided with Kennt
+> on 2026-10-30: a relay of Calida Lab's, on SnowChat's droplet but apart from SnowChat, reusing
+> what SnowChat's push does ("길 1로 간다"; "중계서버는 snowchat 서버에 같이 설치"), after a way through iCloud
+> alone was set aside — it needs a device of the user's awake and connected to the host, so an agent
+> on a Linux box would reach no one while the Mac is off. Reviewed the same day by three reviewers —
+> security, the keeper and the app, the relay and APNs — and again by a fourth, and revised each
+> time (§11). Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md); sections of other
+> documents are named with them (`02-CONNECTIONS.md §4`); a bare `§2` is this document's. It
+> replaces the rule that push stays out of scope (02-CONNECTIONS.md §4) and starts from
+> SiliconDesk's unbuilt proposal (`SiliconDesk/Docs/PUSH-RELAY.md`, 2026-10-19), parts of which
+> SnowChat's code has since outgrown.
 
 ## 1. The problem
 
@@ -28,14 +30,19 @@ hosts. So a service of Calida Lab's, the relay, stands between a host and APNs.
 
 ## 2. Principles
 
-**Off by default; on host by host, device by device.** A host where no device turned notifications
-on connects to nothing new: its keepers are as they were.
+**A messenger's model: each host is a conversation, every device of the user's is in it** (Kennt,
+2026-10-30: "각 서버가 대화방이라고 생각하면 되잖아"). Every host with a keeper sends — the user's own
+Mac among them — to every device of the user's that turned notifications on — the Mac among them —
+by one set of rules, the user's, chosen in Settings ▸ Notifications and synced (§3.3). Nothing is
+turned on host by host: a device that reaches a host writes there what every receiving device needs
+(§3.2). Off by default: a user with no device receiving has no file on any host, and a host with
+none connects to nothing new.
 
 **A keeper still listens on no port.** What is added is an outbound HTTPS request to the relay, from
 a host where notifications are on, when there is something to say and no device is looking.
 
 **The relay cannot read a notification, and does not know a host's name.** Each is sealed on the
-host to a key of the device's made for that host alone (§3), and opened on the device; the relay
+host to the receiving device's seal key (§3.1), and opened on the device; the relay
 passes the sealed bytes to APNs and drops them. What a notification says about its host is the
 device's own record, never the host's word (§6). What the relay does know, it must route by: which
 opaque host keys belong to which device — so how many hosts a device has — and when and how often
@@ -45,8 +52,8 @@ The security page says exactly this, no more and no less.
 **APNs directly; no third-party push service** (Firebase, Expo, OneSignal): each would be another
 company seeing every device's token and every notification's timing.
 
-**One sender per notification.** While the app runs, Attention posts it; once the app is away, the
-keeper pushes it; never both (§4.3).
+**One sender per notification.** While the user is at a device, Attention posts it; once every
+device is away, the keeper pushes it; never both (§4.3).
 
 **The relay will be published** (Apache 2.0, as the engine is, 01-DESIGN.md §3.2). Since APNs keys
 belong to the team that signs the app, a relay of one's own serves only a build of one's own; for
@@ -79,6 +86,16 @@ wrong environment fails here, visibly, instead of failing silently later. A toke
 topic at the relay: registering it again, which only its holder can complete, replaces the older
 registration, so a reinstall does not leave two.
 
+**A device that receives publishes a seal key.** Turning Notify This Device on also makes an X25519
+key pair, the device's seal key: its private half in the keychain group the extension shares (§6),
+this device only; its public half in the device's own record in the host book (`UserDevice`,
+06-SYNC.md §1), which only that device writes. A record with a seal key says "this device
+receives"; turning it off empties it. Any other device of the user's can then write a host's file
+for it (§3.2) without the device being there. The first design made a seal key per device per host,
+so that nothing on two hosts tied them to one device; but the device's login key is already the
+same line in both hosts' authorized_keys, so a key per host hid nothing from whoever administers
+both, and it would have needed the receiving device at every host.
+
 **The topic is the relay's, never the device's word.** The relay sends to `ai.calidalab.sdterm`
 alone, from its configuration. The team key could sign for SnowChat's topic too; a relay that took
 the topic from a request would let anyone push to SnowChat's users. The key itself is made limited
@@ -86,9 +103,25 @@ to that topic (§7.2), so Apple enforces it as well.
 
 ### 3.2 A host
 
+**Whichever device reaches a host writes it for every device that receives.** When a device opens a
+shell on a host whose shells are kept — or, on the Mac, starts a local shell — and the user has a
+device receiving, it makes sure the host holds a file for each receiving device of the book, as it
+puts the approved devices' listing keys there (02-CONNECTIONS.md §3): the iPhone that never logged
+in to the GPU box is notified by it once the Mac has been there. A file that is already what it
+should be is not written again; a file of a device of the book that no longer receives, or is no
+longer in the book, is removed. A file whose tag is no device of the book's — a teammate's on a
+shared login — is left alone.
+
+- **The hosts**: the user's own hosts, those of the personal zone; never a team's host (07-TEAMS.md
+  §1), whose login may be another person's.
+- **The Mac's own shells**: the Mac writes the files for the machine it is when the book holds
+  exactly one saved host seen to be this machine with this Mac's user (`SavedHost.machine`, the
+  core's digest of the machine id) — the host other devices open its shells by. Without one, no
+  other device could open those shells from a notification, and none is written.
+
 **The key a host signs with is made on the host, and never leaves it.** The app runs a command of
 the keeper program over the user's own SSH login, as it runs the program's other commands
-(`keeperssh`):
+(`keeperssh`) — on the Mac's own machine, the app's bundled program, directly:
 
 ```text
 spectashell-keeper push add        (the JSON below on stdin; prints the public key)
@@ -96,10 +129,8 @@ spectashell-keeper push remove <device tag>
 spectashell-keeper push list
 ```
 
-`add` makes an Ed25519 key pair, writes the file below with the private half, and prints the public
-half; the app registers that public half with the relay
-(`PUT /v1/devices/{device_id}/keys/{key_id}`, signed with the management key; `key_id` is a hash of
-the public key, so adding it again changes nothing). The file:
+`add` makes an Ed25519 key pair — or keeps the one the file has — writes the file below with the
+private half, and prints the public half. The file:
 
 ```text
 ~/.local/share/spectashell-push/<device tag>.json    (0600; folder 0700; lstat-checked, O_NOFOLLOW)
@@ -108,35 +139,68 @@ the public key, so adding it again changes nothing). The file:
   "relay": "https://push.calidalab.ai",
   "key_id": "…",
   "sign_key": "<the Ed25519 private key, made here>",
-  "seal_key": "<an X25519 public key the device made for this host alone>",
-  "host_ref": "<the saved host's id on the device>",
+  "seal_key": "<the receiving device's X25519 public key>",
+  "host_ref": "<the saved host's id, the same on every device>",
   "owners": ["<client_id>", …],
-  "events": { "blocked": true, "done": true, "notify": true, "command_seconds": 20 }
+  "events": { "blocked": true, "done": true, "notify": true, "command_seconds": 60,
+              "when_looking": "hold" }
 }
 ```
+
+**The receiving device gives the host's key to the relay itself.** Only its management key, which
+never leaves it (§3.1), can add a key to its registration. So the device that wrote the file
+records what it learned in the book — a host key record (`PushHostKey`: the receiving device, the
+saved host, `key_id`, the public key; written by the writer, one record per `key_id`, never
+changed) — and the receiving device, told by iCloud's own push that the book changed (06-SYNC.md
+§1), adds every key recorded for it that its registration lacks
+(`PUT /v1/devices/{device_id}/keys/{key_id}`, signed with the management key; `key_id` is a hash of
+the public key, so adding it again changes nothing) and keeps the key's host in its own table for
+the extension (§6). Until it has, the relay answers that host 404 and the host tries again within
+the hour (§5.1). The record carries public keys only.
 
 - **Its folder is not the keeper program's.** The program's installer removes every folder under
   `~/.local/share/spectashell` but `current` and the builds in use (`core/internal/install`,
   `removeOld`), and builds already on devices do so; a `push` folder there would go with the next
   update. Nor the keepers' folder: on Linux that is under `/tmp` (KEEPER.md §5), which a reboot
   empties. The same path serves a Mac host.
-- **One file per device per machine**, named by the device's tag (a hash of its `client_id`): a
-  machine saved under two names (Running's one machine under two saved hosts, 04-APP.md §1) gets
-  one, and turning it off under either name turns it off.
-- **No identifier of the device is on the host.** The host holds its own `key_id` and a seal key
-  made for it alone; nothing ties two hosts of one user together for whoever sees their requests
-  (Cloudflare, §7.3) or administers two of them.
-- **`host_ref`** names the host on the device; the keeper seals it into every notification so a tap
-  finds the host (§6). The device never takes the host's word for which host it is: it shows its
-  own record of the `key_id` that signed (§6).
+- **One file per device per machine**, named by the device's tag (the hex of the first 16 bytes
+  of the SHA-256 of its `client_id`, `PushWire.deviceTag`): a machine saved under two names
+  (Running's one machine under two saved hosts, 04-APP.md §1) gets one, written under the name of
+  whichever was reached last.
+- **No identifier of the device is on the host** but its tag, which is not its `client_id`, and its
+  seal key, which a host administrator could match across hosts as they can its login key.
+  Nothing in a request ties two hosts to one device for whoever sees them (Cloudflare, §7.3): each
+  host signs with a key of its own, and a sealed payload's encapsulated key is new each time.
+- **`host_ref`** names the host on every device (a saved host's id syncs, 06-SYNC.md §1); the keeper
+  seals it into every notification so a tap finds the host (§6). The device never takes the host's
+  word for which host it is: it shows its own record of the `key_id` that signed (§6).
 - **`owners`**: the user's own devices' `client_id`s. On a host shared with a team (07-TEAMS.md §1)
   only shells those devices started notify (the keeper's `started_by`), and only those devices'
   presence keeps a push back (§4.2); a teammate watching does not silence the owner.
-- **`events`** follow the device's settings — `command_seconds` is Notify When a Command Ends (20
-  seconds by default; 0 is never) — and the app writes the file again when they change.
+- **`events`** are the user's rules (§3.3); the app writes the file again when they change, as each
+  host is next reached.
 - **A home folder shared by several machines** (NFS on a cluster) gives each the same file: each
-  machine then notifies under one name. The host's settings say so when the app finds the file
-  already there from another machine (its `host_ref` differs).
+  machine then notifies under one name, the one last written.
+
+### 3.3 The rules
+
+**One set of rules, the user's, for every host and every device** (Kennt, 2026-10-30: "서버마다
+설정하는것도 복잡하고 그냥 SShell 전체에 적용"). Settings ▸ Notifications holds them, on every
+device, and they sync (a record of the book's, the later change winning):
+
+| Rule | Choices | Default |
+|---|---|---|
+| Needs You — a permission, a question, a sign-in | on, off | on |
+| Finished — a program's run ended | on, off | on |
+| From Programs — a program's own notification | on, off | on |
+| A Command Ends | after 10 s, 20 s, 1 min, 5 min, never | after 1 min |
+| While I'm Using SpectaShell | Hold Them, Notify Anyway | Hold Them |
+| The Mac Is Away | When Locked or Asleep, or also after 5, 15 or 30 minutes without input | 15 minutes |
+
+The same rules say what Attention posts while the user is at a device (04-APP.md §5): one list of
+what is announced, wherever it is announced. A Command Ends was Settings ▸ Shell's Notify When a
+Command Ends, one per device; it moved here. Beside the rules, each device has its own switch,
+Notify This Device (§3.1), which is not synced: a device may be the one that stays quiet.
 
 ## 4. What a keeper sends, and when
 
@@ -176,18 +240,31 @@ noticing nothing; a lease simply runs out.
   the background (`AppModel.wentAway`), inside a background task, and a lease again on
   `becameActive`; a connection made again sends one as it connects.
 - **The Mac**, never suspended, would otherwise hold its keepers' pushes back for good. It sends
-  `for: 0` when the screen locks, the screen saver starts, the display or the Mac sleeps, or no
-  input came for 15 minutes, and a lease again on the first input. Locking, the screen saver and
-  sleep are sure signs of being away; no input alone is not — watching an agent's output without
-  touching anything for five minutes is common — so its wait is long. Whether the app is in front
-  does not matter: at the Mac, Attention tells the user.
+  `for: 0` when the screen locks, the screen saver starts, the display or the Mac sleeps, or — as
+  The Mac Is Away says (§3.3), 15 minutes by default — no input came for that long, and a lease
+  again on the first input after them. Locking, the screen saver and sleep are sure signs of being
+  away; no input alone is not — watching an agent's output without touching anything for five
+  minutes is common — so its wait is long. Whether the app is in front, or its windows are
+  minimized, does not matter: at the Mac, Attention tells the user (Kennt asked, 2026-10-30, and
+  kept it).
 - Only `owners`' connections count (§3.2).
+
+**What comes while a device looks is held, not dropped** (While I'm Using SpectaShell: Hold Them,
+§3.3). A `blocked` or `done` that comes while an owner looks is kept, the latest of each kind, for
+up to an hour (`apns-expiration`, §5.2); the keeper looks again every 5 seconds while it keeps one,
+and once no owner looks it pushes it — if its program still says the same: a `blocked` answered at
+the Mac meanwhile, or a `done` whose program went back to work, is dropped. So an agent that began
+waiting while the user was at the Mac reaches the phone when they lock it and leave. A program's
+notification and a command's end are moments, seen where they happened: dropped while an owner
+looks. With Notify Anyway, no lease keeps a push back; a device whose pane is in view still shows
+nothing (§4.3).
 
 ### 4.3 One sender
 
 **The app stops posting what the keeper will push.** After it sends `for: 0` to a keeper that pushes
-(its description says `push: true`, §4.5) on a host with notifications on, Attention keeps that
-pane's marks and notices but posts no system notification for it; the push will. For every other
+(its description says `push: true`, §4.5), while a device of the user's receives, Attention keeps
+that pane's marks and notices but posts no system notification for it; the push will — to this
+device too, the Mac as the iPhone. For every other
 pane it posts as before. A push that arrives while its pane is in view is not shown (`willPresent`
 returns nothing for it), and looking at a pane removes its delivered notifications, pushed or local.
 Local notifications get an identifier per keeper, as pushes have a collapse id, so one replaces the
@@ -206,13 +283,14 @@ screen shows its latest.
 of each kind and tries again after the time asked, or with backoff up to 10 minutes, then drops it.
 A late `blocked` still matters; a `done` an hour old does not (`apns-expiration`, §5.2).
 
-**What has passed is not sent late.** Just before trying again the keeper looks again: a `blocked`
-that is no longer its program's status — answered at the Mac meanwhile — is dropped, and so is any
-push while a device now holds a lease (§4.2). Otherwise a permission given at the Mac would arrive
-on the iPhone minutes later as still waiting. A later step may also clear one already delivered: a
-`passive` notification (no sound, no lit screen) with the same collapse id, replacing "needs your
-permission" with "answered" in the Notification Center; a background push to remove it is rationed
-by iOS and not sure to run.
+**What has passed is not sent late.** Just before sending, first or again, the keeper looks again:
+a `blocked` that is no longer its program's status — answered at the Mac meanwhile — is dropped, as
+is a `done` whose program went back to work, and a push while a device now holds a lease is held or
+dropped as §4.2 says. Otherwise a permission given at the Mac would arrive on the iPhone minutes
+later as still waiting. A later step may also clear one already delivered: a `passive` notification
+(no sound, no lit screen) with the same collapse id, replacing "needs your permission" with
+"answered" in the Notification Center; a background push to remove it is rationed by iOS and not
+sure to run.
 
 **Sending never holds the shell back.** It runs on its own goroutine, never under the lock the
 output is written under, with HTTPS only, no redirects, a 10-second timeout, the system's
@@ -271,8 +349,9 @@ for `blocked`, `done` and a program's notification, false for a command's end; `
 `time-sensitive` for `blocked` alone, `passive` for the later step that replaces a passed one
 (§4.4), `active` otherwise — the relay cannot tell `blocked` from `urgent`, and does not need to.
 
-**Its description says it can push.** The keeper's description (KEEPER.md §4) gains `push: true`, so
-the app knows which shells will notify — a shell started by an earlier build never will, and the
+**Its description says it can push.** The keeper's description (KEEPER.md §4) and its Hello gain
+`push: true` — the Hello's reaches the app in Opened's `keeper_pushes` as it attaches — so the app
+knows which shells will notify — a shell started by an earlier build never will, and the
 host's settings say so — and which panes it must leave to the keeper (§4.3).
 
 **Where the code is** (built 2026-10-30). The wire — what is signed, sealed and sent — is
@@ -381,23 +460,25 @@ sooner.
 ## 6. On the device
 
 **A Notification Service Extension opens it** — a target of its own,
-`ai.calidalab.sdterm.notifications`, linking CryptoKit alone (never the core: an extension has
-about 24 MB and 30 seconds). It reads `k`, finds the host it gave that key to in its own table
-(`key_id` → saved host, seal key), opens `s` with that host's private seal key, drops it if `at` is
-more than an hour before its own clock or more than 5 minutes after it (§4.4), or not newer than the
-last shown for that keeper, and shows:
+`ai.calidalab.sdterm.notifications`, linking CryptoKit alone (never the core: an extension has about
+24 MB and 30 seconds) — on the iPhone and iPad, and on the Mac, whose extension is a target of its
+own (`ai.calidalab.sdterm.mac-notifications`), sandboxed as every Mac extension is. It reads `k`,
+finds the host of that key in its own table (`key_id` → saved host, the host's public key, its
+name), opens `s` with the device's private seal key, and — unless `at` is more than an hour before
+its own clock, more than 5 minutes after it (§4.4), or older than the last shown for that keeper
+(one of the same second may follow it), when it leaves the fallback — shows:
 
 - the title from its own record: "GPU Box · aurora";
 - the body from the state, in the user's language: "Claude Code needs your permission";
 - the program's `text`, when there is one, after it, as the program's words;
 - `threadIdentifier` per host, `targetContentIdentifier` the keeper.
 
-If it cannot — a key it no longer has, a payload it cannot open, out of time — iOS shows the
-fallback. The keys are in an access group the app and the extension share
+If it cannot — a key it no longer has, a payload it cannot open, out of time — the system shows
+the fallback. The keys are in an access group the app and the extension share
 (`$(AppIdentifierPrefix)ai.calidalab.sdterm.push`), accessible after the first unlock, this device
 only: the extension runs while the phone is locked. The app's own items stay in its own group, which
 it lists first. A Secure Enclave key (P-256, with HPKE's `P256_SHA256_AES_GCM_256`, Go's
-`DHKEM(ecdh.P256())`) would make the seal keys impossible to copy off the device, if CryptoKit's
+`DHKEM(ecdh.P256())`) would make the seal key impossible to copy off the device, if CryptoKit's
 HPKE takes one on iOS 18; to be tried first, and chosen if it does.
 
 **A tap opens that shell.** The notification carries the saved host (from the device's table) and
@@ -408,9 +489,29 @@ Running card would. A keeper gone by then shows the host's Running.
 **What the lock screen shows** is the system's choice: with Show Previews set to When Unlocked, a
 locked phone shows "SpectaShell" alone. The help says so (security.md).
 
-**The APNs token** is taken from `didRegisterForRemoteNotificationsWithDeviceToken`, which the app
-does not handle today, and registration for remote notifications happens whenever push is on, not
-only when iCloud sync is.
+**The APNs token** is taken from `didRegisterForRemoteNotificationsWithDeviceToken` (the
+application delegate's, on the Mac as on iOS), and registration for remote notifications happens
+whenever push is on, not only when iCloud sync is. The Mac's build for development registers in
+the sandbox; its Developer ID build, as TestFlight's and the App Store's, in production.
+
+**Where the code is** (built 2026-10-30). The device's side is sdTermKit's `Push`, which links
+CryptoKit and Foundation alone so the extension can: the wire (`PushWire`, checked against the
+engine's vectors), the relay's requests (`PushRelay`), the keys (`PushKeychain`), what a
+notification shows (`PushContent`) and the registration with its hosts (`PushDevice`, tested against
+a relay of its tests' own). The book's records — a device's seal key in `UserDevice`, the host key
+records and the rules — are the `Hosts` module's (`PushRecords.swift`) and sync as its others do.
+The app's `PushModel` hands `PushDevice` the token and the challenge, writes a host's files for the
+receiving devices when it is reached (`push` commands through the core), adds the keys recorded for
+this device, and opens a tapped notification's shell; Settings ▸ Notifications holds Notify This
+Device and the rules. The extension is `sdTerm/Notifications`, one source built for each platform
+(`sdTerm-Notifications`, `sdTerm-MacNotifications`). The iPhone and iPad say they went away from
+`AppModel.wentAway`, the Mac from `MacPresence`.
+
+**The device keeps what re-enrolling needs.** The host key records in the book hold every host's
+public signing key for it, so a relay that lost the registration (§7.1) is given the hosts' keys
+again once the new registration is proven, without reaching a host; and a
+registration whose challenge did not come within a minute (a silent push iOS did not deliver) is
+made again at the next launch rather than left waiting.
 
 ## 7. The relay's home and its secrets
 
@@ -523,11 +624,12 @@ copies sent off the droplet, and the outside monitor and daily push that would a
 
 ## 8. Turning it off
 
-- **For one host**: the app runs `spectashell-keeper push remove` there and removes the host's key
-  at the relay. A host it cannot reach is stopped by the relay alone: the key's tombstone answers
-  its next push 410, and the keeper deletes its file then.
-- **For the device**: Settings, Notifications, off: the app withdraws its registration, which
-  tombstones every host's key; the files on hosts go as each is next reached, or at their next push.
+- **For a device**: Settings ▸ Notifications, Notify This Device off: the app withdraws its
+  registration, which tombstones every host's key, and empties the seal key in its device record;
+  every device that next reaches a host removes its file there, and a host not reached meanwhile
+  deletes it at its next push, answered 410.
+- **For every device**: each turned off. No host is turned off alone (§2); a host whose shells are
+  no longer kept has no keeper to send.
 - **A lost device** (security.md, "A lost device"; 06-SYNC.md §1): Remove from Every Host… withdraws
   the lost device's registration with the withdrawal key it synced, and runs `push remove` for its
   tag on each host as it takes its keys off.
@@ -539,7 +641,9 @@ copies sent off the droplet, and the outside monitor and daily push that would a
    features). The relay costs little — APNs is free, it stores no notification, it runs on a droplet
    already paid for — and its limits (§5.3) already stop abuse, so a price is a product decision,
    not a cost.
-2. **The Mac as a receiver.** It needs pushes only while its app is not running; a later step.
+2. **Answering from the notification** — Allow and Deny on a permission request, as Moshi has
+   (2026-10-30, `getmoshi.app/docs/hooks`). It needs a way back from the device to the keeper, which
+   the relay does not have; a next step.
 3. **App Attest** on registration, beside the push challenge, so only the genuine app registers.
    Not in the first version: the challenge already proves the token is the app's; added if abuse is
    seen.
@@ -613,3 +717,21 @@ A fourth review, of the revised design, the same day:
 - **A notification from the future is dropped** (§4.4, §6), added after the fourth review: a relay
   that misstated the time could have had a host seal notifications dated a day ahead, to send at
   will and to make the honest ones after them look stale.
+
+**A messenger's model**, the same day, after Kennt tried the first build on his iPhone ("너므
+복잡해 이거 누가 쓰냐"; "각 서버가 대화방이라고 생각하면 되잖아"), and looked at Moshi's (an
+iOS terminal that pushes agents' events, 2026-10-30: one push to every device on the account, a
+device choosing only whether it receives, a hook installed in each agent's settings, its
+encryption optional and its server seeing event types and host names):
+
+- **Every host, every device, one set of rules** (§2, §3.3): turning notifications on host by host,
+  in a host's menu few would find, and a command's length set on each device, are gone.
+- **Any device writes a host's files for every receiving device** (§3.2), so the seal key became one
+  per device, published in its record (§3.1), and the receiving device adds the host's key to its
+  registration from a record in the book.
+- **The Mac receives** (§6), and its own shells send (§3.2): the Mac as a receiver was a later step.
+- **What comes while a device looks is held** (§4.2): an agent that began waiting while the user
+  was at the Mac reached no one when they left.
+- **Kept from before, over Moshi's**: nothing installed in an agent's settings (the keeper reads
+  the screen, so every program is covered), the encryption always on, the relay knowing no host's
+  name, and no connection held open from a host.

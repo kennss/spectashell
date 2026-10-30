@@ -1,7 +1,7 @@
 //
 //  @file        SyncTests.swift
 //  @description What syncs and how it is weighed (SyncedItem.swift, SyncLedger.swift), without CloudKit's servers:
-//               each kind (snippets, a key's trust and clouds among them) written to its record and read back under the same
+//               each kind (snippets, a key's trust, clouds and push's rules and host keys among them) written to its record and read back under the same
 //               name on every device; what is sent; a
 //               record from another device taken, or this device's later change kept; deletions both ways; a read of
 //               the whole zone catching up on a missed change and a deletion while leaving alone what changed during
@@ -102,6 +102,15 @@ struct SyncTests {
                             serial: SerialSettings(device: "/dev/serial0"), through: UUID())),
             .host(SavedHost(label: "Lab switch", address: "10.0.0.5", port: 2003, created: day, modified: day,
                             connection: .telnet, through: UUID())),
+            // Notifications from hosts (08-PUSH.md §3): a receiving device's seal key, the user's rules, and a host
+            // key the Mac wrote a host's file with for the iPhone.
+            .device(UserDevice(deviceID: "8B0000FF-8B86-D011", deviceName: "iPhone 16",
+                               listingKey: "ecdsa-sha2-nistp256 AAAAE6 SpectaShell listing on iPhone",
+                               pushSealKey: "c2VhbC1rZXktb2YtdGhlLWlwaG9uZS0zMi1ieXRlcyE=", modified: day)),
+            .pushRules(PushRules(needsYou: true, finished: false, fromPrograms: true, commandSeconds: 300,
+                                 holdWhileLooking: false, macAwayMinutes: 0, modified: day)),
+            .pushHostKey(PushHostKey(keyID: "0123456789abcdef0123456789abcdef", signPublic: "AAAA", deviceID: "iphone",
+                                     hostRef: UUID().uuidString, digest: "d1", writerID: "mac", written: day)),
         ]
         for item in items {
             let record = serverRecord(item, tag: "t1")

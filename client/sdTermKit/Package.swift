@@ -7,7 +7,9 @@
 //               Snippets, the user's saved commands; Triggers, the patterns looked for in what shells print; Sync,
 //               which syncs the hosts, snippets, triggers and trusted host keys through iCloud (06-SYNC.md §1); Cloud,
 //               which lists a cloud's machines (DigitalOcean, AWS) with credentials kept in the Keychain (06-SYNC.md
-//               §2); and HelpBook, the user help of Docs/help as the Help page reads it (04-APP.md §7).
+//               §2); HelpBook, the user help of Docs/help as the Help page reads it (04-APP.md §7); and Push, a
+//               device's side of push (08-PUSH.md): the relay's requests, the keys, a host's notification opened —
+//               CryptoKit and Foundation alone, for the Notification Service Extension.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -34,6 +36,7 @@ let package = Package(
         .library(name: "Sync", targets: ["Sync"]),
         .library(name: "Cloud", targets: ["Cloud"]),
         .library(name: "HelpBook", targets: ["HelpBook"]),
+        .library(name: "Push", targets: ["Push"]),
     ],
     dependencies: [
         .package(path: "../TerminalKit"),
@@ -72,6 +75,8 @@ let package = Package(
         .testTarget(name: "CloudTests", dependencies: ["Cloud", "Hosts"]),
         .target(name: "HelpBook", dependencies: [.product(name: "Markdown", package: "swift-markdown")]),
         .testTarget(name: "HelpBookTests", dependencies: ["HelpBook"]),
+        .target(name: "Push"),
+        .testTarget(name: "PushTests", dependencies: ["Push"]),
         .testTarget(
             name: "SDCoreBridgeTests",
             dependencies: ["SDCoreBridge", .product(name: "TerminalKit", package: "TerminalKit")]

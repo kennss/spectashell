@@ -49,6 +49,8 @@ final class AppModel: WindowServices {
     let snippets: SnippetsModel
     let triggers: TriggersModel
     let sync: AppSync
+    /// Notifications from hosts while this device is away (Docs/design/08-PUSH.md).
+    let push: PushModel
     /// The Hosts view's Running section, shared by the windows.
     @ObservationIgnored private(set) lazy var running: RunningShells = {
         let running = RunningShells(session: session, connect: connect)
@@ -75,6 +77,8 @@ final class AppModel: WindowServices {
     /// The windows whose scenes are active now: in front, taking touches and keys. A pane is in view only in one of
     /// them, as on the Mac only in the key window of the active app (Attention).
     @ObservationIgnored private var activeScenes: Set<String> = []
+    /// The keepers were told the device went away, and not yet that it is back (08-PUSH.md §4.2).
+    @ObservationIgnored private var away = false
     @ObservationIgnored private let store: LayoutStore
     @ObservationIgnored private var saved: SavedLayout
     @ObservationIgnored private var pendingSave: DispatchWorkItem?
@@ -90,7 +94,12 @@ final class AppModel: WindowServices {
         triggers = TriggersModel(store: TriggerBookStore(url: support.appendingPathComponent("triggers.json")),
                                  session: session)
         sync = AppSync(connect: connect, snippets: snippets, triggers: triggers, session: session, folder: support)
-        connect.onHostsRemoved = { [snippets] ids in for id in ids { snippets.forgetHost(.saved(id)) } }
+        push = PushModel(session: session, connect: connect)
+        connect.onHostsRemoved = { [snippets, push] ids in
+            for id in ids { snippets.forgetHost(.saved(id)) }
+            push.hostsRemoved(ids)
+        }
+        connect.onPushChanged = { [push] in push.bookChanged() }
         store = LayoutStore(url: support.appendingPathComponent("layout.json"))
         saved = store.load()
         // In view: in the window in front, while its scene is active, and shown there with no page over it. Neither
@@ -114,7 +123,10 @@ final class AppModel: WindowServices {
             }
             return nil
         }
-        attention.commandNotice = { [unowned self] in settings.commandNotice }
+        attention.rules = { [unowned self] in connect.book.rules }
+        // Once away, a keeper that pushes is the one sender of its pane's notifications (08-PUSH.md §4.3).
+        attention.leftToKeeper = { [unowned self] handle in away && push.keeperSends(handle) }
+        attention.openKept = { [unowned self] hostRef, keeper in openKept(hostRef, keeper) }
         attention.placeOf = { [unowned self] handle in
             guard handle.isRemote else { return "This device" }
             return windows.values.first { $0.holds(handle) }?.hostName(of: handle) ?? handle.hostLabel
@@ -134,6 +146,9 @@ final class AppModel: WindowServices {
             connect.noteSystem(of: handle)
             keyRecords.opened(ConnectModel.key(destination))
             forwards.hostOpened(destination)
+            if handle.keeperPushes, let host = connect.savedHost(destination, origin: handle.origin) {
+                push.reached(host, at: destination)
+            }
         }
         session.onHostKeyChanged = { [unowned self] changed, handle in
             keyRecords.refusedKey(changed, destination: handle?.destination.map(ConnectModel.key) ?? "")
@@ -155,7 +170,16 @@ final class AppModel: WindowServices {
             let saved = connect.savedHost(handle.destination, origin: handle.origin)
             history.add(command, in: handle, host: saved?.title ?? handle.hostLabel, hostID: saved?.id)
         }
-        AppDelegate.onPush = { [unowned self] userInfo in sync.receivedPush(userInfo) }
+        // The relay's challenge is push's (08-PUSH.md §3.1); every other silent push is iCloud's.
+        AppDelegate.onPush = { [unowned self] userInfo in
+            if userInfo["challenge"] != nil {
+                Task { await push.pushArrived(userInfo) }
+            } else {
+                sync.receivedPush(userInfo)
+            }
+        }
+        AppDelegate.onToken = { [unowned self] token in push.tokenArrived(token) }
+        push.start()
         AppDelegate.onScenesDiscarded = { [unowned self] scenes in scenesClosed(scenes) }
         AppDelegate.onShareAccepted = { [unowned self] metadata in sync.accept(metadata) }
         // After the sync is made: the core's first list of trusted keys goes to it.
@@ -203,6 +227,9 @@ final class AppModel: WindowServices {
     func becameActive(_ id: String) {
         activeWindow = id
         activeScenes.insert(id)
+        // Looking again: the keepers attached hold back their pushes (Docs/design/08-PUSH.md §4.2).
+        away = false
+        session.setFront(true)
         forwards.resume()
         session.checkConnections()
         sync.cameForward()
@@ -237,6 +264,47 @@ final class AppModel: WindowServices {
     func wentAway() {
         forwards.suspend()
         saveNow()
+        tellKeepersAway()
+    }
+
+    /// A tapped push whose shell no pane here holds (08-PUSH.md §6): its host is listed, and its keeper's shell opened in
+    /// the window in front — watched when another device holds it, rather than taken from a Mac in use, as a Running
+    /// card would; a keeper gone by then shows Running.
+    private func openKept(_ hostRef: String, _ keeper: String) {
+        guard let host = connect.book.hosts.first(where: { $0.id.uuidString == hostRef }) else { return }
+        var destination = connect.destination(host)
+        destination.keeper = true
+        session.listKept(destination) { [weak self] answer in
+            guard let self, let window = windows[activeWindow] ?? windows.values.first else { return }
+            guard answer.error.isEmpty, let kept = answer.kept.first(where: { $0.keeperID == keeper && !$0.exited })
+            else {
+                window.showPage(.running)
+                return
+            }
+            let elsewhere = kept.attached && kept.heldByID != TerminalSession.deviceID
+            window.adopt(destination, kept, hostBoot: answer.hostBoot, join: elsewhere)
+        }
+    }
+
+    /// The device went away — no window of the app is in front any more (several can be, on the iPad) — so its keepers
+    /// may push again: told while iOS still lets the app run, in a background task. Should iOS suspend it first, the
+    /// keepers' leases run out by themselves within 90 seconds (08-PUSH.md §4.2).
+    private func tellKeepersAway() {
+        guard activeScenes.isEmpty else { return }
+        away = true
+        let application = UIApplication.shared
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = application.beginBackgroundTask(withName: "Away") {
+            application.endBackgroundTask(task)
+            task = .invalid
+        }
+        session.setFront(false)
+        // The core sends it on each keeper's connection at once; a few seconds is ample for it to leave the device.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            guard task != .invalid else { return }
+            application.endBackgroundTask(task)
+            task = .invalid
+        }
     }
 
     func saveNow() {

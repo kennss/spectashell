@@ -105,6 +105,12 @@ targets:
         product: Cloud
       - package: sdTermKit
         product: HelpBook
+      # Notifications from hosts (08-PUSH.md): the Mac receives them, and writes hosts' files for every device that does.
+      - package: sdTermKit
+        product: Push
+      # Opens hosts' notifications on the Mac (08-PUSH.md §6).
+      - target: sdTerm-MacNotifications
+        embed: true
     info:
       path: sdTerm/macOS/Info.plist
       properties:
@@ -122,6 +128,9 @@ targets:
         # A group shared with a team: the system hands the app the invitations the user accepts
         # (07-TEAMS.md §1).
         CKSharingSupported: true
+        # The access group the app shares with its Notification Service Extension (08-PUSH.md §6), the team's prefix
+        # written in by the build.
+        SpectaShellPushGroup: $(AppIdentifierPrefix)ai.calidalab.sdterm.push
         # An item of the file manager carries its path on its host beside its file, for the app's own drops (FilesView).
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: ai.calidalab.sdterm.host-item
@@ -138,13 +147,20 @@ targets:
       # runtime in SDCore needs no exception from. iCloud (CloudKit) syncs the host book and trusted
       # host keys (06-SYNC.md §1), and push is how CloudKit says another device changed them;
       # outside the Mac App Store both need a provisioning profile, Developer ID's for the
-      # distributed build. The Mac's push key is com.apple.developer.aps-environment.
+      # distributed build. The Mac's push key is com.apple.developer.aps-environment; push also brings hosts'
+      # notifications (08-PUSH.md), opened by the extension with the keys in the group they share.
       properties:
         com.apple.developer.aps-environment: development
         com.apple.developer.icloud-container-identifiers:
           - iCloud.ai.calidalab.sdterm
         com.apple.developer.icloud-services:
           - CloudKit
+        # The app's own group first, so what it kept before stays its default; then the one it shares with the
+        # extension (08-PUSH.md §6).
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)ai.calidalab.sdterm
+          - $(AppIdentifierPrefix)ai.calidalab.sdterm.push
+        com.apple.developer.usernotifications.time-sensitive: true
     settings:
       base:
         # The name the user sees (Specta family, Kennt 2026-10-23); the code's module stays sdTerm.
@@ -224,6 +240,11 @@ targets:
         product: Cloud
       - package: sdTermKit
         product: HelpBook
+      - package: sdTermKit
+        product: Push
+      # Opens hosts' notifications (Docs/design/08-PUSH.md §6).
+      - target: sdTerm-Notifications
+        embed: true
     info:
       path: sdTerm/iOS/Info.plist
       properties:
@@ -254,6 +275,9 @@ targets:
         # A group shared with a team: the system hands the app the invitations the user accepts
         # (07-TEAMS.md §1).
         CKSharingSupported: true
+        # The keychain group the app shares with its Notification Service Extension: hosts' seal keys (08-PUSH.md
+        # §6), with the team's prefix, which only the build knows.
+        SpectaShellPushGroup: $(AppIdentifierPrefix)ai.calidalab.sdterm.push
         # The app's Documents are this device's files in the file manager, and Files shows them as On My iPad ›
         # SpectaShell, opened in place (03-FILES.md §2.1).
         UIFileSharingEnabled: true
@@ -280,6 +304,13 @@ targets:
           - iCloud.ai.calidalab.sdterm
         com.apple.developer.icloud-services:
           - CloudKit
+        # The app's own group first, so what it kept before (the device key) stays its default; then the one it shares
+        # with the extension (08-PUSH.md §6).
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)ai.calidalab.sdterm
+          - $(AppIdentifierPrefix)ai.calidalab.sdterm.push
+        # A program asking for permission comes through a Focus (08-PUSH.md §5.2); the user can turn it off.
+        com.apple.developer.usernotifications.time-sensitive: true
     settings:
       base:
         # The name the user sees (Specta family, Kennt 2026-10-23); the code's module stays sdTerm.
@@ -308,6 +339,79 @@ targets:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-amd64.gz
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-arm64.gz
         basedOnDependencyAnalysis: false
+  # The Notification Service Extension (Docs/design/08-PUSH.md §6): it opens a host's notification with the device's
+  # seal key. It links Push alone, never the core: an extension has about 24 MB.
+  sdTerm-Notifications:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: sdTerm/Notifications
+    dependencies:
+      - package: sdTermKit
+        product: Push
+    info:
+      path: sdTerm/Notifications/Info.plist
+      properties:
+        CFBundleName: SpectaShell Notifications
+        CFBundleDisplayName: SpectaShell Notifications
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SpectaShellPushGroup: $(AppIdentifierPrefix)ai.calidalab.sdterm.push
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: sdTerm/Notifications/Notifications.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)ai.calidalab.sdterm.push
+    settings:
+      base:
+        PRODUCT_NAME: SpectaShellNotifications
+        PRODUCT_MODULE_NAME: SpectaShellNotifications
+        PRODUCT_BUNDLE_IDENTIFIER: ai.calidalab.sdterm.notifications
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_IDENTITY: "Apple Development"
+        SKIP_INSTALL: true
+  # The same extension for the Mac, from the same source: an extension on the Mac is always sandboxed, which the
+  # Keychain group it reads does not mind. Its Info.plist and entitlements are its own.
+  sdTerm-MacNotifications:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: sdTerm/Notifications
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+    dependencies:
+      - package: sdTermKit
+        product: Push
+    info:
+      path: sdTerm/MacNotifications/Info.plist
+      properties:
+        CFBundleName: SpectaShell Notifications
+        CFBundleDisplayName: SpectaShell Notifications
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        SpectaShellPushGroup: $(AppIdentifierPrefix)ai.calidalab.sdterm.push
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: sdTerm/MacNotifications/MacNotifications.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)ai.calidalab.sdterm.push
+    settings:
+      base:
+        PRODUCT_NAME: SpectaShellNotifications
+        PRODUCT_MODULE_NAME: SpectaShellNotifications
+        PRODUCT_BUNDLE_IDENTIFIER: ai.calidalab.sdterm.mac-notifications
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_IDENTITY: "Apple Development"
+        SKIP_INSTALL: true
   sdTermTests:
     type: bundle.unit-test
     platform: macOS

@@ -20,6 +20,9 @@
 //  arrives as a remote notification, which the app registers for when the build is signed with iCloud; and the app
 //  asks iCloud whenever it becomes active, pushes being best effort.
 //
+//  Whether the user is at the Mac (MacPresence) is told to the keepers attached, so they push to the phone only while
+//  the user is away from every device (08-PUSH.md §4.2).
+//
 //  Colours: the pane draws the Automatic scheme as Basic Light or Dark with the system's appearance (TerminalKit's
 //  TerminalTheme), so the core is told those colours at start and again whenever the appearance changes — what a
 //  program's colour query answers must be what is on the screen; so is a scheme chosen in Settings.
@@ -52,6 +55,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }()
     private lazy var history = CommandHistory(url: AppFolders.support.appendingPathComponent("history.json"))
     private lazy var keyRecords = KeyRecords(url: AppFolders.support.appendingPathComponent("key-records.json"))
+    /// Notifications from hosts (08-PUSH.md): the Mac receives them, and writes its own machine's files and every host's
+    /// it reaches for the user's receiving devices.
+    private lazy var push = PushModel(session: session, connect: connectModel)
+    /// Whether the user is at the Mac, told to the keepers attached, which push only while no device of the user's is
+    /// in front (08-PUSH.md §4.2); how long without input is away is the user's rule (§3.3).
+    private lazy var presence = MacPresence(idleLimit: { [unowned self] in
+        let minutes = connectModel.book.rules.macAwayMinutes
+        return minutes > 0 ? TimeInterval(minutes * 60) : nil
+    }) { [unowned self] here in session.setFront(here) }
     private lazy var forwards = ForwardsModel(session: session, connect: connectModel)
     private lazy var snippetsMenu = SnippetsMenu(snippets: snippets, connect: connectModel, session: session) {
         [unowned self] in windows.show(.snippets, besides: NSApp.keyWindow)
@@ -66,7 +78,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store: HostBookStore(url: AppFolders.support.appendingPathComponent("hosts.json")))
     private lazy var snippets: SnippetsModel = {
         let snippets = SnippetsModel(store: SnippetBookStore(url: AppFolders.support.appendingPathComponent("snippets.json")))
-        connectModel.onHostsRemoved = { ids in for id in ids { snippets.forgetHost(.saved(id)) } }
+        connectModel.onHostsRemoved = { [unowned self] ids in
+            for id in ids { snippets.forgetHost(.saved(id)) }
+            push.hostsRemoved(ids)
+        }
         return snippets
     }()
     private lazy var triggers = TriggersModel(
@@ -99,7 +114,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         attention.isInView = { [unowned self] in windows.isInView($0) }
         attention.show = { [unowned self] in windows.show($0) }
         attention.handles = { [unowned self] in windows.allHandles }
-        attention.commandNotice = { [unowned self] in settings.commandNotice }
+        attention.rules = { [unowned self] in connectModel.book.rules }
+        // Once away, a keeper that pushes is the one sender of its pane's notifications (08-PUSH.md §4.3).
+        attention.leftToKeeper = { [unowned self] handle in !presence.isHere && push.keeperSends(handle) }
+        attention.openKept = { [unowned self] hostRef, keeper in openKept(hostRef, keeper) }
         attention.placeOf = { [unowned self] in windows.hostName(of: $0) }
         session.attention = attention
         windows.attention = attention
@@ -112,11 +130,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         session.onQuestion = { [unowned self] question, handle in questions.ask(question, for: handle) }
         session.onQuestionWithdrawn = { [unowned self] id in questions.withdraw(id) }
         session.onOpened = { [unowned self] handle in
-            guard let destination = handle.destination else { return }
+            guard let destination = handle.destination else {
+                // A shell kept on this Mac: its machine's files, for the user's receiving devices (08-PUSH.md §3.2).
+                if handle.keeperPushes { push.reachedHere() }
+                return
+            }
             connectModel.noteLogin(of: handle)
             connectModel.noteSystem(of: handle)
             keyRecords.opened(ConnectModel.key(destination))
             forwards.hostOpened(destination)
+            if handle.keeperPushes, let host = connectModel.savedHost(destination, origin: handle.origin) {
+                push.reached(host, at: destination)
+            }
         }
         session.onHostKeyChanged = { [unowned self] changed, handle in
             keyRecords.refusedKey(changed, destination: handle?.destination.map(ConnectModel.key) ?? "")
@@ -147,11 +172,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         // Before the core starts: its first list of trusted keys goes to the sync.
         if sync.cloud != nil { NSApp.registerForRemoteNotifications() }
+        connectModel.onPushChanged = { [unowned self] in push.bookChanged() }
+        push.start()
         session.start()
         // Whole at once when nothing syncs; else once iCloud is read (AppSync.everythingRead).
         connectModel.shareTeamHosts(session, known: !sync.isSyncing)
         connectModel.shareDeviceKeys(session)
         sendColors()
+        presence.start()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
                                                           queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.session.checkConnections() }
@@ -208,8 +236,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         sync.cameForward()
     }
 
+    /// A silent push: the relay's challenge is push's (08-PUSH.md §3.1); every other is iCloud's.
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
-        sync.receivedPush(userInfo)
+        if userInfo["challenge"] != nil {
+            Task { await push.pushArrived(userInfo) }
+        } else {
+            sync.receivedPush(userInfo)
+        }
+    }
+
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        push.tokenArrived(deviceToken)
     }
 
     /// An invitation to a team the user accepted, from Messages, Mail or a link (07-TEAMS.md §1).
@@ -218,8 +255,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        // Then another device's changes arrive only when the app becomes active or launches.
-        NSLog("sdTerm: no remote notifications for iCloud sync: %@", String(describing: error))
+        // Then another device's changes arrive only when the app becomes active or launches, and no host's
+        // notification reaches this Mac.
+        NSLog("sdTerm: no remote notifications (iCloud sync, notifications from hosts): %@", String(describing: error))
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -238,6 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        presence.stop()
         guard !AppDelegate.isTestHost else { return }
         windows.saveNow()
         history.saveNow()
@@ -252,7 +291,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func showSettings(_ sender: Any?) {
         if settingsWindow == nil {
-            settingsWindow = MacSettings.window(store: settings, sync: AppDelegate.isTestHost ? nil : sync, triggers: triggers)
+            settingsWindow = MacSettings.window(store: settings, sync: AppDelegate.isTestHost ? nil : sync, triggers: triggers,
+                                                push: AppDelegate.isTestHost ? nil : push)
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
@@ -267,11 +307,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         windows.show(.hosts, besides: NSApp.keyWindow)
     }
 
+    /// A tapped notification whose shell no pane here holds (08-PUSH.md §6): the keeper's shell, from this Mac's own
+    /// keepers when the host is this Mac, else from its host — watched when another device holds it; Running when it is
+    /// gone.
+    private func openKept(_ hostRef: String, _ keeper: String) {
+        guard let host = connectModel.book.hosts.first(where: { $0.id.uuidString == hostRef }) else { return }
+        let window = NSApp.keyWindow
+        if host.id == push.thisMacHost?.id {
+            session.listKeptHere { [weak self] answer in
+                guard let self else { return }
+                guard let kept = answer.kept.first(where: { $0.keeperID == keeper && !$0.exited }) else {
+                    windows.show(.running, besides: window)
+                    return
+                }
+                windows.adoptLocal(kept, join: kept.attached && kept.heldByID != TerminalSession.deviceID, besides: window)
+            }
+            return
+        }
+        var destination = connectModel.destination(host)
+        destination.keeper = true
+        session.listKept(destination) { [weak self] answer in
+            guard let self else { return }
+            guard answer.error.isEmpty, let kept = answer.kept.first(where: { $0.keeperID == keeper && !$0.exited }) else {
+                windows.show(.running, besides: window)
+                return
+            }
+            windows.adoptHost(destination, kept, hostBoot: answer.hostBoot,
+                              join: kept.attached && kept.heldByID != TerminalSession.deviceID, besides: window)
+        }
+    }
+
     /// What the windows' sidebar and the Hosts tab ask of the app.
     private func makeContext() -> MacContext {
         let context = MacContext(connect: connectModel, running: running, session: session,
                                  sync: AppDelegate.isTestHost ? nil : sync, settings: settings, snippets: snippets,
                                  history: history, records: keyRecords, forwards: forwards)
+        context.push = push
         context.connectTo = { [unowned self] destination, window in
             keepsShells(on: destination, window: window) { [unowned self] keep in
                 var destination = destination

@@ -73,8 +73,8 @@ The design is in [Docs/design](Docs/design), numbered in the order to read it:
 | `relay/` | SpectaShell's push relay (Docs/design/08-PUSH.md): a container of its own on Calida Lab's droplet, between hosts and APNs; it imports the engine's push wire (`engine/host/pushwire`) and nothing of the core | Go |
 | `core/` | The app layer's Go: SDCore's message layer (`internal/bus`), SSH (`internal/sshc`), the keeper's commands on a host over SSH (`internal/keeperssh`), its C interface (`cmd/sdcore`); its messages in `proto/sdterm/core/v1` | Go |
 | `client/TerminalKit/` | The engine's Swift side: the terminal model and views, renderer, fonts, themes, find, links, key row | Swift 6 |
-| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, 06-SYNC.md §1), `Cloud` (a cloud's machines and their credentials, 06-SYNC.md §2) | Swift 6 |
-| `client/sdTerm/` | The app: Mac and iOS targets (XcodeGen, `client/project.yml`) | Swift 6 |
+| `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, 06-SYNC.md §1), `Cloud` (a cloud's machines and their credentials, 06-SYNC.md §2), `Push` (notifications from hosts, 08-PUSH.md; the extension's too, so CryptoKit and Foundation alone) | Swift 6 |
+| `client/sdTerm/` | The app: Mac and iOS targets, and their Notification Service Extension (`Notifications`, one source built for each) (XcodeGen, `client/project.yml`) | Swift 6 |
 | `scripts/` | Builds (`build-core.sh`; the keeper's is `engine/scripts/build-keeper.sh`), checks (`check.sh`, `check-licences.py`), code generation (`gen-swift.sh`), and `take-from-silicondesk.py` | Shell, Python |
 | `Docs/` | The design in `design/`, numbered in reading order: the whole in brief (`01-DESIGN.md`), then each part (`02-CONNECTIONS.md`, `03-FILES.md`, `04-APP.md`, `05-WINDOWS.md`, `06-SYNC.md`, `07-TEAMS.md`, `08-PUSH.md`); how people use a terminal (`USERS.md`); proposals under review (`TEAM-ACCOUNTS.md`); the user help (`help/`) | Markdown |
 
@@ -205,9 +205,13 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
   licence. Adding one adds its licence to the list in 01-DESIGN.md §8.1 in the same commit, and
   `scripts/check-licences.py` must pass. Code from GPL projects (kitty, iTerm2) is never copied;
   their behaviour may be followed.
-- **Security.** sdTerm runs no network service of its own: a host is reached over the user's SSH
-  login, and a keeper's socket stays private to the user (0700). Nothing secret is written to disk
-  in the clear or leaves the device it was made on.
+- **Security.** sdTerm runs no network service of its own but one — the push relay, Calida Lab's,
+  used only by devices and hosts that turned notifications on, which cannot read them
+  (08-PUSH.md) — and the app and the keeper still listen on nothing: a host is reached over the
+  user's SSH login, and a keeper's socket stays private to the user (0700). Nothing secret is
+  written to disk in the clear or leaves the device it was made on, but for two that go only to the
+  user's own iCloud Keychain: a cloud's credentials (06-SYNC.md §2) and push's withdrawal key, which
+  can only turn a device's notifications off (08-PUSH.md §3.1).
 
 ## Git
 

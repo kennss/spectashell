@@ -4072,6 +4072,11 @@ public nonisolated struct SCOpened: Sendable {
   /// another device started by leaving it to its keeper (Docs/design/05-WINDOWS.md §1).
   public var keeperStartedByID: String = String()
 
+  /// For a terminal in a keeper: the keeper tells a device that is away what its program needs
+  /// (KEEPER.md §2.2), so the app leaves its system notifications to it once the device is away
+  /// (Docs/design/08-PUSH.md §4.3); false from a keeper before 2026-10-30.
+  public var keeperPushes: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -10313,7 +10318,7 @@ nonisolated extension SCPageState: SwiftProtobuf.Message, SwiftProtobuf._Message
 
 nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Opened"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{3}keeper_id\0\u{3}host_boot\0\u{3}host_system\0\u{3}host_home\0\u{3}host_platform\0\u{3}host_os\0\u{3}host_machine\0\u{3}login_user\0\u{3}keeper_origin\0\u{3}keeper_started_by_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}terminal_id\0\u{3}keeper_id\0\u{3}host_boot\0\u{3}host_system\0\u{3}host_home\0\u{3}host_platform\0\u{3}host_os\0\u{3}host_machine\0\u{3}login_user\0\u{3}keeper_origin\0\u{3}keeper_started_by_id\0\u{3}keeper_pushes\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -10332,6 +10337,7 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
       case 9: try { try decoder.decodeSingularStringField(value: &self.loginUser) }()
       case 10: try { try decoder.decodeSingularStringField(value: &self.keeperOrigin) }()
       case 11: try { try decoder.decodeSingularStringField(value: &self.keeperStartedByID) }()
+      case 12: try { try decoder.decodeSingularBoolField(value: &self.keeperPushes) }()
       default: break
       }
     }
@@ -10371,6 +10377,9 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if !self.keeperStartedByID.isEmpty {
       try visitor.visitSingularStringField(value: self.keeperStartedByID, fieldNumber: 11)
     }
+    if self.keeperPushes != false {
+      try visitor.visitSingularBoolField(value: self.keeperPushes, fieldNumber: 12)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -10386,6 +10395,7 @@ nonisolated extension SCOpened: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if lhs.loginUser != rhs.loginUser {return false}
     if lhs.keeperOrigin != rhs.keeperOrigin {return false}
     if lhs.keeperStartedByID != rhs.keeperStartedByID {return false}
+    if lhs.keeperPushes != rhs.keeperPushes {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

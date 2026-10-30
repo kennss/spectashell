@@ -1,8 +1,8 @@
 //
 //  @file        AppSync.swift
 //  @description What the app syncs through iCloud and how (Docs/design/06-SYNC.md §1): the host book (ConnectModel)
-//               with the devices' public keys, their approvals and revoked keys, and the clouds (not their credentials,
-//               which iCloud Keychain syncs), the snippets (SnippetsModel), the triggers (TriggersModel) and the core's
+//               with the devices' public keys, their approvals and revoked keys, push's rules and host keys, and the
+//               clouds (not their credentials, which iCloud Keychain syncs), the snippets (SnippetsModel), the triggers (TriggersModel) and the core's
 //               trusted host keys with when and where each was trusted, handed to Sync's CloudSync as its source;
 //               another device's changes put back into them; the switch in Settings; and whether this build may reach
 //               iCloud at all.
@@ -256,6 +256,8 @@ final class AppSync: SyncSource {
             + connect.book.approvals.map { .approval($0) }
             + connect.book.revokedKeys.map { .revokedKey($0) }
             + connect.book.clouds.map { .cloud($0) }
+            + (connect.book.pushRules.map { [.pushRules($0)] } ?? [])
+            + connect.book.pushHostKeys.map { .pushHostKey($0) }
     }
 
     func receive(changed: [SyncedItem], removed: [SyncedItem], in zone: SyncZone) {
@@ -346,6 +348,8 @@ final class AppSync: SyncSource {
         var revoked: [RevokedKey] = [], removedRevoked: [RevokedKey] = []
         var clouds: [CloudInventory] = []
         var removedClouds: [UUID] = []
+        var rules: PushRules?, removedRules = false
+        var pushKeys: [PushHostKey] = [], removedPushKeys: [String] = []
         for item in changed {
             switch item {
             case .host(let host): hosts.append(host)
@@ -363,6 +367,8 @@ final class AppSync: SyncSource {
             case .revokedKey(let key): revoked.append(key)
             case .cloud(let cloud): clouds.append(cloud)
             case .memberKey: break   // a team's, never in the user's own zone
+            case .pushRules(let changed): rules = changed
+            case .pushHostKey(let key): pushKeys.append(key)
             }
         }
         for item in removed {
@@ -380,6 +386,8 @@ final class AppSync: SyncSource {
             case .revokedKey(let key): removedRevoked.append(key)
             case .cloud(let cloud): removedClouds.append(cloud.id)
             case .memberKey: break
+            case .pushRules: removedRules = true
+            case .pushHostKey(let key): removedPushKeys.append(key.keyID)
             }
         }
         if !changedTriggers.isEmpty || !removedTriggers.isEmpty {
@@ -405,6 +413,10 @@ final class AppSync: SyncSource {
             || !revoked.isEmpty || !removedRevoked.isEmpty {
             connect.receive(devices: devices, removing: removedDevices, approvals: approvals,
                             removingApprovals: removedApprovals, revoked: revoked, removingRevoked: removedRevoked)
+        }
+        if rules != nil || removedRules || !pushKeys.isEmpty || !removedPushKeys.isEmpty {
+            connect.receive(pushRules: rules, removingRules: removedRules, pushHostKeys: pushKeys,
+                            removingHostKeys: removedPushKeys)
         }
         if !toTrust.isEmpty {
             let id = takeRequest(trust: toTrust, forget: [])

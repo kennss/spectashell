@@ -5,7 +5,8 @@
 //               announced and marks only out of view, a restored status is never announced; a burst is one notification
 //               per interval; a long command's end is announced, a short one's not; the notes read as sdterm's; Go to
 //               Next Waiting picks the pane that waited last; a connection that failed is announced, a shell found gone
-//               is not. Also how printed paths are found (PrintedPaths.swift).
+//               is not; a pane left to its keeper's push is marked but not posted. Also how printed paths are found
+//               (PrintedPaths.swift).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
@@ -17,6 +18,7 @@
 //
 
 import Foundation
+import Hosts
 import Testing
 import TerminalKit
 @testable import sdTerm
@@ -64,6 +66,17 @@ struct AttentionTests {
         #expect(pane.attention.acked)
     }
 
+    @Test func aPaneLeftToItsKeeperIsMarkedButNotPosted() {
+        // Away, with a keeper that pushes: the push is the one sender (Docs/design/08-PUSH.md §4.3).
+        let (attention, handles, shown) = setUp()
+        attention.leftToKeeper = { $0.id == 1 }
+        attention.status(status("blocked", kind: "permission"), in: handles[0])
+        attention.status(status("blocked", kind: "permission"), in: handles[1])
+        #expect(shown.notes.map(\.2) == [2])
+        #expect(handles[0].attention.waiting)
+        #expect(attention.notices.items.contains { $0.terminal == 1 })
+    }
+
     @Test func aRestoredStatusIsShownButNotAnnounced() {
         let (attention, handles, shown) = setUp()
         attention.status(status("done", restored: true), in: handles[0])
@@ -87,7 +100,7 @@ struct AttentionTests {
 
     @Test func aLongCommandsEndIsAnnouncedAShortOnesNot() {
         let (attention, handles, shown) = setUp()
-        attention.commandNotice = { .after20s }
+        attention.rules = { PushRules(commandSeconds: 20) }
         attention.commandFinished(TKTerminalCommandFinished.with { $0.command = "ls"; $0.durationMs = 300 },
                                   in: handles[0])
         #expect(!handles[0].attention.unread)
@@ -97,10 +110,22 @@ struct AttentionTests {
         #expect(handles[1].attention.unread)
         #expect(shown.notes.map(\.1) == ["Finished — 2 h 13 min"])
         // Its time not known: it began before an attach, so it ran long.
-        attention.commandNotice = { .never }
+        attention.rules = { PushRules(commandSeconds: 0) }
         let unknown = TerminalHandle(id: 3)
         attention.commandFinished(TKTerminalCommandFinished.with { $0.command = "make" }, in: unknown)
         #expect(!unknown.attention.unread)
+    }
+
+    @Test func whatTheRulesTurnOffIsMarkedButNotPosted() {
+        let (attention, handles, shown) = setUp()
+        attention.rules = { PushRules(needsYou: false, finished: true, fromPrograms: false) }
+        attention.status(TKTerminalStatus.with { $0.state = "blocked"; $0.kind = "permission" }, in: handles[0])
+        attention.notification(TKTerminalNotification.with { $0.title = "Build"; $0.body = "done" }, in: handles[1])
+        #expect(shown.notes.isEmpty)
+        #expect(handles[0].attention.waiting && handles[1].attention.unread)
+        #expect(attention.notices.items.count == 2, "still under the bell")
+        attention.status(TKTerminalStatus.with { $0.state = "done" }, in: handles[1])
+        #expect(shown.notes.count == 1)
     }
 
     @Test func aShellFoundGoneIsNotAFailedConnection() {

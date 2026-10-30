@@ -22,53 +22,33 @@
 //    which goes when the interval ends — except a blocked status, never held (a permission request right after
 //    "Finished" must not wait).
 //  - Text from a program is shown as the program wrote it: any output can send one, so nothing in it is a trusted label.
-//  - A command that ended (shell integration) is a notification when it ran at least the setting's time, or for a time
+//  - A command that ended (shell integration) is a notification when it ran at least the rules' time, or for a time
 //    not known (it began before an attach, so it ran long): "python train.py" / "Finished — 2 h 13 min".
+//  - The user's rules (Settings ▸ Notifications, 08-PUSH.md §3.3) say which are posted to the system — Needs You,
+//    Finished, From Programs, A Command Ends — the same rules keepers push by; what is not posted is still a mark and a
+//    notice under the bell.
 //  A notification is posted to the system only when its pane is not in view; the system shows it as a banner even
 //  while sdTerm is in front, when the pane is in another window or tab.
 //  - The app's badge is the count of panes waiting (SiliconDesk's SetBadge, cmux's unread count): the Dock's on the
 //    Mac, the icon's on the iPad and iPhone (`followBadge`).
 //  - What is announced is also kept as a notice under the bell in every window's tab strip (Notices.swift), with a
 //    trigger's match and a connection ended for good or not made; looking at a pane reads its notices.
+//  One sender (Docs/design/08-PUSH.md §4.3): once the device told its keepers it is away, a pane whose keeper pushes,
+//  on a host with files for the user's receiving devices (`leftToKeeper`), keeps its marks and notices but posts
+//  nothing — the push will. A
+//  notification of a pane in view, pushed or posted, is not shown; looking at a pane removes its delivered ones; posted
+//  ones carry an identifier per keeper, so a later one replaces the earlier. A tapped push whose shell is not open here
+//  opens it from its host (`openKept`).
 //
 
 import Foundation
+import Hosts
 import Observation
 #if os(macOS)
 import AppKit
 #endif
 import TerminalKit
 import UserNotifications
-
-/// How long a command must run before its end is a notification (sdterm's Notify When a Command Ends).
-enum CommandNotice: String, CaseIterable, Identifiable {
-    case after10s, after20s, after1min, after5min, never
-
-    var id: String { rawValue }
-    static let key = "terminal.noticeAfter"
-    static let `default` = CommandNotice.after20s
-
-    var name: String {
-        switch self {
-        case .after10s: "After 10 Seconds"
-        case .after20s: "After 20 Seconds"
-        case .after1min: "After 1 Minute"
-        case .after5min: "After 5 Minutes"
-        case .never: "Never"
-        }
-    }
-
-    /// The least running time that is announced; nil: none is.
-    var threshold: TimeInterval? {
-        switch self {
-        case .after10s: 10
-        case .after20s: 20
-        case .after1min: 60
-        case .after5min: 300
-        case .never: nil
-        }
-    }
-}
 
 /// One pane's attention state, kept on its handle.
 struct PaneAttention: Equatable {
@@ -103,14 +83,20 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
     var handles: () -> [TerminalHandle] = { [] }
     /// The name of a pane, for a notification whose program gave no title.
     var nameOf: (TerminalHandle) -> String = { $0.title }
-    /// How long a command must run before its end is announced.
-    var commandNotice: () -> CommandNotice = { .default }
+    /// The user's rules of what is announced (Settings ▸ Notifications, 08-PUSH.md §3.3): the same for what this device
+    /// posts and what keepers push.
+    var rules: () -> PushRules = { .standard }
     /// Shows a notification for a pane: the system's notification centre (tests watch it instead).
     var deliver: @MainActor (_ title: String, _ body: String, _ handle: TerminalHandle) -> Void = Attention.postToCentre
     /// Where a pane runs, as its notice names it: its host as the user names it.
     var placeOf: (TerminalHandle) -> String = { $0.isRemote ? $0.hostLabel : "This device" }
     /// The notices under the strip's bell (Notices.swift).
     let notices = Notices()
+    /// Whether a pane's notifications are its keeper's to push now: the device is away, the keeper pushes, and its
+    /// host has files for the user's receiving devices (08-PUSH.md §4.3).
+    var leftToKeeper: (TerminalHandle) -> Bool = { _ in false }
+    /// Opens a keeper's shell from the saved host a tapped push names, when no pane here holds it (08-PUSH.md §6).
+    var openKept: (_ hostRef: String, _ keeper: String) -> Void = { _, _ in }
 
     private var heldTimer: DispatchWorkItem?
 
@@ -127,7 +113,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
             handle.attention.unread = true
             handle.attention.waitingSince = Date()
         }
-        notify(handle, title: note.title, body: note.body, urgent: false, kind: .message)
+        notify(handle, title: note.title, body: note.body, urgent: false, kind: .message, posted: rules().fromPrograms)
     }
 
     /// A trigger that notifies matched `line` (sdterm.md §2.14): told as a program's notification is, as its own kind.
@@ -172,8 +158,10 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
             }
             if !status.restored {
                 let (title, body) = Self.statusNote(status)
+                let rules = rules()
                 notify(handle, title: title, body: body, urgent: status.state == "blocked",
-                       kind: status.state == "blocked" ? .waiting : .finished)
+                       kind: status.state == "blocked" ? .waiting : .finished,
+                       posted: status.state == "blocked" ? rules.needsYou : rules.finished)
             }
         }
         if isInView(handle) && status.state == "blocked" {
@@ -182,8 +170,9 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func commandFinished(_ command: TKTerminalCommandFinished, in handle: TerminalHandle) {
-        guard let threshold = commandNotice().threshold else { return }
-        if command.hasDurationMs && Double(command.durationMs) / 1000 < threshold { return }
+        let threshold = rules().commandSeconds
+        guard threshold > 0 else { return }
+        if command.hasDurationMs && Double(command.durationMs) / 1000 < Double(threshold) { return }
         if !isInView(handle) {
             handle.attention.unread = true
             handle.attention.waitingSince = Date()
@@ -196,6 +185,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
     /// The pane came into view: what it held is seen.
     func seen(_ handle: TerminalHandle) {
         notices.markRead(terminal: handle.id)
+        Self.removeDelivered(keeper: handle.keeperID)
         guard handle.attention.unread || (handle.attention.status.state == "blocked" && !handle.attention.acked) else {
             return
         }
@@ -301,7 +291,9 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    private func notify(_ handle: TerminalHandle, title: String, body: String, urgent: Bool, kind: Notice.Kind) {
+    /// Keeps a notice for the bell, and posts it to the system unless the rules say not (`posted`).
+    private func notify(_ handle: TerminalHandle, title: String, body: String, urgent: Bool, kind: Notice.Kind,
+                        posted: Bool = true) {
         let title = title.isEmpty ? nameOf(handle) : title
         let now = Date()
         // Every one is kept for the bell, bursts and all (Notices merges them); the system's are paced below.
@@ -309,6 +301,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
             notices.add(kind, title: title, body: body, place: placeOf(handle), terminal: handle.id,
                         keeper: handle.keeperID, at: now)
         }
+        guard posted else { return }
         if !urgent && now.timeIntervalSince(handle.attention.lastNote) < Self.noteInterval {
             handle.attention.held = (title, body, handle.attention.lastNote.addingTimeInterval(Self.noteInterval))
             armHeldTimer()
@@ -340,10 +333,22 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         armHeldTimer()
     }
 
-    /// Shows the notification, unless the user is looking at the pane.
+    /// Shows the notification, unless the user is looking at the pane, or its keeper will push it.
     private func post(title: String, body: String, for handle: TerminalHandle) {
-        guard !isInView(handle) else { return }
+        guard !isInView(handle), !leftToKeeper(handle) else { return }
         deliver(title, body, handle)
+    }
+
+    /// Removes the delivered notifications of a keeper's shell, pushed or posted: the user is looking at it.
+    private static func removeDelivered(keeper: String) {
+        guard !keeper.isEmpty else { return }
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+            let ids = await center.deliveredNotifications()
+                .filter { $0.request.content.userInfo["keeper"] as? String == keeper }
+                .map(\.request.identifier)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        }
     }
 
     /// Whether the user let sdTerm notify: asked once, at the first notification there is to show.
@@ -355,7 +360,10 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         content.title = title
         content.body = body
         content.userInfo = ["keeper": handle.keeperID, "terminal": handle.id]
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        // One per keeper, as pushes have a collapse id: a later one replaces the earlier rather than sitting beside it.
+        let identifier = handle.keeperID.isEmpty ? UUID().uuidString : "keeper-" + handle.keeperID
+        if !handle.keeperID.isEmpty { content.targetContentIdentifier = handle.keeperID }
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         Task { @MainActor in
             let center = UNUserNotificationCenter.current()
             if authorized == nil {
@@ -369,18 +377,28 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
-        // Posted only while its pane is out of view, so it is shown even with sdTerm in front.
-        [.banner, .list]
+        // Posted only while its pane is out of view, so it is shown even with sdTerm in front; a push for a pane in view
+        // is not (08-PUSH.md §4.3).
+        let keeper = notification.request.content.userInfo["keeper"] as? String ?? ""
+        let inView = await MainActor.run {
+            !keeper.isEmpty && handles().contains { $0.keeperID == keeper && isInView($0) }
+        }
+        return inView ? [] : [.banner, .list]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
         let terminal = response.notification.request.content.userInfo["terminal"] as? UInt64
         let keeper = response.notification.request.content.userInfo["keeper"] as? String
+        // A push's: the saved host it came from, as this device recorded it (08-PUSH.md §6).
+        let hostRef = response.notification.request.content.userInfo["hostRef"] as? String
         await MainActor.run {
             let all = handles()
-            if let handle = all.first(where: { $0.id == terminal }) ?? all.first(where: { $0.keeperID == keeper }) {
+            if let handle = all.first(where: { $0.id == terminal })
+                ?? all.first(where: { keeper != nil && !keeper!.isEmpty && $0.keeperID == keeper }) {
                 show(handle)
+            } else if let hostRef, let keeper {
+                openKept(hostRef, keeper)
             }
         }
     }

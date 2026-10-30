@@ -77,7 +77,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         let content = NSHostingController(rootView: MacWindowContent(controller: self).modifier(TeamInvitationAlert())
             .modifier(DeviceKeyFailureAlert(records: context.records))
-            .environment(settings).environment(context.sync).tint(SD.tint))
+            .environment(settings).environment(context.sync).environment(context.push).tint(SD.tint))
         let panel = NSHostingController(rootView: MacSidePanel(controller: self).tint(SD.tint))
         let split = MacChrome.split(sidebar: MacWindowSidebar(controller: self), content: content, collapsed: false,
                                     inspector: panel, inspectorOpen: false, underTitlebar: true)

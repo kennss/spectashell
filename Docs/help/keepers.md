@@ -25,6 +25,9 @@ on the iPhone, and come back to the Mac to find it where you left it.
   restart](#after-a-restart)).
 - **It opens no port.** A keeper listens on no network port and never runs as root; everything
   reaches it over your own SSH login. See [Security and privacy](security.md).
+- **It can tell you when you are away.** Once a device of yours has notifications on, it tells
+  every such device — iPhone, iPad or Mac — when a program needs you and none of your devices is in
+  front (see [When you are away](terminal.md#when-you-are-away)).
 
 ## On your Mac
 

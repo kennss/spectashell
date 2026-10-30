@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-10-30
 //
 //  There is no import and no vault (ROUND3.md §4.1): the device key is made on the device and never leaves it, and the
 //  user's own keys stay where they are. The hosts a key is on are those sdTerm put it on since it began recording
@@ -42,6 +42,8 @@ struct KeysView: View {
     @State private var made: DeviceIdentity?
     /// Why the last thing asked for could not be done.
     @State private var failure: String?
+    /// Its notifications from hosts go with it (Docs/design/08-PUSH.md §8).
+    @Environment(PushModel.self) private var push: PushModel?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -67,12 +69,18 @@ struct KeysView: View {
         asking = DeviceRemovalText.askToRemove(device, hosts: hosts.count) {
             owner("take \(device.deviceName) off your hosts") {
                 guard connect.revoke(device) else { return }
+                // Its registration at the relay first, which stops every host's notifications to it at once; then each
+                // host's file for it, as its keys are taken off there.
+                let push = push
+                Task { await push?.withdrawLost(device.deviceID) }
                 let run = DeviceRemoval(device: device, hosts: hosts.map {
                     DeviceRemoval.Host(id: $0.id, name: $0.title, destination: connect.destination($0))
                 }) { [session] blobs, destination in
-                    await withCheckedContinuation { done in
+                    let answer = await withCheckedContinuation { done in
                         session.removeKeys(blobs, on: destination) { done.resume(returning: $0) }
                     }
+                    if answer.error.isEmpty { await push?.removeLost(device.deviceID, on: destination) }
+                    return answer
                 }
                 removal = run
                 Task { await run.run() }

@@ -1,11 +1,12 @@
 # Security and privacy
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
 
-SpectaShell has no server and no account of its own. It reaches your hosts over your own SSH login,
-syncs through your own iCloud, and runs no network service. This page says what stays on your
-device, what goes where, and what SpectaShell does on your hosts, so you can decide what to trust
-it with.
+SpectaShell has no account of its own. It reaches your hosts over your own SSH login, syncs through
+your own iCloud, and runs no network service on your device or your hosts. Its one server is a relay
+for notifications from hosts, used only by the devices you turn them on for and your hosts that
+notify them, and it cannot read them. This page says what stays on your device, what goes where, and
+what SpectaShell does on your hosts, so you can decide what to trust it with.
 
 ## What never leaves your device
 
@@ -108,8 +109,10 @@ The keeper:
   `~/Library/Application Support/SpectaShell/keepers`. Before using the folder, the keeper checks
   that it is a real folder owned by you with mode 0700, and refuses one that is not, since anyone
   who reaches a keeper's socket can type into its shell. The sockets themselves are mode 0600.
-- **Opens no network port.** It is reached only through its sockets, over your SSH connection, and
-  sends nothing anywhere else.
+- **Opens no network port.** It is reached only through its sockets, over your SSH connection. It
+  sends nothing anywhere else, except, once a device of yours has notifications on, a sealed
+  notification to SpectaShell's relay when a program needs you and none of your devices is in front
+  (see [Notifications from hosts](#notifications-from-hosts)).
 - **Keeps your shell's output in memory.** On disk, beside its socket, it writes only a short
   description of the shell, with its last few lines, readable by you alone.
 - **Changes none of your shell files.** Shell integration, which marks prompts and commands in
@@ -153,8 +156,43 @@ when it is opened from the Dock.
   only when you added that cloud.
 - **The web pages you open** in a page beside a shell or in the browser.
 
+- **SpectaShell's relay** (`push.calidalab.ai`), only from a device you turned notifications on
+  for and the hosts that notify it (see [Notifications from hosts](#notifications-from-hosts)).
+
 A port forward you start listens on your device's own address (127.0.0.1), so other machines on
-your network cannot use it. SpectaShell has no server of its own and sends no usage data.
+your network cannot use it. SpectaShell sends no usage data.
+
+## Notifications from hosts
+
+**Settings ▸ Notifications ▸ Notify This Device** lets your hosts tell this device that a program
+needs you while none of your devices is in front. Apple delivers a notification to an app only from
+the holder of the app's push key, which cannot be on your hosts, so a relay of Calida Lab's stands
+between them.
+
+- **The relay cannot read a notification.** Each host seals what it sends to a key your device
+  made, whose public half it publishes in your iCloud so any of your devices can write it on a
+  host; only your device can open it. The relay passes the sealed bytes to Apple and
+  keeps none of them.
+- **It does not know your hosts' names.** What a notification says about its host is your device's
+  own record, never the host's word.
+- **What it knows**: your device's notification token, the public keys of the hosts that notify it
+  (so how many there are), and when and how often each sends. It sees each
+  request's address, as any server does, and writes none down. Cloudflare, in front of it, sees
+  the same.
+- **What it never knows**: what a notification says, which host it is, any file, any key that
+  signs or opens.
+- **On the host**, a file per receiving device in `~/.local/share/spectashell-push`, readable by you
+  alone, holds the key the host signs with, made there and never leaving it, and the device's key it
+  seals with. Any of your devices that opens a shell there writes it, over your login. The keeper
+  sends only over HTTPS, only when something happened, and still listens on nothing.
+- **On your device**, the keys that open them stay on this device. A key that can only turn
+  notifications off syncs through your iCloud Keychain, so another of your devices can turn off a
+  lost one's.
+- **The lock screen** shows a notification's text only as your iPhone's Show Previews setting
+  allows: with **When Unlocked**, a locked phone shows "SpectaShell" alone.
+
+Turning it off in Settings stops them all at once for that device; each host deletes its file the
+next time it tries to send, or when one of your devices next opens a shell there.
 
 ## Pages and coding agents
 
@@ -178,7 +216,8 @@ host](teams.md#what-a-member-can-do-on-a-host).
 
 On another of your devices, open **Keys** and choose **Remove from Every Host…** beside the lost
 device, under Your Other Devices. Its keys come off every host in your book, and every later login
-of your devices takes them off any other host. Its keys never go on a host again. Also erase it in
+of your devices takes them off any other host. Its keys never go on a host again, and its
+notifications from hosts stop. Also erase it in
 Find My and remove it from your Apple Account. See [A lost or sold
 device](devices.md#a-lost-or-sold-device).
 

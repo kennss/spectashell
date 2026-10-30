@@ -2,7 +2,7 @@
 //  @file        SettingsView.swift
 //  @description Settings (Docs/design/04-APP.md §3, design ROUND3.md §9): the terminal's text with a preview in its
 //               font, the colour schemes as swatches, the keyboard (the key row on the iPad and iPhone), the bell and
-//               scroll bar, the shell's integration and when a long command's end is told, the triggers, how coding
+//               scroll bar, the shell's integration, notifications (PushViews.swift), the triggers, how coding
 //               agents use the pages beside their shells, and syncing through this device's name and iCloud — in the
 //               platform's own forms: the Mac's Settings window in tabs (MacSettings), a form sheet on the iPad, the
 //               Settings tab on the iPhone (after its Connections, PhoneWindow.swift).
@@ -25,7 +25,7 @@ import Triggers
 
 /// The Settings' parts: the Mac's tabs, in order; on the iPad, the form's sections.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case text, colours, keyboard, shell, triggers, agents, iCloud
+    case text, colours, keyboard, shell, notifications, triggers, agents, iCloud
 
     var id: String { rawValue }
 
@@ -35,6 +35,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .colours: "Colours"
         case .keyboard: "Keyboard"
         case .shell: "Shell"
+        case .notifications: "Notifications"
         case .triggers: "Triggers"
         case .agents: "Agents"
         case .iCloud: "This Device"
@@ -47,6 +48,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .colours: "paintpalette"
         case .keyboard: "keyboard"
         case .shell: "terminal"
+        case .notifications: "bell.badge"
         case .triggers: "bolt"
         case .agents: "sparkles"
         case .iCloud: "ipad.and.iphone"
@@ -84,6 +86,8 @@ struct SettingsView<Leading: View>: View {
                 case .shell:
                     bellSection
                     shellSection
+                case .notifications:
+                    NotificationsSettings()
                 case .triggers:
                     #if os(macOS)
                     TriggerSections(triggers: triggers) { triggerEditing = $0 }
@@ -197,10 +201,6 @@ struct SettingsView<Leading: View>: View {
             Picker("Search With", selection: $store.searchEngine) {
                 ForEach(SearchEngine.allCases) { Text($0.name).tag($0) }
             }
-            Picker("Notify When a Command Ends", selection: $store.commandNotice) {
-                ForEach(CommandNotice.allCases) { Text($0.name).tag($0) }
-            }
-            .disabled(!store.shellIntegration)
         } header: {
             Text("Shell")
         } footer: {

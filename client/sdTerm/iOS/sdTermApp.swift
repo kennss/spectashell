@@ -38,6 +38,7 @@ struct SDTermApp: App {
                 .environment(app)
                 .environment(app.settings)
                 .environment(app.sync)
+                .environment(app.push)
                 // sdTerm's own colour for every control and the sheets shown from here (04-APP.md §1), not the
                 // system's blue.
                 .tint(SD.tint)
@@ -246,8 +247,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        // Then another device's changes arrive only when a window becomes active or the app launches.
-        NSLog("sdTerm: no remote notifications for iCloud sync: %@", String(describing: error))
+        // Then another device's changes arrive only when a window becomes active or the app launches, and hosts'
+        // notifications not at all.
+        NSLog("sdTerm: no remote notifications: %@", String(describing: error))
+    }
+
+    /// The APNs token, for notifications from hosts (08-PUSH.md §6); iCloud's sync needs none of the app's. Told at
+    /// once, or when the app model is made.
+    @MainActor static var onToken: ((Data) -> Void)? {
+        didSet {
+            guard let onToken, let tokenEarly else { return }
+            onToken(tokenEarly)
+            Self.tokenEarly = nil
+        }
+    }
+    @MainActor private static var tokenEarly: Data?
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        MainActor.assumeIsolated {
+            if let onToken = Self.onToken { onToken(deviceToken) } else { Self.tokenEarly = deviceToken }
+        }
     }
 }
 

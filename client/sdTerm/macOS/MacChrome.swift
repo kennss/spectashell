@@ -40,6 +40,8 @@ final class MacContext {
     let pages: WebPages
     /// Agents' commands to those pages (05-WINDOWS.md §3).
     let pageAgents: PageAgents
+    /// Notifications from hosts: on the Mac, only a lost device's withdrawn (Docs/design/08-PUSH.md §8).
+    var push: PushModel?
     /// Connects to a host in a new tab beside `window` (asking about keeping shells the first time).
     var connectTo: (SCDestination, NSWindow?) -> Void = { _, _ in }
     /// Shows a running shell: its pane here, or takes it from its host into a new tab beside `window`.

@@ -71,6 +71,9 @@ final class ConnectModel {
     @ObservationIgnored var onChange: (() -> Void)?
     /// Hosts left the book here: what names them (snippets) forgets them, and the change syncs.
     @ObservationIgnored var onHostsRemoved: (([UUID]) -> Void)?
+    /// What notifications from hosts follow changed, here or on another device — the devices and their seal keys, the
+    /// rules, the host keys recorded, a host's name (PushModel.bookChanged, 08-PUSH.md §3).
+    @ObservationIgnored var onPushChanged: (() -> Void)?
     /// A group this user shared was deleted: its team ends (AppSync deletes its zone).
     @ObservationIgnored var onTeamEnded: ((UUID) -> Void)?
     /// A team's group is about to be acted on — its page opened, Who May Log In… for one of its hosts: AppSync reads its
@@ -96,6 +99,9 @@ final class ConnectModel {
     private(set) var teamHostsKnown = false
     /// This device's listing and login keys as authorized_keys lines, and when the login key was made, once shared.
     @ObservationIgnored private var ownKeys: (listing: String, login: String, made: Date?)?
+    /// This device's seal key for notifications as push last said it (nil: not said yet in this run, the record's
+    /// kept), published with its keys whenever they are.
+    @ObservationIgnored private var ownPushSealKey: String?
     @ObservationIgnored private let store: HostBookStore
     @ObservationIgnored private let cloudStore: any CloudCredentialStore
     @ObservationIgnored private let transport: any HTTPTransport
@@ -191,6 +197,44 @@ final class ConnectModel {
         for id in removedGroups where book.teams[id] == nil { book.receiveGroupRemoval(id) }
         for (host, choice) in choices { book.receiveKeepsShells(choice, on: host) }
         persist()
+        if !hosts.isEmpty { onPushChanged?() }
+    }
+
+    // MARK: Notifications from hosts (08-PUSH.md §3)
+
+    /// This device's seal key, published in its record ("" while it does not receive).
+    func setOwnPushSealKey(_ key: String) {
+        ownPushSealKey = key
+        setOwnDevice(name: TerminalSession.deviceName)
+    }
+
+    /// The rules, changed here.
+    func setPushRules(_ rules: PushRules) {
+        guard book.setRules(rules) else { return }
+        persist()
+        onChange?()
+        onPushChanged?()
+    }
+
+    /// Host keys this device wrote a host's files with, and the records no longer true; one recorded and dropped at
+    /// once (a file written again with the key it had) stays.
+    func updatePushHostKeys(adding added: [PushHostKey], dropping dropped: [String]) {
+        let kept = Set(added.map(\.keyID))
+        for keyID in dropped where !kept.contains(keyID) { book.removePushHostKey(keyID) }
+        for key in added { book.receive(key) }
+        persist()
+        onChange?()
+        onPushChanged?()
+    }
+
+    /// The rules and host keys another device changed.
+    func receive(pushRules: PushRules?, removingRules: Bool, pushHostKeys: [PushHostKey], removingHostKeys: [String]) {
+        if let pushRules { book.receive(pushRules) }
+        if removingRules { book.removeRules() }
+        for key in pushHostKeys { book.receive(key) }
+        for keyID in removingHostKeys { book.removePushHostKey(keyID) }
+        persist()
+        onPushChanged?()
     }
 
     // MARK: Teams (07-TEAMS.md §1)
@@ -457,6 +501,7 @@ final class ConnectModel {
     private func devicesChanged() {
         persist()
         onChange?()
+        onPushChanged?()
         onListingKeys?(listingKeyLines)
         let revoked = book.revokedBlobs
         if revoked != sentRevoked {
@@ -521,7 +566,8 @@ final class ConnectModel {
     private func setOwnDevice(name: String) {
         guard let ownKeys,
               book.setOwnDevice(deviceID: TerminalSession.deviceID, deviceName: name, listingKey: ownKeys.listing,
-                                loginKey: ownKeys.login, loginKeyMade: ownKeys.made) else { return }
+                                loginKey: ownKeys.login, loginKeyMade: ownKeys.made, pushSealKey: ownPushSealKey)
+        else { return }
         devicesChanged()
     }
 
