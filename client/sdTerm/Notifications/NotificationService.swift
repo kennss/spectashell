@@ -62,8 +62,9 @@ final class NotificationService: UNNotificationServiceExtension {
         out.body = shown.body
         out.threadIdentifier = shown.threadIdentifier
         out.targetContentIdentifier = shown.targetContentIdentifier
-        // What a tap opens (Attention): the saved host and the keeper. The sealed bytes are not kept.
-        out.userInfo = ["hostRef": host.hostRef, "keeper": note.keeper]
+        // What a tap opens (Attention): the saved host and the keeper; and the state, for the app's notice of it. The
+        // sealed bytes are not kept.
+        out.userInfo = ["hostRef": host.hostRef, "keeper": note.keeper, "state": note.state]
         return out
     }
 }

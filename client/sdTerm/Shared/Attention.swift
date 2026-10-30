@@ -44,6 +44,7 @@
 import Foundation
 import Hosts
 import Observation
+import Push
 #if os(macOS)
 import AppKit
 #endif
@@ -184,8 +185,8 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 
     /// The pane came into view: what it held is seen.
     func seen(_ handle: TerminalHandle) {
-        notices.markRead(terminal: handle.id)
-        Self.removeDelivered(keeper: handle.keeperID)
+        notices.markRead(terminal: handle.id, keeper: handle.keeperID)
+        removeDelivered(keeper: handle.keeperID)
         guard handle.attention.unread || (handle.attention.status.state == "blocked" && !handle.attention.acked) else {
             return
         }
@@ -196,9 +197,11 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
     /// Opens a notice's pane: the pane by its terminal, or, reopened since, by its keeper.
     func open(_ notice: Notice) {
         let all = handles()
-        guard let handle = all.first(where: { $0.id == notice.terminal })
+        guard let handle = all.first(where: { notice.terminal != 0 && $0.id == notice.terminal })
             ?? all.first(where: { !notice.keeper.isEmpty && $0.keeperID == notice.keeper }) else {
-            notices.markRead(terminal: notice.terminal)
+            notices.markRead(terminal: notice.terminal, keeper: notice.keeper)
+            // A pushed one whose shell no pane here holds: opened from its host, as a tapped notification is.
+            if !notice.hostRef.isEmpty && !notice.keeper.isEmpty { openKept(notice.hostRef, notice.keeper) }
             return
         }
         show(handle)
@@ -254,7 +257,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
     // MARK: Notes
 
     static func statusNote(_ status: TKTerminalStatus) -> (String, String) {
-        let title = status.title.isEmpty ? status.app : status.title
+        let title = status.title.isEmpty ? PushContent.programName(status.app) : status.title
         if !status.message.isEmpty { return (title, status.message) }
         let body = switch (status.state, status.kind) {
         case ("done", _): "Finished"
@@ -340,15 +343,57 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Removes the delivered notifications of a keeper's shell, pushed or posted: the user is looking at it.
-    private static func removeDelivered(keeper: String) {
+    /// Removes keeper `keeper`'s notifications from the system's Notification Center, a pushed one taken in as a
+    /// read notice first, so what it said stays under the bell.
+    private func removeDelivered(keeper: String) {
         guard !keeper.isEmpty else { return }
         Task { @MainActor in
             let center = UNUserNotificationCenter.current()
-            let ids = await center.deliveredNotifications()
+            let delivered = await center.deliveredNotifications()
                 .filter { $0.request.content.userInfo["keeper"] as? String == keeper }
-                .map(\.request.identifier)
+            for notification in delivered { Self.pushed(notification.request, at: notification.date).map(takeIn) }
+            notices.markRead(terminal: 0, keeper: keeper)
+            let ids = delivered.map(\.request.identifier)
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         }
+    }
+
+    /// The pushed notifications still in the system's Notification Center, taken in as notices: called when the app
+    /// comes forward, as the app heard nothing while it was away (08-PUSH.md §6).
+    func takeInDelivered() {
+        Task { @MainActor in
+            for notification in await UNUserNotificationCenter.current().deliveredNotifications() {
+                Self.pushed(notification.request, at: notification.date).map(takeIn)
+            }
+        }
+    }
+
+    /// A notification a host pushed, as the extension worded it.
+    struct Pushed: Sendable {
+        var identifier, title, body, hostRef, keeper, state: String
+        var at: Date
+    }
+
+    /// `request` as a pushed notification; nil for the app's own, which are notices already.
+    nonisolated static func pushed(_ request: UNNotificationRequest, at time: Date) -> Pushed? {
+        let info = request.content.userInfo
+        guard let hostRef = info["hostRef"] as? String, !hostRef.isEmpty else { return nil }
+        return Pushed(identifier: request.identifier, title: request.content.title, body: request.content.body,
+                      hostRef: hostRef, keeper: info["keeper"] as? String ?? "", state: info["state"] as? String ?? "",
+                      at: time)
+    }
+
+    /// A pushed notification taken in as a notice, once.
+    func takeIn(_ pushed: Pushed) {
+        let kind: Notice.Kind = switch pushed.state {
+        case "blocked": .waiting
+        case "done", "command": .finished
+        default: .message
+        }
+        // The extension's title is "<host> · <shell>": the host is where it ran.
+        let place = pushed.title.components(separatedBy: " · ").first ?? pushed.title
+        notices.addPushed(kind, title: pushed.title, body: pushed.body, place: place, keeper: pushed.keeper,
+                          hostRef: pushed.hostRef, identifier: pushed.identifier, at: pushed.at)
     }
 
     /// Whether the user let sdTerm notify: asked once, at the first notification there is to show.
@@ -375,24 +420,38 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: UNUserNotificationCenterDelegate
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
-        async -> UNNotificationPresentationOptions {
+    // The completion handlers, not the async forms: the system calls an async delegate method's completion on the
+    // thread the task ends on, and UIKit asserts that it is the main thread — a tapped notification killed the app as
+    // it opened (SIGABRT in -[UIApplication _performBlockAfterCATransactionCommitSynchronizes:], the iPhone,
+    // 2026-10-30). Each handler is called on the main actor.
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler:
+                                                @escaping @Sendable (UNNotificationPresentationOptions) -> Void) {
         // Posted only while its pane is out of view, so it is shown even with sdTerm in front; a push for a pane in view
         // is not (08-PUSH.md §4.3).
         let keeper = notification.request.content.userInfo["keeper"] as? String ?? ""
-        let inView = await MainActor.run {
-            !keeper.isEmpty && handles().contains { $0.keeperID == keeper && isInView($0) }
+        let pushed = Self.pushed(notification.request, at: notification.date)
+        Task { @MainActor in
+            let inView = !keeper.isEmpty && handles().contains { $0.keeperID == keeper && isInView($0) }
+            // A push that came with the app in front is under the bell too, read when its pane is in view.
+            pushed.map(takeIn)
+            if inView { notices.markRead(terminal: 0, keeper: keeper) }
+            completionHandler(inView ? [] : [.banner, .list])
         }
-        return inView ? [] : [.banner, .list]
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                            didReceive response: UNNotificationResponse) async {
-        let terminal = response.notification.request.content.userInfo["terminal"] as? UInt64
-        let keeper = response.notification.request.content.userInfo["keeper"] as? String
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
+        let info = response.notification.request.content.userInfo
+        let terminal = info["terminal"] as? UInt64
+        let keeper = info["keeper"] as? String
         // A push's: the saved host it came from, as this device recorded it (08-PUSH.md §6).
-        let hostRef = response.notification.request.content.userInfo["hostRef"] as? String
-        await MainActor.run {
+        let hostRef = info["hostRef"] as? String
+        let pushed = Self.pushed(response.notification.request, at: response.notification.date)
+        Task { @MainActor in
+            // Tapped, it leaves the Notification Center: what it said stays under the bell.
+            pushed.map(takeIn)
             let all = handles()
             if let handle = all.first(where: { $0.id == terminal })
                 ?? all.first(where: { keeper != nil && !keeper!.isEmpty && $0.keeperID == keeper }) {
@@ -400,6 +459,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
             } else if let hostRef, let keeper {
                 openKept(hostRef, keeper)
             }
+            completionHandler()
         }
     }
 }

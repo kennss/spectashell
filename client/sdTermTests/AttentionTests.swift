@@ -128,6 +128,31 @@ struct AttentionTests {
         #expect(shown.notes.count == 1)
     }
 
+    @Test func aPushedNotificationIsANoticeOnceAndOpensItsShellFromItsHost() {
+        let (attention, handles, _) = setUp()
+        var opened: [(String, String)] = []
+        attention.openKept = { opened.append(($0, $1)) }
+        let pushed = Attention.Pushed(identifier: "r1", title: "GPU Box · aurora",
+                                      body: "Claude Code: Needs your permission\n“Run make?”", hostRef: "host-1",
+                                      keeper: "k9", state: "blocked", at: Date())
+        attention.takeIn(pushed)
+        // Read again from the Notification Center when the app comes forward: still one.
+        attention.takeIn(pushed)
+        let notice = try! #require(attention.notices.items.first)
+        #expect(attention.notices.items.count == 1 && notice.kind == .waiting && !notice.read)
+        #expect(notice.place == "GPU Box" && notice.body.contains("Run make?"))
+        // No pane here holds its keeper: it opens from its host.
+        attention.open(notice)
+        #expect(opened.count == 1 && opened[0] == ("host-1", "k9"))
+        #expect(attention.notices.items[0].read)
+        // A pane of that keeper, looked at, reads it too.
+        attention.takeIn(Attention.Pushed(identifier: "r2", title: "GPU Box · aurora", body: "Finished", hostRef: "host-1",
+                                          keeper: "k9", state: "done", at: Date()))
+        handles[0].keeperID = "k9"
+        attention.seen(handles[0])
+        #expect(attention.notices.unread == 0)
+    }
+
     @Test func aShellFoundGoneIsNotAFailedConnection() {
         let (attention, handles, shown) = setUp()
         attention.connectionEnded(handles[0], reason: "box did not let this device log in", opening: true)
@@ -150,7 +175,7 @@ struct AttentionTests {
         #expect(Attention.spoken(90) == "1 min 30 s")
         #expect(Attention.spoken(3_600) == "1 h")
         let blocked = Attention.statusNote(status("blocked", kind: "question"))
-        #expect(blocked == ("claude-code", "Has a question for you"))
+        #expect(blocked == ("Claude Code", "Has a question for you"), "named as people name it")
     }
 
     @Test func goToNextWaitingPicksTheLatest() {

@@ -27,6 +27,9 @@ enum MacSettings {
             let form = SettingsView(store: store, sync: sync, triggers: triggers, panes: [pane]).tint(SD.tint)
                 .environment(push)
             let host = NSHostingController(rootView: form)
+            // The tab view controller titles the window after the tab shown, from its controller's title: without
+            // one the window was "Untitled" (Kennt, 2026-10-30).
+            host.title = pane.title
             host.preferredContentSize = size
             let item = NSTabViewItem(viewController: host)
             item.label = pane.title

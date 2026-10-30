@@ -37,6 +37,9 @@ struct NotificationsSettings: View {
             if push.waitingForApple {
                 LabeledContent("This Device", value: "Waiting for Apple…")
             }
+            if let notAllowed = push.notAllowed {
+                Text(notAllowed).font(.footnote).foregroundStyle(.red)
+            }
             if let problem = push.device.problem {
                 Text(problem).font(.footnote).foregroundStyle(.red)
             }

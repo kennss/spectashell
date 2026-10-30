@@ -306,7 +306,9 @@ or your answer, or a long command that finished — while you work elsewhere.
   type there. You get none about the pane you are looking at. SpectaShell asks to send
   notifications the first time it has one to show.
 - **The bell** at the right of the tab strip keeps them, newest first, with how many you have not
-  seen; choose one to open its pane, or **Mark All Read** or **Clear** them.
+  seen; choose one to open its pane, or **Mark All Read** or **Clear** them. On the iPhone it is at
+  the top of Hosts and in the terminal's header. What your hosts sent while you were away is there
+  too, so you can read it after opening SpectaShell.
 - **The app's icon** — the Dock's on the Mac — counts the panes waiting.
 - **A bell** rung in a pane you are not looking at marks it the same way, without a notification.
 - **Go to Next Waiting** (Shift-Command-U), in the Mac's View menu, takes you to the pane that most
@@ -350,7 +352,8 @@ after the time you chose, as the rules above say.
 - **The Mac counts as in front** while its screen is unlocked and awake, whichever app is in front
   or with SpectaShell's windows minimized.
 - **Shells started** by a keeper from before notifications existed do not notify; start them again.
-- **Tap a notification** to open that shell: watched if another of your devices holds it.
+- **Tap a notification** to open that shell: watched if another of your devices holds it. What it
+  said stays under the bell.
 - **Turn it off** for a device in Settings on that device.
 
 What the relay between your hosts and Apple can and cannot see is in [Security and

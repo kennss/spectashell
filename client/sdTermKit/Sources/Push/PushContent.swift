@@ -29,7 +29,7 @@ public struct PushContent: Equatable, Sendable {
     public init(_ note: PushNotification, from host: PushHost) {
         let shell = note.shell?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         title = shell.isEmpty ? host.title : "\(host.title) · \(shell)"
-        let program = note.program?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let program = Self.programName(note.program?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
         var line = Self.stateLine(state: note.state, kind: note.kind)
         if !program.isEmpty { line = "\(program): \(line)" }
         let text = note.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -37,6 +37,21 @@ public struct PushContent: Equatable, Sendable {
         threadIdentifier = host.hostRef
         targetContentIdentifier = note.keeper
         at = note.at
+    }
+
+    /// A program as people name it: the id an agent reports itself by (OSC 7501's `app`) for the ones known — "Claude
+    /// Code", not "claude-code" (Kennt, 2026-10-30) — and any other as it said.
+    public static func programName(_ app: String) -> String {
+        switch app.lowercased() {
+        case "claude-code", "claude", "claude_code": "Claude Code"
+        case "codex", "codex-cli": "Codex"
+        case "gemini", "gemini-cli": "Gemini CLI"
+        case "opencode": "OpenCode"
+        case "aider": "Aider"
+        case "cursor-agent": "Cursor Agent"
+        case "qwen-code": "Qwen Code"
+        default: app
+        }
     }
 
     /// The state in the app's words.

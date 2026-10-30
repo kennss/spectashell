@@ -207,6 +207,13 @@ struct PushContentTests {
         #expect(content.body == "Finished")
     }
 
+    @Test func anAgentIsNamedAsPeopleNameIt() {
+        let note = PushNotification(hostRef: "h", keeper: "k", program: "claude-code", state: "blocked",
+                                    kind: "permission", at: 1)
+        #expect(PushContent(note, from: seal).body == "Claude Code: Needs your permission")
+        #expect(PushContent.programName("my-tool") == "my-tool")
+    }
+
     @Test func aDeviceTagIsAFileNameAHostTakes() {
         let tag = PushWire.deviceTag(clientID: "3F2504E0-4F89-11D3-9A0C-0305E82C3301")
         #expect(tag.count == 32)

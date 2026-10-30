@@ -230,6 +230,8 @@ final class AppModel: WindowServices {
         // Looking again: the keepers attached hold back their pushes (Docs/design/08-PUSH.md §4.2).
         away = false
         session.setFront(true)
+        // What hosts pushed while the app was away, under the bell (08-PUSH.md §6).
+        attention.takeInDelivered()
         forwards.resume()
         session.checkConnections()
         sync.cameForward()

@@ -86,6 +86,13 @@ struct PhoneWindow<Menu: View>: View {
                                    actions: HostsActions(connect: actions.connect, openRunning: actions.openRunning,
                                                          reconnect: actions.reconnect, openConsole: actions.openConsole,
                                                          openDesk: actions.openDesk))
+                    // The notices, as the iPad's and the Mac's tab strips have them: a pushed notification's words
+                    // are read here (08-PUSH.md §6).
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            NoticesButton(attention: app.attention, size: 28, textSize: 15)
+                        }
+                    }
                 }
             }
             // The panes waiting for the user (README §6's mark on Hosts, as the tab bar's own badge).

@@ -16,6 +16,11 @@
 //  and comes back by itself (a keeper on a host, after the Mac slept) is no notice; one that ended for good, or could
 //  not be made, is. `Notices.kept` are kept.
 //
+//  A notification a host pushed (08-PUSH.md §6) is a notice too, as the device showed it: the app hears nothing while it
+//  is away, so the system's notification is the only record of what a program said. It is taken in when it arrives
+//  with the app in front, when it is tapped, and whenever the app comes forward, from those still in the system's
+//  Notification Center (Kennt, 2026-10-30: "푸시 메세지를 보고 들어가도 메세지 본문을 읽을 곳이 없어").
+//
 
 import Observation
 import SwiftUI
@@ -47,6 +52,9 @@ struct Notice: Identifiable, Equatable {
     /// The pane: its terminal, and its keeper to find it again if the terminal was reopened.
     let terminal: UInt64
     let keeper: String
+    /// A notification a host pushed (08-PUSH.md §6): the saved host it came from, to open its shell from when no pane
+    /// here holds it; empty for the app's own.
+    var hostRef = ""
     var read = false
 }
 
@@ -57,6 +65,9 @@ final class Notices {
 
     private(set) var items: [Notice] = []
     private var nextID = 1
+    /// The pushed notifications already taken in, by their request's identifier: one is read from the system again
+    /// whenever the app comes forward.
+    private var pushes: Set<String> = []
 
     var unread: Int { items.count(where: { !$0.read }) }
     /// A notice wants the user now: a program waits on them, or a connection ended.
@@ -79,9 +90,25 @@ final class Notices {
         if items.count > Self.kept { items.removeLast(items.count - Self.kept) }
     }
 
-    /// The pane `terminal` was looked at: its notices are read.
-    func markRead(terminal: UInt64) {
-        for index in items.indices where items[index].terminal == terminal { items[index].read = true }
+    /// A notification a host pushed, taken in once (by its request's `identifier`): unread, kept as the app's own are.
+    func addPushed(_ kind: Notice.Kind, title: String, body: String, place: String, keeper: String, hostRef: String,
+                   identifier: String, at time: Date) {
+        guard pushes.insert(identifier).inserted else { return }
+        var notice = Notice(id: nextID, kind: kind, title: title, body: body, place: place, at: time, terminal: 0,
+                            keeper: keeper)
+        notice.hostRef = hostRef
+        let index = items.firstIndex { $0.at < time } ?? items.count
+        items.insert(notice, at: index)
+        nextID += 1
+        if items.count > Self.kept { items.removeLast(items.count - Self.kept) }
+    }
+
+    /// The pane `terminal`, of keeper `keeper`, was looked at: its notices are read, pushed ones too.
+    func markRead(terminal: UInt64, keeper: String = "") {
+        for index in items.indices
+        where items[index].terminal == terminal || (!keeper.isEmpty && items[index].keeper == keeper) {
+            items[index].read = true
+        }
     }
 
     func markAllRead() {
@@ -222,7 +249,8 @@ private struct NoticeRow: View {
                         .lineLimit(1).fixedSize()
                 }
                 if !notice.body.isEmpty {
-                    Text(verbatim: notice.body).font(.system(size: 12)).foregroundStyle(SD.sub).lineLimit(2)
+                    // A program's words are what the user came to read: up to four lines of them.
+                    Text(verbatim: notice.body).font(.system(size: 12)).foregroundStyle(SD.sub).lineLimit(4)
                 }
                 Text(verbatim: notice.place).font(.system(size: 11)).foregroundStyle(SD.faint).lineLimit(1)
             }

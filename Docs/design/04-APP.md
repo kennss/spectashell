@@ -510,7 +510,9 @@ still runs (02-CONNECTIONS.md §4).
 After a device told its keepers it went away — the iPad or iPhone leaving the screen, the Mac
 locked or idle (`MacPresence`) — a pane whose keeper pushes (Opened's `keeper_pushes`) on a host
 with files for the user's receiving devices keeps its marks and notices but posts nothing
-(`Attention.leftToKeeper`); the push will. A notification, pushed or posted, for a pane in view is
+(`Attention.leftToKeeper`); the push will. What a host pushed is a notice under the bell too, on
+every device, taken from the system's Notification Center (08-PUSH.md §6); the iPhone's bell is on
+Hosts and in the terminal's header. A notification, pushed or posted, for a pane in view is
 not shown; looking at a pane removes its delivered ones; a posted one's identifier is its keeper's,
 so a later one replaces it; a tapped push whose shell is not open here opens it from its host
 (`Attention.openKept`), watched when another device holds it.

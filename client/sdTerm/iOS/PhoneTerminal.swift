@@ -81,7 +81,7 @@ struct PhoneTerminal<Menu: View>: View {
 
     // MARK: Header
 
-    /// README §4's iPhone header: "‹ Hosts", the title over "gpu-box · ~/app", then ⋯ and the tab count.
+    /// README §4's iPhone header: "‹ Hosts", the title over "gpu-box · ~/app", then the bell, ⋯ and the tab count.
     private var header: some View {
         HStack(spacing: 8) {
             Button { model.showsHosts = true } label: {
@@ -102,6 +102,8 @@ struct PhoneTerminal<Menu: View>: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 0)
+            // The notices (Notices.swift), as on Hosts: what a program said, pushed while away too.
+            NoticesButton(attention: app.attention, size: 30, textSize: 15)
             SwiftUI.Menu { menu() } label: {
                 Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(SD.text)
                     .frame(width: 30, height: 30)

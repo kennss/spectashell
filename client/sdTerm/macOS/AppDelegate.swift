@@ -231,6 +231,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         guard !AppDelegate.isTestHost else { return }
+        // What hosts pushed while the app was in the background, under the bell (08-PUSH.md §6); a pane seen below
+        // takes in its own before removing them.
+        attention.takeInDelivered()
         windows.keyPaneSeen(by: attention)
         session.checkConnections()
         sync.cameForward()

@@ -57,6 +57,8 @@ final class PushModel {
     let device: PushDevice
     /// Hosts whose files could not be written when last reached, by the saved host's id: why, for Settings.
     private(set) var failures: [String: String] = [:]
+    /// Why the system does not let SpectaShell show notifications, for Settings; nil when it does.
+    private(set) var notAllowed: String?
 
     @ObservationIgnored private let session: TerminalSession
     @ObservationIgnored private let connect: ConnectModel
@@ -95,6 +97,7 @@ final class PushModel {
     /// At launch: this device's record says whether it receives, the hosts recorded for it are followed, and the APNs
     /// token is asked for.
     func start() {
+        if device.enabled { Task { await askToNotify() } }
         publish()
         bookChanged()
         registerForToken()
@@ -106,7 +109,7 @@ final class PushModel {
     /// the APNs token, which registers; off withdraws the registration and publishes no seal key (§8).
     func setEnabled(_ on: Bool) async {
         if on {
-            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+            await askToNotify()
             device.turnOn()
             publish()
             registerForToken()
@@ -120,6 +123,32 @@ final class PushModel {
             }
             publish()
         }
+    }
+
+    /// Asks the system to let SpectaShell show notifications; what it answers, refused or failed, is kept for Settings
+    /// and the log — a device the system does not let notify registers with Apple for iCloud's pushes alone, and the
+    /// relay's challenge never reaches it (the Mac, 2026-10-30).
+    private func askToNotify() async {
+        do {
+            let granted = try await UNUserNotificationCenter.current()
+                .requestAuthorization(options: [.alert, .sound, .badge])
+            notAllowed = granted ? nil : Self.turnedOff
+        } catch let error as UNError where error.code == .notificationsNotAllowed {
+            // Turned off for the app in the system's settings (the Mac answers so, where iOS answers false).
+            notAllowed = Self.turnedOff
+        } catch {
+            NSLog("SpectaShell: notifications not allowed: %@", String(describing: error))
+            notAllowed = "The system refused SpectaShell's notifications: \(error.localizedDescription)"
+        }
+    }
+
+    /// What Settings says when the user turned SpectaShell's notifications off in the system's settings.
+    private static var turnedOff: String {
+        #if os(macOS)
+        "Notifications are off for SpectaShell. Turn them on in System Settings ▸ Notifications ▸ SpectaShell."
+        #else
+        "Notifications are off for SpectaShell. Turn them on in Settings ▸ Apps ▸ SpectaShell ▸ Notifications."
+        #endif
     }
 
     /// This device's record publishes its seal key while it receives, none while it does not.

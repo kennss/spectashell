@@ -148,15 +148,16 @@ private half, and prints the public half. The file:
 ```
 
 **The receiving device gives the host's key to the relay itself.** Only its management key, which
-never leaves it (§3.1), can add a key to its registration. So the device that wrote the file
-records what it learned in the book — a host key record (`PushHostKey`: the receiving device, the
-saved host, `key_id`, the public key; written by the writer, one record per `key_id`, never
-changed) — and the receiving device, told by iCloud's own push that the book changed (06-SYNC.md
-§1), adds every key recorded for it that its registration lacks
-(`PUT /v1/devices/{device_id}/keys/{key_id}`, signed with the management key; `key_id` is a hash of
-the public key, so adding it again changes nothing) and keeps the key's host in its own table for
-the extension (§6). Until it has, the relay answers that host 404 and the host tries again within
-the hour (§5.1). The record carries public keys only.
+never leaves it (§3.1), can add a key to its registration. So the device that wrote the file records
+what it learned in the book — a host key record (`PushHostKey`: the receiving device, the saved
+host, `key_id`, the public key; written by the writer, one record per `key_id`, never changed) — and
+the receiving device, told by iCloud's own push that the book changed (06-SYNC.md §1), adds every
+key recorded for it that its registration lacks (`PUT /v1/devices/{device_id}/keys/{key_id}`, signed
+with the management key; `key_id` is a hash of the public key, so adding it again changes nothing)
+and keeps the key's host in its own table for the extension (§6). Until it has, the relay answers
+that host 404 and the host tries again a minute later, then less often (§5.1): a device whose
+registration was still being proven gives its key within a minute or two (the Mac, 2026-10-30, whose
+first notification had waited an hour). The record carries public keys only.
 
 - **Its folder is not the keeper program's.** The program's installer removes every folder under
   `~/.local/share/spectashell` but `current` and the builds in use (`core/internal/install`,
@@ -321,6 +322,7 @@ then only stop the host's notifications, which it always could.
   "text": "…", "at": 1793342805 }
 ```
 
+`shell` is the shell's title, or, when a client left it none, what runs in it (`python3`, `claude`).
 `text` is a program's own words where there are any (its notification), cut to 180 bytes with
 control and bidirectional-override characters removed; the device writes the title and the state
 itself (§6) and shows `text` only as the program's. It is sealed with HPKE (RFC 9180, base mode:
@@ -389,12 +391,13 @@ started is refused too, since the seen nonces live in its memory. Errors are JSO
 
 **To a keeper**, `/v1/push` answers: 202 sent; 404 a `key_id` it does not know — the keeper keeps
 its file, since a relay that lost its store must not make every host forget (§7.1), and tries again
-after an hour, for 7 days; then it stops sending with that file and marks it, and the app, which
-asks the relay about the host's key whenever it reaches the host (`GET /v1/devices/{id}`), registers
-it again — otherwise a host the user never returns to would ask every hour for months; 410 a
-`key_id` with a tombstone — removed by the device, or by APNs's answer — and only then the keeper
-deletes its file; 429 with `Retry-After`; 503 to try again later. Every answer, and `GET /v1/time`,
-which needs no signature, carries the relay's time (§4.4).
+after as long as the key has been unknown — a minute at first, an hour at most — for 7 days; then it
+stops sending with that file and marks it, and the app, which asks the relay about the host's key
+whenever it reaches the host (`GET /v1/devices/{id}`), registers it again — otherwise a host the
+user never returns to would ask every hour for months; 410 a `key_id` with a tombstone — removed by
+the device, or by APNs's answer — and only then the keeper deletes its file; 429 with `Retry-After`;
+503 to try again later. Every answer, and `GET /v1/time`, which needs no signature, carries the
+relay's time (§4.4).
 
 ### 5.2 To APNs
 
@@ -484,7 +487,17 @@ HPKE takes one on iOS 18; to be tried first, and chosen if it does.
 **A tap opens that shell.** The notification carries the saved host (from the device's table) and
 the keeper; the app lists that host and shows the keeper's pane — attaching it, or watching it
 (Watch, 07-TEAMS.md §1) when another device holds it, rather than taking it from a Mac in use, as a
-Running card would. A keeper gone by then shows the host's Running.
+Running card would. A keeper gone by then shows the host's Running. The app's notification
+delegate answers through its completion handlers, on the main actor: in the async form the system
+finished on another thread, and UIKit's assertion ended the app as a tap opened it (the iPhone,
+2026-10-30).
+
+**What a push said stays under the bell** (Kennt, 2026-10-30: "푸시 메세지를 보고 들어가도 메세지 본문을 읽을 곳이 없어").
+The app hears nothing while it is away, so a pushed notification is the only record of what a
+program said; the app takes each into its notices (04-APP.md §5) — when it arrives with the app in
+front, when it is tapped, and whenever the app comes forward, from those still in the Notification
+Center, each once by its request's identifier — and a notice of a push opens its shell as a tap
+does. The iPhone, which had no bell, has one on Hosts and in the terminal's header.
 
 **What the lock screen shows** is the system's choice: with Show Previews set to When Unlocked, a
 locked phone shows "SpectaShell" alone. The help says so (security.md).
