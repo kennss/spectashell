@@ -1,0 +1,43 @@
+# push.calidalab.ai — nginx site of SpectaShell's push relay
+# Author: Kennt Kim
+# Created: 2026-10-30 · Last updated: 2026-10-30
+#
+# Purpose: proxies push.calidalab.ai to the relay on 127.0.0.1:3300 (Docs/design/08-PUSH.md §7.3,
+# §7.4), writing no access log and no client address: the droplet's other sites log both, the
+# relay's must not. Copied to /etc/nginx/sites-available/push.calidalab.ai and linked into
+# sites-enabled; certbot --nginx adds the certificate. `nginx -t` before every reload: the droplet's
+# sites share one nginx.
+#
+# Notes:
+# - The client's address (restored from Cloudflare's header by conf.d/cloudflare-realip.conf) goes
+#   to the relay as X-Real-IP, which counts registrations in memory and never writes it.
+# - limit_req is a first fence, in nginx's memory; a generous burst, as one company's hosts share
+#   an address.
+
+limit_req_zone $binary_remote_addr zone=spectashell_push:10m rate=10r/s;
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name push.calidalab.ai;
+
+    access_log off;
+    error_log /var/log/nginx/error.log crit;
+
+    client_max_body_size 16k;
+
+    location / {
+        limit_req zone=spectashell_push burst=200 nodelay;
+        limit_req_log_level warn;
+        limit_req_status 429;
+
+        proxy_pass http://127.0.0.1:3300;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Connection "";
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 15s;
+        proxy_send_timeout 15s;
+    }
+}

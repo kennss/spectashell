@@ -520,6 +520,7 @@ Checked on 2026-10-23, for what §3 to §7 name:
 | `golang.org/x/crypto` (with `ssh`, `ssh/agent`, `ssh/knownhosts`), `x/sys`, `x/text` | BSD-3-Clause |
 | `google.golang.org/protobuf` | BSD-3-Clause |
 | `github.com/creack/pty` | MIT |
+| `go.etcd.io/bbolt`, the push relay's store (`relay/`, 08-PUSH.md §7.1) | MIT |
 | `github.com/pkg/sftp` and its `github.com/kr/fs` | BSD-2-Clause, BSD-3-Clause |
 | `github.com/BurntSushi/toml` (only if sdterm's TOML files are imported) | MIT |
 | `apple/swift-protobuf` | Apache 2.0 |

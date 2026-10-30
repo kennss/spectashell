@@ -70,6 +70,7 @@ The design is in [Docs/design](Docs/design), numbered in the order to read it:
 | Directory | What | Language |
 |---|---|---|
 | `engine/` | A Git submodule, its own repository `kennss/spectashell-keeper` (01-DESIGN.md §3.2): the terminal engine — the emulator (`term`), a terminal on a link with its frames and pacing (`termhost`), the keeper (`keeper`, its protocol in `engine/Docs/KEEPER.md`), shell integration (`shellinteg`), what runs in a shell (`paneinfo`), telnet; its messages in `proto/terminal/v1` — and the keeper program (`cmd/spectashell-keeper`, its packages in `host/`, its build `scripts/build-keeper.sh`) | Go |
+| `relay/` | SpectaShell's push relay (Docs/design/08-PUSH.md): a container of its own on Calida Lab's droplet, between hosts and APNs; it imports the engine's push wire (`engine/host/push`) and nothing of the core | Go |
 | `core/` | The app layer's Go: SDCore's message layer (`internal/bus`), SSH (`internal/sshc`), the keeper's commands on a host over SSH (`internal/keeperssh`), its C interface (`cmd/sdcore`); its messages in `proto/sdterm/core/v1` | Go |
 | `client/TerminalKit/` | The engine's Swift side: the terminal model and views, renderer, fonts, themes, find, links, key row | Swift 6 |
 | `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, 06-SYNC.md §1), `Cloud` (a cloud's machines and their credentials, 06-SYNC.md §2) | Swift 6 |
@@ -89,6 +90,7 @@ git submodule update --init
 # Go (1.26+): the engine and the app layer
 cd engine && go vet ./... && go test -race ./...
 cd core && go vet ./... && go test -race ./...
+cd relay && go vet ./... && go test -race ./...    # the push relay, against an APNs of its tests' own
 
 # Swift: Xcode's toolchain, through xcrun — a `swift` found first on PATH (swiftly's) may not
 # match the SDK

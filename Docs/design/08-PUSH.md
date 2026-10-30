@@ -227,6 +227,12 @@ would drop every one of its notifications as stale (§6), and the relay refuse e
 relay does not stamp the time itself: the device's freshness check is what stops a relay replaying
 old notifications, and a relay's stamp would void it.
 
+**A relay that lies about the time gains nothing.** Told a time a day ahead, a host would seal
+notifications dated tomorrow, which a relay could keep and send any time that day, and which would
+make every honest one after them look older than the last shown (§6). So the device also drops a
+notification dated more than 5 minutes after its own clock: a relay that misstates the time can
+then only stop the host's notifications, which it always could.
+
 ### 4.5 What is sealed and sent
 
 **Sealed**, padded to 512 bytes so its size does not tell the state or the program:
@@ -249,13 +255,21 @@ device. The sealed bytes are the 32-byte encapsulated key followed by the cipher
 
 ```text
 POST /v1/push
-{ "key_id": "…", "ts": 1793342805, "nonce": "<16 random bytes>",
+X-Push-Key: <key_id>    X-Push-Time: 1793342805    X-Push-Nonce: <16 random bytes>
+X-Push-Signature: Ed25519 over "SpectaShell push v1" ‖ method ‖ path ‖ time ‖ nonce ‖ the raw body
+{ "key_id": "…",
   "tag": "<HMAC-SHA256 of the keeper id, under a key derived from sign_key with HKDF>",
-  "urgent": true | false, "sealed": "<base64>" }
-X-Signature: Ed25519 over "SpectaShell push v1\0" ‖ method ‖ path ‖ the raw body
+  "urgent": true | false, "interruption": "time-sensitive" | "active" | "passive",
+  "sealed": "<base64>" }
 ```
 
-`urgent` is true for `blocked`, `done` and a program's notification, false for a command's end.
+Each part of what is signed is followed by NUL; the time and the nonce are headers, so a `GET` or a
+`DELETE`, with no body, is bound to its moment as a `POST` is; the key id is a header too, so the
+relay checks the signature before it reads the body (`engine/host/push`, `wire.go`, which the relay
+imports, so the two never differ). `urgent` is true for `blocked`, `done` and a program's
+notification, false for a command's end; `interruption` is `time-sensitive` for `blocked` alone,
+`passive` for the later step that replaces a passed one (§4.4), `active` otherwise — the relay
+cannot tell `blocked` from `urgent`, and does not need to.
 
 **Its description says it can push.** The keeper's description (KEEPER.md §4) gains `push: true`, so
 the app knows which shells will notify — a shell started by an earlier build never will, and the
@@ -367,7 +381,8 @@ sooner.
 `ai.calidalab.sdterm.notifications`, linking CryptoKit alone (never the core: an extension has
 about 24 MB and 30 seconds). It reads `k`, finds the host it gave that key to in its own table
 (`key_id` → saved host, seal key), opens `s` with that host's private seal key, drops it if `at` is
-more than an hour old or not newer than the last shown for that keeper, and shows:
+more than an hour before its own clock or more than 5 minutes after it (§4.4), or not newer than the
+last shown for that keeper, and shows:
 
 - the title from its own record: "GPU Box · aurora";
 - the body from the state, in the user's language: "Claude Code needs your permission";
@@ -414,8 +429,10 @@ SnowChat's Node server, which was weighed:
   for months, and `CORS_ORIGIN='*'`.
 
 The container is published on `127.0.0.1:3300` only (the droplet's rule: Docker's own iptables
-rules would pass a port published on every address straight through ufw). Its store is SQLite
-(`modernc.org/sqlite`, pure Go, BSD; WAL) on a volume of its own; seen nonces and rates are in its
+rules would pass a port published on every address straight through ufw). Its store is bbolt
+(`go.etcd.io/bbolt`, pure Go, MIT, one file) on a volume of its own — SQLite, first chosen, came as
+`modernc.org/sqlite` with 246 packages, among them one under MPL in its C library's tests, for a few
+rows per device; bbolt brings `golang.org/x/sys` alone — and seen nonces and rates are in its
 memory. The droplet has room: 2 vCPU, 3.9 GB with about 2.4 GB free, 98 GB of disk free.
 
 **It is written in Go**, in this repository (`relay/`, a module of its own): one toolchain with the
@@ -427,7 +444,9 @@ nginx and Cloudflare front, the team, and what its `ApnsService.ts` does — an 
 timeouts, pings, and the answers acted on (SnowChat's resolves every failure as `false` and keeps
 dead tokens).
 
-**The store is backed up every night** (`VACUUM INTO`, copied off the droplet): it holds only
+**The store is backed up every night** by the relay itself — bbolt locks its file to the process
+that opened it — into the volume's `backups/`, the last 7 kept, and copied off the droplet: it holds
+only
 tokens, public keys, hashes and tombstones. Losing it would not make hosts forget (§5.1: an unknown
 key is 404, not 410), but every device would have to register again and every host's key be added
 again, which the app does when the relay says its registration is unknown — by SSH, host by host, as
@@ -518,7 +537,7 @@ repository or the environment.
   what is announced with it (§4.1).
 - **KEEPER.md**: the Front frame (§4.2), `push` in descriptions (§4.5).
 - **01-DESIGN.md**: this document in the list of parts; the relay's dependencies
-  (`modernc.org/sqlite`, BSD; `golang.org/x/crypto`, BSD) in §8.1 when it is built.
+  (`go.etcd.io/bbolt`, MIT) in §8.1 — done with the relay's first code (2026-10-30).
 - **The help**: security.md's "What SpectaShell connects to" gains the relay, with what it knows (a
   device's APNs token, its hosts' public keys, sealed bytes, their times and sizes) and never knows
   (what a notification says, which host it is, a file), and what Cloudflare sees; keepers.md and
@@ -571,4 +590,6 @@ A fourth review, of the revised design, the same day:
   have had every notification dropped as stale.
 - **A host stops asking after 7 days of 404** (§5.1).
 - **The Mac waits 15 minutes without input**, not 5 (§4.2).
-
+- **A notification from the future is dropped** (§4.4, §6), added after the fourth review: a relay
+  that misstated the time could have had a host seal notifications dated a day ahead, to send at
+  will and to make the honest ones after them look stale.

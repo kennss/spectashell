@@ -4,8 +4,8 @@
 # Created: 2026-10-23 · Last updated: 2026-10-30
 #
 # Purpose: runs every check of the repository (AGENTS.md): the protobuf files (buf lint), the
-# generated code being up to date, the engine's and the core's Go (vet, tests with the race
-# detector), the engine's independence (Docs/design/01-DESIGN.md §3.2) and the licences (§8.1); with
+# generated code being up to date, the engine's, the core's and the push relay's Go (vet, tests
+# with the race detector), the engine's independence (Docs/design/01-DESIGN.md §3.2) and the licences (§8.1); with
 # --client, the Swift packages' tests, the Mac app's tests and a build of the iPad and iPhone app
 # (a Mac with Xcode).
 #
@@ -49,7 +49,7 @@ if grep -q '\.package(path:' client/TerminalKit/Package.swift; then
 fi
 
 echo "== Go"
-for module in engine core; do
+for module in engine core relay; do
 	(cd "$module" && go vet ./... && go test -race ./...)
 done
 

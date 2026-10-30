@@ -1,0 +1,41 @@
+# compose.yml
+# Author: Kennt Kim
+# Created: 2026-10-30 · Last updated: 2026-10-30
+#
+# Purpose: the push relay on Calida Lab's droplet (Docs/design/08-PUSH.md §7): its own container,
+# apart from SnowChat's, published on the droplet's loopback only (Docker's own iptables rules would
+# pass a port published on every address straight through ufw), behind nginx's push.calidalab.ai.
+#
+# Notes:
+# - Lives in /opt/spectashell-push with the APNs key (AuthKey.p8: owner 65532, mode 0400) and
+#   relay.env (RELAY_APNS_KEY_ID, RELAY_APNS_TEAM_ID); the store and its nightly copies in the
+#   volume. The image is loaded from the Mac (docker save | ssh calidalab docker load).
+
+services:
+  relay:
+    image: spectashell-push:latest
+    container_name: spectashell-push
+    restart: unless-stopped
+    env_file: relay.env
+    environment:
+      RELAY_LISTEN: 0.0.0.0:3300
+      RELAY_DB: /data/relay.db
+      RELAY_BACKUPS: /data/backups
+      RELAY_APNS_KEY_FILE: /run/secrets/apns.p8
+      RELAY_TOPIC: ai.calidalab.sdterm
+    ports:
+      - "127.0.0.1:3300:3300"
+    volumes:
+      - data:/data
+      - /opt/spectashell-push/AuthKey.p8:/run/secrets/apns.p8:ro
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: journald
+      options:
+        tag: spectashell-push
+
+volumes:
+  data:

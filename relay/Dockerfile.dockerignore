@@ -1,0 +1,10 @@
+# What the relay's image is built from (relay/Dockerfile): the relay and the engine's push wire.
+*
+!engine/go.mod
+!engine/go.sum
+!engine/host/push/*.go
+!relay/*.go
+!relay/go.mod
+!relay/go.sum
+engine/host/push/*_test.go
+relay/*_test.go

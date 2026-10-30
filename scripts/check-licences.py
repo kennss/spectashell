@@ -4,7 +4,7 @@
 # Created: 2026-10-23 · Last updated: 2026-10-30
 #
 # Purpose: fails when any dependency of sdTerm is not under a licence that lets it be sold
-# (Docs/design/01-DESIGN.md §8.1): every Go module the engine and the core require, and every Swift
+# (Docs/design/01-DESIGN.md §8.1): every Go module the engine, the core and the push relay require, and every Swift
 # package the Swift packages pin. It reads each one's licence file and names it; GPL, LGPL, AGPL,
 # SSPL, the Commons Clause and anything it cannot name fail.
 #
@@ -27,7 +27,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-GO_MODULES = ["engine", "core"]
+GO_MODULES = ["engine", "core", "relay"]
 SWIFT_PACKAGES = ["client/TerminalKit", "client/sdTermKit"]
 
 # Dependencies decided by hand: module or package name → (licence, why it is allowed).
