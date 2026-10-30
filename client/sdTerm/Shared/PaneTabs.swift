@@ -20,7 +20,9 @@
 //
 //  A tab is dragged from the bar to another place (PaneDrag.swift, 05-WINDOWS.md §1, 2026-10-30): a tab of the bar
 //  takes it before itself, the bar's empty end last, and the pane below splits on the side it is dropped near or takes
-//  it as a tab in its middle.
+//  it as a tab in its middle. The pane itself, with all its tabs, is dragged by the grip at the bar's start or the
+//  bar's empty part: beside another pane it moves there, on another's middle the two change places (Kennt,
+//  2026-10-30: "sometimes I want a new pane, sometimes only to move one").
 //
 //  Zoom Pane (05-WINDOWS.md §1, Kennt 2026-10-30) draws the pane alone over the whole desk, and back: its button is the
 //  bar's last, filled in the tint while zoomed, and a double-click (a double tap on the iPad) on the bar's empty part
@@ -63,16 +65,25 @@ struct PaneTabBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            // The pane's grip: the pane dragged whole.
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(SD.faint)
+                .frame(width: 18, height: height - 6).contentShape(Rectangle())
+                .paneDrag { PaneDragItem(window: model.id, desk: tab.id, kind: .whole(shown)) }
+                .help("Drag to Move the Pane")
+                .accessibilityLabel("Move the Pane")
+                .padding(.leading, 2)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
                     ForEach(tabs, id: \.self) { pane in item(pane) }
                 }
                 .padding(.horizontal, 4)
             }
-            // The bar's empty end: a tab dropped there goes last; a double-click there zooms the pane.
+            // The bar's empty end: a tab dropped there goes last; a double-click there zooms the pane; a drag moves it.
             .paneTabDrop(model: model, tab: tab, shown: shown, before: nil)
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { if zooms { zoom() } }
+            .paneDrag { PaneDragItem(window: model.id, desk: tab.id, kind: .whole(shown)) }
             paneButton("plus", "New Tab") { model.newTabInPane() }
             SwiftUI.Menu { pageMenu } label: {
                 Image(systemName: "globe").font(.system(size: 12)).foregroundStyle(SD.sub)

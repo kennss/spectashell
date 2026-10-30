@@ -7,7 +7,9 @@
 //               side with another tab there, it splits it; as a desk of its own; and a desk goes before another, in
 //               this window or from another. Where in a pane a drop goes: a quarter from a side, beside it there. Move
 //               to New Desk puts a tab in a desk just after its own; Merge Into puts a desk beside another, alive, and
-//               lists the desks of its host first.
+//               lists the desks of its host first. A pane dragged is no data, which a remote shell's pane would take.
+//               A pane whole, with its tabs, changes places with another, moves beside one, joins another desk's as
+//               tabs, or becomes a desk; dropped on itself it stays; the mark over a pane says what a drop there does.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-30
@@ -23,6 +25,7 @@ import Layout
 import SDCoreBridge
 import TerminalKit
 import Testing
+import UniformTypeIdentifiers
 @testable import sdTerm
 
 @MainActor
@@ -73,6 +76,18 @@ struct PaneMovesTests {
     private func row(_ ids: UInt64...) -> PaneTree<PaneID> {
         .split(axis: .horizontal, children: ids.map { .leaf(t($0)) },
                fractions: ids.map { _ in 1 / Double(ids.count) })
+    }
+
+    /// Kennt, 2026-10-30: a pane dropped on a remote shell's pane, which takes any data to upload, went to it and not
+    /// to the desk, so panes could not be moved: the type was declared as data (client/project.yml). The app's own
+    /// declaration is read, not Launch Services', which may hold another copy's of the app (one installed, say).
+    @Test func aPaneDraggedIsNoDataAFilesDropTakes() throws {
+        let declared = Bundle.main.object(forInfoDictionaryKey: "UTExportedTypeDeclarations") as? [[String: Any]] ?? []
+        let pane = try #require(declared.first { $0["UTTypeIdentifier"] as? String == UTType.sdTermPane.identifier })
+        let parents = (pane["UTTypeConformsTo"] as? [String] ?? []).compactMap(UTType.init)
+        #expect(!parents.isEmpty)
+        #expect(!parents.contains { $0.conforms(to: .data) || $0.conforms(to: .fileURL) },
+                "declared as \(parents.map(\.identifier))")
     }
 
     @Test func aTabGoesBeforeTheTabItIsDroppedOnOrLast() {
@@ -247,6 +262,84 @@ struct PaneMovesTests {
                                      fractions: [0.5 * (2.0 / 3), 0.5 * (2.0 / 3), 1 * (1.0 / 3)]))
         #expect(a.tab.stacks == [t(3): [t(3), t(4)]] && a.tab.tabNames[t(4)] == "logs")
         #expect(Set(a.handles.keys) == [1, 2, 3, 4] && a.tab.focus == t(3))
+    }
+
+    // MARK: A pane whole (Kennt, 2026-10-30: "sometimes I want a new pane, sometimes only to move one")
+
+    @Test func twoPanesChangePlacesEachWithItsTabs() {
+        let services = Services()
+        let window = services.window("w")
+        let tab = desk(row(2, 3, 4), [1, 2, 3, 4], focus: 3, stacks: [t(2): [t(1), t(2)]])
+        window.add(tab)
+        window.swapPanes(t(2), t(4), in: tab)
+        #expect(tab.tab.tree == row(4, 3, 2), "no pane made or lost")
+        #expect(tab.tab.tabs(of: t(2)) == [t(1), t(2)] && tab.tab.focus == t(3))
+        // The menu's: the pane in use and its neighbour in reading order.
+        window.swapPaneInUse(1)
+        #expect(tab.tab.tree == row(4, 2, 3))
+        #expect(window.canSwapPaneInUse(-1) && !window.canSwapPaneInUse(1), "the last has no pane after it")
+    }
+
+    @Test func aPaneMovesWholeBesideAnotherWithItsTabsInOrder() {
+        let services = Services()
+        let window = services.window("w")
+        let tab = desk(row(2, 3, 4), [1, 2, 3, 4], focus: 3, stacks: [t(2): [t(1), t(2)]])
+        tab.tab.tabNames[t(1)] = "build"
+        window.add(tab)
+        window.movePaneWhole(t(2), from: tab, of: window, to: tab, at: .beside(t(4), .right))
+        #expect(tab.tab.tree.leaves == [t(3), t(4), t(2)], "three panes still")
+        #expect(tab.tab.tabs(of: t(2)) == [t(1), t(2)], "its tabs in their order, the one shown still shown")
+        #expect(tab.tab.tabNames[t(1)] == "build")
+    }
+
+    @Test func aPaneWholeJoinsAnotherDesksPaneAsTabs() {
+        let services = Services()
+        let window = services.window("w")
+        let first = desk(row(2, 3), [1, 2, 3], focus: 3, stacks: [t(2): [t(1), t(2)]])
+        let second = desk(.leaf(t(4)), [4], focus: 4)
+        window.add(first)
+        window.add(second)
+        window.movePaneWhole(t(2), from: first, of: window, to: second, at: .tab(of: t(4), before: nil))
+        #expect(first.tab.tree == .leaf(t(3)))
+        #expect(second.tab.panes == [t(4), t(1), t(2)] && second.tab.tree == .leaf(t(2)))
+    }
+
+    @Test func aPaneWholeDroppedOnItselfStays() {
+        let services = Services()
+        let window = services.window("w")
+        let tab = desk(row(1, 2), [1, 2], focus: 1)
+        window.add(tab)
+        window.movePaneWhole(t(1), from: tab, of: window, to: tab, at: .beside(t(1), .right))
+        #expect(tab.tab.tree == row(1, 2))
+    }
+
+    @Test func aPaneWholeBecomesADeskOfItsOwn() {
+        let services = Services()
+        let window = services.window("w")
+        let tab = desk(row(2, 3), [1, 2, 3], focus: 3, stacks: [t(2): [t(1), t(2)]])
+        window.add(tab)
+        window.movePaneWholeToNewDesk(t(2), from: tab, of: window)
+        #expect(window.tabs.count == 2 && tab.tab.tree == .leaf(t(3)))
+        #expect(window.tabs[1].tab.panes == [t(1), t(2)])
+    }
+
+    @MainActor @Test func theMarkSaysWhatADropDoes() {
+        let tab = desk(row(2, 3), [1, 2, 3], focus: 3, stacks: [t(2): [t(1), t(2)]])
+        let other = desk(.leaf(t(4)), [4], focus: 4)
+        func item(_ kind: PaneDragItem.Kind, from desk: WindowTab = tab) -> PaneDragItem {
+            PaneDragItem(window: "w", desk: desk.id, kind: kind)
+        }
+        // A tab: a new split on a side, a tab in the middle.
+        #expect(PaneDropResult.of(item(.pane(t(1))), zone: .edge(.left), shown: t(3), desk: tab) == .split)
+        #expect(PaneDropResult.of(item(.pane(t(1))), zone: .middle, shown: t(3), desk: tab) == .addTab)
+        #expect(PaneDropResult.of(item(.pane(t(1))), zone: .middle, shown: t(2), desk: tab) == nil, "its own pane")
+        #expect(PaneDropResult.of(item(.pane(t(3))), zone: .edge(.left), shown: t(3), desk: tab) == nil,
+                "its own pane's only tab")
+        // A pane whole: moved beside, swapped in its desk, its tabs joined from another.
+        #expect(PaneDropResult.of(item(.whole(t(2))), zone: .edge(.right), shown: t(3), desk: tab) == .moveHere)
+        #expect(PaneDropResult.of(item(.whole(t(2))), zone: .middle, shown: t(3), desk: tab) == .swap)
+        #expect(PaneDropResult.of(item(.whole(t(2))), zone: .middle, shown: t(4), desk: other) == .addTabs)
+        #expect(PaneDropResult.of(item(.whole(t(2))), zone: .edge(.left), shown: t(2), desk: tab) == nil, "itself")
     }
 
     @Test func aDeskIsMergedIntoThoseOfItsHostFirst() {

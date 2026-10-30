@@ -946,6 +946,74 @@ final class WindowModel {
         if origin !== self { origin.app.changed() }
     }
 
+    // MARK: Moving a pane whole
+
+    /// Moves the pane showing `shown` in desk `source` of window `origin` — all its tabs, in their order, the one it
+    /// shows still shown — to `place` in desk `target` here: beside a pane, or as tabs of one (before tab `before`,
+    /// else last). Each tab moves as a dragged tab does (`movePane`), alive. Nothing when it is dropped on itself.
+    func movePaneWhole(_ shown: PaneID, from source: WindowTab, of origin: WindowModel, to target: WindowTab,
+                       at place: PanePlace) {
+        guard origin.tabs.contains(where: { $0 === source }), tabs.contains(where: { $0 === target }),
+              source.tab.tree.contains(shown) else { return }
+        let members = source.tab.tabs(of: shown)
+        let (anchor, before): (PaneID, PaneID?) = switch place {
+        case .tab(let of, let before): (of, before)
+        case .beside(let of, _): (of, nil)
+        }
+        if source === target, members.contains(anchor) { return }
+        guard let first = members.first else { return }
+        movePane(first, from: source, of: origin, to: target, at: place)
+        for member in members.dropFirst() {
+            // Where the first went, now: the rest join it as its tabs, in order.
+            guard let now = target.tab.shown(of: first) else { return }
+            let next: PanePlace = if case .tab = place { .tab(of: now, before: before) } else { .tab(of: now, before: nil) }
+            movePane(member, from: source, of: origin, to: target, at: next)
+        }
+        target.tab.showTab(shown)
+    }
+
+    /// Moves the pane showing `shown` in desk `source` of window `origin`, all its tabs, into a desk of its own at the
+    /// end of this window's strip; the desk's only pane moves with its desk.
+    func movePaneWholeToNewDesk(_ shown: PaneID, from source: WindowTab, of origin: WindowModel) {
+        guard origin.tabs.contains(where: { $0 === source }), source.tab.tree.contains(shown) else { return }
+        if source.tab.tree.leaves.count == 1 {
+            moveDesk(source, of: origin, before: nil)
+            return
+        }
+        let members = source.tab.tabs(of: shown)
+        guard let first = members.first else { return }
+        movePaneToNewDesk(first, from: source, of: origin)
+        guard let desk = tabs.first(where: { $0.tab.panes.contains(first) }) else { return }
+        for member in members.dropFirst() {
+            guard let now = desk.tab.shown(of: first) else { return }
+            movePane(member, from: source, of: origin, to: desk, at: .tab(of: now, before: nil))
+        }
+        desk.tab.showTab(shown)
+    }
+
+    /// Puts the panes showing `a` and `b` of desk `tab` in each other's places, each with its tabs (Kennt, 2026-10-30:
+    /// "sometimes I want a new pane, sometimes only to move one"). The pane in use stays in use.
+    func swapPanes(_ a: PaneID, _ b: PaneID, in tab: WindowTab) {
+        guard tabs.contains(where: { $0 === tab }) else { return }
+        tab.tab.swap(a, b)
+        tab.tab.requestFocus(tab.tab.focus)
+        app.changed()
+    }
+
+    /// The pane in use of the desk in front swapped with the pane before it (-1) or after it (1) in reading order:
+    /// left and right in a desk split side by side.
+    func swapPaneInUse(_ by: Int) {
+        guard !hostsInFront, let tab = currentTab, let shown = tab.tab.shown(of: tab.tab.focus),
+              let other = tab.tab.paneBeside(shown, by: by) else { return }
+        swapPanes(shown, other, in: tab)
+    }
+
+    /// Whether the pane in use has a pane before it (-1) or after it (1) to swap with.
+    func canSwapPaneInUse(_ by: Int) -> Bool {
+        guard !hostsInFront, let tab = currentTab, let shown = tab.tab.shown(of: tab.tab.focus) else { return false }
+        return tab.tab.paneBeside(shown, by: by) != nil
+    }
+
     /// Moves desk `desk` of window `origin` (this one or another) before this window's desk `before`, or last.
     func moveDesk(_ desk: WindowTab, of origin: WindowModel, before: WindowTab?) {
         guard desk !== before, origin.tabs.contains(where: { $0 === desk }) else { return }

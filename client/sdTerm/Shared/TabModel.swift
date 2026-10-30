@@ -29,7 +29,8 @@
 //  not said again ("kennt · zsh · ~", not "kennt · zsh · kennt").
 //
 //  A pane moves by dragging (05-WINDOWS.md §1, 2026-10-30): `lift` takes it out alive, as Close takes it out but
-//  without ending it, and `put` places it — a tab of a pane, or beside one on any side.
+//  without ending it, and `put` places it — a tab of a pane, or beside one on any side. Two panes, each with its tabs,
+//  change places with `swap`.
 //
 //  A pane can be zoomed to the whole desk (Zoom Pane, 05-WINDOWS.md §1, Kennt 2026-10-30, as iTerm2's Maximize Pane and
 //  tmux's zoom): the desk is drawn as that pane alone (`shownTree`) while its tree stays as it is — so the desk its
@@ -251,6 +252,20 @@ final class TabModel {
         }
         if let name { tabNames[pane] = name }
         requestFocus(pane)
+    }
+
+    /// Puts the panes showing `a` and `b` in each other's places, each with its tabs (Kennt, 2026-10-30: panes could
+    /// be split off and joined, never just put elsewhere); nothing when either is not shown in the desk, or both are one.
+    func swap(_ a: PaneID, _ b: PaneID) {
+        guard a != b, tree.contains(a), tree.contains(b) else { return }
+        tree = tree.map { $0 == a ? b : $0 == b ? a : $0 }
+    }
+
+    /// The pane shown `by` panes from the one showing `pane` in reading order (-1 the one before, 1 after); nil at an end.
+    func paneBeside(_ pane: PaneID, by: Int) -> PaneID? {
+        let leaves = tree.leaves
+        guard let index = leaves.firstIndex(of: pane), leaves.indices.contains(index + by) else { return nil }
+        return leaves[index + by]
     }
 
     /// Puts `new` in `old`'s place, shown or a tab behind (a shell opened again, a page that went to another port).

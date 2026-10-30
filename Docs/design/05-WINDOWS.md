@@ -57,6 +57,15 @@ was opened in.
   middle, a tab of it. Dropped on a desk in the strip, it becomes a tab of that desk's pane in use;
   on the strip's empty end, a desk of its own. The pane it is dropped where it shows its place
   while the drag is over it.
+- *A pane whole*, with its tabs, is dragged by the grip at the start of its bar or the bar's empty
+  part (`PaneDragItem.Kind.whole`; Kennt, 2026-10-30: "a new pane keeps appearing — sometimes I
+  want one, sometimes only to move one"; a tab's drag could only split off or join). On another
+  pane's middle the two change places in their desk (`TabModel.swap`), so nothing is made or
+  lost; from another desk its tabs join that pane. Near a side it moves there; on a bar or a desk,
+  its tabs join that pane; on the strip's end, it is a desk. The mark over the pane under a drag
+  says what a drop would do (`PaneDropResult`: New Split, Add as Tab, Move Here, Swap, Add as
+  Tabs), and a drop that would do nothing is not marked. The ⋯ menu's Swap with Previous Pane and
+  Next Pane do the same without a drag, which the iPad's finger needs most.
 - *A desk* is dragged from the strip: dropped on another desk, it goes before it; on the strip's
   empty end, last. On the Mac it may go to another window's strip, as one process holds every
   window; so may an iPad's to another window of the app.
@@ -67,7 +76,17 @@ was opened in.
   `host-item` is), so a pane dropped on a terminal is not pasted into it as text, and another app
   sees nothing. What is dragged is read from the drag the app started (`PaneDrag.current`), not
   loaded from the item, which comes only asynchronously, after the pane under the drag has had to
-  say where it would go.
+  say where it would go. The type is declared an item, not data (`public.item`): declared as data,
+  it was taken by a remote shell's pane, which takes any data dropped on it to upload, so a pane
+  dropped on another could not split it, and panes could be moved only by their bars (Kennt,
+  2026-10-30).
+- *On the Mac a pane takes a drop through a layer over it, there only while a drag of the app's is
+  on its way* (`PaneDragging`, until the mouse button is up). SwiftUI's drop place is a view of its
+  own behind the pane's content, and AppKit gives a drag to the frontmost view under the pointer
+  that takes drags of any kind: WKWebView takes many, so a drop on a page's pane never came (tried
+  2026-10-30 by posted mouse events in a window of a web view, a plain view and a SwiftUI view).
+  A layer there always would take, the same way, a file dropped on a terminal to send it, or on a
+  page; tried, it did.
 - *The iPhone* moves desks only, in its switcher: it shows one pane at a time and has no bars to
   drop on.
 - *Turned down:* dropping a desk on a pane to merge it into that desk, which cmux does not do

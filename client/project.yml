@@ -127,10 +127,11 @@ targets:
           - UTTypeIdentifier: ai.calidalab.sdterm.host-item
             UTTypeDescription: A file on a host
             UTTypeConformsTo: [public.data]
-          # A pane or desk dragged to another place (PaneDrag.swift, Docs/design/05-WINDOWS.md §1).
+          # A pane or desk dragged to another place (PaneDrag.swift, Docs/design/05-WINDOWS.md §1). An item, not
+          # data: a remote shell's pane takes any data dropped on it to upload, and took a pane dropped there.
           - UTTypeIdentifier: ai.calidalab.sdterm.pane
             UTTypeDescription: A pane of SpectaShell
-            UTTypeConformsTo: [public.data]
+            UTTypeConformsTo: [public.item]
     entitlements:
       path: sdTerm/macOS/sdTerm.entitlements
       # Not sandboxed (its shells reach the user's files), under the hardened runtime, which the Go
@@ -264,10 +265,11 @@ targets:
           - UTTypeIdentifier: ai.calidalab.sdterm.host-item
             UTTypeDescription: A file on a host
             UTTypeConformsTo: [public.data]
-          # A pane or desk dragged to another place (PaneDrag.swift, Docs/design/05-WINDOWS.md §1).
+          # A pane or desk dragged to another place (PaneDrag.swift, Docs/design/05-WINDOWS.md §1). An item, not
+          # data: a remote shell's pane takes any data dropped on it to upload, and took a pane dropped there.
           - UTTypeIdentifier: ai.calidalab.sdterm.pane
             UTTypeDescription: A pane of SpectaShell
-            UTTypeConformsTo: [public.data]
+            UTTypeConformsTo: [public.item]
     entitlements:
       path: sdTerm/iOS/sdTerm.entitlements
       # iCloud and push, as on the Mac. Automatic signing takes aps-environment from the profile (development for

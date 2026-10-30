@@ -57,8 +57,13 @@ for any shell.
 
 ### Moving tabs and desks
 
-Drag a tab by its name in its pane's bar — on the iPad, touch and hold it, then drag. Where it would
-go is marked while you drag:
+There are two things to drag: a **tab**, to take that tab somewhere, and a **pane**, to move it
+with all its tabs. Drag a tab by its name in its pane's bar; drag a pane by the grip (☰) at the
+start of its bar, or by the bar's empty part. On the iPad, touch and hold, then drag. The pane
+under the drag is marked with what a drop there would do — **New Split**, **Add as Tab**, **Move
+Here**, **Swap** or **Add as Tabs**.
+
+A tab:
 
 - **On a pane's bar**: it becomes a tab of that pane, before the tab you drop it on, or last on the
   bar's empty end. Drop it on its own bar to change the order of the tabs.
@@ -67,10 +72,21 @@ go is marked while you drag:
 - **On a desk in the strip**: it becomes a tab of the pane you were working in on that desk. On the
   strip's empty end, it becomes a desk of its own.
 
+A pane, with its tabs:
+
+- **On another pane's middle**: the two change places (**Swap**). No pane is made or lost. From
+  another desk, its tabs join that pane instead (**Add as Tabs**).
+- **On another pane, near a side**: it moves there (**Move Here**).
+- **On a pane's bar, or a desk in the strip**: its tabs join that pane. On the strip's empty end,
+  it becomes a desk of its own.
+
 Without dragging:
 
 - **Move to New Desk** — the rectangle at the right of a pane's bar, or in the pane's menu — puts
   the tab you see into a desk of its own, next to this one.
+- **Swap with Previous Pane** and **Swap with Next Pane**, in the ⋯ menu, change the places of the
+  pane you are working in and the one before or after it — left and right in a desk split side by
+  side.
 - **Merge Into**, in a desk's menu, puts that desk's panes to the right of another desk's. The
   desks on the same host are listed first. On the iPad, panes that would be narrower than 40
   columns become tabs of the pane beside them.
