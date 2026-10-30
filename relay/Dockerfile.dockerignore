@@ -2,9 +2,9 @@
 *
 !engine/go.mod
 !engine/go.sum
-!engine/host/push/*.go
+!engine/host/pushwire/*.go
 !relay/*.go
 !relay/go.mod
 !relay/go.sum
-engine/host/push/*_test.go
+engine/host/pushwire/*_test.go
 relay/*_test.go

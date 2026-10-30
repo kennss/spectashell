@@ -33,15 +33,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kennss/spectashell-keeper/host/push"
+	push "github.com/kennss/spectashell-keeper/host/pushwire"
 )
 
 // fakeAPNs answers as APNs would, by token, and keeps what it was sent.
 type fakeAPNs struct {
-	mu       sync.Mutex
-	sent     []sentPush
-	answers  map[string]Answer // by token; 200 when absent
-	server   *httptest.Server
+	mu      sync.Mutex
+	sent    []sentPush
+	answers map[string]Answer // by token; 200 when absent
+	server  *httptest.Server
 }
 
 type sentPush struct {
@@ -307,7 +307,7 @@ func TestWhatIsNotTheRequestsOwnIsRefused(t *testing.T) {
 	}
 	for _, bad := range []string{
 		strings.Replace(string(body), `"tag"`, `"topic":"com.snowchat.snowchat","tag"`, 1), // unknown key
-		strings.Replace(string(body), `"tag"`, `"urgent":true,"tag"`, 1),                     // a key twice
+		strings.Replace(string(body), `"tag"`, `"urgent":true,"tag"`, 1),                   // a key twice
 	} {
 		n = nonce()
 		sig := b64(push.Sign(h.key, push.Signed{Method: "POST", Path: "/v1/push", Time: ts, Nonce: n}, []byte(bad)))

@@ -5,7 +5,7 @@
 // Purpose: the push relay's API (Docs/design/08-PUSH.md §5.1): a device registers and proves its
 // APNs token, adds and removes its hosts' keys, refreshes and withdraws; a host pushes. Every
 // request but the time is signed — by a host's key, or the device's management or withdrawal key —
-// over its method, path, time, nonce and raw body (engine/host/push, wire.go), checked before the
+// over its method, path, time, nonce and raw body (engine/host/pushwire), checked before the
 // body is read. The relay checks, forwards to APNs and forgets.
 //
 // Notes:
@@ -42,7 +42,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kennss/spectashell-keeper/host/push"
+	push "github.com/kennss/spectashell-keeper/host/pushwire"
 )
 
 // Window is how far a request's time may be from the relay's.

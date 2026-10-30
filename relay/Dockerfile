@@ -14,7 +14,7 @@
 FROM golang:1.26 AS build
 WORKDIR /src
 COPY engine/go.mod engine/go.sum engine/
-COPY engine/host/push engine/host/push
+COPY engine/host/pushwire engine/host/pushwire
 COPY relay relay
 WORKDIR /src/relay
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /spectashell-push . && mkdir -p /data/backups

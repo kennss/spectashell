@@ -265,21 +265,24 @@ X-Push-Signature: Ed25519 over "SpectaShell push v1" ‖ method ‖ path ‖ tim
 
 Each part of what is signed is followed by NUL; the time and the nonce are headers, so a `GET` or a
 `DELETE`, with no body, is bound to its moment as a `POST` is; the key id is a header too, so the
-relay checks the signature before it reads the body (`engine/host/push`, `wire.go`, which the relay
-imports, so the two never differ). `urgent` is true for `blocked`, `done` and a program's
-notification, false for a command's end; `interruption` is `time-sensitive` for `blocked` alone,
-`passive` for the later step that replaces a passed one (§4.4), `active` otherwise — the relay
-cannot tell `blocked` from `urgent`, and does not need to.
+relay checks the signature before it reads the body (`engine/host/pushwire`, which the relay
+imports, so the two never differ, and which brings nothing of the keeper with it). `urgent` is true
+for `blocked`, `done` and a program's notification, false for a command's end; `interruption` is
+`time-sensitive` for `blocked` alone, `passive` for the later step that replaces a passed one
+(§4.4), `active` otherwise — the relay cannot tell `blocked` from `urgent`, and does not need to.
 
 **Its description says it can push.** The keeper's description (KEEPER.md §4) gains `push: true`, so
 the app knows which shells will notify — a shell started by an earlier build never will, and the
 host's settings say so — and which panes it must leave to the keeper (§4.3).
 
-**Where the code is.** Sealing, signing and sending are the keeper program's (`engine/host/push`,
-which may name SpectaShell, 01-DESIGN.md §3.2), with the `push` commands. The keeper itself
-(`engine/keeper`) gains the screen's callbacks, the Front frame and an observer the program passes
-to `keeper.Main` — attach and detach, a lease, taking over, a status, a command's end, a program's
-notification — so `engine/keeper` imports nothing of `engine/host`. The relay's address comes from
+**Where the code is** (built 2026-10-30). The wire — what is signed, sealed and sent — is
+`engine/host/pushwire`, which the relay imports too. Sending and the `push` commands are the keeper
+program's (`engine/host/push`, which may name SpectaShell, 01-DESIGN.md §3.2): its sender is the
+observer it gives its keeper (`keeper.MainObserved`). The keeper itself (`engine/keeper`,
+`observe.go`) gains the screen's clock and callbacks — a status, a command's end, a program's
+notification, each handed to the observer without blocking the output — the Front frame and a view
+the observer asks before each send (who is looking, the status now, who started the shell), so
+`engine/keeper` imports nothing of `engine/host`. The relay's address comes from
 the host's file: the public engine names no server of Calida Lab's.
 
 ## 5. The relay
