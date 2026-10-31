@@ -1,0 +1,32 @@
+{
+  "id": "rose-pine",
+  "name": "Rosé Pine",
+  "family": "Rosé Pine",
+  "appearance": "dark",
+  "background": "#191724",
+  "foreground": "#e0def4",
+  "cursor": "#e0def4",
+  "cursorText": "#191724",
+  "selectionBackground": "#403d52",
+  "selectionForeground": "#e0def4",
+  "ansi": [
+    "#26233a",
+    "#eb6f92",
+    "#31748f",
+    "#f6c177",
+    "#9ccfd8",
+    "#c4a7e7",
+    "#ebbcba",
+    "#e0def4",
+    "#6e6a86",
+    "#eb6f92",
+    "#31748f",
+    "#f6c177",
+    "#9ccfd8",
+    "#c4a7e7",
+    "#ebbcba",
+    "#e0def4"
+  ],
+  "source": "https://raw.githubusercontent.com/rose-pine/ghostty/d8b4ec06e0cde80fb2bfbf59021ff0a332c77388/dist/rose-pine",
+  "converted": "2026-10-31"
+}

@@ -1,0 +1,32 @@
+{
+  "id": "green-phosphor",
+  "name": "Green Phosphor",
+  "family": "Phosphor",
+  "appearance": "dark",
+  "background": "#0a100b",
+  "foreground": "#2ddb58",
+  "cursor": "#33ff66",
+  "cursorText": null,
+  "selectionBackground": "#144c22",
+  "selectionForeground": null,
+  "ansi": [
+    "#13451f",
+    "#21933d",
+    "#27b74b",
+    "#2bcf54",
+    "#1c7c34",
+    "#239f42",
+    "#29c34f",
+    "#2ddb58",
+    "#1a702f",
+    "#29c34f",
+    "#2fe75d",
+    "#32f863",
+    "#26b349",
+    "#2bcf54",
+    "#30ee60",
+    "#33ff66"
+  ],
+  "source": "SpectaShell",
+  "converted": "2026-10-31"
+}

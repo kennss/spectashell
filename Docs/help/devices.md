@@ -1,6 +1,6 @@
 # Your devices, keys and iCloud
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
 
 Each of your devices logs in to your hosts with a key of its own, made on the device and never
 copied off it. Your hosts, snippets, triggers and the host keys you trust follow you to your other
@@ -193,6 +193,7 @@ you can reach them. Choose **Done** to close the sheet.
 
 What happens:
 
+- Its notifications from your hosts stop.
 - The device's keys never go on a host again. Lines are found by their key, not by the device's
   name in the comment, so a line of another device with the same name is never taken.
 - Every login of any of your devices, to any host, takes the keys off that host too. A host that
@@ -249,10 +250,12 @@ SpectaShell has no server, and no account of its own.
 | Hosts, with their name, address, port, user, jump host, kind, colour and group, what each was seen to be (its system), and whether to keep shells running there | This device's key and listing key: their private halves never leave it |
 | Groups, with their name, colour and the host to go through | Passwords, passphrases and one-time codes: never stored anywhere |
 | Snippets and triggers | On the Mac, `~/.ssh/config`, your keys in `~/.ssh` and `~/.ssh/known_hosts`: read there, never uploaded |
-| Saved port forwards, and the file manager's favourite folders | Settings: fonts, text sizes, colours, the key row |
+| Saved port forwards, and the file manager's favourite folders | Text sizes, the key row and the other settings |
 | The host keys you trust, with when and on which device each was trusted, and the ones you forget | Windows, tabs and panes |
 | Clouds you added (their machines become hosts), without their credentials | Command history: a command line can hold a token |
 | Each device's public keys and name, which devices are approved, and the keys taken off your hosts | Which hosts the device key was put on, and the host keys refused |
+| The terminal's font, Chinese font, ligatures, line spacing, themes and Minimum Contrast, and the fonts and themes you add | A font installed on the Mac, unless you choose **Use on All Devices**; a font file over 50 MB |
+| The rules of **Settings ▸ Notifications**, and the public keys your hosts' notifications are signed and sealed with | **Notify This Device**, and the private key that opens this device's notifications |
 
 A cloud's credentials stay in the Keychain. If you turned on **On All Devices** when you added the
 cloud, iCloud Keychain brings them to your other devices; SpectaShell's sync never holds them.

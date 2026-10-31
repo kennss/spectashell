@@ -1,9 +1,11 @@
 //
 //  @file        SyncTests.swift
 //  @description What syncs and how it is weighed (SyncedItem.swift, SyncLedger.swift), without CloudKit's servers:
-//               each kind (snippets, a key's trust, clouds and push's rules and host keys among them) written to its record and read back under the same
+//               each kind (snippets, a key's trust, clouds, push's rules and host keys, and the looks among them) written
+//               to its record and read back under the same
 //               name on every device; what is sent; a
-//               record from another device taken, or this device's later change kept; deletions both ways; a read of
+//               record from another device taken, or this device's later change kept, the looks merged field by field;
+//               deletions both ways; a read of
 //               the whole zone catching up on a missed change and a deletion while leaving alone what changed during
 //               it; and the ledger surviving its file, private to the user, and an entry of a kind taken out, which
 //               is deleted from iCloud while the rest is kept. Teams' zones (SyncZone, 07-TEAMS.md §1):
@@ -12,7 +14,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Records "from the server" carry a change tag, which only CloudKit's server sets: `serverRecord` writes one into a
 //  record's system fields as CKRecord archives them (under "ETag", read back as recordChangeTag).
@@ -111,10 +113,21 @@ struct SyncTests {
                                  holdWhileLooking: false, macAwayMinutes: 0, modified: day)),
             .pushHostKey(PushHostKey(keyID: "0123456789abcdef0123456789abcdef", signPublic: "AAAA", deviceID: "iphone",
                                      hostRef: UUID().uuidString, digest: "d1", writerID: "mac", written: day)),
+            // The looks (09-LOOKS.md §6): the fields chosen, each with its time; an imported theme and font.
+            .looks(Looks(font: .init("jetbrains-mono", set: day), chineseFont: .init("", set: day + 1),
+                         ligatures: .init(true, set: day + 2), minimumContrast: .init(3, set: day),
+                         themeMode: .init("automatic", set: day), darkTheme: .init("catppuccin-mocha", set: day + 3))),
+            .theme(SyncedTheme(id: "imported-0123456789abcdef", file: "{\"id\": \"imported-0123456789abcdef\"}",
+                               modified: day)),
+            .font(SyncedFont(hash: String(repeating: "ab", count: 32), family: "MesloLGS NF",
+                             postScriptName: "MesloLGSNF-Regular", fileName: "MesloLGS NF Regular.ttf", size: 2_500_000,
+                             added: day)),
         ]
         for item in items {
             let record = serverRecord(item, tag: "t1")
             #expect(SyncedItem(record) == item)
+            // A read of the whole zone asks for every field it writes, but a font's file (09-LOOKS.md §6).
+            #expect(Set(record.allKeys()).isSubset(of: Set(SyncedItem.readKeys)), "\(item.name)")
             #expect(record.recordID.zoneID == SyncZone.personal.zoneID && record.recordID.recordName == item.name)
             #expect(item.name.utf8.count <= 255 && item.name.allSatisfy(\.isASCII))
         }
@@ -182,6 +195,32 @@ struct SyncTests {
         #expect(copy.receive(serverRecord(there, tag: "2"), current: there) == .nothing)
         let key = SyncedItem.hostKey(TrustedKey(host: "nas", key: "ssh-ed25519 AAAA"), trust: nil)
         #expect(copy.receive(serverRecord(key, tag: "1"), current: nil) == .take(key))
+    }
+
+    @Test func theLooksAreMergedFieldByField() {
+        let synced = Looks(font: .init("jetbrains-mono", set: day))
+        // The iPad chose a theme, the Mac Ligatures, at once.
+        let there = Looks(font: .init("jetbrains-mono", set: day), darkTheme: .init("nord", set: day + 60))
+        let here = Looks(font: .init("jetbrains-mono", set: day), ligatures: .init(true, set: day + 90))
+        var ledger = SyncLedger()
+        ledger.saved(serverRecord(.looks(synced), tag: "1"), item: .looks(synced))
+        var copy = ledger
+        let merged = Looks(font: .init("jetbrains-mono", set: day), ligatures: .init(true, set: day + 90),
+                           darkTheme: .init("nord", set: day + 60))
+        #expect(copy.receive(serverRecord(.looks(there), tag: "2"), current: .looks(here)) == .merge(.looks(merged)))
+        #expect(copy.outgoing([.looks(merged)]).saves == ["looks"], "the merge goes back")
+        // The same field: the later wins, here or there.
+        let laterThere = Looks(font: .init("fira-code", set: day + 120))
+        copy = ledger
+        #expect(copy.receive(serverRecord(.looks(laterThere), tag: "2"), current: .looks(here))
+                == .merge(.looks(Looks(font: .init("fira-code", set: day + 120), ligatures: .init(true, set: day + 90)))))
+        let earlierThere = Looks(font: .init("fira-code", set: day + 30))
+        copy = ledger
+        #expect(copy.receive(serverRecord(.looks(earlierThere), tag: "2"),
+                             current: .looks(Looks(font: .init("udev-gothic", set: day + 40)))) == .keepLocal)
+        // Not changed here: theirs is taken whole.
+        copy = ledger
+        #expect(copy.receive(serverRecord(.looks(there), tag: "2"), current: .looks(synced)) == .take(.looks(there)))
     }
 
     @Test func aDeletionThereRemovesUnlessChangedHere() {

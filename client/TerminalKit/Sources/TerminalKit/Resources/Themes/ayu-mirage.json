@@ -1,0 +1,32 @@
+{
+  "id": "ayu-mirage",
+  "name": "Ayu Mirage",
+  "family": "Ayu",
+  "appearance": "dark",
+  "background": "#1f2430",
+  "foreground": "#cccac2",
+  "cursor": "#ffcc66",
+  "cursorText": null,
+  "selectionBackground": "#274364",
+  "selectionForeground": null,
+  "ansi": [
+    "#171b24",
+    "#f28273",
+    "#87d96c",
+    "#fcca60",
+    "#6acdff",
+    "#ddbbff",
+    "#93e2c8",
+    "#c7c7c7",
+    "#686868",
+    "#f28779",
+    "#d5ff80",
+    "#ffcd66",
+    "#73d0ff",
+    "#dfbfff",
+    "#95e6cb",
+    "#ffffff"
+  ],
+  "source": "https://raw.githubusercontent.com/ayu-theme/vscode-ayu/7f438df22446f02e79cdfc2f3771b0b273f34654/ayu-mirage.json",
+  "converted": "2026-10-31"
+}

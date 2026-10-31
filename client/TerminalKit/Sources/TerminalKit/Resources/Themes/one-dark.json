@@ -1,0 +1,32 @@
+{
+  "id": "one-dark",
+  "name": "One Dark",
+  "family": "One Dark",
+  "appearance": "dark",
+  "background": "#282c34",
+  "foreground": "#abb2bf",
+  "cursor": "#abb2bf",
+  "cursorText": "#282c34",
+  "selectionBackground": "#abb2bf",
+  "selectionForeground": "#282c34",
+  "ansi": [
+    "#2c323c",
+    "#e06c75",
+    "#98c379",
+    "#e5c07b",
+    "#61afef",
+    "#c678dd",
+    "#56b6c2",
+    "#5c6370",
+    "#3e4452",
+    "#e06c75",
+    "#98c379",
+    "#e5c07b",
+    "#61afef",
+    "#c678dd",
+    "#56b6c2",
+    "#abb2bf"
+  ],
+  "source": "https://raw.githubusercontent.com/joshdick/onedark.vim/47bec7a6196a843dad195d2666c3ac84c6e80c78/term/One%20Dark.itermcolors",
+  "converted": "2026-10-31"
+}

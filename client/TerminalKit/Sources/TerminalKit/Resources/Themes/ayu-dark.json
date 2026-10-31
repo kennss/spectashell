@@ -1,0 +1,32 @@
+{
+  "id": "ayu-dark",
+  "name": "Ayu Dark",
+  "family": "Ayu",
+  "appearance": "dark",
+  "background": "#0d1017",
+  "foreground": "#bfbdb6",
+  "cursor": "#e6b450",
+  "cursorText": null,
+  "selectionBackground": "#172e51",
+  "selectionForeground": null,
+  "ansi": [
+    "#1b1f29",
+    "#f06b73",
+    "#70bf56",
+    "#fdb04c",
+    "#4fbfff",
+    "#d0a1ff",
+    "#93e2c8",
+    "#c7c7c7",
+    "#686868",
+    "#f07178",
+    "#aad94c",
+    "#ffb454",
+    "#59c2ff",
+    "#d2a6ff",
+    "#95e6cb",
+    "#ffffff"
+  ],
+  "source": "https://raw.githubusercontent.com/ayu-theme/vscode-ayu/7f438df22446f02e79cdfc2f3771b0b273f34654/ayu-dark.json",
+  "converted": "2026-10-31"
+}

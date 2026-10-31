@@ -5,11 +5,11 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-30
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
-//  The cells are the renderer's (TerminalRenderer: "M"'s advance by the line's height, rounded up to whole device
-//  pixels at `scale`), and the view keeps `inset` free on every side (TerminalViewCore), so a view of the size
-//  returned reports exactly that grid.
+//  The cells are the renderer's (TerminalRenderer: "M"'s advance by the line's height times Line Spacing, rounded up to
+//  whole device pixels at `scale`), and the view keeps `inset` free on every side (TerminalViewCore), so a view of the
+//  size returned reports exactly that grid.
 //
 
 import CoreGraphics
@@ -20,9 +20,9 @@ public enum TerminalGrid {
 
     /// The size, points, of a terminal view that shows `columns` × `rows` cells of `font` at `fontSize` points on a
     /// screen of `scale` pixels per point.
-    public static func size(columns: Int, rows: Int, fontSize: CGFloat, font: TerminalFontChoice = .sfMono,
+    public static func size(columns: Int, rows: Int, fontSize: CGFloat, typeface: TerminalTypeface = TerminalTypeface(),
                             scale: CGFloat) -> CGSize {
-        let renderer = TerminalRenderer(fontSize: fontSize, scale: scale, font: font)
+        let renderer = TerminalRenderer(fontSize: fontSize, scale: scale, typeface: typeface)
         return CGSize(width: CGFloat(columns) * renderer.cellWidth + 2 * inset,
                       height: CGFloat(rows) * renderer.cellHeight + 2 * inset)
     }

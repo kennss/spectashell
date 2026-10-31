@@ -6,22 +6,31 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-31
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalRenderer.swift on 2026-10-23.
 //
 //  Coordinates are flipped (origin top-left, y down), as in both terminal views. Glyphs are drawn with
-//  CTFontDrawGlyphs at explicit positions: CoreText shapes each run (and picks fallback fonts, e.g. Apple SD Gothic Neo
-//  for Hangul under SF Mono), then every glyph is moved to the column of the character it came from, so text never
-//  drifts off the grid whatever the fonts' advances. Ligatures are off for the same reason.
+//  CTFontDrawGlyphs at explicit positions: CoreText shapes each run, then every glyph is moved to the column of the
+//  character it came from, so text never drifts off the grid whatever the fonts' advances. Ligatures are off unless
+//  the user turns them on (`ligatures`; Docs/design/09-LOOKS.md §3.5): the faces are made without liga, calt and dlig.
 //
-//  The faces are the device's terminal font (TerminalFonts.swift): SF Mono, D2Coding, an installed or an added font.
-//  Wide characters (Hangul, CJK, emoji) are drawn at their own size, centred on their two cells. Under SF Mono they
-//  come from fallback fonts — Apple SD Gothic Neo's Hangul fills 66 % of SF Mono's two cells at 13 pt, as in macOS
-//  Terminal; enlarging or widening them to fill the cells was tried and rejected (wider glyphs looked distorted, taller
-//  ones outsized the Latin text), and a font whose Hangul is two cells wide (D2Coding) is the fix. Only a fallback
-//  glyph wider than its cells (Apple Color Emoji's, 19 pt at 13 pt) is shrunk, evenly, to `wideFillLimit` of them, so
-//  it never covers its neighbours; the terminal font's own glyphs are drawn as they are.
+//  The faces are the device's terminal font (TerminalFonts.swift): JetBrains Mono, Fira Code, Cascadia Code,
+//  D2Coding, UDEV Gothic, SF Mono, an installed or an added font. What the chosen face lacks is not left to CoreText's
+//  cascade: TerminalFallbacks picks the font by range (Hangul, kana, Han, the Nerd Fonts' icons) and sets it on that
+//  range of the run's text (09-LOOKS.md §3.2). Its East Asian faces are sized so a wide character fills its two cells
+//  without leaving the row — the earlier rule, Apple SD Gothic Neo's Hangul at 66 % of SF Mono's two cells, gave way
+//  to fonts made two cells wide. A fallback glyph wider than its cells (Apple Color Emoji's) is shrunk, evenly, to
+//  `wideFillLimit` of them; a narrow fallback glyph wider or taller than its cell is fitted to it (`narrowScale`); an
+//  icon from SpectaShell Symbols is centred on its cell's middle. The chosen font's own glyphs are drawn as they are.
+//
+//  Colours (09-LOOKS.md §4.1, §5): text is drawn in its colour moved to Minimum Contrast against what is behind it
+//  (TerminalContrast.swift), but for the drawn characters that are pictures; a theme without a selection colour swaps
+//  each selected cell's colours, one without a cursor colour draws the block in the cell's own. While ligatures are on,
+//  a run is split at the cursor (and at a selection that recolours its text), so a joined glyph never shows half.
+//
+//  Box drawing, blocks, braille, sextants and Powerline separators are not glyphs: they are drawn as paths filling
+//  their cells exactly (TerminalDrawnCharacters.swift), so lines join across cells in any font (09-LOOKS.md §3.4).
 //
 //  Cell size: width = the advance of "M" in the regular face, height = ascent + descent + leading, both rounded up to
 //  whole device pixels (scale) so rows and columns land on pixel boundaries.
@@ -47,14 +56,35 @@ final class TerminalRenderer {
     let ascent: CGFloat
     private let fonts: [CTFont] // regular, bold, italic, bold italic
     private let fontNames: Set<String> // their PostScript names
+    /// What the chosen faces lack, by range (TerminalFallbacks.swift).
+    private let fallbacks: TerminalFallbacks
+    /// The characters drawn as shapes (TerminalDrawnCharacters.swift), cached per cell size.
+    private let drawnShapes = TerminalDrawnShapeCache()
+    /// One device pixel, in points; lines' weight, the underline's.
+    private let pixel: CGFloat
+    private let lineThickness: CGFloat
 
     /// The part of two cells a wide glyph may fill before it is shrunk.
     static let wideFillLimit: CGFloat = 0.96
 
-    init(fontSize: CGFloat, scale: CGFloat, font: TerminalFontChoice = .sfMono) {
+    /// The font and how it is set (TerminalTypeface); a change makes a new renderer.
+    let typeface: TerminalTypeface
+    /// Minimum Contrast's ratio (09-LOOKS.md §5); 1 is off. Set by the view, which may change it without a new renderer.
+    var minimumContrast = TerminalContrast.defaultMinimum
+    private let contrast = TerminalContrastCache()
+
+    convenience init(fontSize: CGFloat, scale: CGFloat, font: TerminalFontChoice = .sfMono, ligatures: Bool = false,
+                     lineSpacing: Double = 1, chinese: TerminalFontChoice? = nil) {
+        self.init(fontSize: fontSize, scale: scale,
+                  typeface: TerminalTypeface(font: font, ligatures: ligatures, lineSpacing: lineSpacing, chinese: chinese))
+    }
+
+    init(fontSize: CGFloat, scale: CGFloat, typeface: TerminalTypeface) {
         self.fontSize = fontSize
-        self.font = font
-        fonts = TerminalFonts.faces(font, size: fontSize)
+        self.typeface = typeface
+        font = typeface.font
+        let faces = TerminalFonts.faces(font, size: fontSize)
+        fonts = typeface.ligatures ? faces : faces.map(TerminalFonts.withoutLigatures)
         let regular = fonts[0]
         fontNames = Set(fonts.map { CTFontCopyPostScriptName($0) as String })
         var glyph = CGGlyph(0)
@@ -63,16 +93,27 @@ final class TerminalRenderer {
         var advance = CGSize.zero
         CTFontGetAdvancesForGlyphs(regular, .horizontal, &glyph, &advance, 1)
         let pixel = 1 / max(scale, 1)
+        self.pixel = pixel
+        lineThickness = max(1, (fontSize / 13).rounded())
         func roundUp(_ v: CGFloat) -> CGFloat { (v / pixel).rounded(.up) * pixel }
         cellWidth = roundUp(advance.width)
+        // Line Spacing (09-LOOKS.md §3.9): the cell is the font's line times it, the text centred in it.
         let lineHeight = CTFontGetAscent(regular) + CTFontGetDescent(regular) + CTFontGetLeading(regular)
-        cellHeight = roundUp(lineHeight)
+        cellHeight = roundUp(lineHeight * CGFloat(TerminalTypeface.clampedSpacing(typeface.lineSpacing)))
         ascent = ((CTFontGetAscent(regular) + (cellHeight - lineHeight) / 2) / pixel).rounded() * pixel
+        fallbacks = TerminalFallbacks(chosen: fonts, size: fontSize, cellWidth: cellWidth, cellHeight: cellHeight,
+                                      ascent: ascent,
+                                      chinese: typeface.chinese.flatMap { TerminalFonts.loadedFaces($0, size: fontSize) })
     }
 
     func font(for style: TerminalStyle) -> CTFont {
+        fonts[face(for: style)]
+    }
+
+    /// The face a style draws with: 0 regular, 1 bold, 2 italic, 3 bold italic.
+    func face(for style: TerminalStyle) -> Int {
         let bold = style.flags.contains(.bold), italic = style.flags.contains(.italic)
-        return fonts[(bold ? 1 : 0) + (italic ? 2 : 0)]
+        return (bold ? 1 : 0) + (italic ? 2 : 0)
     }
 
     func columnX(_ column: Int, inset: CGFloat) -> CGFloat { inset + CGFloat(column) * cellWidth }
@@ -93,43 +134,141 @@ final class TerminalRenderer {
     }
 
     /// Draws a line's glyphs and decorations. `override` replaces every foreground colour (the cursor's inverse cell).
+    /// `selected` is the line's selected columns, drawn in the selection's text colour when the theme gives one or has
+    /// no selection colour (cells swapped, 09-LOOKS.md §4.1); `cursor` is the cursor's column on its line, where a run
+    /// is split while ligatures are on, so a joined glyph never shows half under the cursor (§3.5).
     func drawText(_ line: TerminalLine, styles: [TerminalStyle], theme: TerminalTheme, y: CGFloat, inset: CGFloat,
-                  columns: Int, override: CGColor? = nil, in ctx: CGContext) {
-        for run in line.runs where run.column < columns {
-            let style = styles.indices.contains(run.style) ? styles[run.style] : TerminalStyle()
-            let fg = override ?? theme.colors(for: style).0
-            if !style.flags.contains(.invisible) {
-                drawGlyphs(run, font: font(for: style), color: fg, y: y, inset: inset, columns: columns, in: ctx)
+                  columns: Int, override: CGColor? = nil, selected: Range<Int>? = nil, cursor: Int? = nil,
+                  in ctx: CGContext) {
+        let colours = theme.colors
+        let selection = colours.selectionText != nil || colours.selection == nil ? selected : nil
+        var cuts: [Int] = []
+        if typeface.ligatures, let cursor { cuts += [cursor, cursor + 1, cursor + 2] }
+        if let selection { cuts += [selection.lowerBound, selection.upperBound] }
+        for whole in line.runs where whole.column < columns {
+            let style = styles.indices.contains(whole.style) ? styles[whole.style] : TerminalStyle()
+            let (styleFg, styleBg) = theme.colors(for: style)
+            for run in cuts.isEmpty ? [whole] : Self.split(whole, at: cuts) {
+                var fg = styleFg, bg = styleBg ?? colours.background
+                if let selection, selection.contains(run.column) {
+                    fg = colours.selectionText ?? bg
+                    bg = colours.selection ?? styleFg
+                } else if let selected, selected.contains(run.column), let fill = colours.selection {
+                    bg = fill
+                }
+                // Minimum Contrast before faint (§5), and never for the cursor's own colours.
+                var plain = fg, shown = override ?? contrast.color(fg, against: bg, minimum: minimumContrast)
+                if override == nil, style.flags.contains(.faint) {
+                    shown = shown.copy(alpha: 0.55) ?? shown
+                    plain = plain.copy(alpha: 0.55) ?? plain
+                }
+                if override != nil { plain = shown }
+                if !style.flags.contains(.invisible) {
+                    drawGlyphs(run, face: face(for: style), color: shown, plain: plain, y: y, inset: inset,
+                               columns: columns, in: ctx)
+                }
+                drawDecorations(run, style: style, theme: theme, color: shown, y: y, inset: inset, columns: columns,
+                                in: ctx)
             }
-            drawDecorations(run, style: style, theme: theme, color: fg, y: y, inset: inset, columns: columns, in: ctx)
         }
     }
 
-    private func drawGlyphs(_ run: TerminalRun, font: CTFont, color: CGColor, y: CGFloat, inset: CGFloat,
+    /// Fills a line's selected columns: in the theme's selection colour, or, when it has none, in each cell's own
+    /// foreground, its text then drawn in its background (09-LOOKS.md §4.1).
+    func drawSelection(_ line: TerminalLine, styles: [TerminalStyle], theme: TerminalTheme, columns selected: Range<Int>,
+                       y: CGFloat, inset: CGFloat, in ctx: CGContext) {
+        guard !selected.isEmpty else { return }
+        func fill(_ range: Range<Int>, _ colour: CGColor) {
+            ctx.setFillColor(colour)
+            ctx.fill(CGRect(x: columnX(range.lowerBound, inset: inset), y: y,
+                            width: CGFloat(range.count) * cellWidth, height: cellHeight))
+        }
+        if let colour = theme.colors.selection {
+            fill(selected, colour)
+            return
+        }
+        fill(selected, theme.colors.foreground)
+        for run in line.runs {
+            let range = run.column..<(run.column + run.columns)
+            let overlap = range.clamped(to: selected)
+            guard !overlap.isEmpty else { continue }
+            let style = styles.indices.contains(run.style) ? styles[run.style] : TerminalStyle()
+            fill(overlap, theme.colors(for: style).0)
+        }
+    }
+
+    /// `run` cut at `columns` that fall inside it on a cell's edge; a cluster is one cell and never cut.
+    static func split(_ run: TerminalRun, at columns: [Int]) -> [TerminalRun] {
+        guard !run.cluster, run.cells > 1 else { return [run] }
+        let step = run.wide ? 2 : 1
+        let cuts = Set(columns.compactMap { c -> Int? in
+            let k = c - run.column
+            return k > 0 && k < run.columns && k % step == 0 ? k / step : nil
+        }).sorted()
+        let scalars = Array(run.text.unicodeScalars)
+        guard !cuts.isEmpty, scalars.count == run.cells else { return [run] }
+        var pieces: [TerminalRun] = []
+        var start = 0
+        for cut in cuts + [run.cells] {
+            var text = String.UnicodeScalarView()
+            text.append(contentsOf: scalars[start..<cut])
+            pieces.append(TerminalRun(text: String(text), style: run.style, wide: run.wide, cluster: false,
+                                      column: run.column + start * step, cells: cut - start))
+            start = cut
+        }
+        return pieces
+    }
+
+    /// `plain` is the colour before Minimum Contrast, for the drawn characters it never touches (block elements, Legacy
+    /// Computing, filled Powerline separators; 09-LOOKS.md §5).
+    private func drawGlyphs(_ run: TerminalRun, face: Int, color: CGColor, plain: CGColor, y: CGFloat, inset: CGFloat,
                             columns: Int, in ctx: CGContext) {
         let text = run.text
         guard !text.allSatisfy({ $0 == " " }) else { return }
-        // Cell of each UTF-16 offset of the run's text.
+        let font = fonts[face]
         let step = run.wide ? 2 : 1
+        // The text to shape, the cell of each of its UTF-16 offsets, the fallback fonts by range, and the characters
+        // drawn as shapes. A drawn character is replaced by as many spaces as its UTF-16 length — two for Legacy
+        // Computing's surrogate pairs — so every offset after it still maps to its cell (09-LOOKS.md §3.4).
+        var shaped = String.UnicodeScalarView()
         var cellOfOffset = [Int](repeating: 0, count: text.utf16.count + 1)
-        if !run.cluster {
-            var offset = 0, cell = 0
-            for scalar in text.unicodeScalars {
-                let n = scalar.utf16.count
+        var fallbackRanges: [(range: CFRange, font: CTFont)] = []
+        var drawn: [(cell: Int, scalar: Unicode.Scalar)] = []
+        // A cluster takes the fallback of its first scalar, so old Hangul's jamo compose in one font (§3.2).
+        let clusterFallback = run.cluster ? text.unicodeScalars.first.flatMap { fallbacks.font(for: $0, face: face) }
+            : nil
+        var offset = 0, cell = 0
+        for scalar in text.unicodeScalars {
+            let n = scalar.utf16.count
+            if !run.cluster {
                 for k in 0..<n { cellOfOffset[offset + k] = cell }
-                offset += n
-                cell += 1
             }
+            if !run.cluster && TerminalDrawnCharacters.isDrawn(scalar) {
+                drawn.append((cell, scalar))
+                for _ in 0..<n { shaped.append(" ") }
+            } else {
+                shaped.append(scalar)
+                if let fallback = run.cluster ? clusterFallback : fallbacks.font(for: scalar, face: face) {
+                    fallbackRanges.append((CFRange(location: offset, length: n), fallback.font))
+                }
+            }
+            offset += n
+            cell += 1
         }
-        let attributed = CFAttributedStringCreate(nil, text as CFString, [
-            kCTFontAttributeName: font,
-            kCTLigatureAttributeName: 0,
-        ] as CFDictionary)!
+        drawShapes(drawn, run: run, color: color, plain: plain, y: y, inset: inset, columns: columns, in: ctx)
+        let shapedText = String(shaped)
+        guard !shapedText.allSatisfy({ $0 == " " }) else { return }
+        let attributed = CFAttributedStringCreateMutable(nil, 0)!
+        CFAttributedStringReplaceString(attributed, CFRange(location: 0, length: 0), shapedText as CFString)
+        CFAttributedStringSetAttribute(attributed, CFRange(location: 0, length: CFAttributedStringGetLength(attributed)),
+                                       kCTFontAttributeName, font)
+        for (range, fallback) in fallbackRanges {
+            CFAttributedStringSetAttribute(attributed, range, kCTFontAttributeName, fallback)
+        }
         let ctLine = CTLineCreateWithAttributedString(attributed)
         let glyphRuns = CTLineGetGlyphRuns(ctLine) as! [CTRun]
         ctx.saveGState()
         ctx.setFillColor(color)
-        let baseline = y + ascent
         let span = CGFloat(step) * cellWidth
         for glyphRun in glyphRuns {
             let count = CTRunGetGlyphCount(glyphRun)
@@ -153,8 +292,28 @@ final class TerminalRenderer {
                 if cellStartX[cell] == nil { cellStartX[cell] = positions[i].x }
                 cellWidthUsed[cell] = positions[i].x - cellStartX[cell]! + advances[i].width
             }
-            // Positions are in the glyphs' own (unscaled) space: the context is scaled when drawing.
-            let scale = run.wide ? wideScale(runFont, advances: advances) : 1
+            // The glyphs' scale and baseline: the chosen font and the faces sized for the cell as they are; another
+            // wide font shrunk to its two cells when wider; a narrow fallback glyph — an icon, LastResort's box —
+            // fitted to its one cell, and an icon centred on the cell's middle rather than its baseline (§3.2).
+            let name = CTFontCopyPostScriptName(runFont) as String
+            var scale: CGFloat = 1
+            var baseline = y + ascent
+            if fallbacks.sizedNames.contains(name) {
+                baseline -= fallbacks.raise(of: runFont)
+            } else if !fontNames.contains(name) {
+                if run.wide {
+                    scale = wideScale(runFont, advances: advances)
+                } else {
+                    var bounds = [CGRect](repeating: .zero, count: count)
+                    let box = CTFontGetBoundingRectsForGlyphs(runFont, .horizontal, glyphs, &bounds, count)
+                    let widest = max(advances.map(\.width).max() ?? 0, bounds.map(\.maxX).max() ?? 0)
+                    scale = Self.narrowScale(widest: widest, height: box.height, cellWidth: cellWidth,
+                                             cellHeight: cellHeight)
+                    if fallbacks.isSymbols(runFont) || scale < 1 {
+                        baseline = y + cellHeight / 2 + box.midY * scale
+                    }
+                }
+            }
             var drawn = [CGPoint](repeating: .zero, count: count)
             for i in 0..<count {
                 let cell = run.cluster ? 0 : cellOfOffset[min(indices[i], cellOfOffset.count - 1)]
@@ -174,6 +333,39 @@ final class TerminalRenderer {
             ctx.restoreGState()
         }
         ctx.restoreGState()
+    }
+
+    /// Fills the shapes of the characters drawn rather than taken from a font, each in its cell, in the run's colour
+    /// (a shade at its alpha of it); a cell past `columns` is not drawn.
+    private func drawShapes(_ drawn: [(cell: Int, scalar: Unicode.Scalar)], run: TerminalRun, color: CGColor,
+                            plain: CGColor, y: CGFloat, inset: CGFloat, columns: Int, in ctx: CGContext) {
+        guard !drawn.isEmpty else { return }
+        let step = run.wide ? 2 : 1
+        let size = CGSize(width: CGFloat(step) * cellWidth, height: cellHeight)
+        for (cell, scalar) in drawn {
+            let column = run.column + cell * step
+            guard column < columns,
+                  let shape = drawnShapes.shape(scalar, size: size, thickness: lineThickness, pixel: pixel) else {
+                continue
+            }
+            ctx.saveGState()
+            ctx.translateBy(x: columnX(column, inset: inset), y: y)
+            let base = TerminalDrawnCharacters.takesContrast(scalar) ? color : plain
+            ctx.setFillColor(shape.alpha < 1 ? (base.copy(alpha: base.alpha * shape.alpha) ?? base) : base)
+            ctx.addPath(shape.path)
+            ctx.fillPath()
+            ctx.restoreGState()
+        }
+    }
+
+    /// The scale of a narrow run's fallback glyphs: 1, or less when the widest is wider than its cell or the run is
+    /// taller than it — an icon of the symbols font, LastResort's box, AppleBraille's dots spilled over their
+    /// neighbours before (§3.2).
+    static func narrowScale(widest: CGFloat, height: CGFloat, cellWidth: CGFloat, cellHeight: CGFloat) -> CGFloat {
+        var scale: CGFloat = 1
+        if widest > cellWidth, widest > 0 { scale = min(scale, cellWidth / widest) }
+        if height > cellHeight, height > 0 { scale = min(scale, cellHeight / height) }
+        return scale
     }
 
     // MARK: Wide characters
@@ -249,12 +441,20 @@ final class TerminalRenderer {
     /// Draws the cursor over cell (column, y). A focused block cursor shows the character under it inverted.
     func drawCursor(_ cursor: TerminalCursor, line: TerminalLine, styles: [TerminalStyle], theme: TerminalTheme,
                     y: CGFloat, inset: CGFloat, columns: Int, focused: Bool, in ctx: CGContext) {
-        let wide = line.runs.first { $0.column <= cursor.column && cursor.column < $0.column + $0.columns }?.wide ?? false
+        let under = line.runs.first { $0.column <= cursor.column && cursor.column < $0.column + $0.columns }
+        let wide = under?.wide ?? false
         let rect = CGRect(x: columnX(cursor.column, inset: inset), y: y,
                           width: cellWidth * (wide ? 2 : 1), height: cellHeight)
+        // A theme without a cursor colour draws it in the cell's own foreground, its character in the cell's own
+        // background (09-LOOKS.md §4.1).
+        let style = under.flatMap { styles.indices.contains($0.style) ? styles[$0.style] : nil } ?? TerminalStyle()
+        let (cellFg, cellBg) = theme.colors(for: style)
+        let colour = theme.colors.cursor ?? cellFg
+        let text = theme.colors.cursorText ?? (theme.colors.cursor == nil ? cellBg ?? theme.colors.background
+                                                                          : theme.colors.background)
         ctx.saveGState()
-        ctx.setFillColor(theme.cursor)
-        ctx.setStrokeColor(theme.cursor)
+        ctx.setFillColor(colour)
+        ctx.setStrokeColor(colour)
         switch cursor.shape {
         case .bar:
             ctx.fill(CGRect(x: rect.minX, y: rect.minY, width: max(1.5, cellWidth / 7), height: rect.height))
@@ -264,8 +464,8 @@ final class TerminalRenderer {
             if focused {
                 ctx.fill(rect)
                 ctx.clip(to: rect)
-                drawText(line, styles: styles, theme: theme, y: y, inset: inset, columns: columns,
-                         override: theme.background, in: ctx)
+                drawText(line, styles: styles, theme: theme, y: y, inset: inset, columns: columns, override: text,
+                         cursor: cursor.column, in: ctx)
             } else {
                 ctx.setLineWidth(1)
                 ctx.stroke(rect.insetBy(dx: 0.5, dy: 0.5))
@@ -282,7 +482,7 @@ final class TerminalRenderer {
         let rect = CGRect(x: columnX(cursor.column, inset: inset), y: y, width: CGFloat(cells) * cellWidth,
                           height: cellHeight)
         ctx.saveGState()
-        ctx.setFillColor(theme.background)
+        ctx.setFillColor(theme.colors.background)
         ctx.fill(rect)
         var column = 0
         var runs: [TerminalRun] = []
@@ -301,7 +501,7 @@ final class TerminalRenderer {
         }
         let line = TerminalLine(runs: runs, wrapped: false)
         drawText(line, styles: [TerminalStyle()], theme: theme, y: y, inset: inset, columns: .max, in: ctx)
-        ctx.setStrokeColor(theme.foreground)
+        ctx.setStrokeColor(theme.colors.foreground)
         ctx.setLineWidth(1.5)
         let uy = rect.maxY - 1
         ctx.strokeLineSegments(between: [CGPoint(x: rect.minX, y: uy), CGPoint(x: rect.maxX, y: uy)])

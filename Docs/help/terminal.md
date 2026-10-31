@@ -1,6 +1,6 @@
 # Working in the terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
 
 A window holds terminal tabs, and each tab can be split into panes, side by side or stacked, each
 pane with a shell of its own. A shell runs on a host you connect to, or, on a Mac, on the Mac
@@ -270,23 +270,64 @@ Drag files onto a terminal to type their paths, ready for a command or a coding 
   **Cancel**; one that fails says why, with **Dismiss**. **Send File to Host…** in the ⋯ menu picks
   files to send the same way, and on the iPad and iPhone **Send Photo to Host…** picks photos.
 
-## Text size and colours
+## Text and colours
 
-These settings belong to this device: your Mac, your iPad and your iPhone keep their own. Every
-terminal follows a change at once.
+The font, its ligatures and line spacing, the Chinese font, the themes and Minimum Contrast go to
+your other devices through iCloud, with the fonts and themes you add; a device that never chose a
+font keeps its own usual one. The text size stays each device's own. Every terminal follows a
+change at once.
 
 - **Bigger Text** (Command-+), **Smaller Text** (Command-−) and **Actual Size** (Command-0), in
   the Mac's View menu, change the text size, from 9 to 36 points. The usual size is 13 points on a
   Mac, 14 on an iPad and 12 on an iPhone. On the iPad and iPhone, set it in
   **Settings ▸ Text ▸ Size**.
-- **Settings ▸ Text ▸ Font**: SF Mono, D2Coding, and on the Mac every monospaced font installed.
-  D2Coding draws Korean exactly two columns wide, so syllables sit together without gaps; it is
-  the usual font on a device that has Korean among its languages, SF Mono on others. A preview
+- **Settings ▸ Text ▸ Font**: JetBrains Mono, Fira Code, Cascadia Code, D2Coding, UDEV Gothic,
+  SF Mono, the fonts you add, and on the Mac every monospaced font installed. JetBrains Mono is
+  the usual font; D2Coding on a device that has Korean among its languages, whose Korean is
+  exactly two columns wide; UDEV Gothic on one with Japanese. Whatever the font, Korean, Japanese
+  and Chinese fill their two columns, the icons of prompts such as Starship and Powerlevel10k
+  (Nerd Font icons) are drawn, and box lines, blocks and braille join from cell to cell. A preview
   shows the font at its size.
-- **Settings ▸ Colours**: the terminal's colour scheme — Automatic, Basic Light, Basic Dark, CDE,
-  Solarized Light or Solarized Dark. Automatic is light or dark as SpectaShell is, which
-  **Appearance** above it sets: **Automatic**, as the system is, **Light** or **Dark**. The other
-  schemes keep their own colours.
+- **Add Font…** takes font files — `.ttf`, `.otf` or `.ttc`, several at once, so a font's regular,
+  bold and italic are one font — and they go to your other devices. On the Mac, a font installed
+  there stays on the Mac; **Use on All Devices** beside it takes it to your iPad and iPhone, for a
+  font you may use on all of them (the Mac's own fonts, and fonts whose licence forbids it, are not
+  offered). **Remove** takes a font you added off every device.
+- **Ligatures** joins `->`, `!=` and the like into one sign, in a font that has them (Fira Code,
+  JetBrains Mono, Cascadia Code). Off unless you turn it on; under the cursor the characters show
+  apart.
+- **Line Spacing**, 0.9 to 1.2, makes the rows closer or farther apart; 0.9 fits more rows.
+- **Chinese**: the font Chinese characters are drawn in when Chinese is your device's first East
+  Asian language — **System**, the system's Chinese font, or one you added (see below).
+- **Settings ▸ Colours ▸ Theme**: **Automatic**, or one theme. Automatic draws the terminal in
+  **When Light**'s theme while SpectaShell is light and **When Dark**'s while it is dark, which
+  **Appearance** above sets: **Automatic**, as the system is, **Light** or **Dark**. Each opens a
+  list of themes to search — Catppuccin, Dracula, Tokyo Night, Solarized, Gruvbox, Nord and more,
+  CDE and two phosphor screens of the terminals before colour. Choosing one side of a family, such
+  as Catppuccin Mocha for dark, offers its other side for light.
+- **Import Theme…** reads an iTerm2 colour file (`.itermcolors`) or a Ghostty theme file, and
+  says what in it was not used; on the Mac a file can be dropped on Colours too. An imported theme
+  is listed under Colours, with **Remove**, and goes to your other devices.
+- **Minimum Contrast**, from **Off** to 7:1 and 1.5:1 unless changed, draws text that is too close
+  to its background a little lighter or darker, so nothing is invisible — such as a suggestion zsh
+  writes in a colour some themes make the same as the background. Pictures drawn with blocks keep
+  their colours.
+- **Restore Defaults** under Text and under Colours sets that part back.
+- **Settings ▸ About ▸ Licences** shows the licences of the fonts, themes and libraries SpectaShell
+  includes.
+
+### A Chinese font
+
+SpectaShell does not include a Chinese font: one that fits a terminal is about 14 MB a weight. The
+one to use is **Sarasa Fixed** (free, SIL Open Font License), whose characters are exactly two
+columns wide:
+
+1. On a Mac, open the releases of Sarasa Gothic (github.com/be5invis/Sarasa-Gothic) and download
+   `SarasaFixedSC-TTF-Unhinted` — or `SarasaFixedTC` for Traditional characters. It comes as a
+   `.7z` archive, which the Mac opens.
+2. In **Settings ▸ Text**, choose **Add Font…** and pick its Regular and Bold files.
+3. Choose it under **Chinese**. It goes to your iPad and iPhone with the rest of your fonts, which
+   cannot open the archive themselves.
 
 ## When a program wants you
 
@@ -308,7 +349,8 @@ or your answer, or a long command that finished — while you work elsewhere.
 - **The bell** at the right of the tab strip keeps them, newest first, with how many you have not
   seen; choose one to open its pane, or **Mark All Read** or **Clear** them. On the iPhone it is at
   the top of Hosts and in the terminal's header. What your hosts sent while you were away is there
-  too, so you can read it after opening SpectaShell.
+  too, so you can read it after opening SpectaShell. A wait that has passed — answered elsewhere,
+  or its program ended — stays there faded, as "No longer waiting".
 - **The app's icon** — the Dock's on the Mac — counts the panes waiting.
 - **A bell** rung in a pane you are not looking at marks it the same way, without a notification.
 - **Go to Next Waiting** (Shift-Command-U), in the Mac's View menu, takes you to the pane that most
@@ -336,8 +378,10 @@ off still marks the pane and its tab. These choices are the same on all your dev
 On an iPhone or iPad, SpectaShell hears nothing once it leaves the screen, and a Mac may be locked
 or off. A shell kept on a host can still reach you: turn on **Settings ▸ Notifications ▸ Notify
 This Device** on each device you want to hear on — iPhone, iPad and Mac alike. That is all: every
-host whose shells are kept, your own Mac among them, notifies every device that has it on, as a
-messenger does, once one of your devices has opened a shell there.
+host whose shells are kept notifies every device that has it on, as a messenger does, once one of
+your devices has opened a shell there. Your own Mac is one of them once it is in your hosts, as the
+iPad and iPhone reach it, and they have connected to it (see [No local
+shell](ipad-iphone.md#no-local-shell)).
 
 While none of your devices is in front — the iPhone in your pocket, the Mac locked, asleep or
 untouched for as long as **The Mac Is Away** says (15 minutes unless you change it) — a host's
@@ -352,6 +396,8 @@ after the time you chose, as the rules above say.
 - **The Mac counts as in front** while its screen is unlocked and awake, whichever app is in front
   or with SpectaShell's windows minimized.
 - **Shells started** by a keeper from before notifications existed do not notify; start them again.
+- **A bell, a trigger's match and a connection that ended** are never sent by a host: SpectaShell
+  notices them itself, so they reach you only while it runs.
 - **Tap a notification** to open that shell: watched if another of your devices holds it. What it
   said stays under the bell.
 - **Turn it off** for a device in Settings on that device.
@@ -485,5 +531,5 @@ View menu. It fits on the Mac and on the iPad in landscape. Its three parts:
   size have the Mac's keys with a hardware keyboard. Without one, use **Find…** in the ⋯ menu,
   touch and hold in a command for its output, and **Settings ▸ Text** for the size.
 - The terminal keeps the last 10,000 lines of each shell; History keeps commands for 30 days.
-- Text size, font, colours and the other terminal settings are this device's; snippets and
-  triggers sync to your other devices.
+- The text size, the key row and the other terminal settings are this device's; the font, the
+  colours, snippets and triggers sync to your other devices.

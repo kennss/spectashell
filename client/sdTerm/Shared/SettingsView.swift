@@ -1,21 +1,21 @@
 //
 //  @file        SettingsView.swift
-//  @description Settings (Docs/design/04-APP.md §3, design ROUND3.md §9): the terminal's text with a preview in its
-//               font, the colour schemes as swatches, the keyboard (the key row on the iPad and iPhone), the bell and
+//  @description Settings (Docs/design/04-APP.md §3, design ROUND3.md §9): the terminal's text and colours
+//               (LooksSettings.swift, 09-LOOKS.md), the keyboard (the key row on the iPad and iPhone), the bell and
 //               scroll bar, the shell's integration, notifications (PushViews.swift), the triggers, how coding
-//               agents use the pages beside their shells, and syncing through this device's name and iCloud — in the
+//               agents use the pages beside their shells, syncing through this device's name and iCloud, and About
+//               with every licence shipped — in the
 //               platform's own forms: the Mac's Settings window in tabs (MacSettings), a form sheet on the iPad, the
 //               Settings tab on the iPhone (after its Connections, PhoneWindow.swift).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Written after the logic of SiliconDesk's Terminal Options (client/SiliconDesk/Desktop/StyleManager.swift, its
-//  Terminal section): the fonts offered — SF Mono, D2Coding, the Mac's installed monospaced fonts — the text size in
-//  TerminalPreferences' steps, each colour scheme with a preview of its colours, and D2Coding's licence, which its OFL
-//  asks to be shown with the font. The schemes keep the terminal's own names (04-APP.md §1), drawn as round 3's
-//  swatches. A trigger's pattern is checked with the core (RE2) before it is kept (TriggerEditorSheet).
+//  Terminal section); its text and colours became 09-LOOKS.md's on 2026-10-31 (LooksSettings.swift), the bundled fonts'
+//  licences, which their OFL asks to be shown with them, one Licences screen for everything shipped. A trigger's
+//  pattern is checked with the core (RE2) before it is kept (TriggerEditorSheet).
 //
 
 import Sync
@@ -25,7 +25,7 @@ import Triggers
 
 /// The Settings' parts: the Mac's tabs, in order; on the iPad, the form's sections.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case text, colours, keyboard, shell, notifications, triggers, agents, iCloud
+    case text, colours, keyboard, shell, notifications, triggers, agents, iCloud, about
 
     var id: String { rawValue }
 
@@ -39,6 +39,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .triggers: "Triggers"
         case .agents: "Agents"
         case .iCloud: "This Device"
+        case .about: "About"
         }
     }
 
@@ -52,6 +53,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .triggers: "bolt"
         case .agents: "sparkles"
         case .iCloud: "ipad.and.iphone"
+        case .about: "info.circle"
         }
     }
 }
@@ -80,8 +82,8 @@ struct SettingsView<Leading: View>: View {
             leading()
             ForEach(panes) { pane in
                 switch pane {
-                case .text: textSection
-                case .colours: SchemeSwatches(store: store)
+                case .text: TextSettingsSection(store: store) { showsLicence = true }
+                case .colours: ColourSettingsSection(store: store) { showsLicence = true }
                 case .keyboard: keyboardSection
                 case .shell:
                     bellSection
@@ -105,66 +107,27 @@ struct SettingsView<Leading: View>: View {
                 case .iCloud:
                     DeviceNameSection()
                     if let sync { SyncSection(sync: sync) }
+                case .about:
+                    AboutSection()
                 }
             }
         }
         .formStyle(.grouped)
-        .sheet(isPresented: $showsLicence) { LicenceView(dismiss: { showsLicence = false }) }
+        .sheet(isPresented: $showsLicence) {
+            NavigationStack {
+                LicencesPage()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showsLicence = false } }
+                    }
+            }
+            #if os(macOS)
+            .frame(minWidth: 560, minHeight: 520)
+            #endif
+        }
         // On the form, not on a section: a list unloads a section scrolled out of view, and a sheet on it would not open.
         .sheet(item: $triggerEditing) { item in
             TriggerEditorSheet(triggers: triggers, trigger: item.trigger, isNew: item.isNew) { triggerEditing = nil }
         }
-    }
-
-    // MARK: Text
-
-    private var textSection: some View {
-        Section {
-            Picker("Font", selection: $store.font) {
-                ForEach(fonts, id: \.self) { choice in
-                    Text(choice.name).tag(choice)
-                }
-            }
-            LabeledContent("Size") {
-                Stepper("\(Int(store.fontSize)) pt", value: $store.fontSize, in: TerminalPreferences.fontSizes, step: 1)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("stan@gpu-box:~$ ls -la")
-                Text("한글 입력 · 0O 1lI {}[] ->")
-            }
-            .font(Font(TerminalFonts.previewFont(store.font, size: CGFloat(store.fontSize))))
-            .foregroundStyle(SD.termFg)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SD.termBg))
-        } header: {
-            Text("Text")
-        } footer: {
-            // Beside the text in the Mac's wide form; under it on iOS, where beside it squeezed the text into a narrow
-            // column on an iPhone.
-            #if os(macOS)
-            HStack(spacing: 4) { fontNote }
-            #else
-            VStack(alignment: .leading, spacing: 4) { fontNote }
-            #endif
-        }
-    }
-
-    @ViewBuilder private var fontNote: some View {
-        Text("D2Coding is the default when Korean is one of this device's languages. SIL Open Font License 1.1.")
-        Button("Licence…") { showsLicence = true }.linkButton()
-    }
-
-    /// SF Mono, D2Coding, and the Mac's installed monospaced fonts (on the iPad and iPhone, the fonts added from Files).
-    private var fonts: [TerminalFontChoice] {
-        var out: [TerminalFontChoice] = [.sfMono, .d2Coding]
-        #if os(macOS)
-        out += TerminalFonts.installedMonospaced()
-        #else
-        out += TerminalFonts.imported()
-        #endif
-        if !out.contains(store.font) { out.append(store.font) }
-        return out
     }
 
     // MARK: Keyboard, bell, shell
@@ -208,96 +171,6 @@ struct SettingsView<Leading: View>: View {
                  + "are not changed. Search With is what a page's address bar searches when what you type is not an "
                  + "address.")
         }
-    }
-}
-
-// MARK: - Colours
-
-/// The colour schemes as swatches (ROUND3.md §9): each a two-line sample in its own colours; Automatic half dark,
-/// half light; the chosen one ringed in tint.
-private struct SchemeSwatches: View {
-    @Bindable var store: TerminalSettingsStore
-
-    var body: some View {
-        Section {
-            Picker("Appearance", selection: $store.appearance) {
-                ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("settings.appearance")
-            #if os(macOS)
-            Picker("Sidebar", selection: Bindable(SidebarMetrics.shared).size) {
-                ForEach(SidebarSize.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("settings.sidebarSize")
-            #endif
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-                ForEach(TerminalColorScheme.allCases) { scheme in swatch(scheme) }
-            }
-            .padding(.vertical, 4)
-        } header: {
-            Text("Colours")
-        } footer: {
-            #if os(macOS)
-            Text("Appearance makes \(AppName.shown) light or dark, or follows the system. The terminal's Automatic scheme "
-                 + "follows it; the others keep their own colours. Sidebar sets the size of \(AppName.shown)'s sidebar; "
-                 + "Automatic follows System Settings › Appearance › Sidebar icon size.")
-            #else
-            Text("Appearance makes \(AppName.shown) light or dark, or follows the system. The terminal's Automatic scheme "
-                 + "follows it; the others keep their own colours.")
-            #endif
-        }
-    }
-
-    private func swatch(_ scheme: TerminalColorScheme) -> some View {
-        let chosen = store.colorScheme == scheme
-        return Button { store.colorScheme = scheme } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Group {
-                    if scheme == .automatic {
-                        HStack(spacing: 0) {
-                            sample(scheme.preview(dark: true))
-                            sample(scheme.preview(dark: false))
-                        }
-                    } else {
-                        sample(scheme.preview(dark: true))
-                    }
-                }
-                .frame(height: 50)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(chosen ? SD.tint : SD.sep, lineWidth: chosen ? 2 : 1))
-                Text(scheme.name).font(.system(size: 12, weight: chosen ? .semibold : .regular))
-                    .foregroundStyle(chosen ? SD.tint : SD.sub)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
-    }
-
-    private func sample(_ colours: (background: CGColor, foreground: CGColor, colors: [CGColor])) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 0) {
-                Text("stan").foregroundStyle(Color(cgColor: colours.colors[1]))
-                Text(":~$ ").foregroundStyle(Color(cgColor: colours.foreground))
-                Text("ls").foregroundStyle(Color(cgColor: colours.colors[3]))
-            }
-            HStack(spacing: 3) {
-                ForEach(Array(colours.colors.enumerated()), id: \.offset) { _, colour in
-                    Circle().fill(Color(cgColor: colour)).frame(width: 7, height: 7)
-                }
-            }
-        }
-        .font(.system(size: 11, design: .monospaced))
-        .lineLimit(1)
-        .fixedSize()
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        // Automatic's halves are narrower than the sample: it is cut at their edge, never wrapped.
-        .clipped()
-        .background(Color(cgColor: colours.background))
     }
 }
 
@@ -592,9 +465,11 @@ private struct SyncSection: View {
         } header: {
             Text("iCloud")
         } footer: {
-            // All that syncs (06-SYNC.md §1); until 2026-10-29 it named the first five only.
+            // All that syncs (06-SYNC.md §1); until 2026-10-29 it named the first five only, and until 2026-10-31 it
+            // left out the looks (09-LOOKS.md §6) and the notification rules (08-PUSH.md §3.3).
             Text("Hosts and groups, snippets, triggers, saved forwards, favourite folders, clouds' machines, trusted "
-                 + "host keys and your devices' public keys. This device's key and your passwords never leave it.")
+                 + "host keys, your devices' public keys, the terminal's fonts and colours with the themes and fonts "
+                 + "you imported, and the notification rules. This device's key and your passwords never leave it.")
         }
     }
 
@@ -612,30 +487,23 @@ private struct SyncSection: View {
     }
 }
 
-// MARK: - Licence
+// MARK: - About
 
-/// D2Coding's licence, as its OFL asks it to be shown with the font.
-private struct LicenceView: View {
-    let dismiss: () -> Void
-
+/// The app's name and version, and every licence it ships (09-LOOKS.md §8): inline in the Mac's About tab, pushed on
+/// the iPad and iPhone.
+private struct AboutSection: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("D2Coding — SIL Open Font License 1.1").font(.headline)
-            ScrollView {
-                Text(licence).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            HStack {
-                Spacer()
-                Button("Done", action: dismiss).keyboardShortcut(.defaultAction)
-            }
+        Section {
+            Text(AppName.version)
+            #if os(iOS)
+            NavigationLink("Licences") { LicencesPage() }
+            #endif
+        } header: {
+            Text("About")
         }
-        .padding()
-        .frame(minWidth: 520, minHeight: 420)
-    }
-
-    private var licence: String {
-        TerminalFonts.d2CodingLicenseURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        #if os(macOS)
+        LicencesList()
+        #endif
     }
 }
 

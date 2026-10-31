@@ -137,7 +137,9 @@ its deletion followed.
   only CloudKit Console's Deploy Schema Changes fills. Before a TestFlight build after 2026-10-25
   that means the `Device`, `DeviceApproval`, `RevokedKey` and `CloudInventory` record types and the
   Host record's `platform`, `os` and `cloud…` fields. `Device` was `ListingKey` in development
-  builds until 2026-10-27, renamed when it gained the login key, before anything was deployed.
+  builds until 2026-10-27, renamed when it gained the login key, before anything was deployed. After
+  2026-10-31, the `Looks`, `Theme` and `Font` record types (09-LOOKS.md §6), `Font`'s `file` an
+  asset.
 - **Only a kind of record named as taken out is deleted from iCloud; any other this build cannot
   read is left alone** (2026-10-27). A ledger an earlier build kept still holds the `ListingKey`
   records, and its items are read as one: a single kind this build did not know made the whole file

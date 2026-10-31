@@ -272,7 +272,8 @@ it the same day — what it shows that the app did not know, and what it cannot 
 - **A connection's detail names only what sdTerm knows**: the account, and the hosts it goes
   through; not the network under it (round 3's "via Tailscale").
 - **The colour schemes keep the terminal's own names** (Automatic, Basic Dark, Basic Light, CDE,
-  Solarized Dark, Solarized Light), drawn as round 3's swatches.
+  Solarized Dark, Solarized Light), drawn as round 3's swatches. Since 2026-10-31 they are themes
+  among the bundled ones, chosen in a list (09-LOOKS.md §4.5).
 - **A group may name a host to go through**, which its hosts use when their own Through is empty.
 - **Saved port forwards sync through iCloud** with the hosts they belong to (06-SYNC.md §1).
 - **The colours are tokens in Swift** (`SDColors`, dynamic for light and dark), not an asset
@@ -365,22 +366,23 @@ Settled while building it:
   which could not be edited.
 - **A pattern is checked by the core before it is kept** (CheckPattern): the terminals match with
   Go's regexp (RE2), and a pattern it cannot read fails every terminal it is given to; the app's own
-  regular expressions read a different language. Triggers changed while terminals run reach them
-  at once (TerminalTriggers), and a terminal on a host keeps them when it connects again.
+  regular expressions read a different language. Triggers changed while terminals run reach them at
+  once (TerminalTriggers), and a terminal on a host keeps them when it connects again.
 - **The Mac's Settings is AppKit's tab view in its toolbar style** — Text, Colours, Keyboard, Shell,
-  Triggers, iCloud — each tab one part of the same SwiftUI form the iPad shows whole in its sheet.
-  The colour schemes keep the terminal's names, drawn as round 3's swatches.
+  Notifications, Triggers, Agents, This Device, About — each tab one part of the same SwiftUI form
+  the iPad shows whole in its sheet. Text and Colours are 09-LOOKS.md §3 and 09-LOOKS.md §4.5; About
+  holds every licence shipped (09-LOOKS.md §8).
 - **History's Run Again runs the command in the pane in use**, as a snippet is run, and brings that
   pane forward; it is off while no pane is open. Clear History is on the History page.
-- **A host of the book is the same host by any name that goes to it** (2026-10-25, found in a
-  review of History: "CalidaLab" and "calidalab" were two chips). `ssh calidalab`, an alias of
+- **A host of the book is the same host by any name that goes to it** (2026-10-25, found in a review
+  of History: "CalidaLab" and "calidalab" were two chips). `ssh calidalab`, an alias of
   `~/.ssh/config` whose HostName and User are the book's CalidaLab's, is that host
   (`ConnectModel.savedHost`): its commands, tab, system and keys go with it. History groups by the
   saved host's id, under its name now, and matches a command recorded by its place before to the
   host that place goes to; Failed, another kind of filter, stands apart after the hosts.
-- **…and by any address of the same machine, known by its machine id** (Kennt, 2026-10-25: the
-  iPad showed the CalidaLab droplet's shell as "100.64.0.10", its Tailscale address, and the Mac
-  as "CalidaLab"). Connecting reads the host's machine id — `/etc/machine-id`, D-Bus's, or a Mac's
+- **…and by any address of the same machine, known by its machine id** (Kennt, 2026-10-25: the iPad
+  showed the CalidaLab droplet's shell as "100.64.0.10", its Tailscale address, and the Mac as
+  "CalidaLab"). Connecting reads the host's machine id — `/etc/machine-id`, D-Bus's, or a Mac's
   `IOPlatformUUID` — with its system, and the app is given a digest of it, never the id
   (`Opened.host_machine`). A saved host keeps the machine it was seen to be (`SavedHost.machine`,
   synced), another address the machine it was seen to be on this device (`HostBook.seen`); an
@@ -389,32 +391,32 @@ Settled while building it:
   the host key, which the user proposed first — one machine holds several (ECDSA, Ed25519, RSA) and
   shows the one the connecting side trusts: the Mac trusted the droplet's Ed25519 key in
   `~/.ssh/known_hosts` for its public address and its ECDSA key in sdTerm's for the Tailscale one,
-  and the iPad had trusted none for the public address. *Cost:* an address is known as its host
-  only once each has been connected to after this build, on some device for the saved host.
+  and the iPad had trusted none for the public address. *Cost:* an address is known as its host only
+  once each has been connected to after this build, on some device for the saved host.
 - **A shell kept on a host is named after the saved host it was opened from, on every device**
-  (2026-10-27, played on the Mac, the M5 iPad and a teammate's iPad: the GPU box saved twice, by
-  its LAN address and its Tailscale one, both in a team's group, and the Mac's "GPU Box TEST team"
-  shell was "GPU Box LAN" on the teammate's iPad). Each device lists a machine's keepers by each of
-  its addresses and named a shell after whichever listing it showed first, by address order, so
-  the name followed which addresses that device reached. The app now gives a new keeper its saved
-  host's id (`TerminalOpen.origin`), which the keeper keeps as given whoever attaches later
-  (KEEPER.md §3, `origin`) and hands back in its listing and on attaching
-  (`KeptTerminal.origin`, `Opened.keeper_origin`); the pane, its tab, its Running card and its
-  History are named after that host when the device's book has it (its own, or a team's group,
-  whose hosts keep their ids), and a saved layout keeps it. Running shows the shell under that
-  host's listing when it reached it, so Watch goes through it; else under the address that did,
-  still named after its origin, and a host's card counts and continues the shells named after it.
-  A keeper started before, or from a host not in the book, is named by its address as before.
+  (2026-10-27, played on the Mac, the M5 iPad and a teammate's iPad: the GPU box saved twice, by its
+  LAN address and its Tailscale one, both in a team's group, and the Mac's "GPU Box TEST team" shell
+  was "GPU Box LAN" on the teammate's iPad). Each device lists a machine's keepers by each of its
+  addresses and named a shell after whichever listing it showed first, by address order, so the name
+  followed which addresses that device reached. The app now gives a new keeper its saved host's id
+  (`TerminalOpen.origin`), which the keeper keeps as given whoever attaches later (KEEPER.md §3,
+  `origin`) and hands back in its listing and on attaching (`KeptTerminal.origin`,
+  `Opened.keeper_origin`); the pane, its tab, its Running card and its History are named after that
+  host when the device's book has it (its own, or a team's group, whose hosts keep their ids), and a
+  saved layout keeps it. Running shows the shell under that host's listing when it reached it, so
+  Watch goes through it; else under the address that did, still named after its origin, and a host's
+  card counts and continues the shells named after it. A keeper started before, or from a host not
+  in the book, is named by its address as before.
 - **A host saved with no user gets the user its first login was as** (Kennt, 2026-10-25: the iPad
-  named MacbookPro's two shells, opened on the Mac as `kennt@100.64.0.30`, by their address).
-  No user is each device's own — the core logs in as `$USER`, the Mac's login name, an iPad's
-  "mobile", which is no one's on a host — so a host saved on the Mac with none was another login on
-  the iPad, and one that would fail there. The core says who a connection logged in as
-  (`Opened.login_user`); the first login to such a host writes that user in (`noteLogin`), which
-  syncs, and its keep-shells and agent-pages choices follow it to its new key. Until then no user,
-  on either side, is read as this device's own: `100.64.0.30` and `kennt@100.64.0.30` are one
-  login on the Mac. *Turned down:* reading no user as this device's own and writing nothing, which
-  names the shells on the Mac but leaves the iPad logging in as "mobile".
+  named MacbookPro's two shells, opened on the Mac as `kennt@100.64.0.30`, by their address). No
+  user is each device's own — the core logs in as `$USER`, the Mac's login name, an iPad's "mobile",
+  which is no one's on a host — so a host saved on the Mac with none was another login on the iPad,
+  and one that would fail there. The core says who a connection logged in as (`Opened.login_user`);
+  the first login to such a host writes that user in (`noteLogin`), which syncs, and its keep-shells
+  and agent-pages choices follow it to its new key. Until then no user, on either side, is read as
+  this device's own: `100.64.0.30` and `kennt@100.64.0.30` are one login on the Mac. *Turned
+  down:* reading no user as this device's own and writing nothing, which names the shells on the Mac
+  but leaves the iPad logging in as "mobile".
 
 ## 2. Menus and keys
 
@@ -454,24 +456,24 @@ its status line and in the side panel.
 
 ## 3. Settings
 
-> The font and the colour schemes are designed anew in [09-LOOKS.md](09-LOOKS.md) (2026-10-31): what
-> follows is what is built until it is.
+> The font and the colours are [09-LOOKS.md](09-LOOKS.md)'s (2026-10-31, built the same day): the
+> bundled fonts and the fallback, ligatures, line spacing and the Chinese font, the themes and
+> Minimum Contrast, importing, and how they sync.
 
 The platform's Settings window (Mac) and screen (iPad, iPhone), from the logic of sdterm's Terminal
-Options (`StyleManager.swift`'s Terminal section): font (SF Mono, D2Coding — the default on a device
-with Korean among its languages — installed fonts on the Mac, fonts added from Files on the iPad and
-iPhone), text size, colour scheme (Automatic follows the system's light and dark; CDE stays as a
-scheme), Option as Meta, the bell, the scroll bar, the key row, shell integration, notify when a
-command ends, triggers, snippets, and Agents: the commands that add the pages beside a shell to
-Claude Code or Codex, to copy (05-WINDOWS.md §3). Snippets and triggers keep sdterm's fields (name,
-text, enter, hosts; pattern, highlight, notify) and are edited in the app, since an iPhone has no
-text file to open.
+Options (`StyleManager.swift`'s Terminal section): the font and its text size, the colours
+(09-LOOKS.md), Option as Meta, the bell, the scroll bar, the key row, shell integration,
+Notifications (Notify This Device and the rules of what is announced, 08-PUSH.md §3.3; Notify When
+a Command Ends moved there), triggers, and Agents: the commands that add the pages beside a shell
+to Claude Code or Codex, to copy (05-WINDOWS.md §3). Snippets, kept on their own page, and triggers
+keep sdterm's fields (name, text, enter, hosts; pattern, highlight, notify) and are edited in the
+app, since an iPhone has no text file to open.
 
 **The app has an appearance of its own: Automatic, Light or Dark** (Kennt, 2026-10-24), at the top
-of Colours, on each device. The colour schemes colour the terminal only, so a user looking for dark
+of Colours, on each device. The themes colour the terminal only, so a user looking for dark
 mode chose Basic Dark and got a dark terminal in a light app. The windows and their sheets take the
 choice (`preferredColorScheme` on iOS, `NSApp.appearance` on the Mac), and the terminal's Automatic
-scheme follows it; the colours a program is told when it asks (OSC 10, 11) follow it too, on the
+follows it; the colours a program is told when it asks (OSC 10, 11) follow it too, on the
 iPad and iPhone as on the Mac. On the iPad, Settings opens from a gear in the sidebar's header as
 well as from the device row, which did not look like a button.
 
@@ -619,6 +621,8 @@ changes in the commit that changes the app, where the tests above keep it true; 
 open with no network and describe the version installed; and an app that fetched its help from the
 website would reach a place the security page does not list. A manual made from the release's
 commit is the help of the app people download. The manual is in English only, as the help is; the
-Korean pages link to it and say so (Kennt, 2026-10-30).
+Korean pages link to it and say so (Kennt, 2026-10-30). Its pages carry the product pages' menu and
+foot, the manual marked in the menu, so the manual reads as part of the site, not a site beside it
+(Kennt, 2026-10-31); a change to that menu is made in the script too.
 *Turned down:* the website as the source, which can be corrected without a release but then
 describes an app other than the one installed.

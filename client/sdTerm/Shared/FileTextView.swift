@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  The text is the platform's text view on TextKit 2 (UITextView, NSTextView), which TextKit 2 lays out only near the
 //  screen, so an 8 MiB log opens without laying out all of it. Edit makes it take typing, with the platform's own undo;
@@ -105,7 +105,8 @@ struct FileTextView: View {
     static let textSizes = 9.0...36.0
 
     private var style: FileTextStyle {
-        FileTextStyle(scheme: settings.colorScheme, dark: colorScheme == .dark, font: settings.font, size: textSize)
+        FileTextStyle(theme: settings.themePair.theme(dark: colorScheme == .dark), font: settings.typeface.font,
+                      size: textSize)
     }
 
     private func zoom(_ size: Double) {
@@ -453,12 +454,12 @@ final class FileRecolor {
                                  range: NSRange(location: 0, length: storage.length))
             storage.endEditing()
         }
-        if old.scheme != new.scheme || old.dark != new.dark {
+        if old.theme != new.theme {
             edited(storage, syntax: syntax, style: new, after: .zero, done: done)
         }
     }
 
-    /// What typed text starts as: the terminal's font and the scheme's foreground.
+    /// What typed text starts as: the terminal's font and the theme's foreground.
     static func typing(_ style: FileTextStyle) -> [NSAttributedString.Key: Any] {
         let font = TerminalFonts.previewFont(style.font, size: CGFloat(style.size))
         #if os(macOS)

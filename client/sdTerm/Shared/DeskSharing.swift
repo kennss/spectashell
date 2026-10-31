@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-30
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Shared by the Mac's windows (MacWindows) and the iPad's and iPhone's (AppModel). Every save tells every shell of
 //  every desk of two shells or more its desk, the same JSON while the desk does not change (ArrangementClock); the
@@ -90,10 +90,11 @@ struct DeskRoom {
     static let columns = 40
     static let rows = 12
 
-    /// The room of an area `size` points large, for a pane of `columns` × `rows` in `font` at `fontSize` points on a
-    /// screen of `scale`.
-    init(size: CGSize, fontSize: Double, font: TerminalFontChoice, scale: CGFloat) {
-        let least = TerminalGrid.size(columns: Self.columns, rows: Self.rows, fontSize: fontSize, font: font, scale: scale)
+    /// The room of an area `size` points large, for a pane of `columns` × `rows` set in `typeface` at `fontSize` points
+    /// on a screen of `scale`.
+    init(size: CGSize, fontSize: Double, typeface: TerminalTypeface, scale: CGFloat) {
+        let least = TerminalGrid.size(columns: Self.columns, rows: Self.rows, fontSize: fontSize, typeface: typeface,
+                                      scale: scale)
         width = size.width
         height = size.height
         minimum = (least.width, least.height)

@@ -2,15 +2,15 @@
 
 > Author: Kennt Kim · Created: 2026-10-31 · Last updated: 2026-10-31
 >
-> Status: **designed, reviewed and decided (§10); nothing is built.** Decided with Kennt on
-> 2026-10-31 to design fonts and colour themes together, in a document of their own ("폰트 문제도 있어 같이
-> 묶어서 설계하자"; "별도 문서 09로 하자"), fonts first: a theme is how the screen looks, a font whether it
-> breaks. Reviewed the same day by three reviewers — the renderer and the engine, with CoreText
-> probes against the fonts themselves; the product and the rest of the design; licences, against the
-> projects' own files — and revised (§11). What Kennt decided is in §10. Part of SpectaShell's
-> design, [01-DESIGN.md](01-DESIGN.md); sections of other documents are named with them
-> (`04-APP.md §3`); a bare `§2` is this document's. It takes over the colour schemes and the font
-> from 04-APP.md §3.
+> Status: **designed, reviewed, decided (§10) and built** (2026-10-31, §12), but for what §10.9
+> leaves for later and the few parts §12 lists as not built. Decided with Kennt on 2026-10-31 to
+> design fonts and colour themes together, in a document of their own ("폰트 문제도 있어 같이 묶어서 설계하자"; "별도
+> 문서 09로 하자"), fonts first: a theme is how the screen looks, a font whether it breaks. Reviewed the
+> same day by three reviewers — the renderer and the engine, with CoreText probes against the fonts
+> themselves; the product and the rest of the design; licences, against the projects' own files —
+> and revised (§11). What Kennt decided is in §10. Part of SpectaShell's design,
+> [01-DESIGN.md](01-DESIGN.md); sections of other documents are named with them (`04-APP.md §3`); a
+> bare `§2` is this document's. It takes over the colour schemes and the font from 04-APP.md §3.
 
 ## 1. The problem
 
@@ -69,7 +69,7 @@ font files and the themes, and TerminalKit never knows where they came from.
 | Cascadia Code | bundled, four static faces | Windows Terminal's font, for those who come from it |
 | D2Coding | bundled (already) | Hangul two cells wide; the Hangul fallback (§3.2) |
 | UDEV Gothic | bundled, Regular and Bold | Japanese two cells wide, its Latin JetBrains Mono's; the kana and kanji fallback (§3.2) |
-| SF Mono, Menlo | the system's | Apple's, never bundled: read from the system on the Mac and iOS |
+| SF Mono, Menlo | the system's | Apple's, never bundled: SF Mono offered on the Mac and iOS, Menlo on the Mac among its installed fonts |
 | Any installed font | the Mac's own | As today: every monospaced font of the Mac |
 | A font the user adds | imported (§3.8) | On every device, synced |
 
@@ -158,7 +158,8 @@ fallback draws on the chosen font's baseline.
 own Latin (UDEV Gothic's 2048 and 1024 units; every kana and kanji measured) or, for the system's
 Chinese fonts, one em square (PingFang's 13.0 points at 13 pt, against JetBrains Mono's two cells of
 15.6): each is sized by the same rule as D2Coding, the smaller of two cells' width and the cell's
-height, and centred in the cell's height.
+height, and drawn on the chosen font's baseline, raised only as far as its descent would leave the
+cell (`TerminalFallbacks.sized`).
 
 **An icon is fitted to one cell.** The engine counts a private-use scalar as one cell (Ambiguous,
 engine term/width.go), and the renderer today shrinks only a wide run's glyphs (`wideScale`), so a
@@ -317,9 +318,10 @@ them, as Font Awesome allows; the screen says so, as 01-DESIGN.md §8.1 does for
 bold. Settings ▸ Text ▸ Add Font… takes several `.ttf`, `.otf` and `.ttc` files at once, from Files
 on the iPad and iPhone and from an open panel or a drop on the Mac, groups them by family name into
 one choice, and copies them into the app's fonts folder; read from there, never registered with the
-system (no entitlement). The choice's id is its family name and the hash of its files
-(`family:<name>:<sha256>`), the same on every device; today's `file:<name>` choices become families
-of one on the first launch.
+system (no entitlement). The choice's id is the hash of its files' hashes, sorted, with its family
+name beside it (`family:<sha256>:<name>`, the hash first so a name with a colon reads back;
+`FontLibrary.familyID`), the same on every device; today's `file:<name>` choices become families of
+one on the first launch.
 
 **A Mac font can go to every device, if it may.** An installed font chosen on the Mac stays the
 Mac's — the iPad cannot read it — but its row offers **Use on All Devices**, which reads the font's
@@ -354,10 +356,10 @@ beside the text size, it syncs as one of the looks (§6), as the text size does 
 { "id": "catppuccin-mocha", "name": "Catppuccin Mocha", "family": "Catppuccin",
   "appearance": "dark",
   "background": "#1e1e2e", "foreground": "#cdd6f4",
-  "cursor": "#f5e0dc", "cursorText": null,
-  "selectionBackground": "#353749", "selectionForeground": null,
+  "cursor": "#f5e0dc", "cursorText": "#11111b",
+  "selectionBackground": "#353749", "selectionForeground": "#cdd6f4",
   "ansi": ["#45475a", "…16 in all…"],
-  "source": "https://github.com/catppuccin/ghostty", "converted": "2026-10-31" }
+  "source": "<the source file's URL, pinned by commit>", "converted": "2026-10-31" }
 ```
 
 - Colours are sRGB `#RRGGBB`. A theme that gives `#RRGGBBAA` (Night Owl's and Ayu's selection) is
@@ -376,7 +378,7 @@ beside the text size, it syncs as one of the looks (§6), as the text size does 
 
 **The choice is stored apart from the themes.** Settings ▸ Colours keeps a mode — **Automatic**, or
 one theme — and the pair Automatic uses, **When Light** and **When Dark**. Automatic follows the
-app's Appearance (Settings ▸ Appearance; 04-APP.md §3), not the system's: on the Mac,
+app's Appearance (at the top of Settings ▸ Colours; 04-APP.md §3), not the system's: on the Mac,
 `NSApp.appearance`; on the iPad and iPhone, each window's. The app resolves the choice through a
 registry of the bundled and imported themes and hands TerminalKit a `TerminalTheme`; an id not found
 — an imported theme still syncing — draws with Automatic's pair, without changing the stored choice.
@@ -459,15 +461,15 @@ the normal foreground.
 
 ### 4.5 Choosing
 
-**Settings ▸ Colours is three rows, each opening a list**: **Theme** (Automatic, or a theme's name),
-and, with Automatic, **When Light** and **When Dark**. Each opens a list of themes — on the iPhone
-and iPad pushed, on the Mac in the Colours tab — with a search field, grouped by family, each row a
-swatch of its background, foreground and six colours, as today's grid shows them; imported themes
-under their own heading. A list opened from When Light shows the light themes, from When Dark the
-dark. Choosing a theme in the Theme list sets one theme; choosing a family's variant while Automatic
-is on sets that appearance's side, and offers the family's other side for the other ("Use Catppuccin
-Latte when light?"). Today's grid inline in the form would be some forty-five swatches long on an
-iPhone.
+**Settings ▸ Colours chooses in three rows, each opening a list**: **Theme** (Automatic, or a
+theme's name), and, with Automatic, **When Light** and **When Dark**. Each opens a list of themes —
+on the iPhone and iPad pushed, on the Mac in a sheet over the Colours tab — with a search field,
+grouped by family, each row a swatch of its background, foreground and six colours, as today's grid
+shows them; imported themes under their own heading. A list opened from When Light shows the light
+themes, from When Dark the dark. Choosing a theme in the Theme list sets one theme; choosing a
+family's variant while Automatic is on sets that appearance's side, and offers the family's other
+side for the other ("Use Catppuccin Latte when light?"; bundled families only). Today's grid inline
+in the form would be 37 swatches long on an iPhone, the themes bundled.
 
 A choice shows at once in the terminals open, as today. **Restore Defaults**, at the foot of Text
 and of Colours, sets that pane's choices back.
@@ -514,7 +516,11 @@ luminances, from 1:1 to 21:1.
   (U+2580–259F) and Legacy Computing (U+1FB00–1FB8B)**: chafa, timg and viu draw pictures with half
   blocks and sextants whose foreground and background are both a pixel's colour, so pushing the
   foreground away from the background puts noise and bands into the picture, as it does in iTerm2.
-  Not backgrounds, the cursor's block or a program's colours chosen as backgrounds.
+  **Nor the filled Powerline separators** (U+E0B0, E0B2, E0B4, E0B6, E0B8, E0BA, E0BC, E0BE): a
+  prompt draws them in the next segment's background on the last one's, so their foreground is a
+  background colour, and moving it would leave a seam between the segments; their line versions
+  are text and take it (`TerminalDrawnCharacters.takesContrast`). Not backgrounds, the cursor's
+  block or a program's colours chosen as backgrounds.
 - **Where**: the renderer, once per distinct pair of colours in a frame, cached by the pair; a
   theme's own colours are never rewritten, so what programs are told (OSC 4, 10, 11) stays the
   theme's.
@@ -532,15 +538,16 @@ cannot read, stays the Mac's choice, unless the user takes it to every device (U
 **How**, in the personal zone only, never a team's (07-TEAMS.md §1):
 
 - **A font**: a record of its own, `Font`, named `font-<sha256 of its file>` — the same file
-  imported on two devices is one record — with the family name, the PostScript name, the face, the
-  size and the hash in fields, and the file in an asset field. The ledger (SyncLedger) keeps the
-  fields, never the bytes. The whole-zone read at launch, at Sync Now and on coming forward
-  (06-SYNC.md §1) asks for every field but the asset (`desiredKeys`); a device fetches a font's
-  asset by its record's id only when the hash is new to it, and copies the file CloudKit hands it —
-  a temporary one — into its fonts folder. Nothing uses an asset today; this is the first. A font
-  file over 50 MB stays on its device and says so — CloudKit's limit per asset; and imports count
-  against the user's iCloud storage.
-- **A theme**: a record, `Theme`, `theme-<id>`, its file's fields in record fields.
+  imported on two devices is one record — with the family name, the PostScript name, the file's
+  name, its size, the hash and when it was added in fields (`SyncedFont`), and the file in an asset
+  field. The ledger (SyncLedger) keeps the fields, never the bytes. The whole-zone read at launch,
+  at Sync Now and on coming forward (06-SYNC.md §1) asks for every field but the asset
+  (`desiredKeys`); a device fetches a font's asset by its record's id only when the hash is new to
+  it, and copies the file CloudKit hands it — a temporary one — into its fonts folder. Nothing uses
+  an asset today; this is the first. A font file over 50 MB stays on its device and says so —
+  CloudKit's limit per asset; and imports count against the user's iCloud storage.
+- **A theme**: a record, `Theme`, named `theme-` and the SHA-256 of its id, its file whole in one
+  field (`themeFile`, §12).
 - **The choice**: one record, `looks`, as push's rules are one (SyncedItem's `push-rules`), with
   each field's own time beside it: font choice, Chinese font, ligatures, line spacing, minimum
   contrast, theme mode, theme id, light id, dark id. Of two devices' changes the later wins field by
@@ -677,3 +684,59 @@ A second review, of the revised design, the same day (Kennt passed it on):
 - **The looks synced field by field, under a layer of this device's own** (§6).
 - **Added**: Line Spacing (§3.9); a host's own theme's place (§4.1); the theme the terminal's, not
   the app's (§4.1); what the fonts cost (§3.1).
+
+## 12. Built, 2026-10-31
+
+Built as designed, all of it but §10.9 and these, found not built when the code was read against
+this document on 2026-10-31:
+
+- **A font dropped on the Mac's Settings** (§3.8). Add Font… opens a panel only
+  (`TextSettingsSection`, `fileImporter`); the one drop on Settings is Colours', which imports a
+  theme.
+- **The Chinese row's note and link** (§3.3). The row is a bare picker; the Text section's footer
+  says, on a device that reads Chinese whether or not the row is System, that Help ▸ Terminal says
+  how to add a font — in words, not a link.
+- **The host's theme field** (§4.1). No field of a saved host holds a theme yet
+  (`TerminalSettingsStore`'s notes say so); the layer is resolved without it.
+- **Saying so when the theme chosen is removed** (§4.6). The terminal falls back to Automatic's pair
+  silently (`TerminalSettingsStore.themePair`); a font not on the device does say so.
+
+Where the building learned something, or chose what the design left open:
+
+- **A family's choice is `family:<sha256>:<name>`** (§3.8), the hash first; a choice whose family
+  gained a file since, and with it a new hash, is found again by its name (`FontLibrary`). A file is
+  kept in the app's folder as `<sha256>.<ext>`, its facts in `fonts.json`.
+- **A font file can arrive before its record** — CloudKit hands it while the record is read — and
+  waits under its hash until the record comes; one whose record came without it, from a read of the
+  whole zone, is fetched by its record once per run (§6). A file that is not the bytes its hash
+  names is not kept.
+- **A theme's record keeps its file in `themeFile`**, not `file`: the read of the whole zone leaves
+  out the field named `file`, a font's asset, and lists every other field there is
+  (`SyncedItem.readKeys`, which a test holds against every kind of record).
+- **The looks merge in the ledger** (Sync's `SyncLedger`): a record of the looks against this
+  device's changed copy is merged field by field, the merge taken here and sent back when it differs
+  from iCloud's. The looks are never removed; a record removed by hand is written again.
+- **The themes' sources** (`scripts/make-themes.py`, every source pinned by commit and SHA-256):
+  Tokyo Night's from folke's Ghostty files, whose bright colours 9–14 are lighter than his iTerm
+  files' (§4.2's rule, the Ghostty port first); Solarized's from its official Xresources, with the
+  selection and cursor text of its iTerm files mapped to their colours' sRGB values — not the
+  calibrated numbers, and not the selection colours the code had before; Gruvbox's read from
+  `colors/gruvbox.vim`, which gives the README's palette; a cursor's text colour wherever a theme's
+  source defines one. Dracula's licence reads "Copyright (c) 2023 Dracula Theme".
+- **Green and Amber Phosphor** (§4.4): backgrounds `#0a100b` and `#110c04`, full brightness
+  `#33ff66` and `#ffb000`; each colour at the brightness a monochrome screen gave it by its luma,
+  the bright ones a step above; text at 0.85 of full (10.4:1 and 7.8:1), the cursor at full, the
+  selection at a quarter. The script fails if the text falls under 4.5:1.
+- **Under Minimum Contrast's 1.5:1, as bundled** (§5): colour 0 of most dark themes (their black is
+  near their background), 15 or 7 and 15 of most light ones, 0 and 8 of Solarized Dark, One Dark and
+  Tomorrow Night; no theme's foreground. `TerminalThemeTests` holds the list. Minimum Contrast
+  reaches its ratio after rounding to whole 8-bit channels, stepping on where rounding fell short.
+- **A glyph set's notice is per licence** (§8): the symbols font's sets share one licence file, so
+  the Licences screen groups them by the licence each carries. The libraries' notices are
+  `Libraries.json` (`scripts/make-notices.py`): the Go modules linked into SDCore and the keeper,
+  the Go runtime, and the Swift packages pinned. Sparkle is not linked yet (01-DESIGN.md §8.2): its
+  notice comes with it.
+- **About** is a pane of Settings of its own: the version, and the Licences inline on the Mac, a
+  page on the iPad and iPhone.
+- **Still to verify**: the symbols font takes Hack's extra glyphs (U+276C–2771) under Hack's MIT
+  part; that Bitstream Vera, Hack's other source, has none of them is not yet checked.

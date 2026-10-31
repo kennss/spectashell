@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-19
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-31
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalPromptsTests.swift on 2026-10-23.
 //  Changed: SiliconDesk's device-action test became the TerminalAction test.
@@ -61,7 +61,7 @@ private func markedTerminal() throws -> TerminalModel {
 @MainActor
 private func core(for m: TerminalModel) -> TerminalViewCore {
     let core = TerminalViewCore(fontSize: 13, scale: 1)
-    core.theme = .light
+    core.theme = TerminalThemes.basicLight
     core.setBounds(CGSize(width: 2 * core.inset + 20 * core.renderer.cellWidth,
                           height: 2 * core.inset + 4 * core.renderer.cellHeight))
     core.bind(m)

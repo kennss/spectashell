@@ -4,13 +4,14 @@
 //               of keeping shells on a host, the trusted host keys with when and where each was trusted, the snippets,
 //               triggers, saved port forwards, the file manager's favourite folders, the user's devices' public keys,
 //               their approvals and the keys taken off the hosts, the cloud inventories, a team's members' device
-//               keys, and the rules and host keys of notifications from hosts — one CloudKit record each, and how
+//               keys, the rules and host keys of notifications from hosts, and the terminal's looks, imported themes
+//               and fonts (09-LOOKS.md §6) — one CloudKit record each, and how
 //               each is written to its record and read back. A cloud's credentials are never one: they sync through
 //               iCloud Keychain (06-SYNC.md §2).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Records live in the user's own zone of the private database (SyncZone.personal), so CKSyncEngine follows its
 //  changes — or, for a group shared with a team and its hosts, in the team's zone (SyncZone.team, 07-TEAMS.md §1),
@@ -97,6 +98,12 @@ public enum SyncedItem: Codable, Hashable, Sendable {
     case pushRules(PushRules)
     /// A host key a device wrote a host's file with, for a receiving device (08-PUSH.md §3.2).
     case pushHostKey(PushHostKey)
+    /// The terminal's looks chosen, field by field (09-LOOKS.md §6): one record.
+    case looks(Looks)
+    /// An imported theme (09-LOOKS.md §4.6).
+    case theme(SyncedTheme)
+    /// An imported font file, its file the record's asset (09-LOOKS.md §3.8, §6).
+    case font(SyncedFont)
 
     /// The fields this build reads, as a number: raised whenever a record gains a field, so a record an earlier build
     /// read without it is read again (SyncLedger.catchUp). 1: up to 2026-10-24; 2: a host's platform, os and cloud
@@ -129,6 +136,9 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .memberKey(let key): "member-" + Self.digest(key.deviceID)
         case .pushRules: "push-rules"
         case .pushHostKey(let key): "pushkey-" + Self.digest(key.keyID)
+        case .looks: "looks"
+        case .theme(let theme): "theme-" + Self.digest(theme.id)
+        case .font(let font): "font-" + font.hash
         }
     }
 
@@ -153,6 +163,9 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .memberKey(let key): key.modified
         case .pushRules(let rules): rules.modified
         case .pushHostKey(let key): key.written
+        case .looks(let looks): looks.modified
+        case .theme(let theme): theme.modified
+        case .font(let font): font.added
         }
     }
 
@@ -166,8 +179,34 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case host = "Host", group = "HostGroup", keepShells = "KeepShells", hostKey = "HostKey", snippet = "Snippet",
              trigger = "Trigger", forward = "Forward", favourite = "Favourite", device = "Device",
              cloud = "CloudInventory", memberKey = "MemberKey", approval = "DeviceApproval", revokedKey = "RevokedKey",
-             pushRules = "PushRules", pushHostKey = "PushHostKey"
+             pushRules = "PushRules", pushHostKey = "PushHostKey", looks = "Looks", theme = "Theme", font = "Font"
     }
+
+    /// The fields a font record's file is sent in, and which a read of the whole zone leaves out (`readKeys`).
+    public static let fileKey = "file"
+
+    /// Every field of every kind of record but a font's file, for a read of the whole zone: it never downloads every
+    /// font again (09-LOOKS.md §6). A test holds that each record's fields are among them.
+    public static let readKeys: [String] = [
+        // Host
+        "label", "address", "user", "port", "jump", "forwardAgent", "created", "modified", "kind", "system", "platform",
+        "os", "machine", "colour", "group", "cloud", "cloudMachine", "cloudName", "cloudUser", "cloudAdopted",
+        "connection", "serialDevice", "serialSpeed", "serialData", "serialParity", "serialStop", "serialFlow",
+        "through", "throughMachine",
+        // HostGroup, KeepShells, HostKey, Snippet, Trigger, Forward, Favourite
+        "name", "host", "keep", "key", "trusted", "device", "text", "pressReturn", "hosts", "order", "pattern",
+        "highlight", "notify", "remotePort", "localPort", "startsWithConnection", "path",
+        // Device, DeviceApproval, RevokedKey, CloudInventory, MemberKey
+        "deviceName", "listingKey", "loginKey", "loginKeyMade", "pushSealKey", "approvedBy", "approver", "approved",
+        "revokedBy", "revoker", "revoked", "provider", "privateAddresses", "regions", "removed",
+        // PushRules, PushHostKey
+        "needsYou", "finished", "fromPrograms", "commandSeconds", "holdWhileLooking", "macAwayMinutes", "keyID",
+        "signPublic", "digest", "writer", "written",
+        // Looks, Theme, Font
+        "font", "fontSet", "chineseFont", "chineseFontSet", "ligatures", "ligaturesSet", "lineSpacing", "lineSpacingSet",
+        "minimumContrast", "minimumContrastSet", "themeMode", "themeModeSet", "lightTheme", "lightThemeSet",
+        "darkTheme", "darkThemeSet", "id", "themeFile", "family", "postScriptName", "fileName", "size", "hash", "added",
+    ]
 
     /// Its record in `zone`, written on `base` — the server's copy, rebuilt from its system fields — or new.
     public func record(on base: CKRecord?, in zone: SyncZone = .personal) -> CKRecord {
@@ -295,6 +334,31 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             record["holdWhileLooking"] = rules.holdWhileLooking
             record["macAwayMinutes"] = rules.macAwayMinutes
             record["modified"] = rules.modified
+        case .looks(let looks):
+            func put<V: CKRecordValueProtocol>(_ field: Looks.Field<V>?, _ key: String) {
+                record[key] = field?.value
+                record[key + "Set"] = field?.set
+            }
+            put(looks.font, "font")
+            put(looks.chineseFont, "chineseFont")
+            put(looks.ligatures, "ligatures")
+            put(looks.lineSpacing, "lineSpacing")
+            put(looks.minimumContrast, "minimumContrast")
+            put(looks.themeMode, "themeMode")
+            put(looks.lightTheme, "lightTheme")
+            put(looks.darkTheme, "darkTheme")
+        case .theme(let theme):
+            record["id"] = theme.id
+            record["themeFile"] = theme.file
+            record["modified"] = theme.modified
+        case .font(let font):
+            // The file is put by CloudSync, which asks the source for it (SyncSource.file).
+            record["hash"] = font.hash
+            record["family"] = font.family
+            record["postScriptName"] = font.postScriptName
+            record["fileName"] = font.fileName
+            record["size"] = font.size
+            record["added"] = font.added
         case .pushHostKey(let key):
             record["keyID"] = key.keyID
             record["signPublic"] = key.signPublic
@@ -324,6 +388,9 @@ public enum SyncedItem: Codable, Hashable, Sendable {
         case .memberKey: .memberKey
         case .pushRules: .pushRules
         case .pushHostKey: .pushHostKey
+        case .looks: .looks
+        case .theme: .theme
+        case .font: .font
         }
     }
 
@@ -485,6 +552,26 @@ public enum SyncedItem: Codable, Hashable, Sendable {
             self = .pushHostKey(PushHostKey(keyID: keyID, signPublic: signPublic, deviceID: device, hostRef: host,
                                             digest: record["digest"] as? String ?? "",
                                             writerID: record["writer"] as? String ?? "", written: written))
+        case .looks:
+            func field<V>(_ key: String, _ type: V.Type) -> Looks.Field<V>? {
+                guard let value = record[key] as? V, let set = record[key + "Set"] as? Date else { return nil }
+                return Looks.Field(value, set: set)
+            }
+            self = .looks(Looks(font: field("font", String.self), chineseFont: field("chineseFont", String.self),
+                                ligatures: field("ligatures", Bool.self), lineSpacing: field("lineSpacing", Double.self),
+                                minimumContrast: field("minimumContrast", Double.self),
+                                themeMode: field("themeMode", String.self), lightTheme: field("lightTheme", String.self),
+                                darkTheme: field("darkTheme", String.self)))
+        case .theme:
+            guard let id = record["id"] as? String, !id.isEmpty, let file = record["themeFile"] as? String,
+                  let modified = record["modified"] as? Date else { return nil }
+            self = .theme(SyncedTheme(id: id, file: file, modified: modified))
+        case .font:
+            guard let hash = record["hash"] as? String, hash.count == 64, let family = record["family"] as? String,
+                  let added = record["added"] as? Date else { return nil }
+            self = .font(SyncedFont(hash: hash, family: family, postScriptName: record["postScriptName"] as? String ?? "",
+                                    fileName: record["fileName"] as? String ?? "", size: record["size"] as? Int ?? 0,
+                                    added: added))
         case nil:
             return nil
         }

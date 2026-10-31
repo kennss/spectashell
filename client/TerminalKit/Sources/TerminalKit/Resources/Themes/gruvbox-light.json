@@ -1,0 +1,32 @@
+{
+  "id": "gruvbox-light",
+  "name": "Gruvbox Light",
+  "family": "Gruvbox",
+  "appearance": "light",
+  "background": "#fbf1c7",
+  "foreground": "#3c3836",
+  "cursor": null,
+  "cursorText": null,
+  "selectionBackground": null,
+  "selectionForeground": null,
+  "ansi": [
+    "#fbf1c7",
+    "#cc241d",
+    "#98971a",
+    "#d79921",
+    "#458588",
+    "#b16286",
+    "#689d6a",
+    "#7c6f64",
+    "#928374",
+    "#9d0006",
+    "#79740e",
+    "#b57614",
+    "#076678",
+    "#8f3f71",
+    "#427b58",
+    "#3c3836"
+  ],
+  "source": "https://github.com/morhetz/gruvbox/tree/ef8864bb42bf244f0295d1c5a403b27e3d139695",
+  "converted": "2026-10-31"
+}

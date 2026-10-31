@@ -1,14 +1,14 @@
 //
 //  @file        TerminalFindAndLinksTests.swift
-//  @description Finding and links in a terminal line, and the colour schemes: matches ignore case and diacritics and
+//  @description Finding and links in a terminal line: matches ignore case and diacritics and
 //               land on the right columns past wide characters; URLs are found in text without the sentence's
 //               punctuation or an unopened bracket, an OSC 8 hyperlink covers exactly its runs, and file links become
-//               host file URIs; a link the terminal wrapped onto several rows is one link, a span on each row;
-//               Automatic follows the system's light and dark, as the emulator is told.
+//               host file URIs; a link the terminal wrapped onto several rows is one link, a span on each row. (The
+//               colour schemes' test moved to TerminalThemeTests on 2026-10-31.)
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-15
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-31
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalFindAndLinksTests.swift on 2026-10-23.
 //  Changed: Automatic follows the system's appearance, not SiliconDesk's palettes.
@@ -93,19 +93,4 @@ private func line(_ runs: [(String, Int, Bool)], wrapped: Bool = false) -> Termi
     #expect(TerminalLinkTarget(link.url) == .hostFile("file:///home/kennt/My%20Dir/a.txt"))
     #expect(TerminalLinkTarget("https://example.com/") == .web(URL(string: "https://example.com/")!))
     #expect(TerminalLinkTarget("mailto:a@b.c") == nil)
-}
-
-@Test func automaticColoursFollowTheSystem() {
-    // Light: Basic Light's white, with the theme colours that read on it.
-    let light = TerminalColorScheme.automatic.reported(dark: false)
-    #expect(light.background == 0xFFFFFF && light.foreground == 0x1D1D1F && light.palette.count == 16)
-    #expect(light == TerminalColorScheme.basicLight.reported(dark: false))
-    // Dark: Basic Dark, the brighter theme colours.
-    let dark = TerminalColorScheme.automatic.reported(dark: true)
-    #expect(dark.background == 0x1E1E1E && dark.foreground == 0xE5E5E7)
-    #expect(dark == TerminalColorScheme.basicDark.reported(dark: true))
-    // The other schemes are fixed, CDE among them.
-    #expect(TerminalColorScheme.solarizedDark.reported(dark: false).background == 0x002B36)
-    #expect(TerminalColorScheme.cde.reported(dark: true).background == 0xE3E5EC)
-    #expect(TerminalColorScheme.basicLight.reported(dark: true) == light)
 }

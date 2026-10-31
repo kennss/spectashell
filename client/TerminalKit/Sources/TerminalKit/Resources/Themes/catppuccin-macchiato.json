@@ -1,0 +1,32 @@
+{
+  "id": "catppuccin-macchiato",
+  "name": "Catppuccin Macchiato",
+  "family": "Catppuccin",
+  "appearance": "dark",
+  "background": "#24273a",
+  "foreground": "#cad3f5",
+  "cursor": "#f4dbd6",
+  "cursorText": "#181926",
+  "selectionBackground": "#3a3e53",
+  "selectionForeground": "#cad3f5",
+  "ansi": [
+    "#494d64",
+    "#ed8796",
+    "#a6da95",
+    "#eed49f",
+    "#8aadf4",
+    "#f5bde6",
+    "#8bd5ca",
+    "#a5adcb",
+    "#5b6078",
+    "#ed8796",
+    "#a6da95",
+    "#eed49f",
+    "#8aadf4",
+    "#f5bde6",
+    "#8bd5ca",
+    "#b8c0e0"
+  ],
+  "source": "https://raw.githubusercontent.com/catppuccin/ghostty/b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7/themes/catppuccin-macchiato.conf",
+  "converted": "2026-10-31"
+}

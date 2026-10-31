@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Send to Host uploads files picked from Files or photos from the library into the user's Downloads on the host of
 //  the pane in use, and types their paths there, as a drop does (HostFiles.swift, 03-FILES.md §1) — on an iPad a
@@ -155,7 +155,7 @@ private struct WindowContent: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { windowSize = $0 }
         // The room a desk opened or merged here is fitted to (WindowModel.deskRoom).
         .onChange(of: DeskRoomInputs(size: windowSize, panel: showsPanel && model.panelOpen, fontSize: settings.fontSize,
-                                     font: settings.font, scale: displayScale, phone: usesPhoneLayout),
+                                     typeface: settings.typeface, scale: displayScale, phone: usesPhoneLayout),
                   initial: true) { _, inputs in model.deskRoom = deskRoom(inputs) }
         .onChange(of: usesPhoneLayout, initial: true) { _, phone in model.showsPanesOneAtATime = phone }
         .onAppear { if sidebarClosed { columns = .detailOnly } }
@@ -172,8 +172,8 @@ private struct WindowContent: View {
             setSidebar(open: false)
         }
         // A program asking the terminal's colours (OSC 10, 11) is told the ones the panes draw with, as on the Mac.
-        .onChange(of: TerminalColorsKey(scheme: settings.colorScheme, dark: colorScheme == .dark), initial: true) {
-            _, key in app.session.setColors(key.scheme.reported(dark: key.dark))
+        .onChange(of: settings.themePair.theme(dark: colorScheme == .dark), initial: true) {
+            _, theme in app.session.setColors(theme.reported)
         }
         // A dialog swiped away cancels its own question (SDDialog), not whichever is shown by then; the next one comes in
         // a sheet of its own once this one has gone (DialogSheet).
@@ -450,7 +450,7 @@ private struct WindowContent: View {
         guard !inputs.phone, inputs.size.width > 0 else { return nil }
         let size = CGSize(width: inputs.size.width - (inputs.panel ? TerminalSidePanel.width : 0),
                           height: inputs.size.height - TabStripMetrics.pad.height)
-        return DeskRoom(size: size, fontSize: inputs.fontSize, font: inputs.font, scale: inputs.scale)
+        return DeskRoom(size: size, fontSize: inputs.fontSize, typeface: inputs.typeface, scale: inputs.scale)
     }
 
     /// A running shell open here whose link is lost, connected again in its pane, in whichever window holds it.
@@ -539,18 +539,12 @@ extension FocusedValues {
     @Entry var window: WindowModel?
 }
 
-/// What the colours the core answers with depend on: the scheme, and whether the window is dark.
-private struct TerminalColorsKey: Equatable {
-    let scheme: TerminalColorScheme
-    let dark: Bool
-}
-
 /// What the room of a window's desks is made of (WindowContent.deskRoom), to make it again when one changes.
 private struct DeskRoomInputs: Equatable {
     var size: CGSize
     var panel: Bool
     var fontSize: Double
-    var font: TerminalFontChoice
+    var typeface: TerminalTypeface
     var scale: CGFloat
     var phone: Bool
 }

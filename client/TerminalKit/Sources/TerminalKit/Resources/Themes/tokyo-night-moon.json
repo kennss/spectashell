@@ -1,0 +1,32 @@
+{
+  "id": "tokyo-night-moon",
+  "name": "Tokyo Night Moon",
+  "family": "Tokyo Night",
+  "appearance": "dark",
+  "background": "#222436",
+  "foreground": "#c8d3f5",
+  "cursor": "#c8d3f5",
+  "cursorText": null,
+  "selectionBackground": "#2d3f76",
+  "selectionForeground": "#c8d3f5",
+  "ansi": [
+    "#1b1d2b",
+    "#ff757f",
+    "#c3e88d",
+    "#ffc777",
+    "#82aaff",
+    "#c099ff",
+    "#86e1fc",
+    "#828bb8",
+    "#444a73",
+    "#ff8d94",
+    "#c7fb6d",
+    "#ffd8ab",
+    "#9ab8ff",
+    "#caabff",
+    "#b2ebff",
+    "#c8d3f5"
+  ],
+  "source": "https://raw.githubusercontent.com/folke/tokyonight.nvim/cdc07ac78467a233fd62c493de29a17e0cf2b2b6/extras/ghostty/tokyonight_moon",
+  "converted": "2026-10-31"
+}

@@ -1,0 +1,32 @@
+{
+  "id": "catppuccin-frappe",
+  "name": "Catppuccin Frappé",
+  "family": "Catppuccin",
+  "appearance": "dark",
+  "background": "#303446",
+  "foreground": "#c6d0f5",
+  "cursor": "#f2d5cf",
+  "cursorText": "#232634",
+  "selectionBackground": "#44495d",
+  "selectionForeground": "#c6d0f5",
+  "ansi": [
+    "#51576d",
+    "#e78284",
+    "#a6d189",
+    "#e5c890",
+    "#8caaee",
+    "#f4b8e4",
+    "#81c8be",
+    "#a5adce",
+    "#626880",
+    "#e78284",
+    "#a6d189",
+    "#e5c890",
+    "#8caaee",
+    "#f4b8e4",
+    "#81c8be",
+    "#b5bfe2"
+  ],
+  "source": "https://raw.githubusercontent.com/catppuccin/ghostty/b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7/themes/catppuccin-frappe.conf",
+  "converted": "2026-10-31"
+}

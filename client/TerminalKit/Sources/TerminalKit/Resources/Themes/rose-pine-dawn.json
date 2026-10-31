@@ -1,0 +1,32 @@
+{
+  "id": "rose-pine-dawn",
+  "name": "Rosé Pine Dawn",
+  "family": "Rosé Pine",
+  "appearance": "light",
+  "background": "#faf4ed",
+  "foreground": "#575279",
+  "cursor": "#575279",
+  "cursorText": "#faf4ed",
+  "selectionBackground": "#dfdad9",
+  "selectionForeground": "#575279",
+  "ansi": [
+    "#f2e9e1",
+    "#b4637a",
+    "#286983",
+    "#ea9d34",
+    "#56949f",
+    "#907aa9",
+    "#d7827e",
+    "#575279",
+    "#9893a5",
+    "#b4637a",
+    "#286983",
+    "#ea9d34",
+    "#56949f",
+    "#907aa9",
+    "#d7827e",
+    "#575279"
+  ],
+  "source": "https://raw.githubusercontent.com/rose-pine/ghostty/d8b4ec06e0cde80fb2bfbf59021ff0a332c77388/dist/rose-pine-dawn",
+  "converted": "2026-10-31"
+}

@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Runs only when SDTERM_SNAPSHOT_DIR names a folder; each screen is drawn in an off-screen window, as AppKit draws it,
 //  and written there as a PNG. The app is these tests' host, which opens nothing of the user's (AppDelegate.isTestHost).
@@ -159,10 +159,14 @@ struct ScreenSnapshots {
             let triggers = TriggersModel(store: TriggerBookStore(url: temp.appendingPathComponent("triggers.json")),
                                          session: session)
             let store = TerminalSettingsStore(defaults: UserDefaults(suiteName: "snapshots-\(UUID().uuidString)")!)
-            for pane in [SettingsPane.text, .colours, .shell, .triggers, .agents] {
+            for pane in [SettingsPane.text, .colours, .shell, .triggers, .agents, .about] {
                 try snapshot("settings-\(pane.rawValue)", size: NSSize(width: 700, height: 640), dark: dark) {
                     SettingsView(store: store, sync: nil, triggers: triggers, panes: [pane])
                 }
+            }
+            // The themes to choose from (Docs/design/09-LOOKS.md §4.5).
+            try snapshot("settings-themes", size: NSSize(width: 460, height: 720), dark: dark) {
+                NavigationStack { ThemeList(store: store, side: .theme) {} }
             }
             let history = CommandHistory(url: temp.appendingPathComponent("history.json"))
             let handle = TerminalHandle(id: 3)
@@ -269,6 +273,90 @@ struct ScreenSnapshots {
                 }
                 .padding(10)
                 .background(SD.bg)
+            }
+        }
+    }
+
+    /// The website's SSH Client still (Docs/design_handoff_website, 21:8): the Hosts page with two groups, Work shared
+    /// with two people, beside the sheet that shares it. Sample data only, on the documentation address ranges.
+    @Test(.enabled(if: folder != nil)) func websiteHostsAndTeam() throws {
+        for dark in [true, false] {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("site-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let model = ConnectModel(store: HostBookStore(url: folder.appendingPathComponent("hosts.json")))
+            let lab = HostGroup(name: "Home lab", colour: .hue(160))
+            let work = HostGroup(name: "Work", colour: .hue(250), jump: "bastion")
+            model.save(lab)
+            model.save(work)
+            for host in [
+                SavedHost(label: "gpu-box", address: "192.0.2.14", user: "demo", system: "Linux", platform: "gpu",
+                          os: "ubuntu", groupID: lab.id),
+                SavedHost(label: "nas", address: "nas.local", user: "demo", system: "Linux", platform: "nas",
+                          os: "synology", groupID: lab.id),
+                SavedHost(label: "studio", address: "studio.local", user: "demo", system: "Darwin", os: "macos",
+                          groupID: lab.id),
+                SavedHost(label: "api-01", address: "198.51.100.21", user: "deploy", system: "Linux", platform: "cloud",
+                          os: "ubuntu", groupID: work.id),
+                SavedHost(label: "web-01", address: "198.51.100.22", user: "deploy", system: "Linux", platform: "cloud",
+                          os: "debian", groupID: work.id),
+                SavedHost(label: "db-replica", address: "198.51.100.30", user: "postgres", kind: .database, os: "rocky",
+                          groupID: work.id),
+            ] { model.save(host) }
+            model.setKeepsShells(true, model.destination(model.book.hosts[0]))
+            model.teamShared(work.id, owner: "", share: TeamShare(role: .owner, people: [
+                .init(name: "Sam Rivera", role: .owner, accepted: true),
+                .init(name: "Mina Park", role: .editor, accepted: true),
+                .init(name: "Leo Ito", role: .viewer, accepted: true),
+            ]))
+            let session = TerminalSession()
+            let running = RunningShells(session: session, connect: model)
+            // gpu-box's shells as its keeper would list them: an agent waiting, a training run, another agent at work.
+            var gpu = model.destination(model.book.hosts[0])
+            gpu.keeper = true
+            let started = Int64(Date.now.timeIntervalSince1970)
+            running.received([
+                TKKeptTerminal.with {
+                    $0.keeperID = "site-claude"; $0.program = "claude"; $0.title = "Claude Code"
+                    $0.workingDirectory = "/home/demo/aurora"; $0.started = started - 2_460; $0.status = "blocked"
+                    $0.statusKind = "permission"
+                    $0.preview = ["Create file units.js", "Do you want to create units.js?", "› 1. Yes", "  2. No"]
+                },
+                TKKeptTerminal.with {
+                    $0.keeperID = "site-train"; $0.program = "python3"; $0.title = "train.py"
+                    $0.workingDirectory = "/home/demo/vit-train"; $0.started = started - 15_800
+                    $0.preview = ["step  18400  loss 0.3121  lr 3.0e-4  427 img/s",
+                                  "step  18450  loss 0.3094  lr 3.0e-4  431 img/s",
+                                  "step  18500  loss 0.3117  lr 3.0e-4  419 img/s",
+                                  "step  18550  loss 0.3086  lr 3.0e-4  433 img/s"]
+                },
+                TKKeptTerminal.with {
+                    $0.keeperID = "site-codex"; $0.program = "codex"; $0.title = "Codex"
+                    $0.workingDirectory = "/home/demo/ledger-api"; $0.started = started - 640; $0.status = "working"
+                    $0.preview = ["• Running tests in tests/ledger.test.ts", "  ✓ posts a balanced entry",
+                                  "  ✓ rejects an unbalanced entry", "  … 14 more"]
+                },
+            ], boot: "site-boot", home: "/home/demo", destination: gpu, key: ConnectModel.key(gpu))
+            let snippets = SnippetsModel(store: SnippetBookStore(url: folder.appendingPathComponent("snippets.json")))
+            let triggers = TriggersModel(store: TriggerBookStore(url: folder.appendingPathComponent("triggers.json")),
+                                         session: session)
+            let sync = AppSync(connect: model, snippets: snippets, triggers: triggers, session: session, folder: folder,
+                               allowed: false)
+            try snapshot("site-ssh", size: NSSize(width: 1680, height: 640), dark: dark) {
+                HStack(spacing: 0) {
+                    HostsView(model: model, running: running, session: session,
+                              actions: HostsActions(connect: { _ in }, openRunning: { _ in }, reconnect: { _ in }),
+                              search: .constant(""))
+                        .frame(width: 1060)
+                        .environment(TerminalSettingsStore(defaults: UserDefaults(suiteName: "site-\(UUID().uuidString)")!,
+                                                           folder: folder))
+                    TeamShareSheet(group: work, team: model.book.teams[work.id], sync: sync, done: {})
+                        .frame(width: 560, height: 560)
+                        .background(SD.win)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .shadow(color: .black.opacity(0.35), radius: 24, y: 8)
+                        .frame(width: 620, height: 640)
+                        .background(SD.bg)
+                }
             }
         }
     }

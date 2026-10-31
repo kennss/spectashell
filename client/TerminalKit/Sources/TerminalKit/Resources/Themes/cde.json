@@ -1,0 +1,32 @@
+{
+  "id": "cde",
+  "name": "CDE",
+  "family": "CDE",
+  "appearance": "light",
+  "background": "#e3e5ec",
+  "foreground": "#101018",
+  "cursor": "#101018",
+  "cursorText": null,
+  "selectionBackground": "#a9b4d6",
+  "selectionForeground": null,
+  "ansi": [
+    "#000000",
+    "#b21818",
+    "#18821c",
+    "#8a7a00",
+    "#1e3fa8",
+    "#922092",
+    "#0e7a86",
+    "#a0a2aa",
+    "#5b5f70",
+    "#d02020",
+    "#22a022",
+    "#a89400",
+    "#3b5ce0",
+    "#c030c0",
+    "#15a0b0",
+    "#f2f3f7"
+  ],
+  "source": "SpectaShell",
+  "converted": "2026-10-31"
+}

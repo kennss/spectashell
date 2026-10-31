@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # check-licences.py
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-30
+# Created: 2026-10-23 · Last updated: 2026-10-31
 #
 # Purpose: fails when any dependency of sdTerm is not under a licence that lets it be sold
 # (Docs/design/01-DESIGN.md §8.1): every Go module the engine, the core and the push relay require, and every Swift
 # package the Swift packages pin. It reads each one's licence file and names it; GPL, LGPL, AGPL,
-# SSPL, the Commons Clause and anything it cannot name fail.
+# SSPL, the Commons Clause and anything it cannot name fail. It also checks the fonts, glyph sets
+# and colour themes TerminalKit bundles against their manifest (Docs/design/09-LOOKS.md §8).
 #
 # Usage: scripts/check-licences.py   (exit status 0: every dependency allowed)
 #
@@ -19,7 +20,19 @@
 # - A file is classified by phrases every copy of the licence carries; one that names a forbidden
 #   licence anywhere in its first 4 KiB fails even if it also names an allowed one (dual licences
 #   are decided by hand, through EXCEPTIONS).
+# - Bundled resources: every file under TerminalKit's Resources/Fonts and Resources/Themes has an
+#   entry in Resources/Licences/manifest.json (written by scripts/make-themes.py), but the licence
+#   texts entries name; every entry's file and licence file exist; every licence is in
+#   RESOURCE_LICENCES; a font's bytes are its release's (its sha256), since a font changed in any
+#   way is a Modified Version under the OFL and may not carry a reserved name. An entry "file#set"
+#   is a glyph set inside a font file. SpectaShell's own themes carry the licence "SpectaShell" and
+#   no licence file.
+# - The libraries' notices the app shows (client/sdTerm/Shared/Generated/Libraries.json, 09-LOOKS.md
+#   §8) are made again in memory by scripts/make-notices.py and must equal the file: a dependency
+#   added, removed or upgraded without running it fails.
 
+import hashlib
+import importlib.util
 import json
 import pathlib
 import re
@@ -48,6 +61,16 @@ ALLOWED = [
     ("zlib", re.compile(r"This notice may not be removed or altered from any source distribution", re.I)),
 ]
 LICENCE_FILE = re.compile(r"^(LICEN[CS]E|COPYING)(\..*)?$", re.I)
+
+RESOURCES = ROOT / "client/TerminalKit/Sources/TerminalKit/Resources"
+RESOURCE_MANIFEST = RESOURCES / "Licences/manifest.json"
+RESOURCE_FOLDERS = ["Fonts", "Themes"]
+# Licences a bundled resource may carry (SPDX ids; 01-DESIGN.md §8.1, 09-LOOKS.md §2), and
+# SpectaShell's own work.
+RESOURCE_LICENCES = {"OFL-1.1", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib",
+                     "Unlicense"}
+OWN_LICENCE = "SpectaShell"
+RESOURCE_KINDS = {"font", "glyphs", "theme"}
 
 
 def classify(directory: pathlib.Path) -> str:
@@ -94,8 +117,69 @@ def swift_dependencies() -> dict[str, pathlib.Path]:
     return out
 
 
+def check_resources() -> list[str]:
+    """The bundled fonts, glyph sets and themes against their manifest: a list of failures."""
+    if not RESOURCE_MANIFEST.exists():
+        return [f"no manifest at {RESOURCE_MANIFEST.relative_to(ROOT)} (scripts/make-themes.py writes it)"]
+    entries = json.loads(RESOURCE_MANIFEST.read_text(encoding="utf-8"))
+    problems: list[str] = []
+    paths = [e["path"] for e in entries]
+    if len(set(paths)) != len(paths):
+        problems.append("the manifest lists a path twice")
+    files = {p.relative_to(RESOURCES).as_posix() for folder in RESOURCE_FOLDERS
+             for p in (RESOURCES / folder).rglob("*") if p.is_file() and p.name != ".DS_Store"}
+    licence_files = {e["licenceFile"] for e in entries if e.get("licenceFile")}
+    for path in sorted(files - licence_files - set(paths)):
+        problems.append(f"{path}: bundled but not in the manifest")
+    for e in entries:
+        path, licence = e["path"], e.get("licence")
+        file = path.split("#")[0]
+        if file not in files:
+            problems.append(f"{path}: in the manifest but not bundled")
+        if e.get("kind") not in RESOURCE_KINDS:
+            problems.append(f"{path}: unknown kind {e.get('kind')!r}")
+        if licence == OWN_LICENCE:
+            if e.get("kind") != "theme" or e.get("licenceFile"):
+                problems.append(f"{path}: only SpectaShell's own themes carry the licence {OWN_LICENCE}")
+            continue
+        if licence not in RESOURCE_LICENCES:
+            problems.append(f"{path}: licence {licence!r} not allowed (Docs/design/01-DESIGN.md §8.1)")
+        if not e.get("licenceFile"):
+            problems.append(f"{path}: no licence file")
+        elif e["licenceFile"] not in files:
+            problems.append(f"{path}: its licence file {e['licenceFile']} is not bundled")
+        if e.get("kind") == "font" and "sha256" in e and file in files:
+            digest = hashlib.sha256((RESOURCES / file).read_bytes()).hexdigest()
+            if digest != e["sha256"]:
+                problems.append(f"{path}: not its release's bytes (SHA-256 {digest}); a changed font is a "
+                                "Modified Version under the OFL")
+    return problems
+
+
+def check_notices() -> list[str]:
+    """Libraries.json against what scripts/make-notices.py makes now: a list of failures."""
+    spec = importlib.util.spec_from_file_location("make_notices", ROOT / "scripts/make-notices.py")
+    notices = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(notices)
+    try:
+        expected = notices.render()
+    except notices.NoticeError as error:
+        return [f"libraries' notices: {error}"]
+    output = notices.OUTPUT
+    if not output.exists() or output.read_bytes() != expected:
+        return [f"{output.relative_to(ROOT)} is out of date with the dependencies: run scripts/make-notices.py"]
+    return []
+
+
 def main() -> int:
     failures = 0
+    problems = check_resources() + check_notices()
+    for problem in problems:
+        print("✗ " + problem)
+    failures += len(problems)
+    if not problems:
+        print("  bundled resources: every font, glyph set and theme in the manifest, all allowed; the "
+              "libraries' notices up to date")
     deps = {**go_dependencies(), **swift_dependencies()}
     for name, directory in sorted(deps.items()):
         bare = name.split("@")[0]
@@ -108,10 +192,10 @@ def main() -> int:
         print(f"{'  ' if ok else '✗ '}{name}: {verdict}")
         failures += not ok
     if failures:
-        print(f"check-licences: {failures} dependenc{'y' if failures == 1 else 'ies'} not allowed "
-              "(Docs/design/01-DESIGN.md §8.1)", file=sys.stderr)
+        print(f"check-licences: {failures} dependenc{'y' if failures == 1 else 'ies'} or bundled resource"
+              f"{'' if failures == 1 else 's'} not allowed (Docs/design/01-DESIGN.md §8.1)", file=sys.stderr)
         return 1
-    print(f"check-licences: {len(deps)} dependencies, all allowed")
+    print(f"check-licences: {len(deps)} dependencies and the bundled resources, all allowed")
     return 0
 
 

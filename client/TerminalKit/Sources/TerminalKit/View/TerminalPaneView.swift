@@ -7,14 +7,15 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Written after SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalWidget.swift (its `configure`
 //  wiring and its two representables), which showed a terminal as a widget of a remote window; here the engine's user
 //  places the pane where it likes (a tab, a split) and gives it what SiliconDesk's widget found in its session.
 //
-//  The pane takes all the space it is offered. Its colours are the settings' scheme, Automatic resolved for the
-//  appearance the pane is drawn in (TerminalTheme.swift); its font and size are the settings' (TerminalFonts.swift). A
+//  The pane takes all the space it is offered. Its colours are the settings' pair of themes, the one for the appearance
+//  the pane is drawn in (TerminalTheme.swift, Docs/design/09-LOOKS.md §4.1), with the settings' Minimum Contrast; its
+//  font, size, ligatures, line spacing and Chinese font are the settings' (TerminalFonts.swift). A
 //  change to the settings reaches the pane at once. Until the first frame arrives, the view is blank on the theme
 //  background; a pane without a model shows nothing more. What else a pane shows — its terminal closed, a host's
 //  colour, a mark when a program wants the user — is the engine's user's to draw around it.
@@ -50,7 +51,14 @@ public struct TerminalSettings: Equatable, Sendable {
     /// Points; clamped to TerminalPreferences.fontSizes when drawn.
     public var fontSize: Double
     public var font: TerminalFontChoice
-    public var colorScheme: TerminalColorScheme
+    /// The light and the dark theme; the pane draws the one for its appearance (09-LOOKS.md §4.1).
+    public var themes: TerminalThemePair
+    /// The font's ligatures, the line spacing and the Chinese font (09-LOOKS.md §3.3, §3.5, §3.9).
+    public var ligatures: Bool
+    public var lineSpacing: Double
+    public var chineseFont: TerminalFontChoice?
+    /// Minimum Contrast's ratio; 1 is off (09-LOOKS.md §5).
+    public var minimumContrast: Double
     /// Option with a character key sends it with Alt (ESC and the character), instead of typing Option's character.
     public var optionAsMeta: Bool
     public var bell: TerminalBell
@@ -61,17 +69,32 @@ public struct TerminalSettings: Equatable, Sendable {
     public var keyRowWithKeyboard: Bool
 
     public init(fontSize: Double = TerminalPreferences.defaultFontSize, font: TerminalFontChoice = .automatic,
-                colorScheme: TerminalColorScheme = .automatic, optionAsMeta: Bool = false,
-                bell: TerminalBell = .default, scrollBar: TerminalScrollBarSetting = .default,
-                keyRow: [TerminalRowKey] = TerminalRowKey.defaults, keyRowWithKeyboard: Bool = false) {
+                themes: TerminalThemePair = .automatic, ligatures: Bool = false, lineSpacing: Double = 1,
+                chineseFont: TerminalFontChoice? = nil, minimumContrast: Double = TerminalSettings.defaultMinimumContrast,
+                optionAsMeta: Bool = false, bell: TerminalBell = .default,
+                scrollBar: TerminalScrollBarSetting = .default, keyRow: [TerminalRowKey] = TerminalRowKey.defaults,
+                keyRowWithKeyboard: Bool = false) {
         self.fontSize = fontSize
         self.font = font
-        self.colorScheme = colorScheme
+        self.themes = themes
+        self.ligatures = ligatures
+        self.lineSpacing = lineSpacing
+        self.chineseFont = chineseFont
+        self.minimumContrast = minimumContrast
         self.optionAsMeta = optionAsMeta
         self.bell = bell
         self.scrollBar = scrollBar
         self.keyRow = keyRow
         self.keyRowWithKeyboard = keyRowWithKeyboard
+    }
+
+    /// Minimum Contrast's default, 1.5:1 (Kennt, 2026-10-31), and its steps: off, then up to WCAG's AAA for text.
+    public static let defaultMinimumContrast = TerminalContrast.defaultMinimum
+    public static let minimumContrasts: [Double] = [1, 1.5, 2, 3, 4.5, 7]
+
+    /// How the font is set, for the renderer.
+    public var typeface: TerminalTypeface {
+        TerminalTypeface(font: font, ligatures: ligatures, lineSpacing: lineSpacing, chinese: chineseFont)
     }
 }
 
@@ -167,8 +190,8 @@ public struct TerminalPaneView: View {
     }
 
     public var body: some View {
-        let theme = settings.colorScheme.theme(dark: appearance == .dark)
-        let ink = Color(cgColor: theme.foreground), background = Color(cgColor: theme.background)
+        let theme = settings.themes.theme(dark: appearance == .dark)
+        let ink = Color(cgColor: theme.colors.foreground), background = Color(cgColor: theme.colors.background)
         HStack(spacing: 0) {
             TerminalViewRepresentable(model: model, settings: settings, theme: theme, find: find, scroll: scroll,
                                       focusRequest: focusRequest, covered: covered, watching: watching, hooks: hooks)
@@ -207,6 +230,7 @@ public struct TerminalPaneView: View {
 private func configure(_ core: TerminalViewCore, model: TerminalModel?, settings: TerminalSettings, theme: TerminalTheme,
                        scale: CGFloat, find: TerminalFind?, scroll: TerminalScrollState, hooks: TerminalHooks) {
     core.theme = theme
+    if core.minimumContrast != settings.minimumContrast { core.minimumContrast = settings.minimumContrast }
     if core.scrollState !== scroll { core.scrollState = scroll }
     core.drawsScrollPosition = settings.scrollBar == .off
     core.optionAsMeta = settings.optionAsMeta
@@ -242,7 +266,7 @@ private func configure(_ core: TerminalViewCore, model: TerminalModel?, settings
             $0.rows = UInt32(rows)
         })
     }
-    core.setFont(size: CGFloat(TerminalPreferences.clamped(settings.fontSize)), scale: scale, font: settings.font)
+    core.setFont(size: CGFloat(TerminalPreferences.clamped(settings.fontSize)), scale: scale, typeface: settings.typeface)
     core.bind(model)
     find?.attach(core)
     core.invalidate(nil)

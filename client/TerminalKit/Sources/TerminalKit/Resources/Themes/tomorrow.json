@@ -1,0 +1,32 @@
+{
+  "id": "tomorrow",
+  "name": "Tomorrow",
+  "family": "Tomorrow",
+  "appearance": "light",
+  "background": "#ffffff",
+  "foreground": "#4d4d4c",
+  "cursor": "#4d4d4c",
+  "cursorText": "#ffffff",
+  "selectionBackground": "#d6d6d6",
+  "selectionForeground": "#4d4d4c",
+  "ansi": [
+    "#000000",
+    "#c82829",
+    "#718c00",
+    "#eab700",
+    "#4271ae",
+    "#8959a8",
+    "#3e999f",
+    "#ffffff",
+    "#000000",
+    "#c82829",
+    "#718c00",
+    "#eab700",
+    "#4271ae",
+    "#8959a8",
+    "#3e999f",
+    "#ffffff"
+  ],
+  "source": "https://raw.githubusercontent.com/chriskempson/tomorrow-theme/ccf6666d888198d341b26b3a99d0bc96500ad503/iTerm2/Tomorrow.itermcolors",
+  "converted": "2026-10-31"
+}

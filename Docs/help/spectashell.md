@@ -1,6 +1,6 @@
 # Using SpectaShell
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
 
 SpectaShell is a terminal for the Mac, the iPad and the iPhone. On a Mac it opens shells on the Mac
 itself. On every device it opens shells on any machine you can log in to over SSH — a server, a
@@ -12,9 +12,9 @@ drops, the iPad sleeps or SpectaShell quits, and comes back with its screen when
 from this device or another one (see [Shells that keep running](keepers.md)). A host without one
 still works, over plain SSH.
 
-Your hosts, groups, snippets, triggers and trusted host keys sync to your other devices through
-your own iCloud. This device's key and your passwords never leave it (see [Your devices, keys and
-iCloud](devices.md)).
+Your hosts, groups, snippets, triggers, trusted host keys, the terminal's fonts and themes, and
+your notification rules sync to your other devices through your own iCloud. This device's key and
+your passwords never leave it (see [Your devices, keys and iCloud](devices.md)).
 
 ## The window
 
@@ -88,9 +88,9 @@ or **Web Page**; see [Files, ports and pages](files.md)), and the two split butt
 and Right** and **Split Top and Bottom**, which put a new pane beside that pane, or under it.
 
 The bell, on every page and tab, holds the notifications: a shell waiting for you, a long command
-that finished, a trigger's match, a connection that ended or could not be made. Its number is how
-many you have not seen; a notification opens its pane. See [Working in the
-terminal](terminal.md) for tabs, panes and what is in them.
+that finished, a trigger's match, a connection that ended or could not be made, and what your hosts
+sent while you were away. Its number is how many you have not seen; a notification opens its pane.
+See [Working in the terminal](terminal.md) for tabs, panes and what is in them.
 
 ## On the iPhone
 
@@ -129,18 +129,23 @@ Shell menu's commands and Help, with the same keys (see [On the iPad and iPhone]
 On the Mac, Settings is a window of its own with a tab for each part; on the iPad it opens over the
 window; on the iPhone it is the Settings tab.
 
-- **Text**: the terminal's font and size, with a preview.
-- **Colours**: light or dark (**Appearance**), the terminal's colour schemes, and on the Mac the
-  sidebar's size.
+- **Text**: the terminal's font and size, ligatures, line spacing and the Chinese font, with a
+  preview, and fonts you add (see [Working in the terminal](terminal.md)).
+- **Colours**: light or dark (**Appearance**), the terminal's theme — or one for light and one for
+  dark — Minimum Contrast, themes you import, and on the Mac the sidebar's size.
 - **Keyboard**: **Use Option as Meta**, and on the iPad and iPhone the key row above the on-screen
   keyboard.
-- **Shell**: the bell, the scroll bar, **Shell Integration**, **Open Web Links Beside the Shell**,
-  **Search With** (the engine a page's address field searches, Google at first) and **Notify When a
-  Command Ends**.
+- **Shell**: the bell, the scroll bar, **Shell Integration**, **Open Web Links Beside the Shell**
+  and **Search With** (the engine a page's address field searches, Google at first).
+- **Notifications**: **Notify This Device**, and what notifies you on all your devices — **Needs
+  You**, **Finished**, **From Programs**, **A Command Ends** — with **While I'm Using SpectaShell**
+  and **The Mac Is Away** (see [When a program wants you](terminal.md#when-a-program-wants-you)).
 - **Triggers**: patterns in what shells print, highlighted or notified.
 - **Agents**: how a coding agent in a kept shell can use the pages beside it.
 - **This Device**: the name your other devices call this one, and syncing through iCloud, with
   **Sync Now**.
+- **About**: SpectaShell's version, and the licences of the fonts, themes and libraries it
+  includes.
 
 ## Getting help
 

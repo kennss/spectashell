@@ -112,9 +112,10 @@ extension TerminalViewCore {
         guard let model, let command = model.command(atLine: index), command.prompt == index else { return }
         let color: CGColor
         if jumpedPrompt == model.historyBase + index {
-            color = theme.selection.copy(alpha: 1) ?? theme.selection
+            color = theme.colors.selection ?? theme.colors.foreground
         } else if let end = command.end {
-            color = (end.exitCode ?? 0) == 0 ? (theme.foreground.copy(alpha: 0.3) ?? theme.foreground) : Self.failedColor
+            let ink = theme.colors.foreground
+            color = (end.exitCode ?? 0) == 0 ? (ink.copy(alpha: 0.3) ?? ink) : Self.failedColor
         } else {
             return
         }

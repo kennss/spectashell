@@ -1,0 +1,32 @@
+{
+  "id": "rose-pine-moon",
+  "name": "Rosé Pine Moon",
+  "family": "Rosé Pine",
+  "appearance": "dark",
+  "background": "#232136",
+  "foreground": "#e0def4",
+  "cursor": "#e0def4",
+  "cursorText": "#232136",
+  "selectionBackground": "#44415a",
+  "selectionForeground": "#e0def4",
+  "ansi": [
+    "#393552",
+    "#eb6f92",
+    "#3e8fb0",
+    "#f6c177",
+    "#9ccfd8",
+    "#c4a7e7",
+    "#ea9a97",
+    "#e0def4",
+    "#6e6a86",
+    "#eb6f92",
+    "#3e8fb0",
+    "#f6c177",
+    "#9ccfd8",
+    "#c4a7e7",
+    "#ea9a97",
+    "#e0def4"
+  ],
+  "source": "https://raw.githubusercontent.com/rose-pine/ghostty/d8b4ec06e0cde80fb2bfbf59021ff0a332c77388/dist/rose-pine-moon",
+  "converted": "2026-10-31"
+}

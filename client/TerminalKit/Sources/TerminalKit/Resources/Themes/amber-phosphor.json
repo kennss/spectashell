@@ -1,0 +1,32 @@
+{
+  "id": "amber-phosphor",
+  "name": "Amber Phosphor",
+  "family": "Phosphor",
+  "appearance": "dark",
+  "background": "#110c04",
+  "foreground": "#db9701",
+  "cursor": "#ffb000",
+  "cursorText": null,
+  "selectionBackground": "#4c3503",
+  "selectionForeground": null,
+  "ansi": [
+    "#453003",
+    "#946602",
+    "#b87f01",
+    "#cf8f01",
+    "#7c5602",
+    "#a06e02",
+    "#c48701",
+    "#db9701",
+    "#704e02",
+    "#c48701",
+    "#e7a000",
+    "#f8ab00",
+    "#b37c01",
+    "#cf8f01",
+    "#eea500",
+    "#ffb000"
+  ],
+  "source": "SpectaShell",
+  "converted": "2026-10-31"
+}

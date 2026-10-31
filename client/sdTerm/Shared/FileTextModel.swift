@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  The text view takes `content` whole when it changes (`generation`) and `appended` chunks while following
 //  (`appendGeneration`); each comes with its colours already made (FileTextBuild), so the main thread only sets them.
@@ -38,16 +38,15 @@ import AppKit
 import UIKit
 #endif
 
-/// The text viewer's colours and font, from the terminal's settings: its scheme for the appearance shown, and its font.
+/// The text viewer's colours and font, from the terminal's settings: its theme for the appearance shown, and its font.
 struct FileTextStyle: Equatable, Sendable {
-    let scheme: TerminalColorScheme
-    let dark: Bool
+    let theme: TerminalTheme
     let font: TerminalFontChoice
     let size: Double
 
     /// The colour of a token: the terminal's own palette (ANSI 0-15), as a shell would colour the same text.
     func colour(_ token: FileToken) -> UInt32 {
-        let palette = scheme.reported(dark: dark).palette
+        let palette = theme.ansi
         let index: Int = switch token {
         case .comment, .debug: 8 // bright black
         case .string, .info: 2 // green
@@ -61,8 +60,8 @@ struct FileTextStyle: Equatable, Sendable {
         return palette.indices.contains(index) ? palette[index] : foreground
     }
 
-    var foreground: UInt32 { scheme.reported(dark: dark).foreground }
-    var background: UInt32 { scheme.reported(dark: dark).background }
+    var foreground: UInt32 { theme.foreground }
+    var background: UInt32 { theme.background }
 
     static func colour(_ rgb: UInt32) -> CGColor {
         CGColor(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,

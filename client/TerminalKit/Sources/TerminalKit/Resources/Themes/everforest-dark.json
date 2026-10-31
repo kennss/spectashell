@@ -1,0 +1,32 @@
+{
+  "id": "everforest-dark",
+  "name": "Everforest Dark",
+  "family": "Everforest",
+  "appearance": "dark",
+  "background": "#2d353b",
+  "foreground": "#d3c6aa",
+  "cursor": null,
+  "cursorText": null,
+  "selectionBackground": "#543a48",
+  "selectionForeground": null,
+  "ansi": [
+    "#475258",
+    "#e67e80",
+    "#a7c080",
+    "#dbbc7f",
+    "#7fbbb3",
+    "#d699b6",
+    "#83c092",
+    "#d3c6aa",
+    "#475258",
+    "#e67e80",
+    "#a7c080",
+    "#dbbc7f",
+    "#7fbbb3",
+    "#d699b6",
+    "#83c092",
+    "#d3c6aa"
+  ],
+  "source": "https://github.com/sainnhe/everforest/tree/85a86eb62409e3ec88713bff3d1b9d7374e112e4",
+  "converted": "2026-10-31"
+}

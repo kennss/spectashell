@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-31
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalRenderTests.swift on 2026-10-23.
 //
@@ -53,7 +53,7 @@ private func sampleTerminal() throws -> TerminalModel {
 @MainActor
 private func draw(_ model: TerminalModel) -> (pixels: [UInt8], width: Int, height: Int, core: TerminalViewCore) {
     let core = TerminalViewCore(fontSize: 13, scale: 2)
-    core.theme = .light
+    core.theme = TerminalThemes.basicLight
     let size = CGSize(width: 2 * core.inset + 12 * core.renderer.cellWidth,
                       height: 2 * core.inset + 3 * core.renderer.cellHeight)
     core.setBounds(size)
@@ -254,8 +254,8 @@ private func pixel(_ p: (pixels: [UInt8], width: Int, height: Int, core: Termina
 }
 #endif
 
-/// Hangul under each font (Docs/SDTERM-2.md §5.1): SF Mono borrows Apple SD Gothic Neo, whose syllables leave gaps in
-/// their two cells; D2Coding's fill them. Measured as the share of the Hangul cells' width that holds ink. Set
+/// Hangul under each font (Docs/SDTERM-2.md §5.1; Docs/design/09-LOOKS.md §3.2): D2Coding's fill their two cells,
+/// and under another font Hangul falls back to D2Coding sized to that font's cell. Measured as the share of the Hangul cells' width that holds ink. Set
 /// TERMINALKIT_RENDER_OUT to get terminal-font-sf-mono.png and terminal-font-d2coding.png.
 @MainActor @Test func d2CodingHangulFillsItsCells() throws {
     func inkShare(_ font: TerminalFontChoice) throws -> CGFloat {
@@ -269,8 +269,8 @@ private func pixel(_ p: (pixels: [UInt8], width: Int, height: Int, core: Termina
             $0.cursor = TKTerminalCursor.with { $0.hidden = true }
         })
         let core = TerminalViewCore(fontSize: 13, scale: 2)
-        core.setFont(size: 13, scale: 2, font: font)
-        core.theme = .light
+        core.setFont(size: 13, scale: 2, typeface: TerminalTypeface(font: font))
+        core.theme = TerminalThemes.basicLight
         let size = CGSize(width: 2 * core.inset + 16 * core.renderer.cellWidth, height: 2 * core.inset + core.renderer.cellHeight)
         core.setBounds(size)
         core.bind(m)
@@ -297,8 +297,12 @@ private func pixel(_ p: (pixels: [UInt8], width: Int, height: Int, core: Termina
         for x in x0..<x1 where (0..<h).contains(where: { y in pixels[(y * w + x) * 4] < 128 }) { inked += 1 }
         return CGFloat(inked) / CGFloat(x1 - x0)
     }
-    let sfMono = try inkShare(.sfMono), d2Coding = try inkShare(.d2Coding)
-    #expect(d2Coding > sfMono + 0.1, "D2Coding \(d2Coding), SF Mono \(sfMono)")
+    // Hangul falls back to D2Coding sized to the chosen font's cell (09-LOOKS.md §3.2): under JetBrains Mono, whose
+    // lines are tall, its syllables are two cells wide, as in D2Coding itself; under SF Mono, whose lines are short,
+    // the cell's height bounds them first, so they are a little narrower — but never Apple SD Gothic Neo's sparse 66 %.
+    let sfMono = try inkShare(.sfMono), d2Coding = try inkShare(.d2Coding), jetBrains = try inkShare(.jetBrainsMono)
+    #expect(abs(jetBrains - d2Coding) < 0.05, "D2Coding \(d2Coding), JetBrains Mono \(jetBrains)")
+    #expect(sfMono > 0.7 && sfMono < d2Coding, "D2Coding \(d2Coding), SF Mono \(sfMono)")
 }
 
 @MainActor @Test func textATriggerMatchedIsMarked() throws {
@@ -317,4 +321,67 @@ private func pixel(_ p: (pixels: [UInt8], width: Int, height: Int, core: Termina
     let plain = pixel(p, p.core.inset + 1.1 * cell, top)
     #expect(marked.r > 200 && marked.g > 180 && marked.b < 170, "marked \(marked)")
     #expect(plain.r > 240 && plain.g > 240 && plain.b > 240, "plain \(plain)")
+}
+
+/// A prompt as starship and powerlevel10k draw it (Docs/design/09-LOOKS.md §3.2, §3.4): Nerd Font icons from
+/// SpectaShell Symbols, each kept in its one cell — LastResort's box spilled over its neighbour before — Powerline
+/// separators and box drawing drawn to the cell's edges, and Hangul, kana and kanji from their fallbacks. Set
+/// TERMINALKIT_RENDER_OUT to get terminal-prompt.png.
+@MainActor @Test func aPromptOfIconsAndBoxesStaysInItsCells() throws {
+    // Cells 1, 4, 7: icons (branch, folder, Material Design's language icon), each between spaces; then a Powerline
+    // arrow, box lines meeting, blocks, braille, and East Asian text.
+    let narrow = "\u{F418} \u{E5FF} \u{F0335} \u{E0B0}\u{2500}\u{253C}\u{2500}\u{2580}\u{2584}\u{28FF}\u{1FB00}"
+    let m = TerminalModel(id: TerminalID(1))
+    try m.apply(TKTerminalFrame.with {
+        $0.seq = 1
+        $0.startOver = true
+        $0.columns = 32
+        $0.rows = 1
+        $0.changedRows = [TKTerminalRow.with {
+            $0.index = 0
+            $0.line.runs = [run(" "), run(String(narrow.prefix(2))), run(" "), run(String(narrow.dropFirst(2).prefix(2))),
+                            run(" "), run(String(narrow.dropFirst(4))), run("가あ漢", wide: true)]
+        }]
+        $0.cursor = TKTerminalCursor.with { $0.hidden = true }
+    })
+    let core = TerminalViewCore(fontSize: 13, scale: 2)
+    core.setFont(size: 13, scale: 2, typeface: TerminalTypeface(font: .jetBrainsMono))
+    core.theme = TerminalThemes.basicLight
+    let size = CGSize(width: 2 * core.inset + 32 * core.renderer.cellWidth,
+                      height: 2 * core.inset + core.renderer.cellHeight)
+    core.setBounds(size)
+    core.bind(m)
+    let w = Int(size.width * 2), h = Int(size.height * 2)
+    var pixels = [UInt8](repeating: 0, count: w * h * 4)
+    pixels.withUnsafeMutableBytes { buffer in
+        let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: 2, y: -2)
+        core.draw(in: ctx, dirty: CGRect(origin: .zero, size: size))
+        if let dir = ProcessInfo.processInfo.environment["TERMINALKIT_RENDER_OUT"], let image = ctx.makeImage(),
+           let dest = CGImageDestinationCreateWithURL(
+               URL(fileURLWithPath: dir).appendingPathComponent("terminal-prompt.png") as CFURL,
+               UTType.png.identifier as CFString, 1, nil) {
+            CGImageDestinationAddImage(dest, image, nil)
+            CGImageDestinationFinalize(dest)
+        }
+    }
+    let cell = core.renderer.cellWidth
+    func ink(column: Int) -> Int {
+        let x0 = Int((core.inset + CGFloat(column) * cell) * 2), x1 = Int((core.inset + CGFloat(column + 1) * cell) * 2)
+        var n = 0
+        for x in x0..<x1 { for y in 0..<h where pixels[(y * w + x) * 4] < 160 { n += 1 } }
+        return n
+    }
+    // Each icon has ink in its cell, and the spaces either side of it have none.
+    for column in [1, 4, 7] {
+        #expect(ink(column: column) > 0, "icon at \(column)")
+        #expect(ink(column: column - 1) == 0 && ink(column: column + 1) == 0, "icon at \(column) spilled")
+    }
+    // The box line reaches both edges of its cell: ink in its first and last pixel column.
+    let lineColumn = 10
+    let left = Int((core.inset + CGFloat(lineColumn) * cell) * 2), right = Int((core.inset + CGFloat(lineColumn + 1) * cell) * 2) - 1
+    #expect((0..<h).contains { pixels[($0 * w + left) * 4] < 160 } && (0..<h).contains { pixels[($0 * w + right) * 4] < 160 })
 }

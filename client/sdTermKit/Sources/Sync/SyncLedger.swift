@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Why a ledger, not a list of changes to send: whatever changed the device's items — an edit while sync was off, the
 //  core trusting a key, a crash before a send — the difference from the ledger is what has to go, so nothing is lost
@@ -19,6 +19,8 @@
 //    - a deletion here wins over a change there: it is still sent. A deletion there wins over this device's copy,
 //      unless this device changed it since it last synced — then it is sent again as new.
 //    - a host key is never changed: one device's copy is the other's.
+//    - the looks (Docs/design/09-LOOKS.md §6) are merged field by field, each the later: the merge is taken here and
+//      sent again when it differs from iCloud's (`merge`).
 //
 //  Each entry says which fields its item was read with (`schema`, SyncedItem.schema then): a build that did not know a
 //  field reads a record without it, and the record's change tag alone would tell a later build it holds that record
@@ -142,6 +144,8 @@ public struct SyncLedger: Codable, Sendable {
         case take(SyncedItem)
         /// This device's change is newer: it stays and is sent again.
         case keepLocal
+        /// Both changed it and their changes were merged (the looks, field by field): take the merge, and send it.
+        case merge(SyncedItem)
         /// Nothing to do: this device holds it already, or it is a record this build does not know.
         case nothing
     }
@@ -161,6 +165,11 @@ public struct SyncLedger: Codable, Sendable {
         let changedHere = current != synced
         if changedHere {
             guard let current else { return .keepLocal }   // removed here since: the deletion still goes
+            if case .looks(let here) = current, case .looks(let there) = remote {
+                let merged = here.merged(with: there)
+                if merged == here { return .keepLocal }
+                return merged == there ? .take(remote) : .merge(.looks(merged))
+            }
             if let here = current.modified, let there = remote.modified, here > there { return .keepLocal }
         }
         return .take(remote)

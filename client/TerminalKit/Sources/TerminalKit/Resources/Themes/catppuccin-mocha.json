@@ -1,0 +1,32 @@
+{
+  "id": "catppuccin-mocha",
+  "name": "Catppuccin Mocha",
+  "family": "Catppuccin",
+  "appearance": "dark",
+  "background": "#1e1e2e",
+  "foreground": "#cdd6f4",
+  "cursor": "#f5e0dc",
+  "cursorText": "#11111b",
+  "selectionBackground": "#353749",
+  "selectionForeground": "#cdd6f4",
+  "ansi": [
+    "#45475a",
+    "#f38ba8",
+    "#a6e3a1",
+    "#f9e2af",
+    "#89b4fa",
+    "#f5c2e7",
+    "#94e2d5",
+    "#a6adc8",
+    "#585b70",
+    "#f38ba8",
+    "#a6e3a1",
+    "#f9e2af",
+    "#89b4fa",
+    "#f5c2e7",
+    "#94e2d5",
+    "#bac2de"
+  ],
+  "source": "https://raw.githubusercontent.com/catppuccin/ghostty/b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7/themes/catppuccin-mocha.conf",
+  "converted": "2026-10-31"
+}

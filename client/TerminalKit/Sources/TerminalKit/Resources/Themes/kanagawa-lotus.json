@@ -1,0 +1,32 @@
+{
+  "id": "kanagawa-lotus",
+  "name": "Kanagawa Lotus",
+  "family": "Kanagawa",
+  "appearance": "light",
+  "background": "#f2ecbc",
+  "foreground": "#545464",
+  "cursor": "#43436c",
+  "cursorText": null,
+  "selectionBackground": "#c9cbd1",
+  "selectionForeground": "#43436c",
+  "ansi": [
+    "#1f1f28",
+    "#c84053",
+    "#6f894e",
+    "#77713f",
+    "#4d699b",
+    "#b35b79",
+    "#597b75",
+    "#545464",
+    "#8a8980",
+    "#d7474b",
+    "#6e915f",
+    "#836f4a",
+    "#6693bf",
+    "#624c83",
+    "#5e857a",
+    "#43436c"
+  ],
+  "source": "https://raw.githubusercontent.com/rebelot/kanagawa.nvim/bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3/extras/ghostty/kanagawa-lotus",
+  "converted": "2026-10-31"
+}

@@ -91,7 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private lazy var triggers = TriggersModel(
         store: TriggerBookStore(url: AppFolders.support.appendingPathComponent("triggers.json")), session: session)
     private lazy var sync = AppSync(connect: connectModel, snippets: snippets, triggers: triggers, session: session,
-                                    folder: AppFolders.support, allowed: !AppDelegate.isTestHost)
+                                    folder: AppFolders.support, looks: settings, allowed: !AppDelegate.isTestHost)
 
     static func main() {
         let app = NSApplication.shared
@@ -227,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func sendColors() {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         withObservationTracking {
-            session.setColors(settings.colorScheme.reported(dark: dark))
+            session.setColors(settings.themePair.theme(dark: dark).reported)
         } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.sendColors() } }
         }

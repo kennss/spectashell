@@ -104,12 +104,32 @@ import Testing
     #expect(TerminalFontChoice.automatic(languages: ["ko-KR", "en-US"]) == .d2Coding)
     #expect(TerminalFontChoice.automatic(languages: ["ko"]) == .d2Coding)
     #expect(TerminalFontChoice.automatic(languages: ["en-KR", "ko-KR"]) == .d2Coding)  // Kennt's Mac: Korean second
-    #expect(TerminalFontChoice.automatic(languages: ["en-US", "id-ID"]) == .sfMono)
-    #expect(TerminalFontChoice.automatic(languages: ["kok"]) == .sfMono)  // Konkani is not Korean
-    #expect(TerminalFontChoice.automatic(languages: []) == .sfMono)
-    for choice in [TerminalFontChoice.sfMono, .d2Coding, .installed(postScriptName: "Menlo-Regular"), .file(name: "a b.ttf")] {
+    // Japanese: UDEV Gothic; whichever of the two is listed first; everyone else JetBrains Mono (09-LOOKS.md §3.1).
+    #expect(TerminalFontChoice.automatic(languages: ["ja-JP"]) == .udevGothic)
+    #expect(TerminalFontChoice.automatic(languages: ["en-US", "ja-JP", "ko-KR"]) == .udevGothic)
+    #expect(TerminalFontChoice.automatic(languages: ["en-US", "id-ID"]) == .jetBrainsMono)
+    #expect(TerminalFontChoice.automatic(languages: ["kok"]) == .jetBrainsMono)  // Konkani is not Korean
+    #expect(TerminalFontChoice.automatic(languages: []) == .jetBrainsMono)
+    for choice in [TerminalFontChoice.sfMono, .d2Coding, .jetBrainsMono, .firaCode, .cascadiaCode, .udevGothic,
+                   .installed(postScriptName: "Menlo-Regular"), .family(name: "Meslo: LGS NF", id: "ab12")] {
         #expect(TerminalFontChoice(rawValue: choice.rawValue) == choice)
     }
+}
+
+/// An imported family is the files the app names (09-LOOKS.md §3.8): its faces loaded from them, bold its own.
+@Test func anImportedFamilyIsItsFiles() throws {
+    let files = ["CascadiaCode-Regular.ttf", "CascadiaCode-Bold.ttf"].compactMap { TerminalFonts.bundled($0) }
+    #expect(files.count == 2)
+    let family = TerminalFontChoice.family(name: "Cascadia Code", id: "test-family")
+    #expect(!TerminalFonts.isAvailable(family))
+    TerminalFonts.setImportedFamilies(["test-family": files])
+    defer { TerminalFonts.setImportedFamilies([:]) }
+    #expect(TerminalFonts.isAvailable(family))
+    let faces = TerminalFonts.faces(family, size: 13)
+    #expect((CTFontCopyFamilyName(faces[0]) as String) == "Cascadia Code")
+    #expect(CTFontGetSymbolicTraits(faces[1]).contains(.traitBold))
+    #expect(TerminalFonts.fonts(inFile: files[1]) == [.init(family: "Cascadia Code", postScriptName: "CascadiaCode-Bold",
+                                                           bold: true, italic: false)])
 }
 
 @Test func d2CodingIsBundledWithItsBoldAndFillsTwoCellsWithHangul() throws {
@@ -135,8 +155,9 @@ import Testing
     let sfMono = CTFontCopyPostScriptName(TerminalFonts.faces(.sfMono, size: 13)[0]) as String
     #expect(CTFontCopyPostScriptName(TerminalFonts.faces(.installed(postScriptName: "No-Such-Font"), size: 13)[0])
         as String == sfMono)
-    #expect(CTFontCopyPostScriptName(TerminalFonts.faces(.file(name: "gone.ttf"), size: 13)[0]) as String == sfMono)
-    #expect(!TerminalFonts.isAvailable(.file(name: "gone.ttf")) && TerminalFonts.isAvailable(.d2Coding))
+    let gone = TerminalFontChoice.family(name: "Gone", id: "none")
+    #expect(CTFontCopyPostScriptName(TerminalFonts.faces(gone, size: 13)[0]) as String == sfMono)
+    #expect(!TerminalFonts.isAvailable(gone) && TerminalFonts.isAvailable(.d2Coding))
 }
 
 /// The iPad's key row (TerminalKeyRow.swift): the defaults until a choice is stored — the design's row, ⌨ esc tab ctrl
@@ -153,3 +174,19 @@ import Testing
     #expect(TerminalRowKey.snippets.opensMenu && TerminalRowKey.hosts.opensMenu && !TerminalRowKey.escape.opensMenu)
     #expect(TerminalRowKey.up.repeats && !TerminalRowKey.tab.repeats)
 }
+
+@Test func theBundledFamiliesLoadTheirOwnFaces() {
+    for (choice, family) in [(TerminalFontChoice.jetBrainsMono, "JetBrains Mono"), (.firaCode, "Fira Code"),
+                             (.cascadiaCode, "Cascadia Code"), (.udevGothic, "UDEV Gothic")] {
+        #expect(TerminalFonts.isAvailable(choice))
+        let faces = TerminalFonts.faces(choice, size: 13)
+        #expect(faces.count == 4)
+        #expect((CTFontCopyFamilyName(faces[0]) as String) == family)
+        // The static Regular, never a variable file's first instance (Thin).
+        #expect(!(CTFontCopyFullName(faces[0]) as String).contains("Thin"))
+        #expect(CTFontGetSymbolicTraits(faces[1]).contains(.traitBold))
+    }
+    // Fira Code has no italic: slanted.
+    #expect(CTFontGetMatrix(TerminalFonts.faces(.firaCode, size: 13)[2]).c > 0)
+}
+

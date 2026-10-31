@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-31
 //
 
 import AppKit
@@ -35,7 +35,7 @@ struct FileEditingTests {
     }
 
     @Test func typedTextIsColouredAndNumberedAgain() async {
-        let style = FileTextStyle(scheme: .basicDark, dark: true, font: .sfMono, size: 13)
+        let style = FileTextStyle(theme: TerminalThemes.basicDark, font: .sfMono, size: 13)
         let storage = NSTextStorage(string: "echo hi\n# a comment\n")
         let recolor = FileRecolor()
         let starts: [Int] = await withCheckedContinuation { done in
@@ -48,7 +48,7 @@ struct FileEditingTests {
     }
 
     @Test func aRecolourOfTextChangedMeanwhileIsDropped() async {
-        let style = FileTextStyle(scheme: .basicDark, dark: true, font: .sfMono, size: 13)
+        let style = FileTextStyle(theme: TerminalThemes.basicDark, font: .sfMono, size: 13)
         let storage = NSTextStorage(string: "a\n")
         let recolor = FileRecolor()
         var firstRan = false
@@ -107,17 +107,17 @@ struct FileGutterWidthTests {
 @MainActor
 struct FileRestyleTests {
     @Test func aNewSizeOrAppearanceKeepsTheTextTypedAndNotSaved() async {
-        let small = FileTextStyle(scheme: .basicDark, dark: true, font: .sfMono, size: 11)
+        let small = FileTextStyle(theme: TerminalThemes.basicDark, font: .sfMono, size: 11)
         let typed = "echo saved\necho typed and not saved\n"
         let storage = NSTextStorage(string: typed, attributes: FileRecolor.typing(small))
         let recolor = FileRecolor()
         // Bigger: the font, nothing else.
-        let big = FileTextStyle(scheme: .basicDark, dark: true, font: .sfMono, size: 17)
+        let big = FileTextStyle(theme: TerminalThemes.basicDark, font: .sfMono, size: 17)
         recolor.restyle(storage, from: small, to: big, syntax: .shell) { _ in }
         #expect(storage.string == typed)
         #expect((storage.attribute(.font, at: 12, effectiveRange: nil) as? NSFont)?.pointSize == 17)
         // Light: coloured again at once, the text the same.
-        let light = FileTextStyle(scheme: .basicLight, dark: false, font: .sfMono, size: 17)
+        let light = FileTextStyle(theme: TerminalThemes.basicLight, font: .sfMono, size: 17)
         let starts: [Int] = await withCheckedContinuation { done in
             recolor.restyle(storage, from: big, to: light, syntax: .shell) { done.resume(returning: $0) }
         }

@@ -1,0 +1,32 @@
+{
+  "id": "basic-dark",
+  "name": "Basic Dark",
+  "family": "Basic",
+  "appearance": "dark",
+  "background": "#1e1e1e",
+  "foreground": "#e5e5e7",
+  "cursor": "#e5e5e7",
+  "cursorText": null,
+  "selectionBackground": "#3a5a8c",
+  "selectionForeground": null,
+  "ansi": [
+    "#1e1e1e",
+    "#f2564d",
+    "#4fc94f",
+    "#d9c24a",
+    "#5c8df2",
+    "#d670d6",
+    "#45c5d6",
+    "#c8c8c8",
+    "#6e6e6e",
+    "#ff7a70",
+    "#76e576",
+    "#f2de6a",
+    "#82aaff",
+    "#f08cf0",
+    "#6fe2f0",
+    "#ffffff"
+  ],
+  "source": "SpectaShell",
+  "converted": "2026-10-31"
+}

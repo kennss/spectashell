@@ -1,0 +1,32 @@
+{
+  "id": "everforest-light",
+  "name": "Everforest Light",
+  "family": "Everforest",
+  "appearance": "light",
+  "background": "#fdf6e3",
+  "foreground": "#5c6a72",
+  "cursor": null,
+  "cursorText": null,
+  "selectionBackground": "#eaedc8",
+  "selectionForeground": null,
+  "ansi": [
+    "#5c6a72",
+    "#f85552",
+    "#8da101",
+    "#dfa000",
+    "#3a94c5",
+    "#df69ba",
+    "#35a77c",
+    "#e6e2cc",
+    "#5c6a72",
+    "#f85552",
+    "#8da101",
+    "#dfa000",
+    "#3a94c5",
+    "#df69ba",
+    "#35a77c",
+    "#e6e2cc"
+  ],
+  "source": "https://github.com/sainnhe/everforest/tree/85a86eb62409e3ec88713bff3d1b9d7374e112e4",
+  "converted": "2026-10-31"
+}

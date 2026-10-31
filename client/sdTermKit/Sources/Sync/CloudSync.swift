@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Lessons from SpectaBooks and SpectaKool (their ReadingSyncEngine and SchoolSync, 2026-09 and 2026-10), kept here:
 //    - Every fetch and send runs in a detached task. A `Task { }` started while a delegate event is handled is, to
@@ -33,6 +33,12 @@
 //      11:27:29), while the iPad had it at once (2026-10-27). So what is about to be acted on is read whole from iCloud
 //      first (`read`): a team's members' keys when its owner opens Who May Log In…, a team's page when it is opened.
 //    - Not being signed in to iCloud is the account's state, shown as such, not an error.
+//
+//  Files (Docs/design/09-LOOKS.md §6, 2026-10-31): an imported font's file goes as its record's asset, which the source
+//  hands over when the record is sent (`SyncSource.file`) and is handed when a fetched record brings one
+//  (`SyncSource.received(file:)`) — CloudKit's copy is temporary. The read of the whole zone asks for every field but
+//  the file (SyncedItem.readKeys), so it never downloads every font again; a device whose font file is missing fetches
+//  it by its record (`fetchFile`).
 //
 //  Teams (07-TEAMS.md §1). A zone is synced when the source names it (`syncedZones`) or its database holds it: the
 //  user's own, the teams this user owns (private database) and the teams shared with them (shared database). Each zone
@@ -79,6 +85,15 @@ public protocol SyncSource: AnyObject {
     /// Every zone of both databases was read whole in this run (`catchUp`), or there is nothing to read — no iCloud
     /// account: every team this user is in is known to the source from now on.
     func everythingRead()
+    /// The file to send in `item`'s record (an imported font's, 09-LOOKS.md §6); nil: none.
+    func file(for item: SyncedItem) -> URL?
+    /// A file came with the record named `name` in `zone`: CloudKit's copy is temporary, so the source copies it now.
+    func received(file: URL, for name: String, in zone: SyncZone)
+}
+
+public extension SyncSource {
+    func file(for item: SyncedItem) -> URL? { nil }
+    func received(file: URL, for name: String, in zone: SyncZone) {}
 }
 
 @MainActor @Observable
@@ -454,7 +469,9 @@ public final class CloudSync {
         var token: CKServerChangeToken?
         do {
             while true {
-                let changes = try await database.recordZoneChanges(inZoneWith: zone.zoneID, since: token)
+                // Every field but a font's file: a read of the whole zone never downloads every font (09-LOOKS.md §6).
+                let changes = try await database.recordZoneChanges(inZoneWith: zone.zoneID, since: token,
+                                                                   desiredKeys: SyncedItem.readKeys)
                 for (_, result) in changes.modificationResultsByID {
                     if case .success(let modification) = result { records.append(modification.record) }
                 }
@@ -491,6 +508,24 @@ public final class CloudSync {
             Self.log.notice("caught up \(zone.description, privacy: .public): \(incoming.count) changed, \(deletions.count) deleted")
         }
         return true
+    }
+
+    /// The file of the record named `name` in `zone` (an imported font this device has not got), fetched alone; nil
+    /// when it has none or the fetch failed. The record's other fields came with the rest (09-LOOKS.md §6).
+    public func fetchFile(_ name: String, in zone: SyncZone = .personal) async -> Data? {
+        guard let container else { return nil }
+        let database = zone.isShared ? container.sharedCloudDatabase : container.privateCloudDatabase
+        let id = CKRecord.ID(recordName: name, zoneID: zone.zoneID)
+        do {
+            let found = try await database.records(for: [id], desiredKeys: [SyncedItem.fileKey])
+            guard let record = try found[id]?.get(), let url = (record[SyncedItem.fileKey] as? CKAsset)?.fileURL else {
+                return nil
+            }
+            return try Data(contentsOf: url)
+        } catch {
+            failed("fetching the file of \(name)", error)
+            return nil
+        }
     }
 
     // MARK: - Teams
@@ -646,7 +681,9 @@ public final class CloudSync {
                     continue
                 }
                 inFlight[id] = item
-                records[id] = item.record(on: ledger.base(id.recordName), in: zone)
+                let record = item.record(on: ledger.base(id.recordName), in: zone)
+                if let file = source.file(for: item) { record[SyncedItem.fileKey] = CKAsset(fileURL: file) }
+                records[id] = record
                 batch.append(change)
             case .deleteRecord(let id):
                 // Added back since: it is saved instead.
@@ -721,6 +758,9 @@ public final class CloudSync {
                     continue
                 }
                 byZone[zone, default: ([], [])].records.append(record)
+                if let file = (record[SyncedItem.fileKey] as? CKAsset)?.fileURL {
+                    source.received(file: file, for: record.recordID.recordName, in: zone)
+                }
             }
             for deletion in changes.deletions where deletion.recordType != "cloudkit.share" {
                 let zone = SyncZone(deletion.recordID.zoneID)
@@ -779,6 +819,9 @@ public final class CloudSync {
         for result in incoming {
             switch result {
             case .take(let item): changed.append(item)
+            case .merge(let item):
+                changed.append(item)
+                resend = true
             case .keepLocal: resend = true
             case .nothing: break
             }

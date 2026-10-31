@@ -2,14 +2,16 @@
 //  @file        AppSync.swift
 //  @description What the app syncs through iCloud and how (Docs/design/06-SYNC.md §1): the host book (ConnectModel)
 //               with the devices' public keys, their approvals and revoked keys, push's rules and host keys, and the
-//               clouds (not their credentials, which iCloud Keychain syncs), the snippets (SnippetsModel), the triggers (TriggersModel) and the core's
+//               clouds (not their credentials, which iCloud Keychain syncs), the snippets (SnippetsModel), the
+//               triggers (TriggersModel), the terminal's looks with the imported themes and fonts
+//               (TerminalSettingsStore, Docs/design/09-LOOKS.md §6) and the core's
 //               trusted host keys with when and where each was trusted, handed to Sync's CloudSync as its source;
 //               another device's changes put back into them; the switch in Settings; and whether this build may reach
 //               iCloud at all.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  The trusted host keys are the core's (its known_hosts file); the app holds the list the core last sent. A key from
 //  another device is sent to the core and counted as trusted at once, until the core's answer to that request
@@ -35,6 +37,10 @@
 //  wildcard profile and no iCloud). So `isEntitled` reads the signature: on the Mac the running app's entitlements; on the iPad and iPhone, which
 //  have no public way to read them, the profile in the app (embedded.mobileprovision) — a build from the App Store or
 //  TestFlight has none, and is always signed with the container.
+//
+//  The looks: one record, merged field by field (Sync's SyncLedger); imported themes and fonts a record each, a font's
+//  file its record's asset. A font whose record came without its file (a read of the whole zone leaves files out) is
+//  fetched by its record (`fetchMissingFonts`), once per run and file.
 //
 //  Key declared values:
 //    containerID   iCloud.ai.calidalab.sdterm, as in both entitlements files.
@@ -65,6 +71,10 @@ final class AppSync: SyncSource {
     @ObservationIgnored private let snippets: SnippetsModel
     @ObservationIgnored private let triggers: TriggersModel
     @ObservationIgnored private let session: TerminalSession
+    /// The looks and the imported themes and fonts; nil where they are not synced (tests of other things).
+    @ObservationIgnored private let looks: TerminalSettingsStore?
+    /// Font files asked of iCloud in this run, by hash.
+    @ObservationIgnored private var fontsAsked: Set<String> = []
     /// When and where each key was trusted, where known.
     private(set) var trust: [TrustedKey: KeyTrust] = [:]
     @ObservationIgnored private let trustFile: URL
@@ -75,11 +85,12 @@ final class AppSync: SyncSource {
     @ObservationIgnored private var nextRequest: UInt64 = 1
 
     init(connect: ConnectModel, snippets: SnippetsModel, triggers: TriggersModel, session: TerminalSession, folder: URL,
-         allowed: Bool = true) {
+         looks: TerminalSettingsStore? = nil, allowed: Bool = true) {
         self.connect = connect
         self.snippets = snippets
         self.triggers = triggers
         self.session = session
+        self.looks = looks
         trustFile = folder.appendingPathComponent("key-trust.json")
         UserDefaults.standard.register(defaults: [Self.enabledKey: true])
         cloud = allowed && Self.isEntitled
@@ -88,6 +99,9 @@ final class AppSync: SyncSource {
         connect.onChange = { [weak self] in self?.cloud?.localChanged() }
         snippets.onChange = { [weak self] in self?.cloud?.localChanged() }
         triggers.onChange = { [weak self] in self?.cloud?.localChanged() }
+        looks?.onLooksChange = { [weak self] in self?.cloud?.localChanged() }
+        looks?.themes.onChange = { [weak self] in self?.cloud?.localChanged() }
+        looks?.fonts.onChange = { [weak self] in self?.cloud?.localChanged() }
         connect.onTeamEnded = { [weak self] group in self?.cloud?.endTeam(.team(group)) }
         connect.onTeamLooked = { [weak self] group in self?.readTeam(group) }
         session.onTrustedHostKeys = { [weak self] keys, request in self?.coreSent(keys, answering: request) }
@@ -258,6 +272,39 @@ final class AppSync: SyncSource {
             + connect.book.clouds.map { .cloud($0) }
             + (connect.book.pushRules.map { [.pushRules($0)] } ?? [])
             + connect.book.pushHostKeys.map { .pushHostKey($0) }
+            + looksItems
+    }
+
+    /// The looks, the imported themes, and the imported fonts that may go (09-LOOKS.md §6).
+    private var looksItems: [SyncedItem] {
+        guard let looks else { return [] }
+        return (looks.looks.isEmpty ? [] : [.looks(looks.looks)]) + looks.themes.synced.map { .theme($0) }
+            // A font whose file has not come yet is still one: its record stays, sent without a file, which leaves
+            // iCloud's alone.
+            + looks.fonts.syncing.map { .font($0) }
+    }
+
+    func file(for item: SyncedItem) -> URL? {
+        guard case .font(let font) = item, let fonts = looks?.fonts, fonts.has(font) else { return nil }
+        return fonts.url(font)
+    }
+
+    func received(file: URL, for name: String, in zone: SyncZone) {
+        guard zone == .personal, name.hasPrefix("font-") else { return }
+        looks?.fonts.received(file: file, hash: String(name.dropFirst(5)))
+    }
+
+    /// Fetches the files of fonts whose records came without them, one at a time, once per run each.
+    private func fetchMissingFonts() {
+        guard let cloud, let fonts = looks?.fonts else { return }
+        let wanted = fonts.missing.filter { !fontsAsked.contains($0.hash) }
+        guard !wanted.isEmpty else { return }
+        fontsAsked.formUnion(wanted.map(\.hash))
+        Task {
+            for font in wanted {
+                if let data = await cloud.fetchFile(SyncedItem.font(font).name) { fonts.store(data, hash: font.hash) }
+            }
+        }
     }
 
     func receive(changed: [SyncedItem], removed: [SyncedItem], in zone: SyncZone) {
@@ -276,6 +323,7 @@ final class AppSync: SyncSource {
     func everythingRead() {
         connect.teamsKnown()
         connect.devicesRead()
+        fetchMissingFonts()
     }
 
     func shareChanged(_ share: TeamShare, in zone: SyncZone) {
@@ -350,6 +398,9 @@ final class AppSync: SyncSource {
         var removedClouds: [UUID] = []
         var rules: PushRules?, removedRules = false
         var pushKeys: [PushHostKey] = [], removedPushKeys: [String] = []
+        var syncedLooks: Looks?
+        var themes: [SyncedTheme] = [], removedThemes: [String] = []
+        var fonts: [SyncedFont] = [], removedFonts: [String] = []
         for item in changed {
             switch item {
             case .host(let host): hosts.append(host)
@@ -369,6 +420,9 @@ final class AppSync: SyncSource {
             case .memberKey: break   // a team's, never in the user's own zone
             case .pushRules(let changed): rules = changed
             case .pushHostKey(let key): pushKeys.append(key)
+            case .looks(let changed): syncedLooks = changed
+            case .theme(let theme): themes.append(theme)
+            case .font(let font): fonts.append(font)
             }
         }
         for item in removed {
@@ -388,6 +442,23 @@ final class AppSync: SyncSource {
             case .memberKey: break
             case .pushRules: removedRules = true
             case .pushHostKey(let key): removedPushKeys.append(key.keyID)
+            case .looks: break   // the looks are never removed; one removed by hand is set again from here
+            case .theme(let theme): removedThemes.append(theme.id)
+            case .font(let font): removedFonts.append(font.hash)
+            }
+        }
+        if let looks {
+            if !themes.isEmpty || !removedThemes.isEmpty { looks.themes.receive(themes, removing: removedThemes) }
+            if !fonts.isEmpty || !removedFonts.isEmpty {
+                looks.fonts.receive(fonts, removing: removedFonts)
+                fetchMissingFonts()
+            }
+            // Set without telling sync again: what came is what iCloud has (a merge goes back by itself).
+            if let syncedLooks {
+                let tell = looks.onLooksChange
+                looks.onLooksChange = {}
+                looks.looks = syncedLooks
+                looks.onLooksChange = tell
             }
         }
         if !changedTriggers.isEmpty || !removedTriggers.isEmpty {

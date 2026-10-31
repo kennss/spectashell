@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalViewCore.swift on 2026-10-23.
 //  Changed: what SiliconDesk's widget and session did is the engine's user's, through the hooks the pane view sets
@@ -75,7 +75,11 @@ struct TerminalSelection: Equatable {
 @MainActor
 final class TerminalViewCore {
     var renderer: TerminalRenderer
-    var theme: TerminalTheme = .light
+    var theme: TerminalTheme = TerminalThemes.basicLight
+    /// Minimum Contrast's ratio (TerminalContrast.swift); 1 is off.
+    var minimumContrast = TerminalContrast.defaultMinimum {
+        didSet { renderer.minimumContrast = minimumContrast }
+    }
     /// Option acts as Meta: with a character key it sends Alt (TerminalPreferences).
     var optionAsMeta = false
     /// What the bell does (TerminalPreferences).
@@ -154,7 +158,8 @@ final class TerminalViewCore {
     var reportSize: (Int, Int) -> Void = { _, _ in }
 
     init(fontSize: CGFloat, scale: CGFloat) {
-        renderer = TerminalRenderer(fontSize: fontSize, scale: scale)
+        // The default typeface, as TerminalGrid sizes a view, until the pane sets the settings' (setFont).
+        renderer = TerminalRenderer(fontSize: fontSize, scale: scale, typeface: TerminalTypeface())
     }
 
     // MARK: Binding
@@ -172,12 +177,15 @@ final class TerminalViewCore {
         invalidate(nil)
     }
 
-    /// Draws with `font` at `size` (the device's terminal font; the current one when nil).
-    func setFont(size: CGFloat, scale: CGFloat, font: TerminalFontChoice? = nil) {
-        let font = font ?? renderer.font
-        guard size != renderer.fontSize || font != renderer.font || abs(scale - lastScale) > 0.01 else { return }
+    /// Draws with `typeface` at `size` (the device's terminal font and how it is set; the current one when nil).
+    func setFont(size: CGFloat, scale: CGFloat, typeface: TerminalTypeface? = nil) {
+        let typeface = typeface ?? renderer.typeface
+        guard size != renderer.fontSize || typeface != renderer.typeface || abs(scale - lastScale) > 0.01 else {
+            return
+        }
         lastScale = scale
-        renderer = TerminalRenderer(fontSize: size, scale: scale, font: font)
+        renderer = TerminalRenderer(fontSize: size, scale: scale, typeface: typeface)
+        renderer.minimumContrast = minimumContrast
         reportGrid()
         publishScroll()
         invalidate(nil)
@@ -223,7 +231,10 @@ final class TerminalViewCore {
     /// The grid that fits the view: what it reports.
     var grid: (columns: Int, rows: Int) {
         let w = bounds.width - 2 * inset, h = bounds.height - 2 * inset
-        return (max(1, Int(w / renderer.cellWidth)), max(1, Int(h / renderer.cellHeight)))
+        // A cell of a third of a point (scale 3) is not exact in binary: 60 cells' width divided back gave 59.999…, so
+        // a thousandth of a cell is allowed (TerminalGrid sizes a view to exactly so many cells).
+        func count(_ length: CGFloat, _ cell: CGFloat) -> Int { max(1, Int(length / cell + 0.001)) }
+        return (count(w, renderer.cellWidth), count(h, renderer.cellHeight))
     }
 
     /// Shows the whole screen, scaled down to fit when it is larger than the view (see the file notes).
@@ -790,7 +801,7 @@ final class TerminalViewCore {
     func draw(in ctx: CGContext, dirty requested: CGRect) {
         var dirty = requested.intersection(CGRect(origin: .zero, size: bounds))
         guard !dirty.isNull else { return }
-        ctx.setFillColor(theme.background)
+        ctx.setFillColor(theme.colors.background)
         ctx.fill(dirty)
         guard let model, !model.empty else { return }
         // Fitting the screen, the text is drawn in its own space, scaled into the view.
@@ -826,15 +837,16 @@ final class TerminalViewCore {
                 ctx.fill(CGRect(x: renderer.columnX(run.column, inset: inset), y: y,
                                 width: CGFloat(run.columns) * renderer.cellWidth, height: cellHeight))
             }
+            var selected: Range<Int>?
             if let range {
                 let abs = model.historyBase + index
                 if abs >= range.start.line, abs <= range.end.line {
                     let from = abs == range.start.line ? range.start.column : 0
                     let to = abs == range.end.line ? range.end.column : model.columns
                     if to > from {
-                        ctx.setFillColor(theme.selection)
-                        ctx.fill(CGRect(x: renderer.columnX(from, inset: inset), y: y,
-                                        width: CGFloat(to - from) * renderer.cellWidth, height: cellHeight))
+                        selected = from..<to
+                        renderer.drawSelection(line, styles: model.styles, theme: theme, columns: from..<to, y: y,
+                                               inset: inset, in: ctx)
                     }
                 }
             }
@@ -846,11 +858,14 @@ final class TerminalViewCore {
                                     width: CGFloat(span.end - span.start) * renderer.cellWidth, height: cellHeight))
                 }
             }
+            // The cursor's line is split at the cursor while ligatures are on (09-LOOKS.md §3.5).
+            let cursorColumn = index == model.history.count + model.cursor.row && !model.cursor.hidden
+                ? model.cursor.column : nil
             renderer.drawText(line, styles: model.styles, theme: theme, y: y, inset: inset, columns: model.columns,
-                              in: ctx)
+                              selected: selected, cursor: cursorColumn, in: ctx)
             if line.mark?.prompt == true { drawPromptMark(line: index, y: y, in: ctx) }
             if let span = hoveredLink?.spans.first(where: { $0.line == model.historyBase + index }) {
-                ctx.setFillColor(theme.foreground)
+                ctx.setFillColor(theme.colors.foreground)
                 ctx.fill(CGRect(x: renderer.columnX(span.start, inset: inset), y: y + cellHeight - 1.5,
                                 width: CGFloat(span.end - span.start) * renderer.cellWidth, height: 1))
             }
@@ -872,14 +887,14 @@ final class TerminalViewCore {
             let height = space.height - 2 * inset
             let knob = max(24, height * CGFloat(g.rows) / CGFloat(model.lineCount))
             let fraction = CGFloat(top) / CGFloat(max(1, model.lineCount - g.rows))
-            ctx.setFillColor(theme.foreground.copy(alpha: 0.35) ?? theme.foreground)
+            ctx.setFillColor(theme.colors.foreground.copy(alpha: 0.35) ?? theme.colors.foreground)
             let rect = CGRect(x: space.width - 6, y: inset + (height - knob) * fraction, width: 3, height: knob)
             ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 1.5, cornerHeight: 1.5, transform: nil))
             ctx.fillPath()
         }
         // Visual bell.
         if let until = bellUntil, until > Date() {
-            ctx.setFillColor(theme.foreground.copy(alpha: 0.08) ?? theme.foreground)
+            ctx.setFillColor(theme.colors.foreground.copy(alpha: 0.08) ?? theme.colors.foreground)
             ctx.fill(CGRect(origin: .zero, size: space))
         }
     }

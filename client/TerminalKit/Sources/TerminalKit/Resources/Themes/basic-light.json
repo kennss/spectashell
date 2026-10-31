@@ -1,0 +1,32 @@
+{
+  "id": "basic-light",
+  "name": "Basic Light",
+  "family": "Basic",
+  "appearance": "light",
+  "background": "#ffffff",
+  "foreground": "#1d1d1f",
+  "cursor": "#1d1d1f",
+  "cursorText": null,
+  "selectionBackground": "#b4d7ff",
+  "selectionForeground": null,
+  "ansi": [
+    "#000000",
+    "#b21818",
+    "#18a218",
+    "#9a8a00",
+    "#1e3fc8",
+    "#a21fa2",
+    "#0e8a96",
+    "#b0b0b0",
+    "#666666",
+    "#e01f1f",
+    "#22c022",
+    "#b8a400",
+    "#3b5cff",
+    "#d030d0",
+    "#15a8b8",
+    "#d8d8d8"
+  ],
+  "source": "SpectaShell",
+  "converted": "2026-10-31"
+}

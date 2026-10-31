@@ -1,0 +1,32 @@
+{
+  "id": "github-dark",
+  "name": "GitHub Dark",
+  "family": "GitHub",
+  "appearance": "dark",
+  "background": "#0d1117",
+  "foreground": "#e6edf3",
+  "cursor": "#e6edf3",
+  "cursorText": "#0d1117",
+  "selectionBackground": null,
+  "selectionForeground": null,
+  "ansi": [
+    "#484f58",
+    "#ff7b72",
+    "#3fb950",
+    "#d29922",
+    "#58a6ff",
+    "#bc8cff",
+    "#39c5cf",
+    "#b1bac4",
+    "#6e7681",
+    "#ffa198",
+    "#56d364",
+    "#e3b341",
+    "#79c0ff",
+    "#bc8cff",
+    "#39c5cf",
+    "#b1bac4"
+  ],
+  "source": "https://raw.githubusercontent.com/projekt0n/github-theme-contrib/a1c07099528be70b6273b13e2a19d5d2c3ce4661/themes/alacritty/github_dark_default.yml",
+  "converted": "2026-10-31"
+}

@@ -1,14 +1,15 @@
 //
 //  @file        TerminalPreferences.swift
 //  @description The device's terminal preferences: the font size, whether Option acts as Meta (SiliconDesk's
-//               PROTOCOL.md §7.5), the colour scheme (TerminalColorScheme), the bell (TerminalBell), the scroll bar
+//               PROTOCOL.md §7.5), the keys the font and colours were kept under before they synced, the bell
+//               (TerminalBell), the scroll bar
 //               (TerminalScrollBarSetting) and the key row (TerminalRowKey) — their ranges, defaults and the
 //               UserDefaults keys they are kept under. The engine's user keeps and reads them and hands them to the
 //               views (TerminalSettings), so every terminal follows a change at once and it lasts across launches.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-15
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-10-31
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalPreferences.swift on 2026-10-23.
 //
@@ -25,10 +26,12 @@ import Foundation
 
 public enum TerminalPreferences {
     public static let fontSizeKey = "terminal.fontSize"
-    /// A TerminalFontChoice raw value; TerminalFontChoice.automatic when absent.
+    /// The device's font until 2026-10-31, a TerminalFontChoice raw value: the engine's user reads it once into the
+    /// looks it keeps and syncs (Docs/design/09-LOOKS.md §6), then removes it.
     public static let fontKey = "terminal.font"
     public static let optionAsMetaKey = "terminal.optionAsMeta"
-    /// A TerminalColorScheme raw value; Automatic when absent or unknown.
+    /// The device's colour scheme until 2026-10-31 ("automatic", "basicLight", "cde", "solarizedDark", …): read once
+    /// into the looks, as `fontKey` is.
     public static let colorSchemeKey = "terminal.colors"
     /// A TerminalBell raw value; `TerminalBell.default` when absent or unknown.
     public static let bellKey = "terminal.bell"

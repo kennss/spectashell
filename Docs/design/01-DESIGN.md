@@ -190,8 +190,8 @@ repository was not taken either: two places drift.
 
 | Layer | Go (`core/`) | Swift (`client/sdTermKit/`) |
 |---|---|---|
-| **Engine** (`engine/`, `client/TerminalKit/`) | `term`, `termhost` with its `Link` interface, `keeper` (the keeper, its protocol, its client, the local link), `shellinteg`, `paneinfo`, `telnet`; the engine's `terminal.proto`; and the keeper program, `host/` (`hostkeeper`, `hostboot`, `procs`, `pages`, `console`) and `cmd/spectashell-keeper` | `TerminalKit`: the model, the views, the renderer, find, links, fonts, themes, the key row; the engine's generated messages |
-| **App** (`core/`, `client/sdTermKit/`, `client/sdTerm/`) | `sshc` (SSH, SFTP, and the SSH links), `sshconfig`, `install`, `keeperssh` (the keeper's commands on a host, over SSH), `bus` and `core.proto`, `cmd/sdcore` | `SDCoreBridge`, `Identity`, sync, and the app: windows, tabs, settings, the host book |
+| **Engine** (`engine/`, `client/TerminalKit/`) | `term`, `termhost` with its `Link` interface, `keeper` (the keeper, its protocol, its client, the local link), `shellinteg`, `paneinfo`, `telnet`; the engine's `terminal.proto`; and the keeper program, `host/` (`hostkeeper`, `hostboot`, `procs`, `pages`, `console`, `push` and its wire `pushwire`, 08-PUSH.md §4.5) and `cmd/spectashell-keeper` | `TerminalKit`: the model, the views, the renderer, find, links, fonts, themes, the key row; the engine's generated messages |
+| **App** (`core/`, `client/sdTermKit/`, `client/sdTerm/`) | `sshc` (SSH, SFTP, and the SSH links), `sshconfig`, `install`, `keeperssh` (the keeper's commands on a host, over SSH), `files` (the file manager's work on a host), `bus` and `core.proto`, `cmd/sdcore` | `SDCoreBridge`, `Layout`, `Identity`, `Hosts`, `Snippets`, `Triggers`, `Sync`, `Cloud`, `HelpBook`, `Push`, and the app: windows, tabs, settings, the host book, the Notification Service Extension |
 
 - **A link is the engine's interface, not anyone's protocol.** `termhost` reads and writes through
   `Link` — output with an optional end of replay, input, resize, hang up, detach — and knows no
@@ -363,11 +363,13 @@ The app's parts are in documents of their own, with their decisions and evidence
   DigitalOcean and AWS.
 - **Teams** (07-TEAMS.md §1): a group of hosts shared through iCloud, each member with their own
   key, and a shell watched or taken by a teammate.
-- **Push** (08-PUSH.md, designed 2026-10-30, not built): a notification to a device that is away,
-  sealed on the host and sent through Calida Lab's relay to APNs, host by host when turned on.
-- **Looks** (09-LOOKS.md, designed 2026-10-31, not built): the terminal's fonts — three bundled,
-  a fallback by range for Hangul and the Nerd Fonts' icons, box drawing drawn — and colour themes as
-  data, bundled and imported.
+- **Push** (08-PUSH.md, built 2026-10-30, the relay deployed): a notification to a device that is
+  away, sealed on the host by its keeper and sent through Calida Lab's relay (`relay/`) to APNs —
+  every host with a keeper to every device of the user's that turned Notify This Device on, by one
+  set of rules.
+- **Looks** (09-LOOKS.md, designed and built 2026-10-31; what is not built is in 09-LOOKS.md §12):
+  the terminal's fonts — bundled, with a fallback by range for Hangul, CJK and the Nerd Fonts'
+  icons, box drawing drawn — and colour themes as data, bundled and imported.
 - **Help** (04-APP.md §7): the user help in `Docs/help`, shown as SiliconDesk's Help Viewer shows
   its documents.
 
@@ -432,7 +434,7 @@ windows, tabs, settings, the host book and the iPhone's layout.
 
 ```text
 sdTerm/
-├── AGENTS.md, CLAUDE.md, README.md, CHANGELOG.md
+├── AGENTS.md, CLAUDE.md, README.md
 ├── Docs/
 │   ├── design/                this design, numbered in reading order: 01-DESIGN.md (the whole in
 │   │                          brief), 02-CONNECTIONS.md, 03-FILES.md, 04-APP.md, 05-WINDOWS.md,
@@ -449,7 +451,7 @@ sdTerm/
 │   ├── paneinfo/              what runs in a shell, its ports (Linux /proc; Mac libproc)
 │   ├── telnet/                telnet, as a codec and a terminal's link
 │   ├── host/                  the keeper program's packages: hostkeeper, hostboot, procs, pages,
-│   │                          console
+│   │                          console, push and pushwire (08-PUSH.md §4.5)
 │   ├── cmd/spectashell-keeper      the keeper program
 │   ├── Docs/KEEPER.md         the keeper protocol
 │   └── scripts/               build-keeper.sh
@@ -459,18 +461,29 @@ sdTerm/
 │   ├── internal/sshconfig     ~/.ssh/config
 │   ├── internal/install       putting spectashell-keeper on a host
 │   ├── internal/keeperssh     running spectashell-keeper's commands on a host over SSH
+│   ├── internal/files         the file manager's work on a host: copies, archives (03-FILES.md §2)
 │   ├── internal/bus           the messages to and from the app
+│   ├── internal/sshtest       an SSH server in the test process, for the tests
 │   └── cmd/sdcore             the C archive's exports
 ├── client/
 │   ├── TerminalKit/           THE ENGINE'S SWIFT PACKAGE — model, views, renderer, find, links,
 │   │                          fonts, themes, key row, the generated messages
-│   ├── sdTermKit/             the app layer's package: SDCoreBridge, Identity, Sync
-│   ├── sdTerm/                the app: Mac and iOS targets
+│   ├── sdTermKit/             the app layer's package: SDCoreBridge, Layout, Identity, Hosts,
+│   │                          Snippets, Triggers, Sync, Cloud, HelpBook, Push
+│   ├── sdTerm/                the app: Mac and iOS targets, and the Notification Service
+│   │                          Extension (Notifications, built for each; 08-PUSH.md §6)
+│   ├── sdTermTests/, sdTermUITests/  the Mac app's tests; the walkthroughs on devices
 │   └── project.yml            XcodeGen; the Xcode project is generated, never committed
+├── relay/                     THE PUSH RELAY — Go module of its own, a container on Calida Lab's
+│                              droplet (08-PUSH.md §7); deploy/ holds its compose and nginx files
 ├── buf.yaml                   the protobuf workspace: the engine's module and the app layer's
-└── scripts/                   build-core.sh (the xcframework), check.sh,
-                               check-licences.py, gen-swift.sh, protoc-gen-swift.sh,
-                               take-from-silicondesk.py
+└── scripts/                   build-core.sh (the xcframework), check.sh, check-licences.py,
+                               check-doc-refs.py (references to these documents' sections),
+                               gen-swift.sh, protoc-gen-swift.sh, take-from-silicondesk.py,
+                               build-manual.py (the website's manual, 04-APP.md §7), and the
+                               generators named in AGENTS.md: make-app-icons.swift,
+                               make-host-icons.py, make-device-names.py, fetch-fonts.py,
+                               make-symbols-font.py, make-themes.py, make-notices.py
 ```
 
 The engine is a Go module and a Swift package of its own, with their own `go.mod` and
@@ -485,8 +498,11 @@ require, so the direction of §3.2 holds by construction. The Go module is a rep
   the four.
 - **Generated files** are committed, as in SiliconDesk: the protobuf code for Go and Swift from
   `proto/` (buf). The xcframework and the Xcode project are not.
-- **Tests.** `cd core && go vet ./... && go test -race ./...`; `cd client/sdTermKit && swift test`;
-  `scripts/check.sh` runs both, and CI runs the Go side on every push.
+- **Tests.** `go vet ./... && go test -race ./...` in `engine/`, `core/` and `relay/`;
+  `xcrun swift test` in `client/TerminalKit` and `client/sdTermKit`; the Mac app's tests through
+  `xcodebuild` (AGENTS.md). `scripts/check.sh` runs the Go side, the licence and document-reference
+  checks and the manual's build; `--client` adds the Swift side. There is no CI: the checks are run
+  by hand.
 - **The model and views are one Swift module** (`TerminalKit`), so SiliconDesk's `internal` types —
   `TerminalViewCore`, `TerminalTheme`, `TerminalFind` — stay internal; what the app needs (a pane
   view, the model, settings) is made public deliberately, as the engine's interface.
@@ -508,8 +524,11 @@ licence, and one slips in easily — SnowChat's client is AGPL.
 - **Checked at every build, not once.** `scripts/check-licences.py` reads every Go module the
   modules require (`go list -m all`, each module's licence file) and every pin in the Swift
   packages' `Package.resolved`, and fails on one that is not on the allowed list or not known to
-  it; `scripts/check.sh` and CI run it. Adding a dependency means adding its licence to the list, in
-  the same commit.
+  it; `scripts/check.sh` runs it. Adding a dependency means adding its licence to the list, in
+  the same commit. Since 2026-10-31 it also reads what TerminalKit bundles — every font, glyph set
+  and theme has an entry in `Resources/Licences/manifest.json` with its licence file, and a font's
+  bytes are its release's (09-LOOKS.md §8) — and holds that `Libraries.json`, the libraries the
+  Licences screen shows (`scripts/make-notices.py`), lists the libraries linked now.
 - **Code is not taken from GPL terminals.** kitty and iTerm2 are GPL: sdTerm may follow their
   *behaviour* (protocols, the way shell integration is injected), as SiliconDesk does and says in
   its notes, but copies none of their code. VS Code and Ghostty are MIT; their code could be taken
@@ -531,6 +550,17 @@ Checked on 2026-10-23, for what §3 to §7 name:
 | `swiftlang/swift-cmark`, swift-markdown's parser | BSD-2-Clause and MIT, both in its COPYING; the CommonMark spec in its tests, not built into the app, is CC-BY-SA 4.0 |
 | Sparkle 2 (Mac updates) | MIT; inside it bsdiff (BSD-2-Clause), sais-lite (MIT), orlp/ed25519 (zlib) |
 | D2Coding | SIL OFL 1.1 (font) |
+| JetBrains Mono 2.304 | SIL OFL 1.1 (font) |
+| Fira Code 6.2 | SIL OFL 1.1 (font) |
+| Cascadia Code 2407.24 | SIL OFL 1.1, reserved name "Cascadia Code" (font) |
+| UDEV Gothic 2.2.0 | SIL OFL 1.1, reserved name "UDEV Gothic" (font) |
+| SpectaShell Symbols (Nerd Fonts 3.5.1 without Codicons; Font Awesome Free 6.5.1 and 7.3.1; 09-LOOKS.md §3.7) | SIL OFL 1.1 as a whole; its glyph sets MIT, Apache 2.0 (Material Design Icons), OFL 1.1 (Font Awesome, Pomicons, Weather Icons) and The Unlicense (Font Logos) |
+| Solarized, Dracula, Catppuccin, Nord, Rosé Pine, Kanagawa, Everforest, Night Owl, Tomorrow (colour themes, 09-LOOKS.md §4.2) | MIT |
+| One Dark (joshdick/onedark.vim; from Atom's, GitHub Inc.) | MIT |
+| Ayu (vscode-ayu; colours ayu-colors, Konstantin Pschera) | MIT |
+| GitHub Theme (projekt0n; from Primer's) | MIT |
+| Gruvbox (Pavel Pertsev) | MIT, declared in its README |
+| Tokyo Night (folke/tokyonight.nvim; from Enkia's, MIT) | Apache 2.0, the files changed (converted) |
 | Simple Icons 13.21.0, the systems' logos (`client/Icon/OS/`, 2026-10-25) and the clouds' (`client/Icon/Providers/`) | CC0 1.0 (public domain); the marks drawn stay their owners' trademarks |
 | The AWS signing test suite's cases (`awslabs/aws-c-auth`, in sdTermKit's CloudTests only, not shipped) | Apache 2.0 |
 | SiliconDesk's code taken (§7) | Kennt's own: all 72 commits touching it are his, with no co-author or sign-off trailers from anyone else, so he may license it as he likes; its shell scripts follow kitty's injection technique, in code of their own |
@@ -568,7 +598,8 @@ trial** (Kennt, 2026-10-23).
   break. The App Store has no paid upgrades: sdTerm 2 would be a second non-consumable in the same
   app, with an upgrade product at half its price that the app offers only to those who own sdTerm
   1, and what sdTerm 1 unlocked stays unlocked for its owners after 2.0 ships. The details wait for
-  a 2.0.- **The trial** is App Store guideline 3.1.1's form for apps without subscriptions: a
+  a 2.0.
+- **The trial** is App Store guideline 3.1.1's form for apps without subscriptions: a
   non-consumable at price 0 named "14-day Trial", and before it starts the app says how long it
   lasts, what stops when it ends and what the purchase costs, in so many words: "Try everything
   for 14 days. When the trial ends, the shells already running keep working; opening a new shell

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Running cards come two ways (RunningShells.swift): a shell open here is a tall card with its last lines; one kept
 //  elsewhere is a short card with what runs in it. Two short cards stack beside one tall card, so a mix fills rows
@@ -283,7 +283,7 @@ struct HostsView: View {
                                         RunningDeskCard(desk: desk, shells: members,
                                                         height: Self.runningRow * 2 + Self.runningGap) {
                                             actions.open(desk, members, room: DeskRoom(
-                                                size: area, fontSize: settings.fontSize, font: settings.font,
+                                                size: area, fontSize: settings.fontSize, typeface: settings.typeface,
                                                 scale: displayScale))
                                         }
                                     }

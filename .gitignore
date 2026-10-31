@@ -1,12 +1,15 @@
 # .gitignore
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-30
+# Created: 2026-10-23 · Last updated: 2026-10-31
 #
 # Purpose: files git should never track — build products, machine-specific files and secrets. Generated
 # source (the protobuf code) is committed; what a build makes from it is not.
 
 # macOS
 .DS_Store
+
+# Python's bytecode, left by scripts/check-licences.py importing scripts/make-notices.py.
+__pycache__/
 
 # Swift / Xcode
 .build/

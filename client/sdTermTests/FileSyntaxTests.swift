@@ -7,11 +7,12 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-24
+//  @lastUpdated 2026-10-31
 //
 
 import Foundation
 import Testing
+import TerminalKit
 @testable import sdTerm
 
 struct FileSyntaxTests {
@@ -148,7 +149,7 @@ struct FileSyntaxTests {
         // A log like ComfyUI's: 5 MiB of timestamped lines with levels and quoted names.
         let line = "2026-10-24 13:20:01,123 - INFO - Prompt executed in 3.21 seconds \"ComfyUI_00042_.png\" saved\n"
         let text = String(repeating: line, count: (5 << 20) / line.utf8.count)
-        let style = FileTextStyle(scheme: .basicDark, dark: true, font: .sfMono, size: 13)
+        let style = FileTextStyle(theme: TerminalThemes.basicDark, font: .sfMono, size: 13)
         let clock = ContinuousClock()
         var built: FileTextBuild?
         let took = clock.measure { built = FileTextBuilder.build(text, syntax: .log, style: style) }

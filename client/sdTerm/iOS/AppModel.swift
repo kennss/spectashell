@@ -96,7 +96,8 @@ final class AppModel: WindowServices {
         snippets = SnippetsModel(store: SnippetBookStore(url: support.appendingPathComponent("snippets.json")))
         triggers = TriggersModel(store: TriggerBookStore(url: support.appendingPathComponent("triggers.json")),
                                  session: session)
-        sync = AppSync(connect: connect, snippets: snippets, triggers: triggers, session: session, folder: support)
+        sync = AppSync(connect: connect, snippets: snippets, triggers: triggers, session: session, folder: support,
+                       looks: settings)
         push = PushModel(session: session, connect: connect)
         connect.onHostsRemoved = { [snippets, push] ids in
             for id in ids { snippets.forgetHost(.saved(id)) }

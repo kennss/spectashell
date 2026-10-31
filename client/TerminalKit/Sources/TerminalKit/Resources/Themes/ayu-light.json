@@ -1,0 +1,32 @@
+{
+  "id": "ayu-light",
+  "name": "Ayu Light",
+  "family": "Ayu",
+  "appearance": "light",
+  "background": "#f8f9fa",
+  "foreground": "#5c6166",
+  "cursor": "#f29718",
+  "cursorText": null,
+  "selectionBackground": "#d3e1f5",
+  "selectionForeground": null,
+  "ansi": [
+    "#000000",
+    "#f06b6c",
+    "#6cbf43",
+    "#e7a100",
+    "#21a1e2",
+    "#a176cb",
+    "#4abc96",
+    "#c7c7c7",
+    "#686868",
+    "#f07171",
+    "#86b300",
+    "#eba400",
+    "#22a4e6",
+    "#a37acc",
+    "#4cbf99",
+    "#d1d1d1"
+  ],
+  "source": "https://raw.githubusercontent.com/ayu-theme/vscode-ayu/7f438df22446f02e79cdfc2f3771b0b273f34654/ayu-light.json",
+  "converted": "2026-10-31"
+}

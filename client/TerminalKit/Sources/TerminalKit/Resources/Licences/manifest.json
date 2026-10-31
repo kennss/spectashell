@@ -1,0 +1,798 @@
+[
+  {
+    "path": "Fonts/CascadiaCode-Bold.ttf",
+    "kind": "font",
+    "name": "Cascadia Code",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code."
+    ],
+    "source": "https://github.com/microsoft/cascadia-code/releases/download/v2407.24/CascadiaCode-2407.24.zip",
+    "version": "2407.24",
+    "licenceFile": "Fonts/CascadiaCode-OFL.txt",
+    "sha256": "58197c5c3ba2967d4780b0ef8aee72d0cbbfa42885ddede9ec96fa7a1df5aead"
+  },
+  {
+    "path": "Fonts/CascadiaCode-BoldItalic.ttf",
+    "kind": "font",
+    "name": "Cascadia Code",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code."
+    ],
+    "source": "https://github.com/microsoft/cascadia-code/releases/download/v2407.24/CascadiaCode-2407.24.zip",
+    "version": "2407.24",
+    "licenceFile": "Fonts/CascadiaCode-OFL.txt",
+    "sha256": "aff1984cbbdd990137691ae9567b87e7b1190f6a4e146017c6a0893ca4b000e7"
+  },
+  {
+    "path": "Fonts/CascadiaCode-Italic.ttf",
+    "kind": "font",
+    "name": "Cascadia Code",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code."
+    ],
+    "source": "https://github.com/microsoft/cascadia-code/releases/download/v2407.24/CascadiaCode-2407.24.zip",
+    "version": "2407.24",
+    "licenceFile": "Fonts/CascadiaCode-OFL.txt",
+    "sha256": "1f0676937792fe550effeafb7f4622080c2a5d62715d1245d471258fa1a23b8c"
+  },
+  {
+    "path": "Fonts/CascadiaCode-Regular.ttf",
+    "kind": "font",
+    "name": "Cascadia Code",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code."
+    ],
+    "source": "https://github.com/microsoft/cascadia-code/releases/download/v2407.24/CascadiaCode-2407.24.zip",
+    "version": "2407.24",
+    "licenceFile": "Fonts/CascadiaCode-OFL.txt",
+    "sha256": "c33ef522cdfeff99907fb54f3e97152bb18bfb9b56ec2fef4d4ceec51c8974a4"
+  },
+  {
+    "path": "Fonts/D2Coding.ttc",
+    "kind": "font",
+    "name": "D2Coding",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2015, NAVER Corporation (https://www.navercorp.com), with Reserved Font Name D2Coding.",
+      "Copyright (c) 2015, NAVER Corporation (https://www.navercorp.com), with Reserved Font Name D2Coding-Bold."
+    ],
+    "source": "https://github.com/naver/d2-coding-font/releases/download/VER1.4.0/D2Coding-Ver1.4.0-20261003.zip",
+    "version": "1.4.0",
+    "licenceFile": "Fonts/D2Coding-OFL.txt",
+    "sha256": "4a87b1806605201ee63f03ab2341206fe01e95800dad34f4cfcbe08d17c77c71"
+  },
+  {
+    "path": "Fonts/FiraCode-Bold.ttf",
+    "kind": "font",
+    "name": "Fira Code",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2014, The Fira Code Project Authors (https://github.com/tonsky/FiraCode)"
+    ],
+    "source": "https://github.com/tonsky/FiraCode/releases/download/6.2/Fira_Code_v6.2.zip",
+    "version": "6.2",
+    "licenceFile": "Fonts/FiraCode-OFL.txt",
+    "sha256": "41f6554e845e2f5b70adad3950122334b866aac436793b7742ade600067701be"
+  },
+  {
+    "path": "Fonts/FiraCode-Regular.ttf",
+    "kind": "font",
+    "name": "Fira Code",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2014, The Fira Code Project Authors (https://github.com/tonsky/FiraCode)"
+    ],
+    "source": "https://github.com/tonsky/FiraCode/releases/download/6.2/Fira_Code_v6.2.zip",
+    "version": "6.2",
+    "licenceFile": "Fonts/FiraCode-OFL.txt",
+    "sha256": "5992ab9640e2df491b2f609467b1de60e8bc39b2c28db184342a0592d98f6117"
+  },
+  {
+    "path": "Fonts/JetBrainsMono-Bold.ttf",
+    "kind": "font",
+    "name": "JetBrains Mono",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"
+    ],
+    "source": "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip",
+    "version": "2.304",
+    "licenceFile": "Fonts/JetBrainsMono-OFL.txt",
+    "sha256": "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb"
+  },
+  {
+    "path": "Fonts/JetBrainsMono-BoldItalic.ttf",
+    "kind": "font",
+    "name": "JetBrains Mono",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"
+    ],
+    "source": "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip",
+    "version": "2.304",
+    "licenceFile": "Fonts/JetBrainsMono-OFL.txt",
+    "sha256": "4039d5ce0ed225bf9c8b2c8c6436290ae2f356b7e90d70fa666227238324aa3b"
+  },
+  {
+    "path": "Fonts/JetBrainsMono-Italic.ttf",
+    "kind": "font",
+    "name": "JetBrains Mono",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"
+    ],
+    "source": "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip",
+    "version": "2.304",
+    "licenceFile": "Fonts/JetBrainsMono-OFL.txt",
+    "sha256": "9d0a1f7a708e6af183f1193b7e81d40da294f5c67682c085d8401c60aac8ded4"
+  },
+  {
+    "path": "Fonts/JetBrainsMono-Regular.ttf",
+    "kind": "font",
+    "name": "JetBrains Mono",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"
+    ],
+    "source": "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip",
+    "version": "2.304",
+    "licenceFile": "Fonts/JetBrainsMono-OFL.txt",
+    "sha256": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf",
+    "kind": "font",
+    "name": "SpectaShell Symbols",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2016, Ryan McIntyre",
+      "Copyright (c) 2023 Fonticons, Inc. (https://fontawesome.com)",
+      "Copyright (c) 2026 Fonticons, Inc. (https://fontawesome.com)"
+    ],
+    "source": "scripts/make-symbols-font.py",
+    "version": "1.000",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#devicons",
+    "kind": "glyphs",
+    "name": "Devicons",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2015 konpa"
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#font-awesome",
+    "kind": "glyphs",
+    "name": "Font Awesome Free",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2023 Fonticons, Inc. (https://fontawesome.com)",
+      "Copyright (c) 2026 Fonticons, Inc. (https://fontawesome.com)"
+    ],
+    "source": "https://github.com/FortAwesome/Font-Awesome/releases/download/6.5.1/fontawesome-free-6.5.1-desktop.zip",
+    "version": "6.5.1; 7.3.1 for U+EFCF",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#font-awesome-extension",
+    "kind": "glyphs",
+    "name": "Font Awesome Extension",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2017 André Luiz Gava"
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#font-logos",
+    "kind": "glyphs",
+    "name": "Font Logos",
+    "licence": "Unlicense",
+    "copyright": [
+      "Copyright (c) 2014-2026, Lukas W"
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#hack",
+    "kind": "glyphs",
+    "name": "Hack's extra glyphs",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright 2018 Source Foundry Authors"
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#iec-power-symbols",
+    "kind": "glyphs",
+    "name": "IEC Power Symbols",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2013 Joe Loughry"
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#material-design-icons",
+    "kind": "glyphs",
+    "name": "Material Design Icons",
+    "licence": "Apache-2.0",
+    "copyright": [],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#nerd-fonts",
+    "kind": "glyphs",
+    "name": "Nerd Fonts",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2014 Ryan L McIntyre",
+      "Copyright (c) 2014, Ryan L McIntyre (https://ryanlmcintyre.com)."
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#octicons",
+    "kind": "glyphs",
+    "name": "Octicons",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2023 GitHub Inc."
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#pomicons",
+    "kind": "glyphs",
+    "name": "Pomicons",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2021, Gabriele Lana gabriele.lana@gmail.com"
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#powerline-extra",
+    "kind": "glyphs",
+    "name": "Powerline Extra Symbols",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2016 Ryan L McIntyre"
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#powerline-symbols",
+    "kind": "glyphs",
+    "name": "Powerline Symbols",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright 2013 Kim Silkebækken and other contributors"
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#seti-ui",
+    "kind": "glyphs",
+    "name": "Seti-UI",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2014 Jesse Weed"
+    ],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/SpectaShellSymbols.ttf#weather-icons",
+    "kind": "glyphs",
+    "name": "Weather Icons",
+    "licence": "OFL-1.1",
+    "copyright": [],
+    "source": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip",
+    "version": "Nerd Fonts 3.5.1",
+    "licenceFile": "Fonts/SpectaShellSymbols-LICENSES.txt"
+  },
+  {
+    "path": "Fonts/UDEVGothic-Bold.ttf",
+    "kind": "font",
+    "name": "UDEV Gothic",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2022 Yuko OTAWARA. with Reserved Font Name \"UDEV Gothic\"",
+      "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)",
+      "Copyright 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho)"
+    ],
+    "source": "https://github.com/yuru7/udev-gothic/releases/download/v2.2.0/UDEVGothic_v2.2.0.zip",
+    "version": "2.2.0",
+    "licenceFile": "Fonts/UDEVGothic-OFL.txt",
+    "sha256": "1a1a7188a6b10195994cde6a30cca1cc7cbbc8badf0420bd29216035baa3d541"
+  },
+  {
+    "path": "Fonts/UDEVGothic-Regular.ttf",
+    "kind": "font",
+    "name": "UDEV Gothic",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright (c) 2022 Yuko OTAWARA. with Reserved Font Name \"UDEV Gothic\"",
+      "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)",
+      "Copyright 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho)"
+    ],
+    "source": "https://github.com/yuru7/udev-gothic/releases/download/v2.2.0/UDEVGothic_v2.2.0.zip",
+    "version": "2.2.0",
+    "licenceFile": "Fonts/UDEVGothic-OFL.txt",
+    "sha256": "25fa0eca4be611ac125f03411d280c85494153da01dfa02ba734399c05f6289d"
+  },
+  {
+    "path": "Themes/amber-phosphor.json",
+    "kind": "theme",
+    "name": "Amber Phosphor",
+    "licence": "SpectaShell",
+    "copyright": [],
+    "source": "SpectaShell",
+    "version": "2026-10-31",
+    "licenceFile": null
+  },
+  {
+    "path": "Themes/ayu-dark.json",
+    "kind": "theme",
+    "name": "Ayu Dark",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2016 Ike Kurghinyan",
+      "Copyright (c) Konstantin Pschera <me@kons.ch> (kons.ch)"
+    ],
+    "source": "https://raw.githubusercontent.com/ayu-theme/vscode-ayu/7f438df22446f02e79cdfc2f3771b0b273f34654/ayu-dark.json",
+    "version": "7f438df22446f02e79cdfc2f3771b0b273f34654",
+    "licenceFile": "Themes/Licences/Ayu.txt"
+  },
+  {
+    "path": "Themes/ayu-light.json",
+    "kind": "theme",
+    "name": "Ayu Light",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2016 Ike Kurghinyan",
+      "Copyright (c) Konstantin Pschera <me@kons.ch> (kons.ch)"
+    ],
+    "source": "https://raw.githubusercontent.com/ayu-theme/vscode-ayu/7f438df22446f02e79cdfc2f3771b0b273f34654/ayu-light.json",
+    "version": "7f438df22446f02e79cdfc2f3771b0b273f34654",
+    "licenceFile": "Themes/Licences/Ayu.txt"
+  },
+  {
+    "path": "Themes/ayu-mirage.json",
+    "kind": "theme",
+    "name": "Ayu Mirage",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2016 Ike Kurghinyan",
+      "Copyright (c) Konstantin Pschera <me@kons.ch> (kons.ch)"
+    ],
+    "source": "https://raw.githubusercontent.com/ayu-theme/vscode-ayu/7f438df22446f02e79cdfc2f3771b0b273f34654/ayu-mirage.json",
+    "version": "7f438df22446f02e79cdfc2f3771b0b273f34654",
+    "licenceFile": "Themes/Licences/Ayu.txt"
+  },
+  {
+    "path": "Themes/basic-dark.json",
+    "kind": "theme",
+    "name": "Basic Dark",
+    "licence": "SpectaShell",
+    "copyright": [],
+    "source": "SpectaShell",
+    "version": "2026-10-31",
+    "licenceFile": null
+  },
+  {
+    "path": "Themes/basic-light.json",
+    "kind": "theme",
+    "name": "Basic Light",
+    "licence": "SpectaShell",
+    "copyright": [],
+    "source": "SpectaShell",
+    "version": "2026-10-31",
+    "licenceFile": null
+  },
+  {
+    "path": "Themes/catppuccin-frappe.json",
+    "kind": "theme",
+    "name": "Catppuccin Frappé",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2021 Catppuccin"
+    ],
+    "source": "https://raw.githubusercontent.com/catppuccin/ghostty/b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7/themes/catppuccin-frappe.conf",
+    "version": "b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7",
+    "licenceFile": "Themes/Licences/Catppuccin.txt"
+  },
+  {
+    "path": "Themes/catppuccin-latte.json",
+    "kind": "theme",
+    "name": "Catppuccin Latte",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2021 Catppuccin"
+    ],
+    "source": "https://raw.githubusercontent.com/catppuccin/ghostty/b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7/themes/catppuccin-latte.conf",
+    "version": "b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7",
+    "licenceFile": "Themes/Licences/Catppuccin.txt"
+  },
+  {
+    "path": "Themes/catppuccin-macchiato.json",
+    "kind": "theme",
+    "name": "Catppuccin Macchiato",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2021 Catppuccin"
+    ],
+    "source": "https://raw.githubusercontent.com/catppuccin/ghostty/b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7/themes/catppuccin-macchiato.conf",
+    "version": "b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7",
+    "licenceFile": "Themes/Licences/Catppuccin.txt"
+  },
+  {
+    "path": "Themes/catppuccin-mocha.json",
+    "kind": "theme",
+    "name": "Catppuccin Mocha",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2021 Catppuccin"
+    ],
+    "source": "https://raw.githubusercontent.com/catppuccin/ghostty/b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7/themes/catppuccin-mocha.conf",
+    "version": "b0b03ccee7ae8f16b13bd4fdfe267616defdb2b7",
+    "licenceFile": "Themes/Licences/Catppuccin.txt"
+  },
+  {
+    "path": "Themes/cde.json",
+    "kind": "theme",
+    "name": "CDE",
+    "licence": "SpectaShell",
+    "copyright": [],
+    "source": "SpectaShell",
+    "version": "2026-10-31",
+    "licenceFile": null
+  },
+  {
+    "path": "Themes/dracula.json",
+    "kind": "theme",
+    "name": "Dracula",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2023 Dracula Theme"
+    ],
+    "source": "https://raw.githubusercontent.com/dracula/ghostty/b0e64590232331d9837c82cc1c5138e11ea39f76/dracula",
+    "version": "b0e64590232331d9837c82cc1c5138e11ea39f76",
+    "licenceFile": "Themes/Licences/Dracula.txt"
+  },
+  {
+    "path": "Themes/everforest-dark.json",
+    "kind": "theme",
+    "name": "Everforest Dark",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2019 sainnhe"
+    ],
+    "source": "https://github.com/sainnhe/everforest/tree/85a86eb62409e3ec88713bff3d1b9d7374e112e4",
+    "version": "85a86eb62409e3ec88713bff3d1b9d7374e112e4",
+    "licenceFile": "Themes/Licences/Everforest.txt"
+  },
+  {
+    "path": "Themes/everforest-light.json",
+    "kind": "theme",
+    "name": "Everforest Light",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2019 sainnhe"
+    ],
+    "source": "https://github.com/sainnhe/everforest/tree/85a86eb62409e3ec88713bff3d1b9d7374e112e4",
+    "version": "85a86eb62409e3ec88713bff3d1b9d7374e112e4",
+    "licenceFile": "Themes/Licences/Everforest.txt"
+  },
+  {
+    "path": "Themes/github-dark.json",
+    "kind": "theme",
+    "name": "GitHub Dark",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2022 projekt0n̅",
+      "Copyright (c) 2020 Primer"
+    ],
+    "source": "https://raw.githubusercontent.com/projekt0n/github-theme-contrib/a1c07099528be70b6273b13e2a19d5d2c3ce4661/themes/alacritty/github_dark_default.yml",
+    "version": "a1c07099528be70b6273b13e2a19d5d2c3ce4661",
+    "licenceFile": "Themes/Licences/GitHub.txt"
+  },
+  {
+    "path": "Themes/github-light.json",
+    "kind": "theme",
+    "name": "GitHub Light",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2022 projekt0n̅",
+      "Copyright (c) 2020 Primer"
+    ],
+    "source": "https://raw.githubusercontent.com/projekt0n/github-theme-contrib/a1c07099528be70b6273b13e2a19d5d2c3ce4661/themes/alacritty/github_light_default.yml",
+    "version": "a1c07099528be70b6273b13e2a19d5d2c3ce4661",
+    "licenceFile": "Themes/Licences/GitHub.txt"
+  },
+  {
+    "path": "Themes/green-phosphor.json",
+    "kind": "theme",
+    "name": "Green Phosphor",
+    "licence": "SpectaShell",
+    "copyright": [],
+    "source": "SpectaShell",
+    "version": "2026-10-31",
+    "licenceFile": null
+  },
+  {
+    "path": "Themes/gruvbox-dark.json",
+    "kind": "theme",
+    "name": "Gruvbox Dark",
+    "licence": "MIT",
+    "declared": "README",
+    "copyright": [
+      "Copyright (c) Pavel Pertsev"
+    ],
+    "source": "https://github.com/morhetz/gruvbox/tree/ef8864bb42bf244f0295d1c5a403b27e3d139695",
+    "version": "ef8864bb42bf244f0295d1c5a403b27e3d139695",
+    "licenceFile": "Themes/Licences/Gruvbox.txt"
+  },
+  {
+    "path": "Themes/gruvbox-light.json",
+    "kind": "theme",
+    "name": "Gruvbox Light",
+    "licence": "MIT",
+    "declared": "README",
+    "copyright": [
+      "Copyright (c) Pavel Pertsev"
+    ],
+    "source": "https://github.com/morhetz/gruvbox/tree/ef8864bb42bf244f0295d1c5a403b27e3d139695",
+    "version": "ef8864bb42bf244f0295d1c5a403b27e3d139695",
+    "licenceFile": "Themes/Licences/Gruvbox.txt"
+  },
+  {
+    "path": "Themes/kanagawa-dragon.json",
+    "kind": "theme",
+    "name": "Kanagawa Dragon",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2021 Tommaso Laurenzi"
+    ],
+    "source": "https://raw.githubusercontent.com/rebelot/kanagawa.nvim/bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3/extras/ghostty/kanagawa-dragon",
+    "version": "bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3",
+    "licenceFile": "Themes/Licences/Kanagawa.txt"
+  },
+  {
+    "path": "Themes/kanagawa-lotus.json",
+    "kind": "theme",
+    "name": "Kanagawa Lotus",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2021 Tommaso Laurenzi"
+    ],
+    "source": "https://raw.githubusercontent.com/rebelot/kanagawa.nvim/bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3/extras/ghostty/kanagawa-lotus",
+    "version": "bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3",
+    "licenceFile": "Themes/Licences/Kanagawa.txt"
+  },
+  {
+    "path": "Themes/kanagawa-wave.json",
+    "kind": "theme",
+    "name": "Kanagawa Wave",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2021 Tommaso Laurenzi"
+    ],
+    "source": "https://raw.githubusercontent.com/rebelot/kanagawa.nvim/bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3/extras/ghostty/kanagawa-wave",
+    "version": "bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3",
+    "licenceFile": "Themes/Licences/Kanagawa.txt"
+  },
+  {
+    "path": "Themes/light-owl.json",
+    "kind": "theme",
+    "name": "Light Owl",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2018 Sarah Drasner"
+    ],
+    "source": "https://raw.githubusercontent.com/sdras/night-owl-vscode-theme/cc291eba7976b20d7c66bde6883c27b902196b07/themes/Night%20Owl-Light-color-theme.json",
+    "version": "cc291eba7976b20d7c66bde6883c27b902196b07",
+    "licenceFile": "Themes/Licences/NightOwl.txt"
+  },
+  {
+    "path": "Themes/night-owl.json",
+    "kind": "theme",
+    "name": "Night Owl",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2018 Sarah Drasner"
+    ],
+    "source": "https://raw.githubusercontent.com/sdras/night-owl-vscode-theme/cc291eba7976b20d7c66bde6883c27b902196b07/themes/Night%20Owl-color-theme.json",
+    "version": "cc291eba7976b20d7c66bde6883c27b902196b07",
+    "licenceFile": "Themes/Licences/NightOwl.txt"
+  },
+  {
+    "path": "Themes/nord.json",
+    "kind": "theme",
+    "name": "Nord",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2016-present Sven Greb <development@svengreb.de> (https://www.svengreb.de)"
+    ],
+    "source": "https://raw.githubusercontent.com/nordtheme/alacritty/9949642f3903e8fcb62bfc03f09410e3d78440c2/src/nord.yaml",
+    "version": "9949642f3903e8fcb62bfc03f09410e3d78440c2",
+    "licenceFile": "Themes/Licences/Nord.txt"
+  },
+  {
+    "path": "Themes/one-dark.json",
+    "kind": "theme",
+    "name": "One Dark",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2015 Joshua Dick",
+      "Copyright (c) 2016 GitHub Inc."
+    ],
+    "source": "https://raw.githubusercontent.com/joshdick/onedark.vim/47bec7a6196a843dad195d2666c3ac84c6e80c78/term/One%20Dark.itermcolors",
+    "version": "47bec7a6196a843dad195d2666c3ac84c6e80c78",
+    "licenceFile": "Themes/Licences/OneDark.txt"
+  },
+  {
+    "path": "Themes/rose-pine-dawn.json",
+    "kind": "theme",
+    "name": "Rosé Pine Dawn",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) Rosé Pine"
+    ],
+    "source": "https://raw.githubusercontent.com/rose-pine/ghostty/d8b4ec06e0cde80fb2bfbf59021ff0a332c77388/dist/rose-pine-dawn",
+    "version": "d8b4ec06e0cde80fb2bfbf59021ff0a332c77388",
+    "licenceFile": "Themes/Licences/RosePine.txt"
+  },
+  {
+    "path": "Themes/rose-pine-moon.json",
+    "kind": "theme",
+    "name": "Rosé Pine Moon",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) Rosé Pine"
+    ],
+    "source": "https://raw.githubusercontent.com/rose-pine/ghostty/d8b4ec06e0cde80fb2bfbf59021ff0a332c77388/dist/rose-pine-moon",
+    "version": "d8b4ec06e0cde80fb2bfbf59021ff0a332c77388",
+    "licenceFile": "Themes/Licences/RosePine.txt"
+  },
+  {
+    "path": "Themes/rose-pine.json",
+    "kind": "theme",
+    "name": "Rosé Pine",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) Rosé Pine"
+    ],
+    "source": "https://raw.githubusercontent.com/rose-pine/ghostty/d8b4ec06e0cde80fb2bfbf59021ff0a332c77388/dist/rose-pine",
+    "version": "d8b4ec06e0cde80fb2bfbf59021ff0a332c77388",
+    "licenceFile": "Themes/Licences/RosePine.txt"
+  },
+  {
+    "path": "Themes/solarized-dark.json",
+    "kind": "theme",
+    "name": "Solarized Dark",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2011 Ethan Schoonover"
+    ],
+    "source": "https://github.com/altercation/solarized/tree/62f656a02f93c5190a8753159e34b385588d5ff3",
+    "version": "62f656a02f93c5190a8753159e34b385588d5ff3",
+    "licenceFile": "Themes/Licences/Solarized.txt"
+  },
+  {
+    "path": "Themes/solarized-light.json",
+    "kind": "theme",
+    "name": "Solarized Light",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (c) 2011 Ethan Schoonover"
+    ],
+    "source": "https://github.com/altercation/solarized/tree/62f656a02f93c5190a8753159e34b385588d5ff3",
+    "version": "62f656a02f93c5190a8753159e34b385588d5ff3",
+    "licenceFile": "Themes/Licences/Solarized.txt"
+  },
+  {
+    "path": "Themes/tokyo-night-day.json",
+    "kind": "theme",
+    "name": "Tokyo Night Day",
+    "licence": "Apache-2.0",
+    "copyright": [
+      "Copyright (c) 2018-present Enkia"
+    ],
+    "source": "https://raw.githubusercontent.com/folke/tokyonight.nvim/cdc07ac78467a233fd62c493de29a17e0cf2b2b6/extras/ghostty/tokyonight_day",
+    "version": "cdc07ac78467a233fd62c493de29a17e0cf2b2b6",
+    "licenceFile": "Themes/Licences/TokyoNight.txt"
+  },
+  {
+    "path": "Themes/tokyo-night-moon.json",
+    "kind": "theme",
+    "name": "Tokyo Night Moon",
+    "licence": "Apache-2.0",
+    "copyright": [
+      "Copyright (c) 2018-present Enkia"
+    ],
+    "source": "https://raw.githubusercontent.com/folke/tokyonight.nvim/cdc07ac78467a233fd62c493de29a17e0cf2b2b6/extras/ghostty/tokyonight_moon",
+    "version": "cdc07ac78467a233fd62c493de29a17e0cf2b2b6",
+    "licenceFile": "Themes/Licences/TokyoNight.txt"
+  },
+  {
+    "path": "Themes/tokyo-night-storm.json",
+    "kind": "theme",
+    "name": "Tokyo Night Storm",
+    "licence": "Apache-2.0",
+    "copyright": [
+      "Copyright (c) 2018-present Enkia"
+    ],
+    "source": "https://raw.githubusercontent.com/folke/tokyonight.nvim/cdc07ac78467a233fd62c493de29a17e0cf2b2b6/extras/ghostty/tokyonight_storm",
+    "version": "cdc07ac78467a233fd62c493de29a17e0cf2b2b6",
+    "licenceFile": "Themes/Licences/TokyoNight.txt"
+  },
+  {
+    "path": "Themes/tokyo-night.json",
+    "kind": "theme",
+    "name": "Tokyo Night",
+    "licence": "Apache-2.0",
+    "copyright": [
+      "Copyright (c) 2018-present Enkia"
+    ],
+    "source": "https://raw.githubusercontent.com/folke/tokyonight.nvim/cdc07ac78467a233fd62c493de29a17e0cf2b2b6/extras/ghostty/tokyonight_night",
+    "version": "cdc07ac78467a233fd62c493de29a17e0cf2b2b6",
+    "licenceFile": "Themes/Licences/TokyoNight.txt"
+  },
+  {
+    "path": "Themes/tomorrow-night.json",
+    "kind": "theme",
+    "name": "Tomorrow Night",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (C) 2011 [Chris Kempson](https://github.com/chriskempson)"
+    ],
+    "source": "https://raw.githubusercontent.com/chriskempson/tomorrow-theme/ccf6666d888198d341b26b3a99d0bc96500ad503/iTerm2/Tomorrow%20Night.itermcolors",
+    "version": "ccf6666d888198d341b26b3a99d0bc96500ad503",
+    "licenceFile": "Themes/Licences/Tomorrow.txt"
+  },
+  {
+    "path": "Themes/tomorrow.json",
+    "kind": "theme",
+    "name": "Tomorrow",
+    "licence": "MIT",
+    "copyright": [
+      "Copyright (C) 2011 [Chris Kempson](https://github.com/chriskempson)"
+    ],
+    "source": "https://raw.githubusercontent.com/chriskempson/tomorrow-theme/ccf6666d888198d341b26b3a99d0bc96500ad503/iTerm2/Tomorrow.itermcolors",
+    "version": "ccf6666d888198d341b26b3a99d0bc96500ad503",
+    "licenceFile": "Themes/Licences/Tomorrow.txt"
+  }
+]

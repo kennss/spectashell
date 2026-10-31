@@ -1,0 +1,32 @@
+{
+  "id": "solarized-light",
+  "name": "Solarized Light",
+  "family": "Solarized",
+  "appearance": "light",
+  "background": "#fdf6e3",
+  "foreground": "#657b83",
+  "cursor": "#657b83",
+  "cursorText": "#eee8d5",
+  "selectionBackground": "#eee8d5",
+  "selectionForeground": "#586e75",
+  "ansi": [
+    "#073642",
+    "#dc322f",
+    "#859900",
+    "#b58900",
+    "#268bd2",
+    "#d33682",
+    "#2aa198",
+    "#eee8d5",
+    "#002b36",
+    "#cb4b16",
+    "#586e75",
+    "#657b83",
+    "#839496",
+    "#6c71c4",
+    "#93a1a1",
+    "#fdf6e3"
+  ],
+  "source": "https://github.com/altercation/solarized/tree/62f656a02f93c5190a8753159e34b385588d5ff3",
+  "converted": "2026-10-31"
+}

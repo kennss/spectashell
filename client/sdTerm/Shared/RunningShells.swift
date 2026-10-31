@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  The last lines of a shell open here are its pane's (TerminalModel's screen); of a shell elsewhere, its keeper's,
 //  which draws its output and writes them into its description (KEEPER.md §4, 2026-10-25) — none from an earlier
@@ -237,8 +237,11 @@ final class RunningShells {
             session.listKeptHere { [weak self] answer in
                 guard let self else { return }
                 asking.remove(Self.thisMac)
-                listed[Self.thisMac] = answer.error.isEmpty ? (answer.kept, answer.hostBoot, answer.hostHome, nil) : nil
-                if answer.error.isEmpty { onListed?(answer.kept, thisMacHost()?.id.uuidString) }
+                if answer.error.isEmpty {
+                    received(answer.kept, boot: answer.hostBoot, home: answer.hostHome, destination: nil, key: Self.thisMac)
+                } else {
+                    listed[Self.thisMac] = nil
+                }
             }
         }
         #endif
@@ -251,11 +254,19 @@ final class RunningShells {
                 guard let self else { return }
                 asking.remove(key)
                 if answer.error.isEmpty {
-                    listed[key] = (answer.kept, answer.hostBoot, answer.hostHome, destination)
-                    onListed?(answer.kept, connect.savedHost(destination)?.id.uuidString)
+                    received(answer.kept, boot: answer.hostBoot, home: answer.hostHome, destination: destination, key: key)
                 }
             }
         }
+    }
+
+    /// A host's listing as it came (this Mac's under `thisMac`, with no destination): shown until the next, and passed
+    /// on to `onListed` with the saved host it is of. The website's picture of the Hosts page gives its demo shells
+    /// here too (ScreenSnapshots.websiteHostsAndTeam).
+    func received(_ kept: [TKKeptTerminal], boot: String, home: String, destination: SCDestination?, key: String) {
+        listed[key] = (kept, boot, home, destination)
+        let hostRef = destination.map { connect.savedHost($0)?.id.uuidString } ?? thisMacHost()?.id.uuidString
+        onListed?(kept, hostRef)
     }
 
     /// What the sidebar's Running dot says (Kennt, 2026-10-27): no shell runs (grey), some do (green), one waits for

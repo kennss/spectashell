@@ -1,0 +1,32 @@
+{
+  "id": "light-owl",
+  "name": "Light Owl",
+  "family": "Night Owl",
+  "appearance": "light",
+  "background": "#f6f6f6",
+  "foreground": "#403f53",
+  "cursor": "#90a7b2",
+  "cursorText": null,
+  "selectionBackground": "#e0e0e0",
+  "selectionForeground": null,
+  "ansi": [
+    "#403f53",
+    "#de3d3b",
+    "#08916a",
+    "#e0af02",
+    "#288ed7",
+    "#d6438a",
+    "#2aa298",
+    "#93a1a1",
+    "#403f53",
+    "#de3d3b",
+    "#08916a",
+    "#daaa01",
+    "#288ed7",
+    "#d6438a",
+    "#2aa298",
+    "#93a1a1"
+  ],
+  "source": "https://raw.githubusercontent.com/sdras/night-owl-vscode-theme/cc291eba7976b20d7c66bde6883c27b902196b07/themes/Night%20Owl-Light-color-theme.json",
+  "converted": "2026-10-31"
+}

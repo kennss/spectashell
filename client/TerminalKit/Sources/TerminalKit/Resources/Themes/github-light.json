@@ -1,0 +1,32 @@
+{
+  "id": "github-light",
+  "name": "GitHub Light",
+  "family": "GitHub",
+  "appearance": "light",
+  "background": "#ffffff",
+  "foreground": "#1f2328",
+  "cursor": "#1f2328",
+  "cursorText": "#ffffff",
+  "selectionBackground": null,
+  "selectionForeground": null,
+  "ansi": [
+    "#24292f",
+    "#cf222e",
+    "#116329",
+    "#4d2d00",
+    "#0969da",
+    "#8250df",
+    "#1b7c83",
+    "#6e7781",
+    "#57606a",
+    "#a40e26",
+    "#1a7f37",
+    "#633c01",
+    "#218bff",
+    "#8250df",
+    "#1b7c83",
+    "#6e7781"
+  ],
+  "source": "https://raw.githubusercontent.com/projekt0n/github-theme-contrib/a1c07099528be70b6273b13e2a19d5d2c3ce4661/themes/alacritty/github_light_default.yml",
+  "converted": "2026-10-31"
+}

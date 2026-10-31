@@ -1,0 +1,32 @@
+{
+  "id": "kanagawa-wave",
+  "name": "Kanagawa Wave",
+  "family": "Kanagawa",
+  "appearance": "dark",
+  "background": "#1f1f28",
+  "foreground": "#dcd7ba",
+  "cursor": "#c8c093",
+  "cursorText": null,
+  "selectionBackground": "#2d4f67",
+  "selectionForeground": "#c8c093",
+  "ansi": [
+    "#16161d",
+    "#c34043",
+    "#76946a",
+    "#c0a36e",
+    "#7e9cd8",
+    "#957fb8",
+    "#6a9589",
+    "#c8c093",
+    "#727169",
+    "#e82424",
+    "#98bb6c",
+    "#e6c384",
+    "#7fb4ca",
+    "#938aa9",
+    "#7aa89f",
+    "#dcd7ba"
+  ],
+  "source": "https://raw.githubusercontent.com/rebelot/kanagawa.nvim/bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3/extras/ghostty/kanagawa-wave",
+  "converted": "2026-10-31"
+}

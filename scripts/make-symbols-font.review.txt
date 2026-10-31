@@ -1,0 +1,17 @@
+# make-symbols-font.review.txt — written by make-symbols-font.py; read once per version
+# Symbols Nerd Font Mono 3.5.1 against SpectaShell Symbols 1.000 (Font Awesome Free 6.5.1, 7.3.1 for solid/volume.svg)
+# Each Font Awesome code point whose drawing differs from the release's by more than 2.0% of its ink
+# (128 x 128 samples over the cell). Over 30.0% fails the run.
+#
+# code point  difference  Nerd Fonts name  Font Awesome icon
+U+ED3A    2.16%  fa-vnv  brands/vnv.svg
+U+ED45    2.10%  fa-osi  brands/osi.svg
+U+EDAF    2.68%  fa-java  brands/java.svg
+U+EEE4    2.07%  fa-the_red_yeti  brands/the-red-yeti.svg
+U+EF27    3.33%  fa-reacteurope  brands/reacteurope.svg
+U+F129    2.38%  fa-info  solid/info.svg
+U+F19B    2.50%  fa-openid  brands/openid.svg
+U+F1CC    4.32%  fa-jsfiddle  brands/jsfiddle.svg
+U+F214    2.27%  fa-shirtsinbulk  brands/shirtsinbulk.svg
+U+F260    2.73%  fa-gg  brands/gg.svg
+U+F2E3    2.10%  fa-grunt  brands/grunt.svg
