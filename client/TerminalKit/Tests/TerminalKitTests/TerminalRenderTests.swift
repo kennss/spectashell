@@ -252,6 +252,45 @@ private func pixel(_ p: (pixels: [UInt8], width: Int, height: Int, core: Termina
     view.insertText("ls\n")
     #expect(sent == [.text("ls"), .key(TKTerminalKey.with { $0.code = .enter })])
 }
+
+/// The on-screen Korean keyboard, as the iPhone 13 called the view on 2026-10-31 (TerminalUIView's header): no marked
+/// text, a delete and the syllable again for each key. Each syllable is sent once, when final, and no delete it made
+/// reaches the shell; a delete with nothing held is Backspace.
+@MainActor @Test func koreanFromTheOnScreenKeyboardIsSentOnceEachSyllable() throws {
+    let view = TerminalUIView(fontSize: 14)
+    var sent: [TKTerminalInput.OneOf_Kind] = []
+    view.core.send = { sent.append($0) }
+    view.core.bind(try sampleTerminal())
+    sent.removeAll()
+
+    // 안녕: ㅇ, ⌫ 아, ⌫ 안, ㄴ (a new syllable), ⌫ 녀, ⌫ 녕.
+    view.insertText("ㅇ"); view.deleteBackward(); view.insertText("아"); view.deleteBackward(); view.insertText("안")
+    #expect(sent.isEmpty && view.markedTextRange == nil, "held, and not shown to UIKit as marked text")
+    view.insertText("ㄴ")
+    #expect(sent == [.text("안")])
+    view.deleteBackward(); view.insertText("녀"); view.deleteBackward(); view.insertText("녕")
+    #expect(sent == [.text("안")])
+
+    // 값 then ㅡ: the final consonant moves on — ⌫ and two syllables, the first final.
+    view.insertText(" ")
+    #expect(sent == [.text("안"), .text("녕"), .text(" ")])
+    sent.removeAll()
+    view.insertText("갑"); view.deleteBackward(); view.insertText("값"); view.deleteBackward(); view.insertText("갑스")
+    #expect(sent == [.text("갑")])
+
+    // Return sends what is held first; a delete with nothing held is Backspace.
+    view.insertText("\n")
+    #expect(sent == [.text("갑"), .text("스"), .key(TKTerminalKey.with { $0.code = .enter })])
+    sent.removeAll()
+    view.deleteBackward()
+    #expect(sent == [.key(TKTerminalKey.with { $0.code = .backspace })])
+
+    // A key of the row sends what is held first.
+    sent.removeAll()
+    view.insertText("한")
+    view.rowKey(.escape)
+    #expect(sent.first == .text("한") && sent.count == 2)
+}
 #endif
 
 /// Hangul under each font (Docs/SDTERM-2.md §5.1; Docs/design/09-LOOKS.md §3.2): D2Coding's fill their two cells,

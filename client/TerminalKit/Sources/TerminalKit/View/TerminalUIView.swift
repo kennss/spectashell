@@ -12,7 +12,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalUIView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
@@ -27,6 +27,15 @@
 //  UITextInput "document": only the marked text. Positions are UTF-16 offsets into it; with nothing composed the
 //  document is empty. insertText replaces the marked text (the input method's final text), unmarkText accepts the
 //  marked text as typed — the two ways UIKit ends a composition — so composed text is sent exactly once.
+//
+//  The iPhone's and iPad's on-screen Korean keyboard does not compose in marked text: each key is a delete and the
+//  syllable again (ㅎ, ⌫ 하, ⌫ 한), and a final consonant that moves on is ⌫ and two syllables (값, ⌫ 갑스). Sent as
+//  they came, a syllable cost three to five round trips and the screen showed each delete before the syllable came
+//  back — the flicker Kennt saw on one bar of signal (2026-10-31; measured: 25 deletes and 30 inserts for ten
+//  syllables). So the last Hangul inserted is held here, drawn where marked text is (`hangulHeld`) and sent once it is
+//  final: when the next syllable begins, or anything else is typed, or the view lets the keyboard go. A delete with a
+//  syllable held takes the held one back without sending; with none it is Backspace. UIKit is never shown it as marked
+//  text, so the keyboard keeps composing as it does.
 //
 //  Hardware keys are handled in pressesBegan only when they are not text: arrows, function and navigation keys, Escape,
 //  Tab, forward delete, Return and Delete with a modifier (Shift-Return, which programs may tell from Return), anything
@@ -76,6 +85,9 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     @MainActor UIFindInteractionDelegate {
     let core: TerminalViewCore
     private var markedSelection = NSRange(location: 0, length: 0)
+    /// The marked text is Hangul the on-screen keyboard inserted, held until it is final (header), not an input
+    /// method's composition: UIKit is not told of it.
+    private var hangulHeld = false
     private var repeater: Timer?
     private var controlLatched = false
     private var accessory: TerminalKeyRowBar?
@@ -123,6 +135,9 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
         isAccessibilityElement = true
         accessibilityLabel = "Terminal"
         accessibilityTraits = .allowsDirectInteraction
+        // Hangul held (header) goes before the app does: it is not left unsent while the app is away.
+        NotificationCenter.default.addObserver(self, selector: #selector(appWillResignActive),
+                                               name: UIApplication.willResignActiveNotification, object: nil)
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         tap.delegate = self
@@ -366,17 +381,41 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     func insertText(_ text: String) {
         if (controlLatched || altLatched), let first = text.first, text.count == 1 {
             let mods = latchedModifiers()
-            core.discardMarkedText()
+            if hangulHeld { commitComposition() } else { core.discardMarkedText() }
             core.sendKey(.character, modifiers: mods, text: controlLatched ? String(first).lowercased() : String(first))
             return
+        }
+        // Hangul from a keyboard that does not mark it: all but the last syllable are final; the last is held.
+        if !core.hasMarkedText || hangulHeld, let (final, last) = Self.heldHangul(text) {
+            if hangulHeld { core.commitMarkedText() } // no delete came first: a new syllable began
+            if !final.isEmpty { core.insertText(final) }
+            core.setMarkedText(last)
+            hangulHeld = true
+            return
+        }
+        if hangulHeld {
+            core.commitMarkedText()
+            hangulHeld = false
         }
         core.insertText(text) // replaces any marked text
         markedSelection = NSRange(location: 0, length: 0)
     }
 
+    /// `text` split into the syllables already final and the last one, still composing, when it is all Hangul
+    /// (syllables or the letters alone); nil otherwise.
+    static func heldHangul(_ text: String) -> (final: String, last: String)? {
+        guard let last = text.last else { return nil }
+        let isHangul = { (c: Character) in
+            c.unicodeScalars.allSatisfy { (0xAC00...0xD7A3).contains($0.value) || (0x3131...0x318E).contains($0.value) }
+        }
+        guard text.allSatisfy(isHangul) else { return nil }
+        return (String(text.dropLast()), String(last))
+    }
+
     func deleteBackward() {
         if core.hasMarkedText {
             core.discardMarkedText()
+            hangulHeld = false
             return
         }
         core.sendKey(.backspace, modifiers: 0)
@@ -388,11 +427,11 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
     var markedTextStyle: [NSAttributedString.Key: Any]?
 
-    private var documentLength: Int { core.markedText.utf16.count }
+    private var documentLength: Int { hangulHeld ? 0 : core.markedText.utf16.count }
 
     func text(in range: UITextRange) -> String? {
         guard let r = range as? TextRange else { return nil }
-        let utf16 = Array(core.markedText.utf16)
+        let utf16 = hangulHeld ? [] : Array(core.markedText.utf16)
         let from = max(0, min(r.from.offset, utf16.count)), to = max(from, min(r.to.offset, utf16.count))
         return String(utf16CodeUnits: Array(utf16[from..<to]), count: to - from)
     }
@@ -410,10 +449,11 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     }
 
     var markedTextRange: UITextRange? {
-        core.hasMarkedText ? TextRange(0, documentLength) : nil
+        core.hasMarkedText && !hangulHeld ? TextRange(0, documentLength) : nil
     }
 
     func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        if hangulHeld { commitComposition() } // an input method composes after Hangul held: that is final
         core.setMarkedText(markedText ?? "")
         markedSelection = selectedRange
     }
@@ -426,6 +466,12 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     /// Ends a composition from our side (focus loss, Control keys), telling UIKit the document changed.
     private func commitComposition() {
         guard core.hasMarkedText else { return }
+        if hangulHeld {
+            // UIKit never knew of it: nothing to tell.
+            core.commitMarkedText()
+            hangulHeld = false
+            return
+        }
         inputDelegate?.textWillChange(self)
         core.commitMarkedText()
         markedSelection = NSRange(location: 0, length: 0)
@@ -625,7 +671,9 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
                 unhandled.insert(press)
                 continue
             }
-            if core.hasMarkedText {
+            if hangulHeld {
+                commitComposition()
+            } else if core.hasMarkedText {
                 if key.modifierFlags.contains(.control) || Self.modifiableTextKey(key) != nil {
                     commitComposition()
                 } else {
@@ -709,8 +757,14 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
 
     // MARK: Touch
 
+    @objc private func appWillResignActive() {
+        if hangulHeld { commitComposition() }
+    }
+
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         if !isFirstResponder { _ = becomeFirstResponder() }
+        // A click goes to the program after what was typed before it.
+        if hangulHeld { commitComposition() }
         // A tap brings back the on-screen keyboard ⌨ put away, as tapping a text view brings it up.
         setSoftKeyboardAway(false)
         // Command-tap (a hardware keyboard) opens a link.
