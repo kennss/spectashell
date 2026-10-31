@@ -1,6 +1,6 @@
 # Shells that keep running
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
 
 A shell in SpectaShell can outlive the connection that opened it. A small program,
 `spectashell-keeper`, holds the shell and its last output on the machine where it runs. When the
@@ -291,8 +291,8 @@ what happened, as the keeper left word before it ended:
 - "Its keeper is gone and left no word of how." — the keeper came from an earlier SpectaShell, or
   its word was lost.
 
-For a shell on your Mac the line says "here" instead of the host. **Close Ended Tabs**, in a tab's
-menu, closes every tab whose shells have all ended.
+For a shell on your Mac the line says "here" instead of the host. **Close Ended Desks**, in a
+desk's menu, closes every desk whose shells have all ended.
 
 ## After a restart
 
@@ -339,6 +339,7 @@ and the resume commands do.
 - On some Linux servers, logging out of your last session ends every process you started, keepers
   included, as it ends `tmux`. On a shared server, a keeper's folder made by someone else is
   refused. Both are explained, with what to do, in [When something goes wrong](troubleshooting.md).
-- A notification from a waiting program reaches you only while SpectaShell runs; the shell itself
-  goes on in its keeper whether the app runs or not.
+- A waiting program reaches you while SpectaShell is closed only once a device of yours has
+  **Settings ▸ Notifications ▸ Notify This Device** on (see [When you are
+  away](terminal.md#when-you-are-away)); the shell itself goes on in its keeper either way.
 - Choosing Stop Keeping Shells for a host hides its kept shells from Running but does not end them.

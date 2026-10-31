@@ -1,6 +1,6 @@
 # Windows — desks, panes, tabs and pages
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-31
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -97,7 +97,8 @@ was opened in.
 menu** (Kennt, 2026-10-30: a desk from another device opens whole, and is taken apart and put
 together again where it opened). On the iPad a drag starts with a touch and hold, which the tab's
 menu shares; a button is found.
-- *Move to New Desk* — the pane bar's last button (a plain rectangle), and the pane's menu — puts
+- *Move to New Desk* — a button of the pane bar (a plain rectangle; Zoom Pane, where a desk offers
+  it, is the last), and the pane's menu — puts
   the tab shown into a desk of its own, just after its desk (`WindowModel.moveToNewDesk`). It is
   offered while the desk holds another tab.
 - *Merge Into ▸* — in a desk's menu, in the strip and the iPhone's switcher — lists the window's
@@ -149,7 +150,8 @@ way to take another device's desk on purpose, never one that follows by itself.
   newest of their copies saying which: a shell whose own copy is older and not in the newest was
   moved out of it. A desk of two shells or more is a card at the top of its machine's line in
   Running (`RunningDeskCard`): its panes drawn as they were split, each its shell's last lines,
-  above "developments · 3 shells" and "Open as on MacBook Pro". Its shells have no cards of their
+  above its name — the user's, else its first shell's folder, else "Desk" — over "3 shells · claude,
+  zsh, python3", and "Open as on MacBook Pro" (`HostsView.swift`). Its shells have no cards of their
   own (Kennt, 2026-10-30: a card of the desk above a card of each shell said them twice); one is
   taken out of the desk once it is open (Move to New Desk, above). A desk of several shells of
   this device's own windows is a card too, first, "Show Desk" bringing it to the front
@@ -180,20 +182,24 @@ way to take another device's desk on purpose, never one that follows by itself.
   2026-10-25: "the Mac design is cluttered — tidy it into traditional tabs", beside Termius's one
   row and the iPad's strip). A window holds its tabs as the iPad's does (`WindowModel`, shared): the
   sidebar's page first, then a pill per terminal tab with its host's tile, title and marks, then
-  "+", and at the right, while a terminal tab is in front, Split Left and Right, Split Top and
-  Bottom and the ⋯ menu of the pane in use (`PaneMenu`: Rename Tab, Send File to Host, Open Folder
-  in SFTP, Find, Close Pane), then the bell of the notices (04-APP.md §5) and the side panel's
-  toggle (`WindowTabStrip`, sized by `TabStripMetrics`: 52 points high on both, the Mac's pills 32
-  points, the iPad's 36). The splits are one click each, as cmux has them, and not in the ⋯ menu, so
-  each is once; the Mac had no ⋯ menu until Kennt asked for the iPad's (2026-10-25). The tab in
+  "+", and at the right, while a desk is in front, the ⋯ menu of the pane in use (`PaneMenu`: Rename
+  Desk…, Send File to Host… — and Send Photo to Host… on the iPad and iPhone — Open Folder in SFTP,
+  Find…, Zoom Pane, Equalize Splits, Swap with Previous and Next Pane, Move to New Desk, a serial
+  console's Release Port, Reopen Port and Send Break, Close Tab and End Shell), then the bell of the
+  notices (04-APP.md §5) and the side panel's toggle (`WindowTabStrip`, sized by `TabStripMetrics`:
+  52 points high on both, the Mac's pills 32 points, the iPad's 36). The splits were the strip's,
+  one click each as cmux has them; since the desks (§1, above) they are each pane's own, in its
+  bar. The Mac had no ⋯ menu until Kennt asked for the iPad's (2026-10-25). The tab in
   front shows its close button, the others theirs under the pointer; the strip's empty space moves
   the window, and its first click in a window behind acts as well as bringing it forward. The
   sidebar's toggle is in its header, beside the traffic lights, and first in the strip while the
   sidebar is closed; the sidebar's edge is drawn, a line of the cards' border colour, since a
   terminal's colour scheme may be near the sidebar's (Kennt, 2026-10-25: "the two cannot be told
-  apart"). Command-T opens a tab, Command-W closes the pane in use (on the page with no tab, the
-  window), Option-Command-W the tab, Shift-Command-W the window, which asks first when it holds a
-  shell; Shift-Command-] and [ go round the strip, the page counting as its first, on the iPad too.
+  apart"). The keys are those of the desks (§1, above): Command-T a tab, Command-W closes it,
+  Option-Command-W the desk, Shift-Command-W the window, which asks first when it holds a shell;
+  with the page in front the Mac turns off what acts on a pane (`validateMenuItem`). Shift-Command-]
+  and [ go round the strip, the page counting as its first, on the iPad too; Command-1 to 9 count
+  the desks alone.
   Each window is one `NSWindow` (`MacChrome.tabbedWindow`, `MacWindowController`) with a transparent
   title bar whose title is not drawn but still set, for the Window menu and Mission Control, and an
   empty unified toolbar: it makes the title bar 52 points high with the traffic lights in its
@@ -260,9 +266,9 @@ way to take another device's desk on purpose, never one that follows by itself.
   double tap. Checked on the Mac that day, five local shells with `top` in one: Equalize Splits from
   the Shell menu and the ⋯ menu evened them, `top` redrew at its new width, a divider double-clicked
   evened its two panes only, and the layout came back as it was after a relaunch.
-- **The iPhone shows one pane at a time.** A tab with splits shows the pane in use, with a control
-  to move to the others; tabs are chosen from a switcher. A split made on the iPad and opened on
-  the iPhone keeps its panes.
+- **The iPhone shows one pane at a time.** A desk with splits shows the pane in use, with a
+  control to move to the others; desks are chosen from a switcher (`PhoneSwitcher`). A split made
+  on the iPad and opened on the iPhone keeps its panes.
 - **The iPhone's window is the iPad's window shown another way** (built 2026-10-23, M5;
   `PhoneWindow.swift`): a tab bar of Hosts, Snippets and Settings, whose Connections section holds
   Keys, Known Hosts, Port Forwarding and History (design ROUND3.md §9); the terminal drawn over it,
@@ -289,29 +295,30 @@ way to take another device's desk on purpose, never one that follows by itself.
   resign sent down the responder chain:* the app sent one, and it never reached the terminal. The
   view declines every action it has no menu item for (`canPerformAction`), so UIKit passed the
   resign on to a view above it.
-- **A tab's menu closes it, the others, or the tabs whose shells have all ended** (Close Tab,
-  Close Other Tabs, Close Ended Tabs; `TabCloseMenu`). The menu is a pill's on the iPad and the
-  Mac, and a tab held in the iPhone's switcher (Kennt, 2026-10-26: a swipe is not found by
-  looking, and one would hold a tab and expect a menu). An ended shell is one found gone (closed
+- **A desk's menu closes it, the others, or the desks whose shells have all ended** (Close Desk,
+  Close Other Desks, Close Ended Desks; with Rename Desk…, Merge Into and End Shells;
+  `WindowTabStrip`). The menu is a pill's on the iPad and the Mac, and a desk held in the iPhone's
+  switcher (Kennt, 2026-10-26: a swipe is not found by looking, and one would hold a tab and expect
+  a menu). An ended shell is one found gone (closed
   elsewhere, expired, gone with a host's restart) or whose program exited. Such tabs pile up on a
   device that was away while another device closed the shells, and nothing brings them back.
   Shells taken over by another device or with a dropped connection are not ended.
-- **A tab can be named** (Rename Tab…, Shift-Command-R; on the iPad also the tab's and the title's
-  menus), as cmux names its tabs (Kennt, 2026-10-23). A tab is named after its pane in use — a pane
-  on a host by the host's name, a local shell by the title its program set, else its folder — until
-  the user names it; the name then stays whatever runs in it, until it is cleared. **What a program
+- **A desk can be named** (Rename Desk…, Shift-Command-R; also the pill's and the ⋯ menus), as cmux
+  names its tabs (Kennt, 2026-10-23); a pane's tab is renamed from its own menu (Rename Tab…, no
+  key). A desk is named after its first shell (§1, above: "host · folder", a local shell by its
+  folder, by its program's title only at `/`; `TabModel.automaticTitle`) until the user names it;
+  the name then stays whatever runs in it, until it is cleared. **What a program
   on a host calls itself is said beside the name, not as it** (Kennt, 2026-10-24): bash's
   "kennt@kennt-Ubuntu: ~" cut to fit the iPhone's header said little and named no host, so the
   header reads "GPU Box" over "kennt@kennt-Ubuntu: ~", and Claude Code's tab "GPU Box" over "Claude
-  Code · ~". **Tabs that share a host say what runs in each** ("GPU Box · claude"), and where that
-  is the same too, their folder ("GPU Box · bash · app"), and where even that is, their number from
-  the second on ("MacBook pro · zsh · ~ 2") (Kennt, 2026-10-24: three "MacBook pro" tabs could not
-  be told apart): among a window's tabs on the iPad, among all the app's on the Mac, where a desk
-  can be dragged to any window (`TabModel.titles`). This device's own tabs alike are told apart
-  the same way since 2026-10-27, when two shells in the home folder were both "kennt"; a word the
-  title says already is not said again. It is the tab's, saved with the layout (`SavedTab.name`),
-  and stays on the device: a shell taken over on another device is named there by what runs in
-  it. The Mac's system tabs offer no rename of their own, so it is a menu command.
+  Code · ~". **Desks named alike say what runs in each** ("GPU Box · claude"), and where that is
+  the same too, their folder, and where even that is, their number from the second on ("GPU Box ·
+  zsh · ~ 2") (Kennt, 2026-10-24: three "MacBook pro" tabs could not be told apart): among a
+  window's desks, on the Mac as on the iPad (`WindowModel.titles`, `TabModel.titles`). This
+  device's own desks alike are told apart the same way since 2026-10-27, when two shells in the home
+  folder were both "kennt"; a word the title says already is not said again. The name is the
+  desk's, saved with the layout (`SavedTab.name`), and stays on the device: a shell taken over on
+  another device is named there by what runs in it.
 
 ## 2. Pages beside a shell
 

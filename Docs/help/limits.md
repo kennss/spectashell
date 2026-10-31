@@ -1,19 +1,19 @@
 # What SpectaShell does not do
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
 
 Some things other terminals do, SpectaShell leaves out on purpose, and a few are still to come.
 Each is here with the reason, so you know what to use instead.
 
-## No notifications while the app is closed
+## Notifications while you are away
 
-**SpectaShell tells you about a waiting agent or a finished command only while it runs.** Reaching
-an app that is not running needs a push server, and SpectaShell runs no server of its own. An iPad
-or iPhone stops SpectaShell soon after it leaves the screen, so its notifications stop then too.
-
-The shell itself is not affected: in a keeper it goes on running on its host, and when you open
-SpectaShell again its pane comes back with its screen, marked if it still waits for you. See [On
-the iPad and iPhone](ipad-iphone.md#in-the-background).
+**While you are away from all your devices, only a shell in a keeper can tell you something, and
+only what its program says.** A host's keeper sends when a program needs you, is done or sends a
+notification, and when a long command ends (see [When you are away](terminal.md#when-you-are-away)).
+A bell, a trigger's match and a connection that ended are noticed by SpectaShell itself, not by
+the host, so they reach you only while it runs; an iPad or iPhone stops SpectaShell soon after it
+leaves the screen. A plain SSH shell has no keeper, and usually ends with its connection (see [On
+the iPad and iPhone](ipad-iphone.md#in-the-background)).
 
 ## No mosh
 

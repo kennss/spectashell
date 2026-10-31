@@ -1,6 +1,6 @@
 # Connections — how SpectaShell reaches a shell
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-31
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §5, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -408,10 +408,11 @@ path changes (Wi-Fi to cellular, from `NWPathMonitor`), and SDCore then sends an
 every connection and gives each 2 seconds to answer; one that does not is closed, reconnected, and
 its keepers attached again. While in front, a keepalive every 15 seconds finds a dead link the same
 way. *Target:* a keeper's pane is back within 3 seconds of returning, as SiliconDesk's are; M4 is
-not done before that is measured on the iPad. Notifications from a program (a waiting agent, a
-long command's end) reach the user only while the app still runs; reaching a suspended iPhone
-needs a push service: designed on 2026-10-30, not yet built (08-PUSH.md), a relay of Calida Lab's
-that a host turned on for sends sealed notifications through.
+not done before that is measured on the iPad. The app's own notifications from a program (a
+waiting agent, a long command's end) reach the user only while it still runs; a suspended iPhone
+is reached by push (08-PUSH.md, built 2026-10-30): a shell's keeper seals the notification and
+sends it through Calida Lab's relay to APNs, once every device of the user's is away. A plain SSH
+shell has no keeper, so nothing is pushed from it.
 
 ## 5. Port forwarding
 

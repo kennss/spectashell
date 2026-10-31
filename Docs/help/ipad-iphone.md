@@ -1,6 +1,6 @@
 # On the iPad and iPhone
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
 
 On an iPad or an iPhone, SpectaShell is a terminal to your other machines: a server, a NAS, your
 Mac. It reaches them over SSH, as on the Mac, with the same hosts, snippets and trusted host keys
@@ -139,15 +139,16 @@ again.
 Along the bottom are **Hosts**, **SFTP**, **Snippets** and **Settings**.
 
 - **Hosts** holds your hosts, with **Running** as a section of it (see [Shells that keep
-  running](keepers.md)). Its badge counts the panes that wait for you.
+  running](keepers.md)), and the bell at its top. Its badge counts the panes that wait for you.
 - **Settings** starts with **Connections** — **Keys**, **Known Hosts**, **Port Forwarding**,
   **History** and **Help** — which the iPad keeps in its sidebar, then the settings themselves.
 
 ### The terminal
 
 A terminal opens over the tab bar, one pane at a time. Its header has a back button named after the
-page you came from, such as ‹ Hosts, the desk's name over its host and folder, ⋯ (the pane's menu,
-as on the iPad), and the number of desks, with an amber dot while any of them waits for you.
+page you came from, such as ‹ Hosts, the desk's name over its host and folder, the bell (see [When a
+program wants you](terminal.md#when-a-program-wants-you)), ⋯ (the pane's menu, as on the iPad), and
+the number of desks, with an amber dot while any of them waits for you.
 
 - **Panes and tabs.** When a desk holds several panes or tabs — a page opened from its shell, or
   the panes of a narrow iPad window — a strip of chips under the header shows them, numbered, with
@@ -185,9 +186,10 @@ iOS stops SpectaShell soon after it leaves the screen, and its connections with 
 - **Port forwards stop** while SpectaShell is away, and start again at the same ports when you come
   back; the Port Forwarding page says so. A page's **Open in Browser** opens Safari inside
   SpectaShell, so the forward keeps running while you use it.
-- **Notifications** — an agent asking for you, a long command that finished — come only while
-  SpectaShell runs. A pane that still waits for you is marked again when you come back. See [What
-  SpectaShell does not do](limits.md#no-notifications-while-the-app-is-closed).
+- **Notifications** — an agent asking for you, a long command that finished — still reach you from
+  a shell in a keeper once you turn on **Settings ▸ Notifications ▸ Notify This Device** (see [When
+  you are away](terminal.md#when-you-are-away)). A bell and a trigger's match come only while
+  SpectaShell runs. A pane that still waits for you is marked again when you come back.
 
 To keep work going while the iPad sleeps or you use another app, let the host keep its shells:
 choose **Keep Shells Running** the first time you connect.

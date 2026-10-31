@@ -1,6 +1,6 @@
 # USERS — how people use a terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
 >
 > Status: a working note, from a conversation with Kennt on 2026-10-27. It is drawn from how
 > terminals and their neighbours are used, and from this project's own use (the GPU box, Claude
@@ -60,7 +60,9 @@ needs them.
 **SpectaShell today.** Local shells live in keepers and outlive the app being quit or updated
 (02-CONNECTIONS.md §1); tabs, splits and the layout come back (05-WINDOWS.md §1, 04-APP.md §6);
 shell integration, find, links, Korean input, paste history, the side panel's snippets and history
-(01-DESIGN.md §1.2, 05-WINDOWS.md §1); tab marks for a pane that waits or works (04-APP.md §5).
+(01-DESIGN.md §1.2, 05-WINDOWS.md §1); tab marks for a pane that waits or works (04-APP.md §5);
+bundled fonts with Hangul, Japanese and the Nerd Fonts' icons drawn in every one, ligatures, colour
+themes bundled and imported, and fonts added on one device on all of them (09-LOOKS.md).
 
 **Gaps.** Pictures in the terminal (imgcat, kitty graphics, sixel) are out of scope (01-DESIGN.md
 §1.2). Speed and polish are measured against Ghostty, which is very fast. This is the pattern where
@@ -126,11 +128,11 @@ quit app, and only while the client runs.
 sleeping device and a quit app; the next connection replays its screen (02-CONNECTIONS.md §3).
 Running lists every kept shell on every host with its last lines, on every device, with the listing
 key and no login (02-CONNECTIONS.md §3); a long command's end is announced (04-APP.md §5); a pane's
-progress shows on its tab.
+progress shows on its tab. A job's end reaches a phone whose app is not running by push, sealed on
+the host and sent through Calida Lab's relay once every device of the user's is away (08-PUSH.md).
 
-**Gaps.** Word of a job's end reaches an iPhone only while the app still runs (02-CONNECTIONS.md
-§4): a push service is out of scope. A host that runs no keeper (a router, some NAS) gets plain SSH,
-where a dropped connection ends the shell.
+**Gaps.** A host that runs no keeper (a router, some NAS) gets plain SSH, where a dropped
+connection ends the shell and nothing is pushed.
 
 ### 2.4 AI coding agents
 
@@ -160,11 +162,12 @@ window's title (04-APP.md §5). Shells in keepers on the Mac and on hosts, back 
 (02-CONNECTIONS.md §1, 02-CONNECTIONS.md §3); the iPad and iPhone list them in Running with their
 last lines (02-CONNECTIONS.md §3). Pages beside a shell for an agent's web page, over a forward
 (05-WINDOWS.md §2). Watching a shell from a second device without taking it (07-TEAMS.md §1).
-Resuming Claude Code or Codex after a restart of the Mac, asked first (04-APP.md §6).
+Resuming Claude Code or Codex after a restart of the Mac, asked first (04-APP.md §6). A waiting
+agent in a kept shell reaches the iPhone in a pocket by push, and a tap opens its shell
+(08-PUSH.md §6).
 
-**Gaps.** As in 2.3, a waiting agent reaches an iPhone only while the app runs (02-CONNECTIONS.md
-§4). This is the pattern where SpectaShell's parts add up most, and where a push of "your agent is
-waiting" would matter most.
+**Gaps.** An agent's permission request cannot be answered from the notification itself; the app
+is opened for it (08-PUSH.md §9). This is the pattern where SpectaShell's parts add up most.
 
 ### 2.5 Checking in from a phone
 
@@ -189,10 +192,11 @@ session is gone. Typing Ctrl-C or a pipe is slow. The phone does not know what r
 login (02-CONNECTIONS.md §3); a keeper's pane is back within seconds of returning to the app
 (02-CONNECTIONS.md §4); the key row with Esc, Ctrl, Tab and arrows, and snippets from it (04-APP.md
 §4); the iPhone's own layout (04-APP.md §4); Face ID for the device key, so a login is a glance
-(01-DESIGN.md §4.3).
+(01-DESIGN.md §4.3). Notifications from kept shells arrive while the app is not running, by push
+(08-PUSH.md).
 
 **Gaps.** Each login asks Face ID, as the device key needs a person present (01-DESIGN.md §4.3);
-listing does not. Notifications only while the app runs (02-CONNECTIONS.md §4).
+listing does not.
 
 ### 2.6 Sharing a shell
 
@@ -243,6 +247,6 @@ lines, the tab marks and the bell, Watch, and the iPhone's key row each serve on
 they are what no other terminal offers in one app. 2.1 is where SpectaShell needs only to be as
 good as the free terminals, and 2.2 is where it meets Termius head on.
 
-The largest gap these patterns share is word reaching a phone whose app is not running
-(02-CONNECTIONS.md §4): a finished job, a waiting agent. It is out of scope today because it needs a
-push service.
+The largest gap these patterns shared, word reaching a phone whose app is not running — a
+finished job, a waiting agent — is closed by push since 2026-10-30 (08-PUSH.md), for shells kept in
+keepers.

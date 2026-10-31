@@ -1,6 +1,6 @@
 # Security and privacy
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
 
 SpectaShell has no account of its own. It reaches your hosts over your own SSH login, syncs through
 your own iCloud, and runs no network service on your device or your hosts. Its one server is a relay
@@ -22,7 +22,8 @@ what SpectaShell does on your hosts, so you can decide what to trust it with.
   `~/.ssh/config` into your hosts syncs like any other.
 - **Command history.** The commands your shells ran, kept for 30 days on this device only: a
   command line can hold a token.
-- **Where the device key went**, the host keys refused, your settings, and your windows and tabs.
+- **Where the device key went**, the host keys refused, the settings that are this device's own
+  (the text size, the key row, Notify This Device), and your windows and tabs.
 
 SpectaShell's own files on the device, such as its history and what it last synced, can be read by
 you alone (mode 0600).
@@ -31,10 +32,12 @@ you alone (mode 0600).
 
 What syncs goes to the private database of your Apple Account in iCloud, in SpectaShell's own
 container: your hosts and groups, snippets, triggers, saved port forwards, favourite folders, the
-clouds you added (without their credentials), the host keys you trust, and your devices' public
-keys. The full list is in [What syncs and what stays](devices.md#what-syncs-and-what-stays).
+clouds you added (without their credentials), the host keys you trust, your devices' public keys,
+the terminal's fonts and themes with those you add, and your notification rules with the public
+keys your hosts' notifications use. The full list is in [What syncs and what
+stays](devices.md#what-syncs-and-what-stays).
 
-- SpectaShell has no server: what syncs goes to iCloud and nowhere else.
+- What syncs goes to iCloud and nowhere else; SpectaShell's relay never holds any of it.
 - A group you share with a team is shared with the people you invite, and with no one else unless
   you choose to open its link (see [Teams](teams.md)).
 - Nothing secret syncs: public keys only, never a private key or a password.
@@ -155,7 +158,6 @@ when it is opened from the Dock.
 - **A cloud's API**, DigitalOcean's or AWS's, with the credentials you gave, to list its machines,
   only when you added that cloud.
 - **The web pages you open** in a page beside a shell or in the browser.
-
 - **SpectaShell's relay** (`push.calidalab.ai`), only from a device you turned notifications on
   for and the hosts that notify it (see [Notifications from hosts](#notifications-from-hosts)).
 
@@ -232,8 +234,9 @@ device](devices.md#a-lost-or-sold-device).
 ## Good to know
 
 - Everything SpectaShell puts on a host is in `~/.local/share/spectashell`, the keepers' socket
-  folder, and the lines in `~/.ssh/authorized_keys` whose comments start with "SpectaShell" (or
-  "sdTerm", from early builds).
+  folder, `~/.local/share/spectashell-push` once a device of yours has notifications on, and the
+  lines in `~/.ssh/authorized_keys` whose comments start with "SpectaShell" (or "sdTerm", from
+  early builds).
 - Someone who can log in to a host as you, or as root, can reach your kept shells there, as with
   tmux or screen: a keeper keeps its shells from the host's other users, not from your own account.
 - Your synced data is as safe as your Apple Account. Anyone signed in to it gets your synced hosts

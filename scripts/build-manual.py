@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # build-manual.py
 # Author: Kennt Kim
-# Created: 2026-10-30 · Last updated: 2026-10-30
+# Created: 2026-10-30 · Last updated: 2026-10-31
 #
 # Purpose: writes SpectaShell's manual for calidalab.ai from the user help in Docs/help — its one
 # source (04-APP.md §7) — as a contents page and a page per document, in the site's design
@@ -27,6 +27,10 @@
 #   it (AppName.version), so a reader can match the two (Kennt, 2026-10-30). Each page's head names
 #   the commit it was made from, marked when Docs/help or project.yml had changes not committed.
 # - The pages are never edited on the server: change Docs/help, run this, and deploy.
+# - The menu and the foot are the product pages' (Docs/design_handoff_website, built 2026-10-31):
+#   Overview · Sessions · Agents · Notifications · SSH Client · Compare · Security · Manual · 한국어
+#   and "Get notified", Manual marked; a change to that menu is made in both (Kennt, 2026-10-31:
+#   the manual and Security read as another site beside the new pages).
 
 import html
 import os
@@ -36,7 +40,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HELP = os.path.join(ROOT, 'Docs', 'help')
-CSS_VERSION = '7'
+CSS_VERSION = '9'
 
 
 # Inline: code spans, links, emphasis.
@@ -309,24 +313,50 @@ HEAD = '''<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/assets/spectashell/site.css?v={css}" />
 </head>
-<body>
+<body class="ss-page">
+{menu}
   <div class="wrap">
-    <header class="bar">
-<a class="brand" href="https://www.calidalab.ai/"><i></i>Calida Lab</a>
-<div class="bar-r">
-<nav class="pages" aria-label="SpectaShell"><a href="/spectashell/">Overview</a><a class="on" href="/spectashell/manual/" aria-current="page">Manual</a><a href="/spectashell/security/">Security</a></nav>
-<nav class="lang" aria-label="Language"><a class="on" href="{url}" aria-current="page">EN</a><a href="/ko/spectashell/" lang="ko">한국어</a></nav>
-<span class="chip">Coming soon</span>
-</div>
-</header>
 '''
 
-FOOT = '''    <footer class="foot">
-      <div><div class="lbl">Manual</div><div class="val">Made from the help inside SpectaShell</div></div>
-      <div><div class="lbl">Product</div><div class="val"><a href="/spectashell/">SpectaShell</a></div></div>
-      <div class="copy">© 2026 Calida Lab</div>
-    </footer>
-  </div>
+NOTIFY = 'mailto:kennt@calidalab.ai?subject=SpectaShell%20launch'
+
+# The product pages' menu, as their design has it (header): (path, label).
+MENU = [('/spectashell/', 'Overview'), ('/spectashell/sessions/', 'Sessions'), ('/spectashell/agents/', 'Agents'),
+        ('/spectashell/notifications/', 'Notifications'), ('/spectashell/ssh/', 'SSH Client'),
+        ('/spectashell/compare/', 'Compare'), ('/spectashell/security/', 'Security'),
+        ('/spectashell/manual/', 'Manual')]
+
+
+def menu(current):
+    """The product pages' top bar, `current` (a path of MENU) marked."""
+    links = '\n'.join(
+        f'<a class="ss-nl ss-on" aria-current="page" href="{path}">{label}</a>' if path == current
+        else f'<a class="ss-nl" href="{path}">{label}</a>' for path, label in MENU)
+    return f'''<div class="ss-root">
+<div style="position: relative; z-index: 5; border-bottom: 1px solid #1b1d21; background: rgba(11,12,14,.85)">
+<nav class="ss-nav" style="max-width: 1240px; margin: 0 auto; padding: 8px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px">
+<a href="/spectashell/" style="display: flex; align-items: center; gap: 10px; min-height: 44px; color: #e9eaed; font-weight: 600; font-size: 16px"><img src="/assets/icons/spectashell.png" alt="" style="width: 28px; height: 28px; border-radius: 7px">SpectaShell</a>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px">
+{links}
+<a class="ss-nl" href="/ko/spectashell/" lang="ko" style="font-family: 'Geist Mono',monospace; font-size: 12px">한국어</a>
+<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #34d399; color: #04110b; font-weight: 600; font-size: 14px">Get notified</a>
+</div>
+</nav>
+</div>
+</div>'''
+
+
+FOOT = f'''  </div>
+<div class="ss-root">
+<section style="max-width: 1200px; margin: 0 auto; padding: clamp(56px,7vw,88px) clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; border-top: 1px solid #1b1d21; border-bottom: 1px solid #1b1d21">
+<a href="/spectashell/" style="display: flex; flex-direction: column; gap: 6px; min-height: 44px"><span style="font: 500 12px 'Geist Mono',monospace; letter-spacing: .08em; text-transform: uppercase; color: #8a8e98">Back to</span><span style="font: 700 clamp(24px,2.6vw,32px) 'Bricolage Grotesque',sans-serif; color: #e9eaed">Overview →</span></a>
+<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 24px; border-radius: 12px; background: #34d399; color: #04110b; font-weight: 600; font-size: 16px">Get notified at launch</a>
+</section>
+<footer style="max-width: 1240px; margin: 0 auto; padding: 28px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; font-size: 13px; color: #8a8e98">
+<span>© 2026 Calida Lab · The manual is made from the help inside SpectaShell</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 20px"><a href="/spectashell/security/" style="color: #a8acb4">Security</a><a href="/spectashell/manual/" style="color: #a8acb4">Manual</a><a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>
+</footer>
+</div>
 </body>
 </html>
 '''
@@ -406,9 +436,10 @@ def main():
         steps += '</nav>'
         page = HEAD.format(file=f'spectashell/manual/{name[:-3]}/index.html', source=name,
                            title=f'{html.escape(title)} — SpectaShell Manual', description=html.escape(description),
-                           url=url, css=CSS_VERSION, version=ver, commit=commit)
-        page += (f'    <nav class="crumb" aria-label="Breadcrumb"><a href="/spectashell/">← SpectaShell</a><span>/</span>'
-                 f'<a href="/spectashell/manual/">Manual</a><span>/</span><span>{html.escape(title)}</span></nav>\n')
+                           url=url, css=CSS_VERSION, version=ver, commit=commit,
+                           menu=menu('/spectashell/manual/'))
+        page += (f'    <nav class="crumb" aria-label="Breadcrumb"><a href="/spectashell/manual/">Manual</a><span>/</span>'
+                 f'<span>{html.escape(title)}</span></nav>\n')
         page += '<div class="manual">\n' + sidebar(groups, name) + '\n<article class="mdoc">\n'
         page += f'<h1>{html.escape(title)}</h1>\n'
         page += f'<p class="mupd">For {ver}' + (f' · Last updated: {updated}' if updated else '') + '</p>\n'
@@ -420,9 +451,8 @@ def main():
     page = HEAD.format(file='spectashell/manual/index.html', source='contents.md', title='Manual — SpectaShell',
                        description='The SpectaShell manual: connecting to hosts, shells that keep running, the '
                                    'terminal, files, ports and pages, devices and keys, teams, and reference.',
-                       url=url, css=CSS_VERSION, version=ver, commit=commit)
-    page += ('    <nav class="crumb" aria-label="Breadcrumb"><a href="/spectashell/">← SpectaShell</a><span>/</span>'
-             '<span>Manual</span></nav>\n')
+                       url=url, css=CSS_VERSION, version=ver, commit=commit,
+                           menu=menu('/spectashell/manual/'))
     page += ('<section class="hero mhero"><span class="eyebrow">SpectaShell · Manual</span><h1>Manual</h1>'
              '<p class="lede">The help that comes with SpectaShell, to read before you install it: how to connect '
              'to your hosts, keep shells running, work in the terminal, and share with a team.</p>'

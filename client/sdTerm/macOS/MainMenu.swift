@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  The menu bar holds the keys, not the views (TerminalKit's TerminalActions.swift): a key equivalent is answered by
 //  the menu first, so every shortcut lives here; the file manager's keys that would take a text field's own
@@ -152,7 +152,7 @@ enum MainMenu {
         // The window's own desks (MacWindowController), not the system's tabs; then the pane in use's tabs.
         menu.addItem(item("Select Previous Desk", #selector(MacWindowController.showPreviousTab(_:)), "[", [.command, .shift]))
         menu.addItem(item("Select Next Desk", #selector(MacWindowController.showNextTab(_:)), "]", [.command, .shift]))
-        // Command-1 … 9: a desk by its number, as cmux's workspaces; kept out of sight, the strip numbers them.
+        // Command-1 … 9: a desk by its number, counted along the strip, as cmux's workspaces; kept out of sight.
         for number in 1...9 {
             let desk = item("Desk \(number)", #selector(MacWindowController.selectDesk(_:)), String(number))
             desk.tag = number - 1

@@ -1,6 +1,6 @@
 # When something goes wrong
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
 
 When a shell is not simply running, a line under its pane takes the place of the status line and
 says why, with what you can do about it. For a shell in a keeper, **Running** says the same in a
@@ -157,6 +157,32 @@ was killed, or *host* shut down."
 - **Gone each time you log out of the host**, without a restart: on Linux, systemd's
   `KillUserProcesses=yes` ends every process of a user whose last login ends, keepers among them,
   as it ends tmux. Its administrator can turn it off in `/etc/systemd/logind.conf`.
+
+## Notifications from hosts do not come
+
+Open **Settings ▸ Notifications** on the device that should hear them. Under **Notify This
+Device** it says what stands in the way:
+
+- **"Notifications are off for SpectaShell."**: turn them on where it says — on the Mac, System
+  Settings ▸ Notifications ▸ SpectaShell; on the iPad and iPhone, Settings ▸ Apps ▸ SpectaShell ▸
+  Notifications.
+- **This Device: Waiting for Apple…**: the device has not yet been confirmed through Apple. It is
+  tried again the next time SpectaShell starts.
+- **A host's name, with a reason**: SpectaShell could not write that host's file for your devices.
+  It tries again the next time one of your devices opens a shell there.
+
+Otherwise:
+
+- A host notifies once one of your devices has opened a shell there since you turned notifications
+  on, and only from shells in its keepers; a plain SSH shell sends nothing.
+- Your Mac's own shells notify once the Mac is one of your hosts, under your own user name, and one
+  of your devices has connected to it (see [No local shell](ipad-iphone.md#no-local-shell)).
+- Shells started before then, by a keeper from before notifications existed, do not notify; start
+  them again.
+- Nothing is sent while one of your devices is in front: a Mac counts until it is locked, asleep or
+  untouched for as long as **The Mac Is Away** says (see [When you are
+  away](terminal.md#when-you-are-away)).
+- A bell, a trigger's match and a connection that ended never come from a host.
 
 ## The Mac's local shell will not start
 

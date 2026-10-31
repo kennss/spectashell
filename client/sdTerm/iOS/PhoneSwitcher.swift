@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  The picture is the screen's last lines as text (RunningShells.lastLines), as a Running card shows them: drawing the
 //  terminal itself small would cost a renderer per tab for a glance. A tab that waits for the user is ringed in amber.
@@ -66,7 +66,7 @@ struct PhoneSwitcher: View {
                 .padding(.vertical, 8)
             }
             HStack {
-                Text("Hold a tab, or swipe it away, to close it").font(.system(size: 12.5)).foregroundStyle(SD.faint)
+                Text("Hold a desk, or swipe it away, to close it").font(.system(size: 12.5)).foregroundStyle(SD.faint)
                 Spacer()
                 Button(action: newTab) { Label("New Desk", systemImage: "plus") }
                     .font(.system(size: 15, weight: .semibold))
