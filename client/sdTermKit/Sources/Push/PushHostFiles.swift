@@ -7,11 +7,15 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-30
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Any device of the user's that reaches a host does this, for every receiving device, itself or not: the receiving
 //  device's seal key is public, in its record in the host book. What it learns — the host's key for that device — goes
 //  into the book as a host key record, and the receiving device gives the key to the relay (PushDevice.follow).
+//
+//  A receiver with no record on the host has its file written with a new key (`new_key`): a first file has none to
+//  keep, and a record goes only when its key is dead at the relay (PushDevice.onDeadKeys) — a file kept with that key
+//  would be refused forever. A file whose settings changed keeps its key, so the relay is asked nothing.
 //
 //  The digest is a SHA-256 of what a file says — the relay, the seal key, the host, the owners sorted and the events
 //  as sorted JSON — kept in the record, so a device finds a file current without asking the host.
@@ -67,6 +71,8 @@ public enum PushHostFiles {
         public var remove: [String] = []
         /// The records no longer true once the plan is done: a device's older keys, a removed file's.
         public var drop: [String] = []
+        /// The receiving devices, of `write`, whose file is written with a new key: none is recorded here (header).
+        public var newKey: Set<String> = []
 
         public var isEmpty: Bool { write.isEmpty && remove.isEmpty && drop.isEmpty }
     }
@@ -85,6 +91,7 @@ public enum PushHostFiles {
             } else {
                 plan.write.append(receiver)
                 plan.drop += mine.map(\.keyID)
+                if mine.isEmpty { plan.newKey.insert(receiver.deviceID) }
             }
         }
         for gone in Set(recorded.map(\.deviceID)).subtracting(wanted).sorted() {
@@ -125,16 +132,17 @@ public enum PushHostFiles {
         case badAnswer
     }
 
-    /// Writes `receiver`'s file on the host `run` reaches: the host makes its signing key, or keeps the one the file
-    /// has, and answers its public half.
+    /// Writes `receiver`'s file on the host `run` reaches: the host makes its signing key — a new one when `newKey` —
+    /// or keeps the one the file has, and answers its public half.
     @MainActor
     public static func write(hostRef: String, relay: URL, receiver: Receiver, owners: [String], events: PushEvents,
-                             run: PushDevice.Run) async throws -> Written {
+                             newKey: Bool = false, run: PushDevice.Run) async throws -> Written {
         let eventsObject = try JSONSerialization.jsonObject(with: eventsJSON(events))
-        let request: [String: Any] = [
+        var request: [String: Any] = [
             "device_tag": receiver.tag, "relay": relay.absoluteString, "seal_key": receiver.sealKey,
             "host_ref": hostRef, "owners": owners.sorted(), "events": eventsObject,
         ]
+        if newKey { request["new_key"] = true }
         let input = try JSONSerialization.data(withJSONObject: request, options: [.sortedKeys])
         let output = try await run("add", [], input)
         guard let added = try? JSONDecoder().decode(Added.self, from: output),

@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-30
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  A host's command is run by the app (`PushDevice.Run`: `push add|remove|list` on that host, its input on stdin), so
 //  this file and PushHostFiles know nothing of SSH or the core and are tested against a relay of their own.
@@ -19,6 +19,13 @@
 //
 //  The relay takes a host's key only for an active registration: keys recorded while it was not (a registration made
 //  again) are given once it is (`pushArrived`, `check`). Each host remembers whether it was given (`PushHost.given`).
+//
+//  A key the relay refuses as removed (409 key_taken: it was taken off once, and the relay keeps its tombstone, §5.1)
+//  can never be given again, and the host deletes its file at its next push (410). Such a key is told to `onDeadKeys`,
+//  whose records the app drops from the book, so whichever device reaches the host next writes this device's file
+//  there with a new key (PushHostFiles.plan). Until 2026-10-31 it was only a problem in Settings: a book that lost its
+//  records for a while (a book replaced on the device) took the keys off, the records came back, and that host never
+//  pushed to the device again (TODO-2026-10-27.md §10).
 //
 
 import CryptoKit
@@ -40,6 +47,8 @@ public final class PushDevice {
     public private(set) var problem: String?
     /// The hosts it receives from, by the key each signs with.
     public private(set) var hosts: [String: PushHost] = [:]
+    /// Told the host keys the relay will never take again (header): their records are to go.
+    @ObservationIgnored public var onDeadKeys: ([String]) -> Void = { _ in }
 
     public let relayURL: URL
     @ObservationIgnored private let relay: PushRelay
@@ -201,16 +210,27 @@ public final class PushDevice {
     }
 
     /// Gives the relay the hosts' keys it does not have: those not given yet, and, when the relay's own list is
-    /// `known`, those missing from it.
+    /// `known`, those missing from it. A key it refuses as removed is no longer a host's here, and is told to
+    /// `onDeadKeys` (header).
     private func giveKeys(missingFrom known: Set<String>? = nil) async throws {
         guard let deviceID, active else { return }
+        var dead: [String] = []
         for (keyID, var host) in hosts.sorted(by: { $0.key < $1.key })
         where !host.given || !(known?.contains(keyID) ?? true) {
-            try await relay.addKey(deviceID: deviceID, publicKey: host.signPublic, management: try secrets.managementKey())
+            do {
+                try await relay.addKey(deviceID: deviceID, publicKey: host.signPublic,
+                                       management: try secrets.managementKey())
+            } catch PushError.refused(409, "key_taken") {
+                try? secrets.removeHost(keyID: keyID)
+                hosts[keyID] = nil
+                dead.append(keyID)
+                continue
+            }
             host.given = true
             try? secrets.setHost(host, keyID: keyID)
             hosts[keyID] = host
         }
+        if !dead.isEmpty { onDeadKeys(dead) }
     }
 
     private func setActive(_ value: Bool) {

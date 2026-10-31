@@ -129,8 +129,9 @@ spectashell-keeper push remove <device tag>
 spectashell-keeper push list
 ```
 
-`add` makes an Ed25519 key pair — or keeps the one the file has — writes the file below with the
-private half, and prints the public half. The file:
+`add` makes an Ed25519 key pair — or keeps the one the file has, unless asked for a new one
+(`new_key`, below) — writes the file below with the private half, and prints the public half
+(`engine/host/push`, `cli.go`). The file:
 
 ```text
 ~/.local/share/spectashell-push/<device tag>.json    (0600; folder 0700; lstat-checked, O_NOFOLLOW)
@@ -182,6 +183,24 @@ first notification had waited an hour). The record carries public keys only.
   host is next reached.
 - **A home folder shared by several machines** (NFS on a cluster) gives each the same file: each
   machine then notifies under one name, the one last written.
+
+**A key the relay will never take again is replaced, not kept** (2026-10-31). A device takes a
+host's key off the relay when the book no longer records it (`PushDevice.follow`), and the relay
+keeps the key's tombstone and refuses it for good (§5.1: `409 key_taken`). If the records come back
+— a book that lost them for a while — the device cannot give the key again, the host's next push is
+answered 410 and the host deletes the file, while every device's records still say the file is
+current, so nothing writes it again: that host never notifies that device again, and nothing says
+so. Now a key refused as taken is dropped from the device's own table and its record from the book
+(`PushDevice.onDeadKeys`), and a receiver with no record on a host has its file written with a new
+key (`push add` with `new_key`; `PushHostFiles.plan`'s `newKey`), whichever device reaches the host
+next — the Mac at once for its own machine. A file whose settings changed still keeps its key, so
+the relay is asked nothing then. *Evidence:* on 2026-10-31 the iPhone's book was replaced with a
+demo one for filming the website and restored; the iPhone took the Mac's key off, and from 12:17
+the Mac never pushed to the iPhone, while a Linux host, which had not pushed meanwhile, still did
+(`PushTests.aKeyTheRelayWillNotTakeAgainHasItsFileWrittenWithANewKey`).
+*Turned down:* the device asking each host which files it has (`push list`) when it reaches it —
+a command over the user's login on every reach, which may ask for Face ID, for a case the relay
+already tells.
 
 ### 3.3 The rules
 
@@ -372,12 +391,14 @@ the host's file: the public engine names no server of Calida Lab's.
 
 ### 5.1 Its API
 
-Every request is signed — by a host's key (`/v1/push`) or the device's management or withdrawal key
-(the rest) — over `"SpectaShell push v1\0"` ‖ method ‖ path ‖ the raw body, with `ts` within 5
-minutes and a `nonce` not seen in that window; the signature is checked on the raw bytes before the
-body is parsed, and a body with an unknown or repeated key is refused. A `ts` from before the relay
-started is refused too, since the seen nonces live in its memory. Errors are JSON with a stable
-`code`, and a `ts` refused carries the relay's time.
+Every request but the time's and the health's is signed — by a host's key (`/v1/push`) or the
+device's management or withdrawal key (the rest) — as §4.5 says: over `"SpectaShell push v1"` ‖
+method ‖ path ‖ time ‖ nonce ‖ the raw body, each part but the body followed by NUL, with the time
+(`X-Push-Time`) within 5 minutes of the relay's and a nonce (`X-Push-Nonce`) not seen in that window
+(`engine/host/pushwire`, `SigningBytes`; `relay/server.go`, `read`). The signature is checked on the
+raw bytes before the body is parsed, and a body with an unknown or repeated key is refused. A time
+from before the relay started is refused too, since the seen nonces live in its memory. Errors are
+JSON with a stable `code`, and every answer carries the relay's time (`X-Push-Server-Time`).
 
 | Request | Signed by | Does |
 |---|---|---|
@@ -385,11 +406,12 @@ started is refused too, since the seen nonces live in its memory. Errors are JSO
 | `POST /v1/devices/{id}/activate` | management | Returns the challenge; makes it active |
 | `PUT /v1/devices/{id}` | management | Refreshes the token and the last-seen time |
 | `GET /v1/devices/{id}` | management | Says whether it is active, and its hosts' `key_id`s |
-| `PUT /v1/devices/{id}/keys/{key_id}` | management | Adds a host's public key (idempotent) |
+| `PUT /v1/devices/{id}/keys/{key_id}` | management | Adds a host's public key (idempotent); 409 `key_taken` for a key with a tombstone or another device's (§3.2) |
 | `DELETE /v1/devices/{id}/keys/{key_id}` | management | Removes it, leaving a tombstone |
 | `DELETE /v1/devices/{id}` | management or withdrawal | Withdraws it with its keys, leaving tombstones |
 | `POST /v1/push` | a host's key | Sends a notification |
 | `GET /v1/time` | nothing | Says the relay's time, for a host's clock (§4.4) |
+| `GET /health` | nothing | 200, or 503 when APNs last refused the key or the store cannot be written (§7.4) |
 
 **To a keeper**, `/v1/push` answers: 202 sent; 404 a `key_id` it does not know — the keeper keeps
 its file, since a relay that lost its store must not make every host forget (§7.1), and tries again
@@ -465,13 +487,13 @@ sooner.
 ## 6. On the device
 
 **A Notification Service Extension opens it** — a target of its own,
-`ai.calidalab.sdterm.notifications`, linking CryptoKit alone (never the core: an extension has about
-24 MB and 30 seconds) — on the iPhone and iPad, and on the Mac, whose extension is a target of its
-own (`ai.calidalab.sdterm.mac-notifications`), sandboxed as every Mac extension is. It reads `k`,
-finds the host of that key in its own table (`key_id` → saved host, the host's public key, its
-name), opens `s` with the device's private seal key, and — unless `at` is more than an hour before
-its own clock, more than 5 minutes after it (§4.4), or older than the last shown for that keeper
-(one of the same second may follow it), when it leaves the fallback — shows:
+`ai.calidalab.sdterm.notifications`, linking CryptoKit and Foundation alone (never the core: an
+extension has about 24 MB and 30 seconds) — on the iPhone and iPad, and on the Mac, whose extension
+is a target of its own (`ai.calidalab.sdterm.mac-notifications`), sandboxed as every Mac extension
+is. It reads `k`, finds the host of that key in its own table (`key_id` → saved host, the host's
+public key, its name), opens `s` with the device's private seal key, and — unless `at` is more than
+an hour before its own clock, more than 5 minutes after it (§4.4), or older than the last shown for
+that keeper (one of the same second may follow it), when it leaves the fallback — shows:
 
 - the title from its own record: "GPU Box · aurora";
 - the body from the state, in the user's language: "Claude Code needs your permission";
@@ -482,9 +504,9 @@ If it cannot — a key it no longer has, a payload it cannot open, out of time �
 the fallback. The keys are in an access group the app and the extension share
 (`$(AppIdentifierPrefix)ai.calidalab.sdterm.push`), accessible after the first unlock, this device
 only: the extension runs while the phone is locked. The app's own items stay in its own group, which
-it lists first. A Secure Enclave key (P-256, with HPKE's `P256_SHA256_AES_GCM_256`, Go's
-`DHKEM(ecdh.P256())`) would make the seal key impossible to copy off the device, if CryptoKit's
-HPKE takes one on iOS 18; to be tried first, and chosen if it does.
+it lists first. The seal key as built is an X25519 key kept there (`PushKeychain.sealKey`). A Secure
+Enclave key (P-256, with HPKE's `P256_SHA256_AES_GCM_256`, Go's `DHKEM(ecdh.P256())`) would make it
+impossible to copy off the device, if CryptoKit's HPKE takes one on iOS 18; not yet tried.
 
 **A tap opens that shell.** The notification carries the saved host (from the device's table) and
 the keeper; the app lists that host and shows the keeper's pane — attaching it, or watching it
@@ -628,16 +650,18 @@ SnowChat untouched. Its first minute logged scanners' requests in the shared acc
 certbot's port 80 block, which had no `access_log off` until it was given it. Not yet: the nightly
 copies sent off the droplet, and the outside monitor and daily push that would alert Kennt.
 
+How it runs:
 
-- `docker/compose.yml` beside the relay's code; the image built on the Mac (`linux/amd64`) and
-  loaded on the droplet (`docker save | ssh calidalab docker load`); `/opt/spectashell-push/` holds
+- `relay/deploy/compose.yml` beside the relay's code; the image built on the Mac (`linux/amd64`)
+  and loaded on the droplet (`docker save | ssh calidalab docker load`), as the compose file says —
+  the first was built on the droplet, Docker not running on the Mac; `/opt/spectashell-push/` holds
   the compose file, the key and the volume. The container runs as 65532 with a read-only root,
   `cap_drop: ALL`, and its own journald tag `spectashell-push`.
-- An nginx site `push.calidalab.ai` (a plain file, as the droplet's others are) proxying to
-  `127.0.0.1:3300`, with a body limit of 16 KiB and `limit_req` per client address with a generous
-  burst (one company's hosts share an address); a proxied DNS record; a certificate by certbot
-  `--nginx`, which works through Cloudflare. `nginx -t` before every reload: the droplet's sites
-  share one nginx.
+- An nginx site `push.calidalab.ai` (a plain file, as the droplet's others are, kept as
+  `relay/deploy/push.calidalab.ai.nginx`) proxying to `127.0.0.1:3300`, with a body limit of
+  16 KiB and `limit_req` per client address with a generous burst (one company's hosts share an
+  address); a proxied DNS record; a certificate by certbot `--nginx`, which works through
+  Cloudflare. `nginx -t` before every reload: the droplet's sites share one nginx.
 - `/health` answers 503 when APNs last refused the key or the store cannot be written; the binary's
   `healthcheck` subcommand is the container's check (a `scratch` image has no curl). An outside
   monitor polls it, and a push to Kennt's own device every day says the whole path works; a 403

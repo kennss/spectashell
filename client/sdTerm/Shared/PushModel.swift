@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-30
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  A messenger's model (§2, Kennt 2026-10-30): every host with a keeper sends — the Mac's own shells among them — to
 //  every device of the user's that receives — the Mac among them — by one set of rules. Nothing is turned on host by
@@ -76,6 +76,11 @@ final class PushModel {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         device = PushDevice(relay: PushRelay(base: Self.relay, userAgent: "SpectaShell/\(build)"), secrets: secrets,
                             clientID: TerminalSession.deviceID, environment: Self.environment)
+        // A key the relay will never take again: its record goes, so the next device to reach that host writes this
+        // device's file there with a new key (PushDevice's header; on the Mac's own machine, at once).
+        device.onDeadKeys = { [weak self] keys in
+            self?.connect.updatePushHostKeys(adding: [], dropping: keys)
+        }
     }
 
     /// The rules, every device's (§3.3).
@@ -259,7 +264,9 @@ final class PushModel {
             for receiver in plan.write {
                 do {
                     let written = try await PushHostFiles.write(hostRef: ref, relay: Self.relay, receiver: receiver,
-                                                                owners: owners, events: events, run: run)
+                                                                owners: owners, events: events,
+                                                                newKey: plan.newKey.contains(receiver.deviceID),
+                                                                run: run)
                     added.append(PushHostKey(keyID: written.keyID, signPublic: written.signPublic.base64EncodedString(),
                                              deviceID: written.deviceID, hostRef: ref, digest: written.digest,
                                              writerID: TerminalSession.deviceID))

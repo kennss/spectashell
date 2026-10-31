@@ -12,7 +12,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalUIView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
@@ -86,9 +86,9 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     private var rowShown = false
     /// The key row's look (setKeyRowStyle).
     private var rowStyle = TerminalKeyRowStyle()
-    /// ⌨ put the on-screen keyboard away; the empty input view that keeps it away (inputView).
+    /// ⌨ put the on-screen keyboard away; the input view that keeps it away (inputView), made for the row's look.
     private var softKeyboardAway = false
-    private let noKeyboard = UIView(frame: .zero)
+    private var noKeyboard: TerminalKeyboardStandIn?
     /// The key row's alt is latched for the next key (ctrl's is controlLatched).
     private var altLatched = false
     private var editMenu: UIEditMenuInteraction?
@@ -257,6 +257,11 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     override func layoutSubviews() {
         super.layoutSubviews()
         core.setBounds(bounds.size)
+        // Turned, the home indicator's strip changes height: the stand-in follows it, and the input views are laid out
+        // again, as a stand-in's height is read only when they are.
+        if softKeyboardAway, let noKeyboard, noKeyboard.setHeight(window?.safeAreaInsets.bottom ?? 0), isFirstResponder {
+            reloadInputViews()
+        }
     }
 
     override func draw(_ rect: CGRect) {
@@ -312,9 +317,17 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
         if isFirstResponder { reloadInputViews() }
     }
 
-    /// ⌨ put the on-screen keyboard away: the view's input is then an empty view, so the keyboard goes and the key row
-    /// stays, docked at the bottom, while the view keeps the keyboard's focus (a hardware keyboard still types).
-    override var inputView: UIView? { softKeyboardAway ? noKeyboard : nil }
+    /// ⌨ put the on-screen keyboard away: the view's input is then a stand-in, so the keyboard goes and the key row
+    /// stays, docked at the bottom, while the view keeps the keyboard's focus (a hardware keyboard still types). The
+    /// stand-in is as tall as the home indicator's strip, as a keyboard is, so the row sits above it: an empty one put
+    /// the row on the screen's bottom edge, where a sideways drag on the row was the system's switch to another app
+    /// (Kennt, iPhone 13, 2026-10-31: the row scrolled once, then a drag on it left the app).
+    override var inputView: UIView? {
+        guard softKeyboardAway else { return nil }
+        if noKeyboard?.matches(rowStyle) != true { noKeyboard = TerminalKeyboardStandIn(style: rowStyle) }
+        _ = noKeyboard?.setHeight(window?.safeAreaInsets.bottom ?? 0)
+        return noKeyboard
+    }
 
     /// Shows or puts away the on-screen keyboard (⌨, a tap on the terminal).
     private func setSoftKeyboardAway(_ away: Bool) {
@@ -924,4 +937,36 @@ final class TerminalFindSession: UIFindSession {
     override func invalidateFoundResults() {}
 }
 
+/// What stands in for the on-screen keyboard while ⌨ put it away (TerminalUIView.inputView): the home indicator's
+/// strip, in the key row's background, with the row above it.
+///
+/// Its height is its frame's, not an intrinsic size: the system sizes an input view by its frame unless it sizes itself
+/// with Auto Layout (`allowsSelfSizing`), and a self-sizing one with only an intrinsic height was laid out as none — on
+/// the iPhone 13 the row sat on the screen's bottom edge, and in the iPhone simulator it was not shown at all
+/// (2026-10-31).
+private final class TerminalKeyboardStandIn: UIInputView {
+    private let style: TerminalKeyRowStyle
+
+    init(style: TerminalKeyRowStyle) {
+        self.style = style
+        super.init(frame: .zero, inputViewStyle: style.isSystem ? .keyboard : .default)
+        allowsSelfSizing = false
+        autoresizingMask = .flexibleWidth
+        if let background = style.background { backgroundColor = UIColor(background) }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Makes it `height` points tall — the window's bottom safe area: 34 on an iPhone with Face ID held upright, none
+    /// on one with a Home button. Answers whether that changed it, for the input views to be laid out again.
+    func setHeight(_ height: CGFloat) -> Bool {
+        guard frame.height != height else { return false }
+        frame.size.height = height
+        return true
+    }
+
+    /// Whether it was made for `style`'s look.
+    func matches(_ style: TerminalKeyRowStyle) -> Bool { style == self.style }
+}
 #endif

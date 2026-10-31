@@ -8,11 +8,12 @@
 //               corrected by its clock, and its answers read; and a device registers, proves its token, publishes a
 //               seal key while it receives, follows the host keys the book records for it — any device having written
 //               the host's file for it, and only files not current — is registered again with its hosts by a relay
-//               that lost it, and withdraws a lost one.
+//               that lost it, and withdraws a lost one; and a host key the relay will never take again (removed once,
+//               tombstoned) has its record dropped and the host's file written again with a new key.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-30
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  The vectors: a fixed X25519 seed (1…32) and Ed25519 seed (100…131), the notification below sealed by Go's
 //  crypto/hpke, and a request's signing bytes and Go's signature over them.
@@ -227,6 +228,8 @@ final class FakeRelay: @unchecked Sendable {
     private let lock = NSLock()
     var devices: [String: (active: Bool, keys: Set<String>)] = [:]
     var registered = 0
+    /// Keys taken off once: never taken again (the relay's tombstones, 08-PUSH.md §5.1).
+    var tombstones: Set<String> = []
 
     func answer(_ request: URLRequest, _ body: Data) -> (Int, [String: String], Data) {
         lock.lock()
@@ -257,9 +260,10 @@ final class FakeRelay: @unchecked Sendable {
             return (200, [:], json(["active": device.active, "broken": false, "keys": Array(device.keys)]))
         case ("PUT", 5):
             guard device.active else { return (409, [:], json(["code": "not_active"])) }
+            guard !tombstones.contains(parts[4]) else { return (409, [:], json(["code": "key_taken"])) }
             device.keys.insert(parts[4])
         case ("DELETE", 5):
-            device.keys.remove(parts[4])
+            if device.keys.remove(parts[4]) != nil { tombstones.insert(parts[4]) }
         case ("DELETE", 3):
             devices[id] = nil
             return (204, [:], Data())
@@ -283,14 +287,16 @@ final class FakeRelay: @unchecked Sendable {
     }
 }
 
-/// A host's keeper program, as `push add` and `push remove` answer.
+/// A host's keeper program, as `push add` and `push remove` answer: `add` keeps its key unless asked for a new one.
 @MainActor
 final class FakeHost {
-    let key = Curve25519.Signing.PrivateKey()
+    var key = Curve25519.Signing.PrivateKey()
     var commands: [(String, [String], Data)] = []
 
     func run(_ command: String, _ args: [String], _ input: Data) async throws -> Data {
         commands.append((command, args, input))
+        let sent = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any]
+        if sent?["new_key"] as? Bool == true { key = Curve25519.Signing.PrivateKey() }
         let public_ = key.publicKey.rawRepresentation
         return try JSONSerialization.data(withJSONObject: ["key_id": PushWire.keyID(public_),
                                                            "public": public_.base64EncodedString()])
@@ -389,8 +395,11 @@ extension PushRelayTests {
         let plan = PushHostFiles.plan(recorded: recorded, receivers: [mac, phone],
                                       digests: ["mac": "mac-now", "phone": "phone-now"])
         #expect(plan.write == [phone])
+        #expect(plan.newKey.isEmpty, "a file whose settings changed keeps its key")
         #expect(plan.remove == ["ipad"])
         #expect(Set(plan.drop) == ["k2", "k3"])
+        #expect(PushHostFiles.plan(recorded: [], receivers: [phone], digests: ["phone": "phone-now"]).newKey == ["phone"],
+                "a receiver with no record gets a new key")
         #expect(PushHostFiles.plan(recorded: [recorded[0]], receivers: [mac], digests: ["mac": "mac-now"]).isEmpty)
     }
 
@@ -404,6 +413,39 @@ extension PushRelayTests {
         #expect(base == digest(["b", "a"], PushEvents(commandSeconds: 60)), "the owners' order says nothing")
         #expect(base != digest(["a"], PushEvents(commandSeconds: 60)))
         #expect(base != digest(["a", "b"], PushEvents(commandSeconds: 60, holdWhileLooking: false)))
+    }
+
+    /// What happened on 2026-10-31: the iPhone's book lost its records for a while (it was replaced), so the iPhone took
+    /// the Mac host's key off the relay; the records came back, but the relay refuses a removed key for good, and the
+    /// Mac never pushed to the iPhone again. Now the dead key's record goes and the file is written with a new key.
+    @Test @MainActor func aKeyTheRelayWillNotTakeAgainHasItsFileWrittenWithANewKey() async throws {
+        let fake = FakeRelay()
+        let phone = await active(fake, clientID: "phone")
+        var dead: [String] = []
+        phone.onDeadKeys = { dead += $0 }
+        let host = FakeHost()
+        let receiver = PushHostFiles.Receiver(deviceID: "phone", sealKey: phone.sealPublicKey)
+        let events = PushEvents(commandSeconds: 60)
+        let first = try await PushHostFiles.write(hostRef: "mac", relay: Self.relayURL, receiver: receiver,
+                                                  owners: ["phone"], events: events, run: host.run)
+        let record = PushDevice.Recorded(keyID: first.keyID, signPublic: first.signPublic, hostRef: "mac", title: "Mac")
+        await phone.follow([record])
+        #expect(fake.keys("dev-1") == [first.keyID])
+        // The book loses the record, then has it again: the key was taken off meanwhile, and is refused now.
+        await phone.follow([])
+        await phone.follow([record])
+        #expect(dead == [first.keyID] && phone.hosts.isEmpty && phone.problem == nil)
+        // Its record dropped, the next device to reach the host writes the file with a new key.
+        let plan = PushHostFiles.plan(recorded: [], receivers: [receiver],
+                                      digests: ["phone": first.digest])
+        #expect(plan.write == [receiver] && plan.newKey == ["phone"])
+        let again = try await PushHostFiles.write(hostRef: "mac", relay: Self.relayURL, receiver: receiver,
+                                                  owners: ["phone"], events: events, newKey: true, run: host.run)
+        let sent = try #require(try JSONSerialization.jsonObject(with: host.commands[1].2) as? [String: Any])
+        #expect(sent["new_key"] as? Bool == true && again.keyID != first.keyID)
+        await phone.follow([PushDevice.Recorded(keyID: again.keyID, signPublic: again.signPublic, hostRef: "mac",
+                                                title: "Mac")])
+        #expect(fake.keys("dev-1") == [again.keyID] && phone.hosts[again.keyID]?.given == true)
     }
 
     @Test @MainActor func aKeyRecordedBeforeTheRegistrationWasActiveIsGivenOnceItIs() async throws {
