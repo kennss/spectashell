@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# release-mac.sh
+# Author: Kennt Kim
+# Created: 2026-11-01 · Last updated: 2026-11-01
+#
+# Purpose: makes the Mac app people download (AGENTS.md: the Mac app is distributed directly,
+# Developer ID, notarized, not sandboxed): archive the Release build, export it signed with the
+# Developer ID certificate against the production iCloud and push, check every signature and
+# entitlement in it, notarize and staple the app, then a DMG of it, signed, notarized and stapled.
+#
+# Usage: scripts/release-mac.sh                    (writes .build/release-mac/SpectaShell-<version>.dmg)
+#   SKIP_NOTARIZE=1 scripts/release-mac.sh         build, sign and check only, without Apple's notary
+#   NOTARY_PROFILE=<name> scripts/release-mac.sh   another notarytool keychain profile
+#
+# Notes:
+# - Notarizing uses a notarytool keychain profile, "WhisPlayInfo-notary" on Kennt's Mac (the same
+#   team, 8677QL77VJ, as SiliconScope and SpectArk, whose releases use it). Made once with
+#   `xcrun notarytool store-credentials <name> --apple-id <id> --team-id 8677QL77VJ` and an
+#   app-specific password; nothing of it is in the repository.
+# - iCloud and push: a debug build uses CloudKit's development environment and APNs' sandbox; the
+#   export sets both to production (iCloudContainerEnvironment; the Developer ID profile's
+#   aps-environment), which the check below insists on — a download on the development container
+#   would sync with no one (06-SYNC.md §1).
+# - The keeper in Contents/Helpers is signed by the build's "Bundle spectashell-keeper" phase, with
+#   a secure timestamp in Release (client/project.yml); the check below requires it Developer ID
+#   signed, under the hardened runtime, with a timestamp, as the notary does.
+# - The keepers the app puts on other Macs (Contents/Resources/keepers/*-darwin-*.gz) are signed
+#   here too, Developer ID with the hardened runtime and a timestamp, after the export, which signs
+#   only the bundle's own code: the notary opens a .gz and refused the app while they were signed
+#   ad hoc (2026-11-01). Their lines of keepers/SHA256SUMS are made again for the signed binaries,
+#   the checksums the security page publishes; then the app is signed again, its entitlements kept.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+TEAM_ID="8677QL77VJ"
+DEV_ID="Developer ID Application: YONG SOO KIM (${TEAM_ID})"
+NOTARY_PROFILE="${NOTARY_PROFILE:-WhisPlayInfo-notary}"
+OUT=".build/release-mac"
+ARCHIVE="$OUT/SpectaShell.xcarchive"
+EXPORT="$OUT/export"
+APP="$EXPORT/SpectaShell.app"
+
+rm -rf "$OUT"
+mkdir -p "$OUT"
+
+echo "==> The project, from client/project.yml"
+(cd client && xcodegen generate >/dev/null)
+
+echo "==> Archiving the Release build"
+xcodebuild archive -project client/sdTerm.xcodeproj -scheme sdTerm-macOS -configuration Release \
+  -destination 'generic/platform=macOS' -archivePath "$ARCHIVE" -allowProvisioningUpdates \
+  >"$OUT/archive.log" 2>&1 || { tail -30 "$OUT/archive.log"; exit 1; }
+
+echo "==> Exporting, signed with Developer ID, for production iCloud and push"
+cat >"$OUT/ExportOptions.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>developer-id</string>
+  <key>teamID</key><string>${TEAM_ID}</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>iCloudContainerEnvironment</key><string>Production</string>
+</dict>
+</plist>
+PLIST
+xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$EXPORT" \
+  -exportOptionsPlist "$OUT/ExportOptions.plist" -allowProvisioningUpdates \
+  >"$OUT/export.log" 2>&1 || { tail -30 "$OUT/export.log"; exit 1; }
+[ -d "$APP" ] || { echo "release-mac: no $APP after the export" >&2; exit 1; }
+
+echo "==> Signing the keepers for Mac hosts"
+keepers="$APP/Contents/Resources/keepers"
+work="$OUT/keepers"
+mkdir -p "$work"
+for gz in "$keepers"/spectashell-keeper-darwin-*.gz; do
+  name="$(basename "$gz" .gz)"
+  gunzip -c "$gz" >"$work/$name"
+  codesign --force --options runtime --timestamp --identifier ai.calidalab.sdterm.keeper --sign "$DEV_ID" "$work/$name"
+  gzip -9 -n -c "$work/$name" >"$gz"
+  sum="$(shasum -a 256 "$work/$name" | cut -d' ' -f1)"
+  /usr/bin/sed -i '' -E "s/^[0-9a-f]{64}  $name\$/$sum  $name/" "$keepers/SHA256SUMS"
+  grep -q "^$sum  $name$" "$keepers/SHA256SUMS" || { echo "release-mac: $name's checksum was not updated" >&2; exit 1; }
+done
+codesign -d --entitlements :- "$APP" >"$OUT/app.entitlements" 2>/dev/null
+codesign --force --options runtime --timestamp --entitlements "$OUT/app.entitlements" --sign "$DEV_ID" "$APP"
+
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
+echo "==> SpectaShell $VERSION ($BUILD)"
+
+echo "==> Checking signatures and entitlements"
+codesign --verify --deep --strict "$APP"
+fail=0
+check_signed() { # <path> <what>: Developer ID, hardened runtime, a secure timestamp
+  local info
+  info="$(codesign -dvv "$1" 2>&1)"
+  if ! grep -q "Authority=$DEV_ID" <<<"$info"; then echo "  ✗ $2: not signed with $DEV_ID"; fail=1; fi
+  if ! grep -q "flags=.*runtime" <<<"$info"; then echo "  ✗ $2: not under the hardened runtime"; fail=1; fi
+  if ! grep -q "^Timestamp=" <<<"$info"; then echo "  ✗ $2: no secure timestamp"; fail=1; fi
+}
+check_signed "$APP" "the app"
+check_signed "$APP/Contents/Helpers/spectashell-keeper" "the keeper in Helpers"
+for f in "$work"/spectashell-keeper-darwin-*; do check_signed "$f" "$(basename "$f") for Mac hosts"; done
+for ext in "$APP"/Contents/PlugIns/*.appex; do
+  [ -e "$ext" ] && check_signed "$ext" "$(basename "$ext")"
+done
+entitlements="$(codesign -d --entitlements :- "$APP" 2>/dev/null)"
+want() { # <key> <value>: the app's entitlement has it
+  if ! /usr/bin/python3 -c 'import plistlib,sys; d=plistlib.loads(sys.stdin.buffer.read()); sys.exit(0 if d.get(sys.argv[1])==sys.argv[2] else 1)' "$1" "$2" <<<"$entitlements"; then
+    echo "  ✗ the app's $1 is not $2"; fail=1
+  fi
+}
+want com.apple.developer.icloud-container-environment Production
+want com.apple.developer.aps-environment production
+[ "$fail" = 0 ] || { echo "release-mac: the export is not what a release must be" >&2; exit 1; }
+echo "  ✓ Developer ID, hardened runtime and timestamps; production iCloud and push"
+
+if [ "${SKIP_NOTARIZE:-0}" = 1 ]; then
+  echo "==> Not notarized (SKIP_NOTARIZE=1): $APP"
+  exit 0
+fi
+
+echo "==> Notarizing the app"
+ditto -c -k --keepParent "$APP" "$OUT/SpectaShell.zip"
+xcrun notarytool submit "$OUT/SpectaShell.zip" --keychain-profile "$NOTARY_PROFILE" --wait | tee "$OUT/notary-app.log"
+grep -q "status: Accepted" "$OUT/notary-app.log" || { echo "release-mac: the app was not accepted (notarytool log <id>)" >&2; exit 1; }
+xcrun stapler staple "$APP"
+spctl --assess --type execute --verbose "$APP"
+
+echo "==> The DMG"
+STAGING="$OUT/dmg"
+DMG="$OUT/SpectaShell-$VERSION.dmg"
+mkdir -p "$STAGING"
+ditto "$APP" "$STAGING/SpectaShell.app"
+ln -s /Applications "$STAGING/Applications"
+hdiutil create -volname "SpectaShell $VERSION" -srcfolder "$STAGING" -ov -format UDZO "$DMG" >/dev/null
+codesign --force --sign "$DEV_ID" --timestamp "$DMG"
+
+echo "==> Notarizing the DMG"
+xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait | tee "$OUT/notary-dmg.log"
+grep -q "status: Accepted" "$OUT/notary-dmg.log" || { echo "release-mac: the DMG was not accepted" >&2; exit 1; }
+xcrun stapler staple "$DMG"
+xcrun stapler validate "$DMG"
+spctl --assess --type open --context context:primary-signature --verbose "$DMG"
+
+echo "==> Done: $DMG"
+shasum -a 256 "$DMG"

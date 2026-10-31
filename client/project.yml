@@ -4,7 +4,7 @@
 # @author      Kennt Kim
 # @company     Calida Lab
 # @created     2026-10-23
-# @lastUpdated 2026-10-30
+# @lastUpdated 2026-11-01
 #
 # The apps are shown as SpectaShell, of the Specta family (Kennt, 2026-10-23): CFBundleName, CFBundleDisplayName and
 # PRODUCT_NAME, so the Mac's app is SpectaShell.app. sdTerm stays the name of everything the user does not see and
@@ -189,7 +189,10 @@ targets:
           new="$helpers/.spectashell-keeper.new"
           cp "$DERIVED_FILE_DIR/keeper/spectashell-keeper" "$new"
           if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
-            codesign --force --options runtime --timestamp=none --identifier ai.calidalab.sdterm.keeper --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$new"
+            # A release is notarized, which wants a secure timestamp; a debug build is signed without one, offline.
+            timestamp=--timestamp=none
+            if [ "$CONFIGURATION" = Release ]; then timestamp=--timestamp; fi
+            codesign --force --options runtime "$timestamp" --identifier ai.calidalab.sdterm.keeper --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$new"
           fi
           mv -f "$new" "$helpers/spectashell-keeper"
           # The keepers for hosts are data the core sends over SSH, never run here.
@@ -212,6 +215,8 @@ targets:
     platform: iOS
     sources:
       - path: sdTerm/Shared
+      # With the privacy manifest the App Store requires (PrivacyInfo.xcprivacy, 01-DESIGN.md §8.2): the reasons
+      # for the APIs the app and its core call, and the one datum it sends Calida Lab, the push token.
       - path: sdTerm/iOS
       # The user help (Docs/help), read by the Help page as the bundle's `help` folder (04-APP.md
       # §7).
@@ -345,6 +350,7 @@ targets:
     type: app-extension
     platform: iOS
     sources:
+      # With its own privacy manifest: an extension is a bundle the App Store checks on its own.
       - path: sdTerm/Notifications
     dependencies:
       - package: sdTermKit

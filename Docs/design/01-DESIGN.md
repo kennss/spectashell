@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-11-01
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -573,7 +573,24 @@ Checked on 2026-10-23, for what §3 to §7 name:
   sdTerm's repository is private, so its GitHub releases are not public: the appcast and the disk
   images are served from calidalab.ai, behind Cloudflare like the other sites. The CloudKit
   entitlement needs a Developer ID provisioning profile in the app (06-SYNC.md §1).
+- **One script makes the Mac release, and checks it before Apple does** (`scripts/release-mac.sh`,
+  2026-11-01). It archives the Release build, exports it with Developer ID against production iCloud
+  and push, signs the keepers the app puts on other Macs, checks every signature (Developer ID,
+  hardened runtime, a secure timestamp) and both production entitlements, then notarizes and
+  staples the app and a signed DMG of it. The keepers for Mac hosts are signed there because the
+  notary opens a `.gz` in the bundle: the first submission was refused while they were signed ad
+  hoc, and the second, with them signed, was accepted.
 - **The iPad and iPhone app** goes through TestFlight, then the App Store.
+- **The iOS app and its Notification Service Extension each carry a privacy manifest**
+  (`PrivacyInfo.xcprivacy`, 2026-11-01), declared from the binaries' symbols, not from memory. The
+  app: UserDefaults for its own settings (CA92.1); file timestamps (C617.1), from the core's `stat`,
+  `fstat`, `fstatat` and `lstat` on the app's own files and `attributesOfItem` in `PrintedPaths`;
+  system boot time (35F9.1), from the core's `mach_absolute_time`, which Go's clock measures
+  intervals with. It collects one datum, the device's APNs token sent to the push relay
+  (08-PUSH.md), declared as a device ID for the app's functionality, not linked to the user and
+  not used for tracking. The extension links `PushDevice`, so it declares UserDefaults too, and
+  collects nothing itself. The Mac app is not distributed through the App Store and has none; its
+  extension, built from the same folder, carries the extension's.
 - **When:** M6, and only when Kennt calls it.
 
 ### 8.3 Price
