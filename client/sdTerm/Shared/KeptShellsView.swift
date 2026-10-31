@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  The list is read with the keepers' descriptions, so listing takes nothing over; opening one does, and the pane that
 //  held it says another device took it (with Take Back). Listing may log in (it is asked for), unlike the Hosts view's
@@ -88,7 +88,7 @@ struct KeptShellsView: View {
                         .truncationMode(.middle)
                 }
                 Spacer(minLength: 8)
-                Text(state(kept)).font(.system(size: 12)).foregroundStyle(isHere(kept) ? SD.tint : SD.faint)
+                Text(state(kept)).font(.system(size: 12)).foregroundStyle(isHere(kept) ? SD.alive : SD.faint)
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(SD.faint)
             }
             .padding(.horizontal, 14).padding(.vertical, 9)

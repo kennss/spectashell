@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-11-01
 //
 //  The trusted keys are the core's known_hosts as AppSync holds it, with when and on which device each was trusted
 //  (KeyTrust; keys trusted before that was kept carry none). A refused key is KeyRecords'. Forgetting a key forgets it
@@ -394,10 +394,10 @@ private struct KnownHostTile: View {
     var glyphSize: CGFloat = 13
 
     var body: some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous).fill(changed ? SD.redSoft : SD.tintSoft)
+        RoundedRectangle(cornerRadius: radius, style: .continuous).fill(changed ? SD.redSoft : SD.aliveSoft)
             .frame(width: size, height: size)
             .overlay(Text(changed ? "!" : "✓").font(.system(size: glyphSize, weight: .bold))
-                .foregroundStyle(changed ? SD.red : SD.tint))
+                .foregroundStyle(changed ? SD.red : SD.alive))
     }
 }
 

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-11-01
 //
 //  Everything is about the pane in use; when the window has none (the Hosts tab) the panel says so. Snippets are sent
 //  as one paste (TerminalSession.send), Return after it when Run and the snippet says so. A History row runs its
@@ -251,13 +251,13 @@ private struct HistorySegment: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if let running {
-                        row(mark: "●", colour: handle.attention.waiting ? SD.amber : SD.tint, command: running,
+                        row(mark: "●", colour: handle.attention.waiting ? SD.amber : SD.alive, command: running,
                             trailing: handle.attention.waiting ? "waiting" : "running")
                     }
                     ForEach(commands) { record in
                         VStack(alignment: .leading, spacing: 6) {
                             Button { selected = selected == record.id ? nil : record.id } label: {
-                                row(mark: record.failed ? "✗" : "✓", colour: record.failed ? SD.red : SD.tint,
+                                row(mark: record.failed ? "✗" : "✓", colour: record.failed ? SD.red : SD.alive,
                                     command: record.command, trailing: trailing(record))
                             }
                             .buttonStyle(.plain)

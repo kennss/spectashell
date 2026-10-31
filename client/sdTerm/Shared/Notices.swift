@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  Kennt, 2026-10-25: the waiting marks were small, on tabs and in the Dock; notices belong at the top right, where they
 //  are seen. A notice is kept only for a pane out of view, as the system's notification is posted only then: what the
@@ -311,7 +311,7 @@ private struct NoticeRow: View {
         switch notice.kind {
         case .waiting: notice.passed ? SD.sub : SD.amber
         case .failed, .connection: SD.red
-        default: SD.tint
+        default: SD.alive
         }
     }
 }

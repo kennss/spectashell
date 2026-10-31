@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  The commands are CommandHistory's: shell integration's, kept on this device only for 30 days (04-APP.md §1). Run
 //  Again sends the command to the pane in use as the snippets do (one paste, then Return) and brings that pane to the
@@ -196,7 +196,7 @@ struct HistoryView: View {
             Button { selected = open ? nil : record.id } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text(record.failed ? "✗" : "✓").font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(record.failed ? SD.red : SD.tint).frame(width: 14)
+                        .foregroundStyle(record.failed ? SD.red : SD.alive).frame(width: 14)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(record.command).font(.system(size: 13.5, design: .monospaced)).lineLimit(open ? nil : 1)
                             .truncationMode(.tail)
@@ -315,7 +315,7 @@ struct HistoryView: View {
         return Button { chosen = record } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(record.failed ? "✗" : "✓").font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(record.failed ? SD.red : SD.tint).frame(width: 14)
+                    .foregroundStyle(record.failed ? SD.red : SD.alive).frame(width: 14)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(record.command).font(.system(size: 15, design: .monospaced)).foregroundStyle(SD.text)
                         .lineLimit(2).truncationMode(.tail)

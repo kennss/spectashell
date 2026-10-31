@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  Runs only when SDTERM_SNAPSHOT_DIR names a folder; each screen is drawn in an off-screen window, as AppKit draws it,
 //  and written there as a PNG. The app is these tests' host, which opens nothing of the user's (AppDelegate.isTestHost).
@@ -48,6 +48,14 @@ struct ScreenSnapshots {
     }
 
     /// A shell kept on a host with no pane here, running for `hours`.
+    /// The looks a view reads from its environment (HostsView, PagePane, … since 09-LOOKS.md, 2026-10-31), kept apart
+    /// from the user's: a suite and a folder of their own. Without them the drawing stops.
+    private static func looks() -> TerminalSettingsStore {
+        let id = UUID().uuidString
+        return TerminalSettingsStore(defaults: UserDefaults(suiteName: "snapshot-\(id)")!,
+                                     folder: FileManager.default.temporaryDirectory.appendingPathComponent("snapshot-\(id)"))
+    }
+
     private static func elsewhere(_ name: String, host: String, folder: String, hours: Double) -> RunningShell {
         RunningShell(id: name + folder, name: name, host: host, folder: folder,
                      state: .atPrompt(since: Date.now.addingTimeInterval(-hours * 3600)), preview: [], handle: nil,
@@ -198,6 +206,7 @@ struct ScreenSnapshots {
             page.agent = "Claude Code"
             try snapshot("page-agent", size: NSSize(width: 760, height: 120), dark: dark) {
                 PagePane(page: page, retry: {}, openInBrowser: { _ in }, close: {})
+                    .environment(Self.looks())
             }
         }
     }
@@ -347,8 +356,7 @@ struct ScreenSnapshots {
                               actions: HostsActions(connect: { _ in }, openRunning: { _ in }, reconnect: { _ in }),
                               search: .constant(""))
                         .frame(width: 1060)
-                        .environment(TerminalSettingsStore(defaults: UserDefaults(suiteName: "site-\(UUID().uuidString)")!,
-                                                           folder: folder))
+                        .environment(Self.looks())
                     TeamShareSheet(group: work, team: model.book.teams[work.id], sync: sync, done: {})
                         .frame(width: 560, height: 560)
                         .background(SD.win)
@@ -369,6 +377,7 @@ struct ScreenSnapshots {
             try snapshot("hosts", size: NSSize(width: 1060, height: 720), dark: dark) {
                 HostsView(model: model, running: running, session: session,
                           actions: HostsActions(connect: { _ in }, openRunning: { _ in }, reconnect: { _ in }), search: .constant(""))
+                    .environment(Self.looks())
             }
             try snapshot("sidebar", size: NSSize(width: 220, height: 500), dark: dark) {
                 AppSidebar(hostCount: 6, running: running, snippetCount: 5, knownHostCount: 9, forwardCount: 2,

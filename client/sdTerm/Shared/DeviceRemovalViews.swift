@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  The review of 2026-10-27 asked for it as the answer to a lost device: until then no device could tell which line on a
 //  host was another's, and the Keys page showed this device alone. A second review that day had a device taken off give
@@ -268,7 +268,7 @@ struct DeviceRemovalSheet: View {
         switch outcome {
         case .waiting: Image(systemName: "circle").foregroundStyle(SD.faint)
         case .working: ProgressView().controlSize(.small)
-        case .removed: Image(systemName: "checkmark.circle.fill").foregroundStyle(SD.tint)
+        case .removed: Image(systemName: "checkmark.circle.fill").foregroundStyle(SD.alive)
         case .notThere: Image(systemName: "minus.circle").foregroundStyle(SD.sub)
         case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SD.red)
         }

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  The iPad's Hosts view (HostsView) laid out as a phone's lists: the same models, the same editors and dialogs, the
 //  same quick connection (a "user@host" typed in the search is offered as a row). A group opens as a page of its own.
@@ -471,7 +471,7 @@ private struct PhoneNoHosts: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            HostTile(glyph: "$_", colour: .hue(160), size: 64, radius: 18)
+            AppMark(size: 72)
             Text("Add your first host").font(.system(size: 22, weight: .bold))
             Text("\(AppName.shown) opens shells on your servers, NAS and routers over SSH. Where it may keep them, shells "
                  + "keep running when you leave and come back with their screen.")

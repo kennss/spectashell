@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>SpectaShell icon W2 (macOS)</title>
+  <defs>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFB84D"/><stop offset="1" stop-color="#F08A1C"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <g transform="translate(100 100) scale(8.24)">
+    <rect width="100" height="100" rx="22.5" fill="url(#amber)" filter="url(#shadow)"/>
+    <ellipse cx="29.5" cy="50" rx="18" ry="30" fill="#FFFAF0" stroke="#1A1410" stroke-width="5.5"/>
+    <ellipse cx="70.5" cy="50" rx="18" ry="30" fill="#FFFAF0" stroke="#1A1410" stroke-width="5.5"/>
+    <path d="M22 38 L36 50 L22 62" fill="none" stroke="#1A1410" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="62" y="38" width="10" height="18" rx="1.4" fill="#1A1410"/>
+  </g>
+</svg>

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  Running cards come two ways (RunningShells.swift): a shell open here is a tall card with its last lines; one kept
 //  elsewhere is a short card with what runs in it. Two short cards stack beside one tall card, so a mix fills rows
@@ -647,7 +647,7 @@ struct HostsView: View {
 
     private var noHosts: some View {
         VStack(spacing: 12) {
-            HostTile(glyph: "$_", colour: .hue(160), size: 64, radius: 18)
+            AppMark(size: 72)
             Text("Add your first host").font(.system(size: 22, weight: .bold))
             Text("\(AppName.shown) opens shells on your servers, NAS and routers over SSH. Where it may keep them, shells keep "
                  + "running when you leave and come back with their screen.")
@@ -725,7 +725,7 @@ struct HostCard<Menu: View>: View {
     static func subtitleText(_ subtitle: String, kept: Int, notKept: Bool = false) -> Text {
         let first: Text
         if kept > 0 {
-            first = Text(kept == 1 ? "1 shell kept" : "\(kept) shells kept").foregroundStyle(SD.tint)
+            first = Text(kept == 1 ? "1 shell kept" : "\(kept) shells kept").foregroundStyle(SD.alive)
         } else if notKept {
             first = Text("not kept").foregroundStyle(SD.faint)
         } else {
@@ -1135,7 +1135,7 @@ extension RunningShell {
         switch state {
         case .waiting: return SD.amber
         case .ended, .reconnecting: return SD.faint
-        default: return SD.tint
+        default: return SD.alive
         }
     }
 

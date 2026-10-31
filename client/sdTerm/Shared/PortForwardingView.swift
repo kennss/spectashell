@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  Running forwards are ForwardsModel's; saved ones are the host book's, synced with their hosts (02-CONNECTIONS.md
 //  §5). A forward is made from the Info panel's ports and the status line's too; New Forward here saves one for a host
@@ -170,10 +170,10 @@ struct PortForwardingView: View {
 
     /// The `:` tile, red for a forward that failed.
     private func tile(_ forward: RunningForward) -> some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(forward.state == .failed ? SD.redSoft : SD.tintSoft)
+        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(forward.state == .failed ? SD.redSoft : SD.aliveSoft)
             .frame(width: 30, height: 30)
             .overlay(Text(":").font(.system(size: 15, weight: .bold, design: .monospaced))
-                .foregroundStyle(forward.state == .failed ? SD.red : SD.tint))
+                .foregroundStyle(forward.state == .failed ? SD.red : SD.alive))
     }
 
     /// Where a forward stands: connecting, the port here (and why it is not the host's number), or why it failed.
@@ -183,7 +183,7 @@ struct PortForwardingView: View {
             Text("connecting…").font(.system(size: 12.5)).foregroundStyle(SD.sub)
         case .running:
             Text("→ localhost:\(String(forward.localPort))").font(.system(size: 12.5, design: .monospaced))
-                .foregroundStyle(SD.tint)
+                .foregroundStyle(SD.alive)
             if forward.movedHere {
                 Text("\(String(forward.remotePort)) was in use here").font(.system(size: 11.5)).foregroundStyle(SD.sub)
             }

@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  A pane that needs the user — its connection failed or ended for good, its host not reached, a crash — marks its tab
 //  red, before amber, as Running marks it (2026-10-29: a desk was amber for a pane that could not connect, from the
@@ -87,9 +87,9 @@ struct TabMarkView: View {
                 StatusDot(colour: SD.amber, size: dotSize).accessibilityLabel("Waiting")
             } else if let text = marks.progressText {
                 Text(verbatim: text).font(.system(size: dotSize + 4, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(SD.tint).monospacedDigit()
+                    .foregroundStyle(SD.alive).monospacedDigit()
             } else if !marks.busy {
-                StatusDot(colour: marks.kept ? SD.tint : SD.faint, size: dotSize)
+                StatusDot(colour: marks.kept ? SD.alive : SD.faint, size: dotSize)
             }
         }
         .fixedSize()

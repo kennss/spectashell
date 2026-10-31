@@ -1,6 +1,6 @@
 # The app — screens, menus, settings, attention and help
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-01
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -12,7 +12,8 @@
 2026-10-23): a sidebar (Hosts, Running, SFTP, Snippets…), a Hosts view of running shells, groups
 and host cards, a terminal with a right-hand panel (Snippets, History, Info), and a status line;
 the platform's controls with sdTerm's own colours (its tokens, dark and light), and two signal
-colours only — tint for a shell alive in a keeper, amber for one waiting for the user. Where the
+colours only — green for a shell alive in a keeper, amber for one waiting for the user — and the
+tint, the accent, the icon's amber since 2026-11-01 (below). Where the
 handoff and the design (01-DESIGN.md and the documents of its parts) disagree on behaviour, the
 design wins. Settled with Kennt the same
 day, against the handoff's round 2:
@@ -209,7 +210,7 @@ day, against the handoff's round 2:
   rack server, a graphics card, a box of drive bays, a router with antennas, a cube, a board with
   pins, a cylinder, a cloud, a monitor, a prompt — never a brand's logo (Apple's guideline 5.2.5
   forbids its own; the others are trademarks). No two kinds share a colour, and none is near the
-  tint's green, which the keeper badge and the running dot use. The tile had the kind's letter (L,
+  green the keeper badge and the running dot use. The tile had the kind's letter (L,
   M, N…, or the host's first letter for Other), which no one could read (Kennt, 2026-10-25). On a
   tile of 18 points or less (a tab's) the icon takes 62% of it, else 55%, so its inner lines do not
   run together. A Running card shows its host's tile too, the shell's state as its badge.
@@ -342,7 +343,7 @@ device's synced hosts, snippets and trusted keys anew, and its device key, which
 have to be told again.
 
 **The app's icon is the designer's** (2026-10-23): a pair of round glasses whose lenses hold a
-prompt and a cursor, on violet. Its three pictures (default, dark, tinted) are kept as delivered in
+prompt and a cursor, on violet. Its three pictures (default, dark, tinted) are kept in
 `client/Icon/`, and `scripts/make-app-icons.swift` makes both icon sets from them: the iPad and
 iPhone's single 1024-pixel icon with its dark and tinted appearances, opaque and without an alpha
 channel (the App Store refuses one); and the Mac's at every size on macOS's grid — the picture as
@@ -350,6 +351,18 @@ the rounded body, 824 of 1024 pixels with continuous corners and a shadow, since
 icon as it is and a full square would stand out among the Dock's. The designer's welcome pictures
 are not used: they are a screen flattened into an image, with its text, which the first-launch
 screen (ROUND3.md §12) will draw itself.
+
+**The icon is xeyes' eyes on amber since 2026-11-01, and the accent is that amber** (Kennt: the
+violet glasses could not be found in the Dock). Kennt's design, W1 — two eyes, the prompt in one
+and the cursor in the other, looking ahead (`Docs/icons/SpectaShell-W1-ios.svg`) — is the app's
+icon; its dark picture puts the eyes on near-black with an amber outline, its tinted one in greys,
+both drawn here from the same coordinates (`client/Icon/*.svg`, rendered to the PNGs the script
+reads). W2, the cursor's eye looking in at the prompt, is the mark inside the app (`AppMark`: the
+first-launch Hosts page, Settings ▸ About), drawn as a view, not an image. The accent — buttons,
+links, what is chosen — is the icon's amber in the app (`SD.tint`) and on the website: one amber,
+the wait's included (Kennt chose it over moving the wait to yellow). What says a shell is alive
+stays green (`SD.alive`), so a running shell and a waiting one are still told apart. *Turned
+down:* the wait in another colour, and the amber on the icon and the website only.
 
 *Phase 3 built 2026-10-23*: History, triggers, Settings and port forwarding — the app's
 `HistoryView.swift`, sdTermKit's `Triggers` (`TriggerBook.swift`) with `TriggersModel.swift`, the

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  Tokens live here in Swift rather than in an asset catalog (04-APP.md §1): one reviewed file, and the design's oklch
 //  values converted by the formula (`SDRGB.oklch`, OKLab to Display P3) rather than rounded to hex by hand. They are
@@ -14,7 +14,10 @@
 //  and clipping them to it shifts their hue (the light tint lost all its red, #008554 for the design's #14805c). A token is a
 //  pair of values; `Color` and the platform colours made from it follow the view's appearance by themselves.
 //
-//  Two signal colours only (round 2): `tint` is a shell alive in a keeper, `amber` one waiting for the user.
+//  Two signal colours only (round 2): `alive` is a shell alive in a keeper (and a thing done well: a ✓, a forward
+//  running, a host key trusted), `amber` one waiting for the user. `tint` is the accent — buttons, links, what is
+//  chosen — and is the icon's amber (Kennt, 2026-11-01: one amber for the icon, the app and the site, the wait
+//  included); until then it was the green `alive` is now, one colour for both.
 //
 
 import SwiftUI
@@ -105,7 +108,9 @@ enum SD {
     private static func t(_ dark: UInt32, _ light: UInt32) -> Color { SDToken(dark: SDRGB(dark), light: SDRGB(light)).color }
     private static func t(_ dark: SDRGB, _ light: SDRGB) -> Color { SDToken(dark: dark, light: light).color }
 
-    static let tintDark = SDRGB.oklch(0.78, 0.14, 160), tintLight = SDRGB.oklch(0.54, 0.13, 160)
+    /// The icon's amber (client/Icon: #FFB84D to #F08A1C): lighter on dark, deeper on light for 4.5:1 text.
+    static let tintDark = SDRGB.oklch(0.80, 0.15, 65), tintLight = SDRGB.oklch(0.56, 0.16, 50)
+    static let aliveDark = SDRGB.oklch(0.78, 0.14, 160), aliveLight = SDRGB.oklch(0.54, 0.13, 160)
     static let amberDark = SDRGB.oklch(0.82, 0.14, 75), amberLight = SDRGB.oklch(0.60, 0.15, 62)
     static let redDark = SDRGB.oklch(0.72, 0.15, 25), redLight = SDRGB.oklch(0.55, 0.19, 25)
 
@@ -127,8 +132,10 @@ enum SD {
     static let termDim = t(0x7d828c, 0x8a8d93)
     static let status = t(0x101114, 0xf4f4f6)
     static let tint = t(tintDark, tintLight)
-    static let onTint = t(0x062a1e, 0xffffff)
+    static let onTint = t(0x1a1410, 0xffffff)
     static let tintSoft = t(tintDark.alpha(0.14), tintLight.alpha(0.11))
+    static let alive = t(aliveDark, aliveLight)
+    static let aliveSoft = t(aliveDark.alpha(0.14), aliveLight.alpha(0.11))
     static let amber = t(amberDark, amberLight)
     static let amberBd = t(amberDark.alpha(0.5), SDRGB.oklch(0.66, 0.15, 65, alpha: 0.55))
     static let amberSoft = t(amberDark.alpha(0.08), SDRGB.oklch(0.75, 0.14, 75, alpha: 0.1))

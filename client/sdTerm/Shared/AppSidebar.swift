@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  A row is shown only once its screen exists (04-APP.md §1): Hosts, Running, SFTP (the file manager, M7), Port
 //  Forwarding, Snippets, Keys, Known Hosts and History. The trial card waits for the purchase (§8.3) and is never on
@@ -179,7 +179,7 @@ struct AppSidebar: View {
     static func colour(of mark: RunningShells.Mark) -> Color {
         switch mark {
         case .none: SD.faint
-        case .running: SD.tint
+        case .running: SD.alive
         case .waiting: SD.amber
         case .trouble: SD.red
         }

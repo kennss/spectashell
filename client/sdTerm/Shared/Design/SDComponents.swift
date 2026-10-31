@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  Sizes are the design's points. A host tile is a rounded square with the kind's icon (HostIcons.xcassets, drawn by
 //  scripts/make-host-icons.py) on the host's colour — the kind's letter it had said nothing anyone could read (Kennt,
@@ -101,7 +101,7 @@ struct HostTile: View {
                     // the same place, so it says in words which it is — a review of 2026-10-27 read it as "the host
                     // can be reached".
                     Circle()
-                        .fill(SD.tint)
+                        .fill(SD.alive)
                         .frame(width: 11, height: 11)
                         .overlay(Circle().stroke(SD.card, lineWidth: 2.5))
                         .offset(x: 3, y: 3)

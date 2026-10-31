@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  The states and their actions are the design's (02-CONNECTIONS.md §2, §3); their words follow round 3 §8 where the
 //  app knows what they say. The transfer line is hidden while a state line shows.
@@ -254,7 +254,7 @@ struct StatusLine: View {
     var body: some View {
         HStack(spacing: 8) {
             StatusDot(colour: handle.needsUser ? SD.red : handle.attention.waiting ? SD.amber
-                      : (handle.keeperID.isEmpty ? SD.faint : SD.tint), size: 6)
+                      : (handle.keeperID.isEmpty ? SD.faint : SD.alive), size: 6)
             if handle.attention.waiting { Text("waiting").foregroundStyle(SD.amber) }
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
                 if index > 0 || handle.attention.waiting { Text("│").foregroundStyle(SD.faint) }

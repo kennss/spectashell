@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # build-manual.py
 # Author: Kennt Kim
-# Created: 2026-10-30 · Last updated: 2026-10-31
+# Created: 2026-10-30 · Last updated: 2026-11-01
 #
 # Purpose: writes SpectaShell's manual for calidalab.ai from the user help in Docs/help — its one
 # source (04-APP.md §7) — as a contents page and a page per document, in the site's design
@@ -40,7 +40,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HELP = os.path.join(ROOT, 'Docs', 'help')
-CSS_VERSION = '9'
+CSS_VERSION = '11'
 
 
 # Inline: code spans, links, emphasis.
@@ -339,7 +339,7 @@ def menu(current):
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px">
 {links}
 <a class="ss-nl" href="/ko/spectashell/" lang="ko" style="font-family: 'Geist Mono',monospace; font-size: 12px">한국어</a>
-<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #34d399; color: #04110b; font-weight: 600; font-size: 14px">Get notified</a>
+<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">Get notified</a>
 </div>
 </nav>
 </div>
@@ -350,7 +350,7 @@ FOOT = f'''  </div>
 <div class="ss-root">
 <section style="max-width: 1200px; margin: 0 auto; padding: clamp(56px,7vw,88px) clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; border-top: 1px solid #1b1d21; border-bottom: 1px solid #1b1d21">
 <a href="/spectashell/" style="display: flex; flex-direction: column; gap: 6px; min-height: 44px"><span style="font: 500 12px 'Geist Mono',monospace; letter-spacing: .08em; text-transform: uppercase; color: #8a8e98">Back to</span><span style="font: 700 clamp(24px,2.6vw,32px) 'Bricolage Grotesque',sans-serif; color: #e9eaed">Overview →</span></a>
-<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 24px; border-radius: 12px; background: #34d399; color: #04110b; font-weight: 600; font-size: 16px">Get notified at launch</a>
+<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 24px; border-radius: 12px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 16px">Get notified at launch</a>
 </section>
 <footer style="max-width: 1240px; margin: 0 auto; padding: 28px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; font-size: 13px; color: #8a8e98">
 <span>© 2026 Calida Lab · The manual is made from the help inside SpectaShell</span>

@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  Written after the logic of SiliconDesk's Terminal Options (client/SiliconDesk/Desktop/StyleManager.swift, its
 //  Terminal section); its text and colours became 09-LOOKS.md's on 2026-10-31 (LooksSettings.swift), the bundled fonts'
@@ -494,7 +494,10 @@ private struct SyncSection: View {
 private struct AboutSection: View {
     var body: some View {
         Section {
-            Text(AppName.version)
+            HStack(spacing: 14) {
+                AppMark(size: 44)
+                Text(AppName.version)
+            }
             #if os(iOS)
             NavigationLink("Licences") { LicencesPage() }
             #endif
