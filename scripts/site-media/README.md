@@ -30,7 +30,7 @@ per scene, not an evening at two devices.
 
 ```sh
 scripts/site-media/shoot.sh prepare ipad        # once: the simulator, the app, the demo host
-scripts/site-media/shoot.sh setup ipad          # once: the demo host in the app's host book
+scripts/site-media/shoot.sh setup ipad          # once: the demo host in the app's host book (iphone too)
 scripts/site-media/shoot.sh scene ipad Sessions # .build/site-media/out/sessions-ipad.mp4 and .jpg
 scripts/site-media/studio.sh down               # after: the demo host and its keepers stopped
 ```
@@ -38,6 +38,7 @@ scripts/site-media/studio.sh down               # after: the demo host and its k
 | Scene | Kind | What it shows |
 |---|---|---|
 | `Sessions` | iPad | A training run on the host; the network gone for 5 seconds; the pane back with the run still going |
+| `Notifications` | iPhone | A command's own notification (OSC 777) arriving on the Home Screen through the relay, no app open. Not recorded yet: the simulator's app gets no APNs token (Settings says "Waiting for Apple…"; its apsd reaches the sandbox and holds the app's iCloud topic, never the app's own), 2026-11-01 |
 
 ## Why a scene is recorded after its test
 

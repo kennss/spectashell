@@ -144,6 +144,20 @@ take() {
 		sleep 15
 		record_stop
 		;;
+	Notifications)
+		# The Home Screen, until the notification the scene's command sends is due and a few seconds after; the
+		# video starts 3 seconds before it is due (the test wrote when, in `due`).
+		due=$(cut -d. -f1 "$dir/due")
+		record_start "$dev" "$dir"
+		started=$(date +%s)
+		wait_for=$((due - started + 7))
+		[ "$wait_for" -gt 0 ] || wait_for=7
+		sleep "$wait_for"
+		record_stop
+		from=$((due - started - 3))
+		[ "$from" -gt 0 ] || from=0
+		echo "$from" >"$dir/trim"
+		;;
 	*) echo "shoot: no take for $2" >&2; exit 2 ;;
 	esac
 }
@@ -154,7 +168,9 @@ encode() {
 	[ -f "$raw" ] || { echo "shoot: the scene recorded nothing" >&2; exit 1; }
 	# The recorder writes a frame only when the screen changes; fps=30 makes a steady video of them, and ffmpeg
 	# turns the picture as the recorder marked it.
-	ffmpeg -loglevel error -y -i "$raw" -vf "fps=30,scale='min(1920,iw)':-2:flags=lanczos" \
+	from=0
+	[ -f "$STATE/scenes/$name/trim" ] && from=$(cat "$STATE/scenes/$name/trim")
+	ffmpeg -loglevel error -y -ss "$from" -i "$raw" -vf "fps=30,scale='min(1920,iw)':-2:flags=lanczos" \
 		-c:v libx264 -preset slow -crf 24 -pix_fmt yuv420p -movflags +faststart -an "$OUT/$name.mp4"
 	ffmpeg -loglevel error -y -sseof -0.1 -i "$OUT/$name.mp4" -frames:v 1 -q:v 3 "$OUT/$name.jpg"
 	echo "shoot: $OUT/$name.mp4 ($(du -h "$OUT/$name.mp4" | cut -f1)), poster $OUT/$name.jpg"

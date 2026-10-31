@@ -23,6 +23,7 @@ final class SiteScenes: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "ai.calidalab.sdterm")
     private let env = ProcessInfo.processInfo.environment
     private var folder: URL!
+    private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
     /// The demo host as the scenes name it, and where sitehost listens (studio.sh).
     private static let host = (label: "studio", address: "127.0.0.1", port: "2222", user: "sam")
@@ -38,28 +39,29 @@ final class SiteScenes: XCTestCase {
 
     /// The demo host in the host book, its key trusted, its keeper installed: what every scene starts from.
     func testSetUpTheDemo() throws {
-        XCUIDevice.shared.orientation = .landscapeLeft
+        XCUIDevice.shared.orientation = phone ? .portrait : .landscapeLeft
         app.launch()
         dump("1-launched")
-        tap("sidebar.hosts")
-        let newHost = app.buttons["New Host"].firstMatch
-        XCTAssertTrue(newHost.waitForExistence(timeout: 10), "Hosts offers New Host")
-        newHost.tap()
-        dump("2-editor")
-        type(Self.host.label, into: "Label (the address names it when empty)")
-        type(Self.host.address, into: "IP or host name")
-        type(Self.host.port, into: "22")
-        type(Self.host.user, into: "Username")
-        dump("3-filled")
-        let connect = app.buttons["Connect"].firstMatch
-        XCTAssertTrue(connect.waitForExistence(timeout: 5), "the editor connects")
-        connect.tap()
+        if !phone { tap("sidebar.hosts") } // the phone opens on Hosts
+        // Run again, it finds the host it added and connects to it.
+        let existing = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.host.label)).firstMatch
+        if existing.waitForExistence(timeout: 3) {
+            existing.tap()
+        } else {
+            addTheHost()
+        }
         // The keep-shells question and the host key's, in whichever order they come; then the shell.
         for step in 4...12 {
             if shellIsReady(timeout: 3) { break }
             dump("\(step)-question")
             let keep = app.buttons["dialog.button.Keep Shells Running"]
             let trust = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dialog.button.Trust'")).firstMatch
+            // On the phone the terminal's keyboard and key row cover the question's buttons (found 2026-11-01, told to
+            // Kennt): the keyboard is put away first.
+            if (keep.exists || trust.exists) && phone && app.keyboards.firstMatch.exists {
+                element("keyrow.keyboard").tap()
+                pause(1)
+            }
             if keep.exists { keep.tap() } else if trust.exists { trust.tap() }
         }
         XCTAssertTrue(shellIsReady(timeout: 60), "the demo host's shell opened, its keeper installed")
@@ -69,7 +71,7 @@ final class SiteScenes: XCTestCase {
     // MARK: - Scenes
 
     /// Sessions, ready: a training run printing its loss on the demo host. The take (shoot.sh) drops the network for
-    /// eight seconds, and the pane comes back with the run still going — its keeper held it.
+    /// five seconds, and the pane comes back with the run still going — its keeper held it.
     func testSceneSessions() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.activate() // the app shoot.sh launched, which outlives the test
@@ -80,7 +82,68 @@ final class SiteScenes: XCTestCase {
         dump("ready")
     }
 
+    /// Notifications, ready (the iPhone): this device notified, a command on the demo host that says "All 128 tests
+    /// passed" through its terminal in 20 seconds (OSC 777), and the app left for the Home Screen. The take (shoot.sh)
+    /// records the notification arriving through SpectaShell's relay, sealed on the host, with no app open.
+    func testSceneNotifications() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.activate() // the app shoot.sh launched, which outlives the test
+        notifyThisDevice()
+        let terminal = openShell()
+        terminal.typeText("cd ~/ledger-api && clear && sleep 20 && printf '\\033]777;notify;ledger-api;All 128 tests passed\\a'\n")
+        // When the notification is due, for the script to cut the take to it.
+        try? String(Date.now.addingTimeInterval(20).timeIntervalSince1970)
+            .write(to: folder.appendingPathComponent("due"), atomically: true, encoding: .utf8)
+        dump("typed")
+        XCUIDevice.shared.press(.home)
+    }
+
     // MARK: - Helpers
+
+    /// Settings' Notify This Device on, the system's question allowed.
+    private func notifyThisDevice() {
+        app.tabBars.buttons["Settings"].tap()
+        pause(1)
+        dump("settings")
+        // The phone's Settings is one long form, its Notifications section in it, below the fold.
+        let toggle = app.switches["Notify This Device"].firstMatch
+        for _ in 0..<12 where !toggle.exists || !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Settings has Notify This Device")
+        // The switch itself, at the row's end: a form's toggle is not turned by a tap on its label.
+        if (toggle.value as? String) != "1" { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() }
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        pause(5)
+        dump("notify-on")
+        XCTAssertEqual(toggle.value as? String, "1", "Notify This Device is on")
+        app.tabBars.buttons["Hosts"].tap()
+    }
+
+    /// The demo host added in New Host's editor, and connected to.
+    private func addTheHost() {
+        let newHost = app.buttons["New Host"].firstMatch
+        XCTAssertTrue(newHost.waitForExistence(timeout: 10), "Hosts offers New Host")
+        newHost.tap()
+        dump("2-editor")
+        type(Self.host.label, into: "Label (the address names it when empty)")
+        type(Self.host.address, into: "IP or host name")
+        type(Self.host.port, into: "22")
+        type(Self.host.user, into: "Username")
+        dump("3-filled")
+        if phone {
+            // The phone's editor is a sheet: the keeper chosen in it, saved, then the host's row connects.
+            app.buttons["Keep Running"].firstMatch.tap()
+            app.navigationBars["New Host"].buttons["Save"].tap()
+            let row = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.host.label)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "Hosts lists the demo host")
+            row.tap()
+        } else {
+            let connect = app.buttons["Connect"].firstMatch
+            XCTAssertTrue(connect.waitForExistence(timeout: 5), "the editor connects")
+            connect.tap()
+        }
+    }
+
 
     /// A shell on the demo host: the tab the app restored; else the shell its keeper kept, from Running; else a new one
     /// from the host's card in Hosts.
@@ -88,7 +151,7 @@ final class SiteScenes: XCTestCase {
     private func openShell() -> XCUIElement {
         dump("open-1-launched")
         if !shellIsReady(timeout: 10) {
-            tap("sidebar.hosts")
+            if phone { app.tabBars.buttons["Hosts"].tap() } else { tap("sidebar.hosts") }
             let group = element("running.group.\(Self.host.label)")
             if group.waitForExistence(timeout: 5) {
                 if (group.value as? String) == "closed" { group.tap() }
