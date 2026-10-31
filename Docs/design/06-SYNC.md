@@ -1,6 +1,6 @@
 # Sync — iCloud, and hosts from elsewhere
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-01
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -139,7 +139,16 @@ its deletion followed.
   Host record's `platform`, `os` and `cloud…` fields. `Device` was `ListingKey` in development
   builds until 2026-10-27, renamed when it gained the login key, before anything was deployed. After
   2026-10-31, the `Looks`, `Theme` and `Font` record types (09-LOOKS.md §6), `Font`'s `file` an
-  asset.
+  asset. On 2026-11-01, before the first deployment, the development schema was compared
+  with every field `SyncedItem.record(on:)` writes (`cktool export-schema`): `RevokedKey`, `Theme`
+  and `Font` were missing, and twenty-six fields — the Host's tile colour, kind, console and
+  `through` fields, a snippet's `hosts`, a cloud's `regions` and `removed`, twelve of `Looks` —
+  because no development build had yet saved a record with them. They were added by `cktool
+  import-schema`, typed as the code writes them (a Bool as INT64, a Double as DOUBLE, a list as
+  LIST<STRING>, `themeFile` unindexed as the whole theme's JSON), and the comparison found none
+  missing; the schema was then deployed. The retired `ListingKey` type goes to production with it,
+  unused: removing it from development would have meant resetting the environment the devices sync
+  in.
 - **Only a kind of record named as taken out is deleted from iCloud; any other this build cannot
   read is left alone** (2026-10-27). A ledger an earlier build kept still holds the `ListingKey`
   records, and its items are read as one: a single kind this build did not know made the whole file
