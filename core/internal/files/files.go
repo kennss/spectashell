@@ -1,6 +1,6 @@
 // files.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-01
 //
 // Purpose: a host's files over its SSH connection (Docs/design/03-FILES.md §1) — what the terminal
 // needs where files meet it: a file dropped on a pane uploaded into the user's Downloads there, a
@@ -38,6 +38,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -167,7 +168,7 @@ func (h *Host) Upload(ctx context.Context, dir, name string, src io.Reader, prog
 	if h.fs != nil {
 		err = h.writeFile(tmp, counted)
 	} else {
-		err = h.runIO(ctx, counted, io.Discard, "sh -c "+quote(`umask 077; cat > "$1"`)+" sh "+quote(tmp))
+		err = h.runToEnd(ctx, counted, "sh -c "+quote(`umask 077; cat > "$1"`)+" sh "+quote(tmp))
 	}
 	if err == nil {
 		err = ctx.Err() // a command that read to the end of a cancelled input
@@ -311,6 +312,51 @@ func (h *Host) runIO(ctx context.Context, stdin io.Reader, stdout io.Writer, com
 	go func() {
 		select {
 		case <-ctx.Done():
+			r.stop()
+		case <-done:
+		}
+	}()
+	if err := r.wait(); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return errors.New(firstLine(msg))
+		}
+		return err
+	}
+	return nil
+}
+
+// endGrace is how long a command whose input was ended by a cancellation has to end on its own
+// before it is stopped (runToEnd).
+const endGrace = 10 * time.Second
+
+// runToEnd runs command with stdin as its input and waits for it to end on its own: stdin ends
+// when ctx is cancelled (counting's does), so the command reads to its end and exits, and what it
+// made is there, finished, when this returns — to be removed. Stopped at once instead (runIO), it
+// returned while the host's shell could still be opening its file, so a remove just then found
+// nothing and the file was made after it (TestACancelledUploadLeavesNothing failed 2 runs in 60
+// under load, 2026-11-01). A command that has not ended endGrace after a cancellation is stopped.
+func (h *Host) runToEnd(ctx context.Context, stdin io.Reader, command string) error {
+	if h.sh == nil {
+		return errNoCommands
+	}
+	var stderr bytes.Buffer
+	r, _, err := h.sh.start(command, stdin, io.Discard, &stderr, false)
+	if err != nil {
+		return err
+	}
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-done:
+			return
+		}
+		select {
+		case <-time.After(endGrace):
 			r.stop()
 		case <-done:
 		}
