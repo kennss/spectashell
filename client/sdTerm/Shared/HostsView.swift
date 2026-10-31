@@ -337,6 +337,8 @@ struct HostsView: View {
                                     reconnect: { actions.reconnect(shell) }) {
                             actions.openRunning(shell)
                         }
+                        // The phone's card has it too (PhoneHostsView), so a test finds a shell the same way on both.
+                        .accessibilityIdentifier("running.\(shell.name)")
                     }
                     if cell.count == 1 && !cell[0].showsScreen { Spacer(minLength: 0) }
                 }

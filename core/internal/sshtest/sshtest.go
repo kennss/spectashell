@@ -13,7 +13,8 @@
 // asks, and with `restrict` gets no terminal, as OpenSSH's sshd does (the listing key, sshc).
 //
 // Notes:
-// - For tests only: it runs what it is asked on this machine, with no sandbox.
+// - For tests, and for the website's recordings (cmd/sitehost, which serves it with Serve and a
+//   shell of its own): it runs what it is asked on this machine, with no sandbox.
 
 //go:build unix
 
@@ -53,6 +54,8 @@ type Server struct {
 	Jumps       bool   // direct-tcpip allowed
 	SFTP        bool   // the sftp subsystem served
 	Home        string
+	// Shell is the program a shell request starts; /bin/sh when empty.
+	Shell string
 	// Env is added to what shells and commands start with (PATH, SPECTASHELL_RUNTIME_DIR).
 	Env []string
 
@@ -129,6 +132,26 @@ func NewHostKey(t testing.TB) ssh.Signer {
 	return s
 }
 
+// Serve answers on ln until it is closed, outside a test: HostKeys and Home must be set; Addr is
+// left as the caller set it.
+func (s *Server) Serve(ln net.Listener) {
+	s.mu.Lock()
+	if s.env == nil {
+		s.env = map[string]string{}
+	}
+	s.mu.Unlock()
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		s.mu.Lock()
+		s.conns = append(s.conns, c)
+		s.mu.Unlock()
+		go s.serve(c)
+	}
+}
+
 // Start listens on 127.0.0.1; the server ends with the test.
 func (s *Server) Start(t testing.TB) *Server {
 	t.Helper()
@@ -148,18 +171,7 @@ func (s *Server) Start(t testing.TB) *Server {
 		ln.Close()
 		s.DropAll()
 	})
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			s.mu.Lock()
-			s.conns = append(s.conns, c)
-			s.mu.Unlock()
-			go s.serve(c)
-		}
-	}()
+	go s.Serve(ln)
 	return s
 }
 
@@ -416,7 +428,12 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request, conn *ssh.Ser
 				req.Reply(false, nil) // a forced command's key gets no shell here
 				continue
 			}
+			// The tests' shell is a plain sh; a shell of the server's own is a login shell, which
+			// reads its profile as one sshd starts does.
 			cmd := exec.Command("/bin/sh")
+			if s.Shell != "" {
+				cmd = exec.Command(s.Shell, "-l")
+			}
 			cmd.Env, cmd.Dir = append(env, "TERM=xterm-256color"), s.Home
 			f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 			if err != nil {

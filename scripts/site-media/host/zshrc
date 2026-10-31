@@ -1,0 +1,14 @@
+# zshrc
+# Author: Kennt Kim
+# Created: 2026-11-01 · Last updated: 2026-11-01
+#
+# Purpose: the demo home's shell (scripts/site-media/studio.sh copies it to /Users/Shared/sam/.zshrc):
+# the prompt the recordings show, sam@studio, and nothing of this Mac's.
+
+export LANG=en_US.UTF-8
+export CLICOLOR=1
+export PATH="$HOME/bin:$PATH"
+PROMPT='%F{green}sam@studio%f:%F{blue}%~%f$ '
+HISTFILE="$HOME/.zsh_history"
+SAVEHIST=1000
+HISTSIZE=1000

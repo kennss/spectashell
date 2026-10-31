@@ -654,10 +654,24 @@ jsDelivr.
 `build-manual.py`'s `nav()` is the menu of every English page: the manual's and Docs/site's pages
 use it, and the design pages' build imports it for the product pages and Security, with the foot's
 links. At 1080 pixels or narrower — the nine links wrapped at 1024 — its `menu.js` folds the links
-behind a button, "Get notified" staying beside it; Escape, a link, a click outside and a wider window
-close it. *Why:* on a phone the wrapped menu took 190 of the first screen's 844 pixels; and kept in
-three places, a menu drifts, as Security's did. The fold is the script's, so without it the links
-wrap as before and are never out of reach.
+behind a button, "Get notified" staying beside it; Escape, a link, a click outside and a wider
+window close it. *Why:* on a phone the wrapped menu took 190 of the first screen's 844 pixels; and
+kept in three places, a menu drifts, as Security's did. The fold is the script's, so without it the
+links wrap as before and are never out of reach.
+
+**The website's videos are recorded from scenes, in simulators, against a demo host** (Kennt,
+2026-11-01). `scripts/site-media` plays each scene against `core/cmd/sitehost`, the core's test
+SSH server on this Mac's loopback, as `sam@studio`, its home `/Users/Shared/sam` of demo projects.
+A scene's UI test in `SiteScenes.swift` gets it ready; the take is recorded with `simctl` after the
+test, as the recorder gets no frames while a UI test holds the simulator; the script encodes the
+web video. *Why:*
+the site must show the app moving, as getmoshi.app does, one video for each claim; the videos of
+2026-10-31, shot by hand on two devices over an evening, were out of date the next day, when the
+accent changed. A scene is recorded again by a command. A demo host shows no user, path or file of
+the Mac's. It takes keys only — the recording simulators', put there by `studio.sh authorize` — as
+it runs what it is asked with no sandbox; a password-protected one was refused by Claude Code's
+safety check as a remote-execution surface (2026-11-01), rightly. *Turned down:* a Linux container,
+whose Docker Desktop would not start without someone at the screen.
 
 **The sitemap's SpectaShell entries are made from the pages, at each deploy** (Kennt, 2026-11-01).
 `scripts/build-sitemap.py` rewrites them in a copy of calidalab.ai's `sitemap.xml` from every page

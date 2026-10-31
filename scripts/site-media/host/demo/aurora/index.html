@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Aurora — Weather</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="dot"></span> Aurora</div>
+    <nav><a class="on">Today</a><a>10 days</a><a>Radar</a><a>Air</a></nav>
+  </header>
+
+  <main>
+    <section class="now">
+      <div class="place">Reykjavík · Iceland</div>
+      <div class="temp">−3°</div>
+      <div class="cond">Clear skies · aurora likely after 22:00</div>
+      <div class="chips">
+        <span>Feels −8°</span><span>Wind 14 km/h NE</span><span>Kp 5</span><span>Humidity 61%</span>
+      </div>
+    </section>
+
+    <section class="kp">
+      <h2>Aurora forecast</h2>
+      <div class="bars">
+        <div style="--h:30%"><i>18h</i></div><div style="--h:42%"><i>19h</i></div>
+        <div style="--h:55%"><i>20h</i></div><div style="--h:68%"><i>21h</i></div>
+        <div style="--h:86%" class="peak"><i>22h</i></div><div style="--h:92%" class="peak"><i>23h</i></div>
+        <div style="--h:74%"><i>00h</i></div><div style="--h:51%"><i>01h</i></div>
+      </div>
+    </section>
+
+    <section class="days">
+      <div class="day"><b>Thu</b><span>☀️</span><em>−1° / −6°</em></div>
+      <div class="day"><b>Fri</b><span>🌤</span><em>0° / −5°</em></div>
+      <div class="day"><b>Sat</b><span>🌨</span><em>−2° / −7°</em></div>
+      <div class="day"><b>Sun</b><span>☁️</span><em>1° / −3°</em></div>
+    </section>
+  </main>
+</body>
+</html>

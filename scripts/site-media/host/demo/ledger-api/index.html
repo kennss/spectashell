@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>ledger-api — docs</title>
+<style>body{margin:0;font:15px/1.6 -apple-system,system-ui;background:#0f1115;color:#e6e8ec}main{max-width:620px;margin:0 auto;padding:36px 28px}
+h1{font-size:26px;margin:0 0 4px}p.s{color:#8b93a1;margin:0 0 26px}.e{border:1px solid #262a33;border-radius:12px;padding:14px 16px;margin:0 0 12px;background:#151821}
+.m{font:600 12px ui-monospace,Menlo;padding:2px 8px;border-radius:6px;margin-right:10px}.g{background:#123d2c;color:#4ade80}.p{background:#1e2f52;color:#7aa2ff}code{font:14px ui-monospace,Menlo}.d{color:#8b93a1;font-size:13.5px;margin-top:6px}
+.ok{display:inline-block;margin-top:18px;font:13px ui-monospace,Menlo;color:#4ade80}</style>
+<main><h1>ledger-api</h1><p class="s">v0.3.0 · local · 3 endpoints</p>
+<div class="e"><span class="m g">GET</span><code>/health</code><div class="d">Liveness probe. Returns <code>{ "ok": true }</code>.</div></div>
+<div class="e"><span class="m g">GET</span><code>/accounts/:id/balance</code><div class="d">Current balance in minor units, with the last entry's id.</div></div>
+<div class="e"><span class="m p">POST</span><code>/entries</code><div class="d">Posts a double-entry pair. Idempotent by <code>Idempotency-Key</code>.</div></div>
+<span class="ok">● tests 2/2 passing</span></main>
