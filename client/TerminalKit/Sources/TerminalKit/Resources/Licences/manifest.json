@@ -354,6 +354,19 @@
     "sha256": "25fa0eca4be611ac125f03411d280c85494153da01dfa02ba734399c05f6289d"
   },
   {
+    "path": "Fonts/VT323-Regular.ttf",
+    "kind": "font",
+    "name": "VT323",
+    "licence": "OFL-1.1",
+    "copyright": [
+      "Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)"
+    ],
+    "source": "https://raw.githubusercontent.com/google/fonts/2da41909d08a7bfeab32cfc163edb7be0c34395d/ofl/vt323/VT323-Regular.ttf",
+    "version": "2.000",
+    "licenceFile": "Fonts/VT323-OFL.txt",
+    "sha256": "cf4de751ada78ceac033dbe16a687742939995b77bc2a052ae17a4957958594d"
+  },
+  {
     "path": "Themes/amber-phosphor.json",
     "kind": "theme",
     "name": "Amber Phosphor",

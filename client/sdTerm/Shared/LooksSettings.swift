@@ -14,7 +14,9 @@
 //  (§4.5); a grid of some forty swatches inline in the form would be an iPhone's whole screen.
 //
 //  Choosing a family's variant for one side of Automatic offers the family's other side for the other ("Use
-//  Catppuccin Latte when light?"), as most people want the pair.
+//  Catppuccin Latte when light?"), as most people want the pair. Choosing a theme of a family made for a font offers
+//  that font ("Use VT323 too?" for Green or Amber Phosphor, 09-LOOKS.md §4.4; Kennt, 2026-10-31): a theme stays colours
+//  alone, and the font stays the user's to keep.
 //
 
 import Sync
@@ -109,7 +111,7 @@ struct TextSettingsSection: View {
     /// The bundled fonts, SF Mono, the Mac's installed monospaced fonts and the imported families; an installed copy of
     /// a bundled or imported family is not listed twice.
     private var fonts: [TerminalFontChoice] {
-        var out: [TerminalFontChoice] = [.jetBrainsMono, .firaCode, .cascadiaCode, .d2Coding, .udevGothic, .sfMono]
+        var out: [TerminalFontChoice] = [.jetBrainsMono, .firaCode, .cascadiaCode, .d2Coding, .udevGothic, .vt323, .sfMono]
         out += store.fonts.families.map(\.choice)
         #if os(macOS)
         let listed = Set(out.map(\.name))
@@ -325,6 +327,16 @@ struct ThemeList: View {
     let chosen: () -> Void
     @State private var search = ""
     @State private var pairing: TerminalTheme?
+    /// The font the chosen theme's family was made for, offered once the theme is chosen.
+    @State private var familyFont: FontOffer?
+
+    struct FontOffer: Identifiable {
+        let font: TerminalFontChoice
+        var id: String { font.rawValue }
+    }
+
+    /// Theme families made for a font (09-LOOKS.md §4.4).
+    static let familyFonts: [String: TerminalFontChoice] = ["Phosphor": .vt323]
 
     var body: some View {
         List {
@@ -358,6 +370,16 @@ struct ThemeList: View {
                       chosen()
                   })
         }
+        .alert(item: $familyFont) { offer in
+            let font = offer.font
+            return Alert(title: Text("Use \(font.name) too?"),
+                  message: Text("These themes were made for \(font.name), the font of the terminals they recall."),
+                  primaryButton: .default(Text("Use \(font.name)")) {
+                      store.font = font
+                      chosen()
+                  },
+                  secondaryButton: .cancel(Text("Keep \(store.font.name)")) { chosen() })
+        }
     }
 
     private var groups: [(title: String, themes: [TerminalTheme])] {
@@ -389,6 +411,17 @@ struct ThemeList: View {
     }
 
     private func choose(_ theme: TerminalTheme) {
+        // A family made for a font offers it, unless it is the font already (the pair below never applies to such a
+        // family: its themes are all dark).
+        if let font = Self.familyFonts[theme.family], store.font != font, TerminalFonts.isAvailable(font) {
+            switch side {
+            case .theme: store.themeMode = theme.id
+            case .light: store.lightTheme = theme.id
+            case .dark: store.darkTheme = theme.id
+            }
+            familyFont = FontOffer(font: font)
+            return
+        }
         switch side {
         case .theme:
             store.themeMode = theme.id

@@ -69,6 +69,7 @@ font files and the themes, and TerminalKit never knows where they came from.
 | Cascadia Code | bundled, four static faces | Windows Terminal's font, for those who come from it |
 | D2Coding | bundled (already) | Hangul two cells wide; the Hangul fallback (§3.2) |
 | UDEV Gothic | bundled, Regular and Bold | Japanese two cells wide, its Latin JetBrains Mono's; the kana and kanji fallback (§3.2) |
+| VT323 | bundled, Regular | A DEC VT320's face, for the Phosphor themes (§4.4) |
 | SF Mono, Menlo | the system's | Apple's, never bundled: SF Mono offered on the Mac and iOS, Menlo on the Mac among its installed fonts |
 | Any installed font | the Mac's own | As today: every monospaced font of the Mac |
 | A font the user adds | imported (§3.8) | On every device, synced |
@@ -90,6 +91,7 @@ files measured with fontTools; every one ships unmodified, with its licence text
 | Cascadia Code | 2407.24 | OFL 1.1, reserved name "Cascadia Code" | four static TTF, ~2.1 MB |
 | D2Coding | 1.4.0 | OFL 1.1, reserved name "D2Coding" | as today, 8.5 MB |
 | UDEV Gothic | 2.2.0 | OFL 1.1, reserved name "UDEV Gothic"; made of JetBrains Mono NL (OFL 1.1), BIZ UDGothic (OFL 1.1) and seven Powerline glyphs (MIT) | Regular, Bold, ~7.7 MB; not its "35" builds, whose kanji are 5:3 of its Latin, not 2:1 |
+| VT323 | 2.000 | OFL 1.1, no reserved name | Regular, 150 KB; Google Fonts' file and licence, from google/fonts at a pinned commit, as it has no release of its own |
 
 **What it costs**: the app grows by about 14 MB — UDEV Gothic 7.7, the symbols font about 3,
 Cascadia Code 2.1, JetBrains Mono 1.1, Fira Code 0.6 — beside D2Coding's 8.5 already there. Were it
@@ -458,6 +460,16 @@ a VT220's amber — beside CDE, which is SpectaShell's own past too. Each is one
 brightness on near-black: the 16 colours are that hue's levels, so a program's colours read as
 brighter and dimmer, as they did. The values are ours, chosen for a contrast of at least 4.5:1 for
 the normal foreground.
+
+**VT323 is bundled for them, and offered, not imposed** (Kennt, 2026-10-31: "VT323 폰트를 사용한
+vt323 테마"). VT323, a DEC VT320's face (Peter Hull, OFL 1.1, one Regular, 150 KB), makes the
+Phosphor screens read as the terminals they recall. A theme stays colours alone (§4.1): choosing
+Green or Amber Phosphor while another font is drawn asks "Use VT323 too?", with Keep, as a family's
+other side is offered (§4.5), and the font stays the user's to keep or change
+(`LooksSettings.familyFonts`). VT323 is Latin only: Hangul, kana and kanji fall back as in any font
+(§3.2); its bold is its regular (§3.6). *Turned down:* a theme that carries a font, which would
+make a theme change the font of every device it syncs to and break the rule that a theme is
+colours.
 
 ### 4.5 Choosing
 

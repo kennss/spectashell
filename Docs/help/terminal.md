@@ -282,7 +282,7 @@ change at once.
   Mac, 14 on an iPad and 12 on an iPhone. On the iPad and iPhone, set it in
   **Settings ▸ Text ▸ Size**.
 - **Settings ▸ Text ▸ Font**: JetBrains Mono, Fira Code, Cascadia Code, D2Coding, UDEV Gothic,
-  SF Mono, the fonts you add, and on the Mac every monospaced font installed. JetBrains Mono is
+  VT323, SF Mono, the fonts you add, and on the Mac every monospaced font installed. JetBrains Mono is
   the usual font; D2Coding on a device that has Korean among its languages, whose Korean is
   exactly two columns wide; UDEV Gothic on one with Japanese. Whatever the font, Korean, Japanese
   and Chinese fill their two columns, the icons of prompts such as Starship and Powerlevel10k
@@ -303,8 +303,9 @@ change at once.
   **When Light**'s theme while SpectaShell is light and **When Dark**'s while it is dark, which
   **Appearance** above sets: **Automatic**, as the system is, **Light** or **Dark**. Each opens a
   list of themes to search — Catppuccin, Dracula, Tokyo Night, Solarized, Gruvbox, Nord and more,
-  CDE and two phosphor screens of the terminals before colour. Choosing one side of a family, such
-  as Catppuccin Mocha for dark, offers its other side for light.
+  CDE and two phosphor screens of the terminals before colour, Green and Amber Phosphor. Choosing
+  one side of a family, such as Catppuccin Mocha for dark, offers its other side for light;
+  choosing a Phosphor theme offers VT323, the font of those terminals, which you may keep or not.
 - **Import Theme…** reads an iTerm2 colour file (`.itermcolors`) or a Ghostty theme file, and
   says what in it was not used; on the Mac a file can be dropped on Colours too. An imported theme
   is listed under Colours, with **Remove**, and goes to your other devices.

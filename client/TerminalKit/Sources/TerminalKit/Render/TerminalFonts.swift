@@ -36,7 +36,7 @@
 //
 //  Notes:
 //  - `TerminalFontChoice` is stored as text: "sf-mono", "d2coding", "jetbrains-mono", "fira-code", "cascadia-code",
-//    "udev-gothic", "installed:<PostScript name>" (the Mac's own), "family:<id>:<family name>" (imported; the id is a
+//    "udev-gothic", "vt323", "installed:<PostScript name>" (the Mac's own), "family:<id>:<family name>" (imported; the id is a
 //    SHA-256 of its files, hex, the same on every device).
 //
 
@@ -57,6 +57,8 @@ public enum TerminalFontChoice: Hashable, Sendable {
     case firaCode
     case cascadiaCode
     case udevGothic
+    /// VT323, a DEC VT320's face: the Phosphor themes' (Docs/design/09-LOOKS.md §4.4); one face, Regular.
+    case vt323
     /// A font installed on the Mac, by its regular face's PostScript name.
     case installed(postScriptName: String)
     /// A family the user imported, its files the app's (TerminalFonts.setImportedFamilies): its family name, and an id
@@ -71,6 +73,7 @@ public enum TerminalFontChoice: Hashable, Sendable {
         case "fira-code": self = .firaCode
         case "cascadia-code": self = .cascadiaCode
         case "udev-gothic": self = .udevGothic
+        case "vt323": self = .vt323
         case let raw where raw.hasPrefix("installed:"): self = .installed(postScriptName: String(raw.dropFirst(10)))
         case let raw where raw.hasPrefix("family:"):
             let rest = raw.dropFirst(7)
@@ -88,6 +91,7 @@ public enum TerminalFontChoice: Hashable, Sendable {
         case .firaCode: "fira-code"
         case .cascadiaCode: "cascadia-code"
         case .udevGothic: "udev-gothic"
+        case .vt323: "vt323"
         case .installed(let name): "installed:\(name)"
         case .family(let name, let id): "family:\(id):\(name)"
         }
@@ -120,6 +124,7 @@ public enum TerminalFontChoice: Hashable, Sendable {
         case .firaCode: "Fira Code"
         case .cascadiaCode: "Cascadia Code"
         case .udevGothic: "UDEV Gothic"
+        case .vt323: "VT323"
         case .installed(let postScriptName):
             (CTFontCopyFamilyName(CTFontCreateWithName(postScriptName as CFString, 12, nil)) as String?) ?? postScriptName
         case .family(let name, _): name
@@ -179,6 +184,7 @@ public enum TerminalFonts {
         case .cascadiaCode: ["CascadiaCode-Regular", "CascadiaCode-Bold", "CascadiaCode-Italic",
                              "CascadiaCode-BoldItalic"]
         case .udevGothic: ["UDEVGothic-Regular", "UDEVGothic-Bold"]
+        case .vt323: ["VT323-Regular"]
         default: []
         }
         return names.compactMap { bundled($0 + ".ttf") }
@@ -294,7 +300,7 @@ public enum TerminalFonts {
         switch choice {
         case .sfMono: true
         case .d2Coding: d2CodingURL != nil
-        case .jetBrainsMono, .firaCode, .cascadiaCode, .udevGothic: !bundledFiles(choice).isEmpty
+        case .jetBrainsMono, .firaCode, .cascadiaCode, .udevGothic, .vt323: !bundledFiles(choice).isEmpty
         case .installed(let name): installedFaces(postScriptName: name, size: 12) != nil
         case .family(_, let id): importedFiles(id).flatMap { faces(fromFiles: $0, size: 12) } != nil
         }
@@ -312,7 +318,7 @@ public enum TerminalFonts {
             return systemFaces(size: size)
         case .d2Coding:
             return d2CodingURL.flatMap { faces(fromFile: $0, size: size) }
-        case .jetBrainsMono, .firaCode, .cascadiaCode, .udevGothic:
+        case .jetBrainsMono, .firaCode, .cascadiaCode, .udevGothic, .vt323:
             let urls = bundledFiles(choice)
             return urls.isEmpty ? nil : faces(fromFiles: urls, size: size)
         case .installed(let name):

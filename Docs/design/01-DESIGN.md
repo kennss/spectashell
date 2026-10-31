@@ -554,6 +554,7 @@ Checked on 2026-10-23, for what §3 to §7 name:
 | Fira Code 6.2 | SIL OFL 1.1 (font) |
 | Cascadia Code 2407.24 | SIL OFL 1.1, reserved name "Cascadia Code" (font) |
 | UDEV Gothic 2.2.0 | SIL OFL 1.1, reserved name "UDEV Gothic" (font) |
+| VT323 2.000 | SIL OFL 1.1 (font) |
 | SpectaShell Symbols (Nerd Fonts 3.5.1 without Codicons; Font Awesome Free 6.5.1 and 7.3.1; 09-LOOKS.md §3.7) | SIL OFL 1.1 as a whole; its glyph sets MIT, Apache 2.0 (Material Design Icons), OFL 1.1 (Font Awesome, Pomicons, Weather Icons) and The Unlicense (Font Logos) |
 | Solarized, Dracula, Catppuccin, Nord, Rosé Pine, Kanagawa, Everforest, Night Owl, Tomorrow (colour themes, 09-LOOKS.md §4.2) | MIT |
 | One Dark (joshdick/onedark.vim; from Atom's, GitHub Inc.) | MIT |

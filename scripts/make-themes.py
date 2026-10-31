@@ -285,6 +285,7 @@ FONT_FAMILIES = {
                    ['Copyright (c) 2022 Yuko OTAWARA. with Reserved Font Name "UDEV Gothic"',
                     "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)",
                     "Copyright 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho)"]),
+    "VT323": ("VT323", "2.000", ["Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)"]),
 }
 
 # SpectaShell Symbols (scripts/make-symbols-font.py) and the glyph sets in it (§3.7), each under

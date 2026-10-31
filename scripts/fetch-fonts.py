@@ -5,8 +5,8 @@
 #
 # Purpose: puts the terminal's bundled text fonts into
 # client/TerminalKit/Sources/TerminalKit/Resources/Fonts (Docs/design/09-LOOKS.md §3.1) — JetBrains
-# Mono, Fira Code, Cascadia Code and UDEV Gothic — each file taken unmodified from its project's
-# release, with its licence beside it.
+# Mono, Fira Code, Cascadia Code, UDEV Gothic and VT323 — each file taken unmodified from its
+# project's release, with its licence beside it.
 #
 # Usage: scripts/fetch-fonts.py [cache folder]   (default ~/Library/Caches/spectashell-fonts; commit
 # what it writes)
@@ -23,6 +23,9 @@
 #   file here is its own followed by its two sources' (JetBrains Mono NL, BIZ UDGothic), all OFL 1.1.
 # - Fira Code's, Cascadia Code's and UDEV Gothic's releases carry no licence file: theirs are taken
 #   from their repositories at the release's tag.
+# - VT323 has no release of its own: its file and licence are Google Fonts', from google/fonts at a
+#   pinned commit (ofl/vt323), a single file rather than an archive (FILES' member None). One face,
+#   Regular, drawn for bold too (§3.6). Bundled for the Phosphor themes (§4.4; Kennt, 2026-10-31).
 # - The symbols font is made, not fetched: scripts/make-symbols-font.py.
 
 import hashlib
@@ -34,6 +37,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "client/TerminalKit/Sources/TerminalKit/Resources/Fonts"
+
+# google/fonts at the commit VT323 is taken from.
+GOOGLE_FONTS = "https://raw.githubusercontent.com/google/fonts/2da41909d08a7bfeab32cfc163edb7be0c34395d"
 
 RELEASES = {
     "JetBrainsMono-2.304.zip": (
@@ -48,9 +54,12 @@ RELEASES = {
     "UDEVGothic_v2.2.0.zip": (
         "https://github.com/yuru7/udev-gothic/releases/download/v2.2.0/UDEVGothic_v2.2.0.zip",
         "c104c171f6ed8922ca52d74cd915a271e427f1e884e51431aae71d99e8b3b47b"),
+    "VT323-Regular.ttf": (
+        f"{GOOGLE_FONTS}/ofl/vt323/VT323-Regular.ttf",
+        "cf4de751ada78ceac033dbe16a687742939995b77bc2a052ae17a4957958594d"),
 }
 
-# (release, member, bundled name, SHA-256 of the member)
+# (release, member — None when the release is the file itself —, bundled name, SHA-256 of the member)
 FILES = [
     ("JetBrainsMono-2.304.zip", "fonts/ttf/JetBrainsMono-Regular.ttf", "JetBrainsMono-Regular.ttf",
      "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f"),
@@ -76,6 +85,8 @@ FILES = [
      "25fa0eca4be611ac125f03411d280c85494153da01dfa02ba734399c05f6289d"),
     ("UDEVGothic_v2.2.0.zip", "UDEVGothic_v2.2.0/UDEVGothic-Bold.ttf", "UDEVGothic-Bold.ttf",
      "1a1a7188a6b10195994cde6a30cca1cc7cbbc8badf0420bd29216035baa3d541"),
+    ("VT323-Regular.ttf", None, "VT323-Regular.ttf",
+     "cf4de751ada78ceac033dbe16a687742939995b77bc2a052ae17a4957958594d"),
 ]
 
 # Licence files: the bundled name and its parts, each (URL or "release:member", SHA-256).
@@ -95,6 +106,9 @@ LICENCES = {
          "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad"),
         ("https://raw.githubusercontent.com/yuru7/udev-gothic/v2.2.0/source/LICENSE_BIZUDGothic",
          "e753d7155d53c747d037a445e584c8ecfca6dd79846db610417e282a736b28bc")],
+    "VT323-OFL.txt": [
+        (f"{GOOGLE_FONTS}/ofl/vt323/OFL.txt",
+         "27d9af34210253e7ca1251fbace86c6f65b40031d6ce1a75493a1b2093631298")],
 }
 
 
@@ -118,10 +132,11 @@ def main() -> None:
     archives = {}
     for name, (url, digest) in RELEASES.items():
         fetch(url, cache / name, digest)
-        archives[name] = zipfile.ZipFile(cache / name)
+        if name.endswith(".zip"):
+            archives[name] = zipfile.ZipFile(cache / name)
     OUT.mkdir(parents=True, exist_ok=True)
     for release, member, bundled, digest in FILES:
-        data = archives[release].read(member)
+        data = (cache / release).read_bytes() if member is None else archives[release].read(member)
         if sha256(data) != digest:
             sys.exit(f"fetch-fonts: {member} in {release} is not the pinned file ({sha256(data)})")
         (OUT / bundled).write_bytes(data)

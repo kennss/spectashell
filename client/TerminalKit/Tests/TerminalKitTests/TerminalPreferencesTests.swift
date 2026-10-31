@@ -12,7 +12,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-15
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-10-31
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalPreferencesTests.swift on 2026-10-23.
 //
@@ -110,7 +110,7 @@ import Testing
     #expect(TerminalFontChoice.automatic(languages: ["en-US", "id-ID"]) == .jetBrainsMono)
     #expect(TerminalFontChoice.automatic(languages: ["kok"]) == .jetBrainsMono)  // Konkani is not Korean
     #expect(TerminalFontChoice.automatic(languages: []) == .jetBrainsMono)
-    for choice in [TerminalFontChoice.sfMono, .d2Coding, .jetBrainsMono, .firaCode, .cascadiaCode, .udevGothic,
+    for choice in [TerminalFontChoice.sfMono, .d2Coding, .jetBrainsMono, .firaCode, .cascadiaCode, .udevGothic, .vt323,
                    .installed(postScriptName: "Menlo-Regular"), .family(name: "Meslo: LGS NF", id: "ab12")] {
         #expect(TerminalFontChoice(rawValue: choice.rawValue) == choice)
     }
@@ -188,5 +188,10 @@ import Testing
     }
     // Fira Code has no italic: slanted.
     #expect(CTFontGetMatrix(TerminalFonts.faces(.firaCode, size: 13)[2]).c > 0)
+    // VT323 is one face: its bold is its regular (09-LOOKS.md §3.6), its italic that slanted.
+    #expect(TerminalFonts.isAvailable(.vt323))
+    let vt = TerminalFonts.faces(.vt323, size: 13)
+    #expect((CTFontCopyFamilyName(vt[0]) as String) == "VT323")
+    #expect((CTFontCopyPostScriptName(vt[1]) as String) == "VT323-Regular" && CTFontGetMatrix(vt[2]).c > 0)
 }
 
