@@ -1,6 +1,6 @@
 // pages_test.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-30
+// Created: 2026-10-25 · Last updated: 2026-11-01
 //
 // Purpose: an agent's page command from its shell to the app and back (pages.go,
 // Docs/design/05-WINDOWS.md §3), end to end: the keeper program's `page` command typed into a kept
@@ -84,7 +84,7 @@ func (a *app) type_(id uint64, text string) {
 
 func TestAnAgentInAKeptShellOnAHostUsesThePageBesideIt(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
@@ -179,7 +179,7 @@ func TestAnAgentInAShellOfThisMacUsesThePageBesideIt(t *testing.T) {
 	// for it is the test's).
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
 		TerminalId: 4, Argv: []string{"/bin/sh"}, Columns: 100, Rows: 24,
-		Environment: map[string]string{"SDTERM_RUNTIME_DIR": keepers, "PAGE_PROGRAM": program}}}})
+		Environment: map[string]string{"SPECTASHELL_RUNTIME_DIR": keepers, "PAGE_PROGRAM": program}}}})
 	a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 4 })
 	a.type_(4, `"$PAGE_PROGRAM" page open http://localhost:5173/; echo "done-$?"`+"\n")
 	cmd := a.pageCommand(1)
@@ -194,7 +194,7 @@ func TestAnAgentInAShellOfThisMacUsesThePageBesideIt(t *testing.T) {
 	// Run outside any kept shell, the command says so. It is pointed at the test's keepers, never
 	// the user's own, and told of no keeper.
 	outside := exec.Command(program, "page", "pages")
-	outside.Env = append(os.Environ(), "SDTERM_RUNTIME_DIR="+keepers, pages.KeeperVariable+"=")
+	outside.Env = append(os.Environ(), "SPECTASHELL_RUNTIME_DIR="+keepers, pages.KeeperVariable+"=")
 	out, err := outside.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "this is not one") {
 		t.Fatalf("outside a kept shell: %v, %q", err, out)

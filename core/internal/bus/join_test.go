@@ -1,6 +1,6 @@
 // join_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-30
+// Created: 2026-10-26 · Last updated: 2026-11-01
 //
 // Purpose: joining a kept shell to watch (TerminalOpen.join, Docs/design/07-TEAMS.md §1), driven as
 // the app drives it, on a host and on this Mac: the joined terminal watches — the shell's output on
@@ -101,7 +101,7 @@ func sharesAShell(t *testing.T, a *app, keepers string) {
 
 func TestAKeptShellOnAHostIsJoinedToWatch(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{

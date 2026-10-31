@@ -639,3 +639,11 @@ foot, the manual marked in the menu, so the manual reads as part of the site, no
 (Kennt, 2026-10-31); a change to that menu is made in the script too.
 *Turned down:* the website as the source, which can be corrected without a release but then
 describes an app other than the one installed.
+
+**The sitemap's SpectaShell entries are made from the pages, at each deploy** (Kennt, 2026-11-01).
+`scripts/build-sitemap.py` rewrites them in a copy of calidalab.ai's `sitemap.xml` from every page
+under `/spectashell/` and `/ko/spectashell/`: its address from the page's canonical link, its
+languages from its hreflang links, and a date only where the page states one (a document of the
+manual). The other products' entries are kept as they are. *Why:* kept by hand, the sitemap named 4
+of the 23 pages on 2026-11-01, the manual and four product pages missing. A date guessed from the
+build would be wrong for most pages, and search engines stop trusting a sitemap whose dates are.

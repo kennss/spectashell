@@ -1,6 +1,6 @@
 # When something goes wrong
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-01
 
 When a shell is not simply running, a line under its pane takes the place of the status line and
 says why, with what you can do about it. For a shell in a keeper, **Running** says the same in a
@@ -142,8 +142,8 @@ A host that keeps shells needs a keeper of its own system. When it cannot have o
 - **A keepers' folder "owned by uid …, not by the current user"**, or one that "must not be
   accessible to group or others": on a shared server, someone else made the folder first
   (`/tmp/spectashell-<your uid>` on Linux). Anyone who could reach it could type into your shells,
-  so no keeper starts there. Set `SDTERM_RUNTIME_DIR` on that host to a folder of your own, which
-  only you can open, or ask its administrator to remove the other one.
+  so no keeper starts there. Set `SPECTASHELL_RUNTIME_DIR` on that host to a folder of your own,
+  which only you can open, or ask its administrator to remove the other one.
 
 ## Kept shells are gone
 

@@ -1,6 +1,6 @@
 // keepers_own_test.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-29
+// Created: 2026-10-25 · Last updated: 2026-11-01
 //
 // Purpose: this Mac's own keepers (keepers.go): a keeper a connection to this Mac started — run by
 // the keeper program the installer puts in ~/.local/share/spectashell — shares the keepers' folder with
@@ -55,7 +55,7 @@ func TestAKeeperAConnectionToThisMacStartedIsNotItsOwn(t *testing.T) {
 	request, _ := json.Marshal(hostkeeper.StartRequest{Argv: []string{"/bin/sh"},
 		Meta: keeper.Meta{Owner: "sdTerm", Persist: true}})
 	start := exec.Command(installed, "start")
-	start.Env = append(os.Environ(), "SDTERM_RUNTIME_DIR="+keepers)
+	start.Env = append(os.Environ(), "SPECTASHELL_RUNTIME_DIR="+keepers)
 	start.Stdin = strings.NewReader(string(request))
 	out, err := start.Output()
 	var answer hostkeeper.StartAnswer

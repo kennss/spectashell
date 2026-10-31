@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  Threading: SDCore calls back on its own threads, in order; every message is handed to the main queue with
 //  DispatchQueue.main.async, which keeps that order (a Task would not), and handled there. Frames are acknowledged once
@@ -426,7 +426,7 @@ final class TerminalSession {
             $0.deviceID = Self.deviceID
             $0.keeperPath = AppFolders.keeper?.path ?? ""
             $0.keepersFolder = "SpectaShell"
-            $0.keepersOverride = "SDTERM_RUNTIME_DIR"
+            $0.keepersOverride = "SPECTASHELL_RUNTIME_DIR"
             $0.integrationDir = support.appendingPathComponent("shell-integration").path
             $0.preferredLanguages = Locale.preferredLanguages
             $0.build = Self.keeperBuild ?? "\(version)+\(build)"

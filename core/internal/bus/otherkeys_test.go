@@ -1,6 +1,6 @@
 // otherkeys_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-30
+// Created: 2026-10-26 · Last updated: 2026-11-01
 //
 // Purpose: HostKeys driven as the app drives it (otherkeys.go, Docs/design/07-TEAMS.md §1), against
 // the test SSH server: a member's tagged key goes on a host this device logs in to with its own
@@ -197,7 +197,7 @@ func TestAPaneRestoredBeforeTheTeamsHostsAreKnownPutsNoKey(t *testing.T) {
 	b.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	b.listing, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	devicePub, _ := ssh.NewPublicKey(&b.device.PublicKey)
-	keyed := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	keyed := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	b.startWithSSHAndKeepers(keyed, keyed, hostKeepers(t, "test-build"), "test-build")
 	b.signs()
 	os.WriteFile(b.knownHosts, []byte(knownhosts.Line([]string{knownhosts.Normalize(keyed.Addr)},

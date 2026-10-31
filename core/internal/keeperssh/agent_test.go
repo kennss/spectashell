@@ -1,6 +1,6 @@
 // agent_test.go
 // Author: Kennt Kim
-// Created: 2026-10-29 · Last updated: 2026-10-29
+// Created: 2026-10-29 · Last updated: 2026-11-01
 //
 // Purpose: the agent forwarded to a shell kept on a host (Attach with forward, keeper/agent.go),
 // over SSH to the test server, which forwards an agent as sshd does: a shell started with it names
@@ -90,7 +90,7 @@ func TestAKeptShellUsesTheAgentOfTheDeviceHoldingIt(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(runtimeDir) })
 	os.Chmod(runtimeDir, 0o700)
-	s := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	s := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	socket, key := deviceAgent(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

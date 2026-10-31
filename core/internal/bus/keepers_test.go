@@ -1,6 +1,6 @@
 // keepers_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-01
 //
 // Purpose: terminals in keepers on hosts (hosts.go, Docs/design/02-CONNECTIONS.md §3), driven as
 // the app drives them against the test SSH server, whose commands run on this machine: the keeper
@@ -109,7 +109,7 @@ func toldInOrder(t *testing.T, attempt []*cpb.ConnectProgress, words ...string) 
 
 func TestAShellInAKeeperOnAHost(t *testing.T) {
 	_, runtimeDir := testKeepers(t) // the host's keepers' folder; hung up when the test ends
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 
@@ -279,7 +279,7 @@ func openKept(t *testing.T, a *app) *cpb.Opened {
 // (restored), so it is marked waiting there and not announced again.
 func TestAShellTakenOverKeepsItsWaitingStatus(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	opened := openKept(t, a)
@@ -307,7 +307,7 @@ func TestAShellTakenOverKeepsItsWaitingStatus(t *testing.T) {
 // shell running.
 func TestAShellClosedWhileLostEndsOnAHostThatAsks(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	openKept(t, a)
@@ -333,7 +333,7 @@ func TestAShellClosedWhileLostEndsOnAHostThatAsks(t *testing.T) {
 // app gives it once, at the layout's save.
 func TestAnArrangementReachesTheKeeperAlsoWhenGivenWhileLost(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	openKept(t, a)
@@ -366,7 +366,7 @@ func TestAnArrangementReachesTheKeeperAlsoWhenGivenWhileLost(t *testing.T) {
 
 func TestAProgramAsksTheHostsKeeperProgramByItsName(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
@@ -383,7 +383,7 @@ func TestAProgramAsksTheHostsKeeperProgramByItsName(t *testing.T) {
 // only that the listing came back whole is checked.
 func TestAHostsSerialPortsAreListedByItsKeeperProgram(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_ListSerialPorts{ListSerialPorts: &cpb.ListSerialPorts{
@@ -404,7 +404,7 @@ func TestAHostsSerialPortsAreListedByItsKeeperProgram(t *testing.T) {
 
 func TestAKeeperProgramGoneFromTheHostIsPutBack(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
@@ -459,7 +459,7 @@ func TestTheListingKeyListsAHostWithNoOneAsked(t *testing.T) {
 	first.listing, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	devicePub, _ := ssh.NewPublicKey(&first.device.PublicKey)
 	// The host holds the device key (the user put it there), not the listing key yet.
-	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	keepers := hostKeepers(t, "test-build")
 	first.startWithSSHAndKeepers(box, box, keepers, "test-build")
 	deviceSigns := first.signs()
@@ -550,7 +550,7 @@ func TestListingKeysThatArriveLaterGoOnAHostConnectedTo(t *testing.T) {
 	a.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	a.listing, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	devicePub, _ := ssh.NewPublicKey(&a.device.PublicKey)
-	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	signs := a.signs()
 	os.WriteFile(a.knownHosts, []byte(knownhosts.Line([]string{knownhosts.Normalize(box.Addr)},
@@ -608,7 +608,7 @@ func lineWith(text, field string) string {
 // An ended shell on a host is removed: its keeper there ended, logging in as opening a shell does.
 func TestAnEndedShellOnAHostIsRemoved(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
@@ -646,7 +646,7 @@ func TestAnEndedShellOnAHostIsRemoved(t *testing.T) {
 // removed, its key id said for the device to remove at the relay.
 func TestAPushRegistrationIsMadeOnTheHostByItsKeeperProgram(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	seal := make([]byte, 32)

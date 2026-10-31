@@ -1,6 +1,6 @@
 // ends_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-29
+// Created: 2026-10-26 · Last updated: 2026-11-01
 //
 // Purpose: a shell another device closed, opened again from a pane that held it (ends.go,
 // engine/Docs/KEEPER.md §7): on a host and on this Mac, the pane is told it is gone with how its keeper
@@ -32,7 +32,7 @@ import (
 
 func TestAShellClosedOnAHostIsGoneWithWhoClosedIt(t *testing.T) {
 	_, runtimeDir := testKeepers(t)
-	box := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	a := newApp(t)
 	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
@@ -112,7 +112,7 @@ func TestARefusedLoginAsksTheListingKeyWhetherTheShellIsGone(t *testing.T) {
 	first.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	first.listing, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	devicePub, _ := ssh.NewPublicKey(&first.device.PublicKey)
-	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	keepers := hostKeepers(t, "test-build")
 	first.startWithSSHAndKeepers(box, box, keepers, "test-build")
 	first.signs()

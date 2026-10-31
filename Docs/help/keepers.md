@@ -1,6 +1,6 @@
 # Shells that keep running
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-01
 
 A shell in SpectaShell can outlive the connection that opened it. A small program,
 `spectashell-keeper`, holds the shell and its last output on the machine where it runs. When the
@@ -187,7 +187,7 @@ fills the whole screen — Claude Code, an editor, `top` — shows the title it 
 screen", rather than a piece of its screen. A shell whose keeper came from an earlier SpectaShell
 has a short card, without lines.
 
-Under the screen are the shell's project — the last name of its folder, such as `sdterm` — in bold,
+Under the screen are the shell's project — the last name of its folder, such as `webapp` — in bold,
 and under it, small, what runs in it and how long it has run, with the ids a program is given
 (a session's UUID) left out: `claude --resume`. At the right is its state:
 
@@ -200,7 +200,7 @@ and under it, small, what runs in it and how long it has run, with the ids a pro
 
 The dot on the card's tile is the shell's own: green while it runs, amber while it waits, grey once
 it ended or while it reconnects, and red with ! while it needs you. When two shells would read the
-same — the same host, the same program, the same folder — the second is numbered: "sdterm · 2".
+same — the same host, the same program, the same folder — the second is numbered: "webapp · 2".
 
 What you can do with a card:
 

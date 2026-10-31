@@ -26,7 +26,8 @@
 #   client/project.yml's MARKETING_VERSION and CURRENT_PROJECT_VERSION — as the app's Help page says
 #   it (AppName.version), so a reader can match the two (Kennt, 2026-10-30). Each page's head names
 #   the commit it was made from, marked when Docs/help or project.yml had changes not committed.
-# - The pages are never edited on the server: change Docs/help, run this, and deploy.
+# - The pages are never edited on the server: change Docs/help, run this, then build-sitemap.py
+#   (a document added or removed changes the sitemap), and deploy.
 # - The menu and the foot are the product pages' (Docs/design_handoff_website, built 2026-10-31):
 #   Overview · Sessions · Agents · Notifications · SSH Client · Compare · Security · Manual · 한국어
 #   and "Get notified", Manual marked; a change to that menu is made in both (Kennt, 2026-10-31:

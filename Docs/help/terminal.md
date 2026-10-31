@@ -1,6 +1,6 @@
 # Working in the terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-01
 
 A window holds terminal tabs, and each tab can be split into panes, side by side or stacked, each
 pane with a shell of its own. A shell runs on a host you connect to, or, on a Mac, on the Mac
@@ -104,7 +104,7 @@ last shell from closes, with any pages left in it.
 A desk is named after its first shell, so its name stays as you move between its panes:
 
 - A shell on a host by the host, as you named it in your hosts, and the folder it is in
-  (`GPU Box · sdTerm`; just `GPU Box` in its home folder).
+  (`GPU Box · webapp`; just `GPU Box` in its home folder).
 - A shell on the Mac by its folder's name.
 
 When several desks would have the same name, each says more, after a ·: what runs in it, and where
@@ -282,8 +282,8 @@ change at once.
   Mac, 14 on an iPad and 12 on an iPhone. On the iPad and iPhone, set it in
   **Settings ▸ Text ▸ Size**.
 - **Settings ▸ Text ▸ Font**: JetBrains Mono, Fira Code, Cascadia Code, D2Coding, UDEV Gothic,
-  VT323, SF Mono, the fonts you add, and on the Mac every monospaced font installed. JetBrains Mono is
-  the usual font; D2Coding on a device that has Korean among its languages, whose Korean is
+  VT323, SF Mono, the fonts you add, and on the Mac every monospaced font installed. JetBrains Mono
+  is the usual font; D2Coding on a device that has Korean among its languages, whose Korean is
   exactly two columns wide; UDEV Gothic on one with Japanese. Whatever the font, Korean, Japanese
   and Chinese fill their two columns, the icons of prompts such as Starship and Powerlevel10k
   (Nerd Font icons) are drawn, and box lines, blocks and braille join from cell to cell. A preview

@@ -1,6 +1,6 @@
 // sshtest.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-11-01
 //
 // Purpose: an SSH server in the test process (x/crypto's server side) for tests of the SSH client
 // (sshc) and of the core's terminals on hosts (bus) to connect to: host keys of the test's choosing, logins by key, password, keyboard-interactive code,
@@ -53,7 +53,7 @@ type Server struct {
 	Jumps       bool   // direct-tcpip allowed
 	SFTP        bool   // the sftp subsystem served
 	Home        string
-	// Env is added to what shells and commands start with (PATH, SDTERM_RUNTIME_DIR).
+	// Env is added to what shells and commands start with (PATH, SPECTASHELL_RUNTIME_DIR).
 	Env []string
 
 	mu sync.Mutex

@@ -1,6 +1,6 @@
 // hostkeeper_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-29
+// Created: 2026-10-26 · Last updated: 2026-11-01
 //
 // Purpose: the keeper program's commands on a host when the program is gone from it (keeperssh.go),
 // over SSH to the test server, whose commands run on this machine: each command says so in its own
@@ -51,7 +51,7 @@ func TestACommandFindingItsProgramGonePutsItBackAndRunsAgain(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(runtimeDir) })
 	os.Chmod(runtimeDir, 0o700)
-	s := (&sshtest.Server{Password: "pw", Env: []string{"SDTERM_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	s := (&sshtest.Server{Password: "pw", Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	client, err := (&sshc.Dialer{KnownHosts: &sshc.KnownHosts{}}).Dial(ctx, []sshc.Hop{{Name: "test",

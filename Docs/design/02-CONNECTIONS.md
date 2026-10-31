@@ -1,6 +1,6 @@
 # Connections — how SpectaShell reaches a shell
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-01
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §5, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -265,7 +265,7 @@ its own small `main`:
   with the keeper — created 0700, then checked with `lstat` to be a real directory (not a symbolic
   link), owned by the user, with no group or other permission. On a shared server another user could
   create `/tmp/spectashell-<uid>` first, or a link there; then sdTerm refuses and says so, rather
-  than use it, and `SDTERM_RUNTIME_DIR` names another place. The `keepers` folder inside is checked
+  than use it, and `SPECTASHELL_RUNTIME_DIR` names another place. The `keepers` folder inside is checked
   the same way, and descriptions are written 0600.
 - **`list` never connects to a keeper**, because connecting takes it over (sdterm.md §2.2, the
   gotcha found in SiliconDesk's tests). Each keeper writes its description — id, program, title,
