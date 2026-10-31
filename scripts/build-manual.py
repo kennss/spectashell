@@ -3,14 +3,18 @@
 # Author: Kennt Kim
 # Created: 2026-10-30 · Last updated: 2026-11-01
 #
-# Purpose: writes SpectaShell's manual for calidalab.ai from the user help in Docs/help — its one
-# source (04-APP.md §7) — as a contents page and a page per document, in the site's design
-# (/assets/spectashell/site.css). Checks that every link between the pages and every heading it
+# Purpose: writes the pages of SpectaShell's website that are made from this repository, in the
+# site's design (/assets/spectashell/site.css): the manual, from the user help in Docs/help — its
+# one source (04-APP.md §7) — as a contents page and a page per document; the privacy policy and the
+# support page, from Docs/site; and the product pages' menu, which every English page shares, with
+# its script and its rules. Checks that every link between the manual's pages and every heading it
 # names exists, and fails otherwise.
 #
 # Usage: scripts/build-manual.py <site-root>
 #   <site-root>/spectashell/manual/index.html          the contents, in contents.md's groups
 #   <site-root>/spectashell/manual/<document>/index.html  each document, e.g. keepers/
+#   <site-root>/spectashell/privacy/index.html, support/index.html   Docs/site's pages
+#   <site-root>/assets/spectashell/menu.js, and the menu's block of site.css
 #
 # Notes:
 # - The Markdown is the help's, a known part of CommonMark: headings, paragraphs, lists nested by
@@ -30,8 +34,14 @@
 #   (a document added or removed changes the sitemap), and deploy.
 # - The menu and the foot are the product pages' (Docs/design_handoff_website, built 2026-10-31):
 #   Overview · Sessions · Agents · Notifications · SSH Client · Compare · Security · Manual · 한국어
-#   and "Get notified", Manual marked; a change to that menu is made in both (Kennt, 2026-10-31:
-#   the manual and Security read as another site beside the new pages).
+#   and "Get notified", Manual marked (Kennt, 2026-10-31: the manual and Security read as another
+#   site beside the new pages). The menu is made here alone, nav(); the design pages' build
+#   (Docs/design_handoff_website/build/build_site.py) imports it for the product pages and Security.
+# - On a narrow screen the menu folds behind a button (Kennt, 2026-11-01: on a phone its nine links
+#   took a quarter of the first screen), "Get notified" staying beside it. The fold is the script's:
+#   without it the links wrap as before, so the menu is never out of reach.
+# - Docs/site's pages are written like the help, but a link in them is a whole address, as they
+#   are read on the website alone.
 
 import html
 import os
@@ -41,7 +51,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HELP = os.path.join(ROOT, 'Docs', 'help')
-CSS_VERSION = '11'
+SITE_DOCS = os.path.join(ROOT, 'Docs', 'site')
+CSS_VERSION = '12'
 
 
 # Inline: code spans, links, emphasis.
@@ -238,7 +249,7 @@ def version():
     build = re.search(r'^\s*CURRENT_PROJECT_VERSION:\s*"?([^"\s]+)"?', project, re.M).group(1)
     git = lambda *a: subprocess.run(['git', *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     commit = git('rev-parse', '--short', 'HEAD')
-    if git('status', '--porcelain', '--', 'Docs/help', 'client/project.yml'):
+    if git('status', '--porcelain', '--', 'Docs/help', 'Docs/site', 'client/project.yml'):
         commit += ' + uncommitted changes'
     return f'SpectaShell {short} ({build})', commit
 
@@ -258,8 +269,8 @@ def documents():
     return groups
 
 
-def read(name):
-    text = open(os.path.join(HELP, name)).read().split('\n')
+def read(name, folder=HELP):
+    text = open(os.path.join(folder, name)).read().split('\n')
     title = re.sub(r'^# ', '', text[0]).strip()
     updated = ''
     k = 1
@@ -273,6 +284,15 @@ def read(name):
 
 def page_link(name):
     return '/spectashell/manual/' + name[:-3] + '/'
+
+
+def site_link(here):
+    """A link of Docs/site's pages: a whole address, as they are read on the website alone."""
+    def link(target):
+        if target.startswith(('https://', 'mailto:', '#')):
+            return target
+        raise SystemExit(f'build-manual.py: Docs/site/{here} links to {target}, which is not a whole address')
+    return link
 
 
 def link_for(here):
@@ -293,7 +313,7 @@ HEAD = '''<!DOCTYPE html>
 <head>
 <!--
   @file        {file}
-  @description Made by sdTerm's scripts/build-manual.py from Docs/help/{source} at {commit}, the help of
+  @description Made by sdTerm's scripts/build-manual.py from Docs/{source} at {commit}, for
                {version}; not edited by hand.
   @author      Kennt Kim
   @company     Calida Lab
@@ -313,6 +333,7 @@ HEAD = '''<!DOCTYPE html>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/assets/spectashell/site.css?v={css}" />
+<script src="/assets/spectashell/menu.js?v={css}" defer></script>
 </head>
 <body class="ss-page">
 {menu}
@@ -328,39 +349,131 @@ MENU = [('/spectashell/', 'Overview'), ('/spectashell/sessions/', 'Sessions'), (
         ('/spectashell/manual/', 'Manual')]
 
 
-def menu(current):
-    """The product pages' top bar, `current` (a path of MENU) marked."""
+def nav(current, korean='/ko/spectashell/'):
+    """The product pages' top bar, `current` (a path of MENU, or None) marked and 한국어 leading to
+    `korean`: the links, folded behind the button on a narrow screen by menu.js, and "Get notified"
+    beside them."""
     links = '\n'.join(
         f'<a class="ss-nl ss-on" aria-current="page" href="{path}">{label}</a>' if path == current
         else f'<a class="ss-nl" href="{path}">{label}</a>' for path, label in MENU)
+    return f'''<nav class="ss-nav" aria-label="SpectaShell" style="max-width: 1240px; margin: 0 auto; padding: 8px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px">
+<a href="/spectashell/" style="display: flex; align-items: center; gap: 10px; min-height: 44px; color: #e9eaed; font-weight: 600; font-size: 16px"><img src="/assets/icons/spectashell.png" alt="" style="width: 28px; height: 28px; border-radius: 7px">SpectaShell</a>
+<div class="ss-navr">
+<div class="ss-links" id="ss-links">
+{links}
+<a class="ss-nl" href="{korean}" lang="ko" style="font-family: 'Geist Mono',monospace; font-size: 12px">한국어</a>
+</div>
+<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">Get notified</a>
+<button class="ss-menu" type="button" aria-controls="ss-links" aria-expanded="false" aria-label="Menu" hidden><span></span><span></span><span></span></button>
+</div>
+</nav>'''
+
+
+def menu(current):
+    """The top bar with its band, for a page of its own (the manual's, Docs/site's)."""
     return f'''<div class="ss-root">
 <div style="position: relative; z-index: 5; border-bottom: 1px solid #1b1d21; background: rgba(11,12,14,.85)">
-<nav class="ss-nav" style="max-width: 1240px; margin: 0 auto; padding: 8px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px">
-<a href="/spectashell/" style="display: flex; align-items: center; gap: 10px; min-height: 44px; color: #e9eaed; font-weight: 600; font-size: 16px"><img src="/assets/icons/spectashell.png" alt="" style="width: 28px; height: 28px; border-radius: 7px">SpectaShell</a>
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px">
-{links}
-<a class="ss-nl" href="/ko/spectashell/" lang="ko" style="font-family: 'Geist Mono',monospace; font-size: 12px">한국어</a>
-<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">Get notified</a>
-</div>
-</nav>
+{nav(current)}
 </div>
 </div>'''
 
 
-FOOT = f'''  </div>
+# The foot's links, the same on every English page.
+FOOT_LINKS = ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px">'
+              '<a href="/spectashell/security/" style="color: #a8acb4">Security</a>'
+              '<a href="/spectashell/manual/" style="color: #a8acb4">Manual</a>'
+              '<a href="/spectashell/privacy/" style="color: #a8acb4">Privacy</a>'
+              '<a href="/spectashell/support/" style="color: #a8acb4">Support</a>'
+              '<a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>')
+
+# What the foot's links were before Privacy and Support, as the design pages still have them.
+FOOT_LINKS_DESIGN = ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px">'
+                     '<a href="/spectashell/security/" style="color: #a8acb4">Security</a>'
+                     '<a href="/spectashell/manual/" style="color: #a8acb4">Manual</a>'
+                     '<a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>')
+
+# The menu's script: it folds the links behind the button on a narrow screen. Escape, a link, a
+# click outside and a wider window close it.
+MENU_JS = """// menu.js — made by sdTerm's scripts/build-manual.py; not edited by hand.
+// Folds the product pages' menu behind its button on a narrow screen (site.css, the menu's block).
+(function () {
+  var nav = document.querySelector('.ss-nav'), button = nav && nav.querySelector('.ss-menu');
+  var links = document.getElementById('ss-links');
+  if (!button || !links) return;
+  nav.classList.add('ss-js');
+  button.hidden = false;
+  function open(on) {
+    nav.classList.toggle('ss-open', on);
+    button.setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+  button.addEventListener('click', function () { open(button.getAttribute('aria-expanded') !== 'true'); });
+  links.addEventListener('click', function (e) { if (e.target.closest('a')) open(false); });
+  document.addEventListener('click', function (e) { if (!nav.contains(e.target)) open(false); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && nav.classList.contains('ss-open')) { open(false); button.focus(); }
+  });
+  if (window.matchMedia) {
+    var wide = matchMedia('(min-width: 1081px)');
+    (wide.addEventListener ? wide.addEventListener.bind(wide, 'change') : wide.addListener.bind(wide))(
+      function (e) { if (e.matches) open(false); });
+  }
+})();
+"""
+
+# The menu's rules: wide, the links and "Get notified" in a row; 1080 pixels or narrower, where the
+# nine links would wrap (they did at 1024), the links behind the button, in a panel under the bar.
+MENU_CSS = """.ss-navr{display:flex;align-items:center;gap:0 20px}
+.ss-links{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}
+.ss-menu{display:none;align-items:center;justify-content:center;flex-direction:column;gap:5px;width:44px;height:44px;margin-right:-8px;padding:0;border:0;border-radius:10px;background:transparent;cursor:pointer}
+.ss-menu span{display:block;width:20px;height:2px;border-radius:1px;background:#e9eaed;transition:transform .2s ease,opacity .2s ease}
+.ss-menu:focus-visible{outline:2px solid #ffb84d;outline-offset:2px}
+@media (max-width:1080px){
+.ss-nav.ss-js{position:relative;flex-wrap:nowrap}
+.ss-nav.ss-js .ss-navr{gap:0 12px}
+.ss-nav.ss-js .ss-menu{display:inline-flex}
+.ss-nav.ss-js .ss-links{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;align-items:stretch;gap:0;padding:4px clamp(16px,4vw,40px) 12px;background:#0b0c0e;border-bottom:1px solid #1b1d21;box-shadow:0 16px 32px rgba(0,0,0,.45)}
+.ss-nav.ss-js.ss-open .ss-links{display:flex}
+.ss-nav.ss-js .ss-links .ss-nl{display:flex;align-items:center;min-height:48px;font-size:16px;border-bottom:1px solid #16181c}
+.ss-nav.ss-js .ss-links .ss-nl:last-child{border-bottom:0}
+.ss-nav.ss-js.ss-open .ss-menu span:nth-child(1){transform:translateY(7px) rotate(45deg)}
+.ss-nav.ss-js.ss-open .ss-menu span:nth-child(2){opacity:0}
+.ss-nav.ss-js.ss-open .ss-menu span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
+}
+@media (prefers-reduced-motion:reduce){.ss-menu span{transition:none}}
+.mdoc.mpage{margin:clamp(40px,6vw,72px) auto clamp(56px,7vw,88px)}
+"""
+MENU_CSS_BEGIN = "/* ---- The menu and Docs/site's pages (made by scripts/build-manual.py) ---- */"
+MENU_CSS_END = "/* ---- end of the menu and Docs/site's pages ---- */"
+
+
+def write_menu_assets(root):
+    """menu.js, and the menu's block of site.css in place of the last one."""
+    write(root, 'assets/spectashell/menu.js', MENU_JS)
+    path = os.path.join(root, 'assets', 'spectashell', 'site.css')
+    css = open(path).read()
+    css = re.sub(re.escape(MENU_CSS_BEGIN) + '.*?' + re.escape(MENU_CSS_END) + '\n?', '', css, flags=re.S)
+    open(path, 'w').write(css.rstrip('\n') + '\n\n' + MENU_CSS_BEGIN + '\n' + MENU_CSS + MENU_CSS_END + '\n')
+
+
+def foot(note):
+    """The page's end: back to the overview, the call to be told at launch, and the foot."""
+    return f'''  </div>
 <div class="ss-root">
 <section style="max-width: 1200px; margin: 0 auto; padding: clamp(56px,7vw,88px) clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; border-top: 1px solid #1b1d21; border-bottom: 1px solid #1b1d21">
 <a href="/spectashell/" style="display: flex; flex-direction: column; gap: 6px; min-height: 44px"><span style="font: 500 12px 'Geist Mono',monospace; letter-spacing: .08em; text-transform: uppercase; color: #8a8e98">Back to</span><span style="font: 700 clamp(24px,2.6vw,32px) 'Bricolage Grotesque',sans-serif; color: #e9eaed">Overview →</span></a>
 <a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 24px; border-radius: 12px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 16px">Get notified at launch</a>
 </section>
 <footer style="max-width: 1240px; margin: 0 auto; padding: 28px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; font-size: 13px; color: #8a8e98">
-<span>© 2026 Calida Lab · The manual is made from the help inside SpectaShell</span>
-<div style="display: flex; flex-wrap: wrap; gap: 8px 20px"><a href="/spectashell/security/" style="color: #a8acb4">Security</a><a href="/spectashell/manual/" style="color: #a8acb4">Manual</a><a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>
+<span>{note}</span>
+{FOOT_LINKS}
 </footer>
 </div>
 </body>
 </html>
 '''
+
+
+FOOT = foot('© 2026 Calida Lab · The manual is made from the help inside SpectaShell')
 
 
 def sidebar(groups, current):
@@ -435,7 +548,7 @@ def main():
         steps += (f'<a class="next" href="{page_link(nxt)}"><span>Next</span>{html.escape(titles[nxt])}</a>'
                   if nxt else '<span></span>')
         steps += '</nav>'
-        page = HEAD.format(file=f'spectashell/manual/{name[:-3]}/index.html', source=name,
+        page = HEAD.format(file=f'spectashell/manual/{name[:-3]}/index.html', source='help/' + name,
                            title=f'{html.escape(title)} — SpectaShell Manual', description=html.escape(description),
                            url=url, css=CSS_VERSION, version=ver, commit=commit,
                            menu=menu('/spectashell/manual/'))
@@ -449,7 +562,7 @@ def main():
 
     # The contents.
     url = '/spectashell/manual/'
-    page = HEAD.format(file='spectashell/manual/index.html', source='contents.md', title='Manual — SpectaShell',
+    page = HEAD.format(file='spectashell/manual/index.html', source='help/contents.md', title='Manual — SpectaShell',
                        description='The SpectaShell manual: connecting to hosts, shells that keep running, the '
                                    'terminal, files, ports and pages, devices and keys, teams, and reference.',
                        url=url, css=CSS_VERSION, version=ver, commit=commit,
@@ -468,6 +581,19 @@ def main():
     page += '</div>\n' + FOOT
     write(root, 'spectashell/manual/index.html', page)
 
+    # Docs/site's pages: the privacy policy and the support page, each at /spectashell/<name>/.
+    for name in sorted(f for f in os.listdir(SITE_DOCS) if f.endswith('.md')):
+        title, updated, lines = read(name, SITE_DOCS)
+        path = f'spectashell/{name[:-3]}/'
+        body = blocks(lines, site_link(name), Anchors(), [])
+        page = HEAD.format(file=path + 'index.html', source='site/' + name,
+                           title=f'{html.escape(title)} — SpectaShell', description=html.escape(first_sentence(lines)),
+                           url='/' + path, css=CSS_VERSION, version=ver, commit=commit, menu=menu(None))
+        page += '<article class="mdoc mpage">\n' + f'<h1>{html.escape(title)}</h1>\n'
+        page += (f'<p class="mupd">Last updated: {updated}</p>\n' if updated else '') + body + '\n</article>\n'
+        write(root, path + 'index.html', page + foot('© 2026 Calida Lab'))
+    write_menu_assets(root)
+
     # Every link between the pages leads to a page and a heading that exist.
     broken = []
     for name in order:
@@ -481,7 +607,9 @@ def main():
                 broken.append(f'{name}: {href} (no such heading)')
     if broken:
         raise SystemExit('build-manual.py: links that lead nowhere:\n  ' + '\n  '.join(broken))
-    print(f'build-manual.py: {len(order)} documents of {ver}, from {commit}, written to {root}/spectashell/manual/')
+    print(f'build-manual.py: {len(order)} documents of {ver}, from {commit}, written to {root}/spectashell/manual/;'
+          f' Docs/site\'s pages and the menu too')
 
 
-main()
+if __name__ == '__main__':
+    main()

@@ -640,6 +640,25 @@ foot, the manual marked in the menu, so the manual reads as part of the site, no
 *Turned down:* the website as the source, which can be corrected without a release but then
 describes an app other than the one installed.
 
+**The privacy policy and the support page are documents of this repository** (Kennt, 2026-11-01).
+`Docs/site/privacy.md` and `Docs/site/support.md`, written as the help is, become
+`/spectashell/privacy/` and `/spectashell/support/` by `scripts/build-manual.py`, linked from every
+English page's foot. *Why:* App Store Connect asks for both addresses; a policy is a statement whose
+history matters, and a commit dates each change; and it describes the app, so it changes in the
+commit that changes what the app keeps or sends, as the help does. Each says only what the help and
+the design already say: the relay's holdings and their 180 days and 7 nights of backups (08-PUSH.md
+§5.4, 08-PUSH.md §7.1), the website's 14 days of server logs, its fonts from Google Fonts and
+jsDelivr.
+
+**The menu is made in one place and folds on a narrow screen** (Kennt, 2026-11-01).
+`build-manual.py`'s `nav()` is the menu of every English page: the manual's and Docs/site's pages
+use it, and the design pages' build imports it for the product pages and Security, with the foot's
+links. At 1080 pixels or narrower — the nine links wrapped at 1024 — its `menu.js` folds the links
+behind a button, "Get notified" staying beside it; Escape, a link, a click outside and a wider window
+close it. *Why:* on a phone the wrapped menu took 190 of the first screen's 844 pixels; and kept in
+three places, a menu drifts, as Security's did. The fold is the script's, so without it the links
+wrap as before and are never out of reach.
+
 **The sitemap's SpectaShell entries are made from the pages, at each deploy** (Kennt, 2026-11-01).
 `scripts/build-sitemap.py` rewrites them in a copy of calidalab.ai's `sitemap.xml` from every page
 under `/spectashell/` and `/ko/spectashell/`: its address from the page's canonical link, its
