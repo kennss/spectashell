@@ -1,6 +1,6 @@
 # What SpectaShell does not do
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-01
 
 Some things other terminals do, SpectaShell leaves out on purpose, and a few are still to come.
 Each is here with the reason, so you know what to use instead.
@@ -18,8 +18,10 @@ the iPad and iPhone](ipad-iphone.md#in-the-background)).
 ## No mosh
 
 **SpectaShell reaches hosts over SSH, without mosh.** Keepers already keep a shell across a lost
-connection, a sleeping device and a quit app, which is what mosh is used for, and mosh would need
-its own server installed on every host. See [Shells that keep running](keepers.md).
+connection, a sleeping device and a quit app, which is what mosh is used for, over plain SSH with no
+UDP port to open; mosh would need its own server installed on every host. What mosh still does
+better is a slow link: it shows what you type before the host answers (predictive echo), which
+SpectaShell does not. See [Shells that keep running](keepers.md).
 
 ## A serial adapter plugged into an iPad
 

@@ -1,6 +1,6 @@
 # Hosts and connections
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-01
 
 A host is a machine you log in to over SSH: a server, a NAS, a router, a cloud machine, another Mac.
 SpectaShell keeps your hosts in a host book, shown on the Hosts page, and opens a shell on one when
@@ -161,7 +161,9 @@ on any of them stops the connection.
      host's words as it sends them.
    - Otherwise, "Password for *host*".
 
-   Nothing you type in these dialogs is stored anywhere.
+   Nothing you type in these dialogs is stored anywhere. Your own password manager can fill them
+   (AutoFill: Passwords, 1Password): a password or a passphrase as a password, a host's question
+   for a code as a one-time code. It keeps them; SpectaShell does not.
 4. **This device's key.** After a login with a password or a code, SpectaShell asks "Log in to
    *host* with this device's key from now on?". **Add Key** adds this device's public key to
    `~/.ssh/authorized_keys` on the host, and removes this device's earlier keys there, so the next

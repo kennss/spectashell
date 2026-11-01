@@ -26,10 +26,10 @@
 # - A document's third line (the author line) is shown as "Last updated: <date>", as the app shows
 #   it; the title is the page's.
 # - The manual is in English only, as the help is; the Korean pages link to it and say so.
-# - Every page says the version it is the help of — "For SpectaShell 0.5.0 (1)",
-#   client/project.yml's MARKETING_VERSION and CURRENT_PROJECT_VERSION — as the app's Help page says
-#   it (AppName.version), so a reader can match the two (Kennt, 2026-10-30). Each page's head names
-#   the commit it was made from, marked when Docs/help or project.yml had changes not committed.
+# - The pages name no version (Kennt, 2026-11-01): "For SpectaShell 0.5.0 (1)" beside the site's
+#   "Coming soon" read as a question — a beta or a development build? — to the agents that read the
+#   site for their users. Each page's head names the commit it was made from, marked when Docs/help
+#   had changes not committed.
 # - The pages are never edited on the server: change Docs/help, run this, then build-sitemap.py
 #   (a document added or removed changes the sitemap), and deploy.
 # - The menu and the foot are the product pages' (Docs/design_handoff_website, built 2026-10-31):
@@ -52,7 +52,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HELP = os.path.join(ROOT, 'Docs', 'help')
 SITE_DOCS = os.path.join(ROOT, 'Docs', 'site')
-CSS_VERSION = '13'
+CSS_VERSION = '14'
 
 
 # Inline: code spans, links, emphasis.
@@ -240,18 +240,15 @@ def parse_list(lines, i, link, anchors, toc):
     return f'<{tag}>{inner}</{tag}>', i
 
 
-# The version.
+# The commit the pages are made from.
 
-def version():
-    """("SpectaShell 0.5.0 (1)", "a1b2c3d" or "a1b2c3d + uncommitted changes")."""
-    project = open(os.path.join(ROOT, 'client', 'project.yml')).read()
-    short = re.search(r'^\s*MARKETING_VERSION:\s*"?([^"\s]+)"?', project, re.M).group(1)
-    build = re.search(r'^\s*CURRENT_PROJECT_VERSION:\s*"?([^"\s]+)"?', project, re.M).group(1)
+def made_from():
+    """"a1b2c3d", or "a1b2c3d + uncommitted changes" when the help had changes not committed."""
     git = lambda *a: subprocess.run(['git', *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     commit = git('rev-parse', '--short', 'HEAD')
-    if git('status', '--porcelain', '--', 'Docs/help', 'Docs/site', 'client/project.yml'):
+    if git('status', '--porcelain', '--', 'Docs/help', 'Docs/site'):
         commit += ' + uncommitted changes'
-    return f'SpectaShell {short} ({build})', commit
+    return commit
 
 
 # The help.
@@ -313,8 +310,8 @@ HEAD = '''<!DOCTYPE html>
 <head>
 <!--
   @file        {file}
-  @description Made by sdTerm's scripts/build-manual.py from Docs/{source} at {commit}, for
-               {version}; not edited by hand.
+  @description Made by sdTerm's scripts/build-manual.py from Docs/{source} at {commit};
+               not edited by hand.
   @author      Kennt Kim
   @company     Calida Lab
 -->
@@ -555,7 +552,7 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit('usage: build-manual.py <site-root>')
     root = sys.argv[1]
-    ver, commit = version()
+    commit = made_from()
     groups = documents()
     order = [name for _, docs in groups for name, _ in docs]
     titles = {name: title for _, docs in groups for name, title in docs}
@@ -587,13 +584,13 @@ def main():
         steps += '</nav>'
         page = HEAD.format(file=f'spectashell/manual/{name[:-3]}/index.html', source='help/' + name,
                            title=f'{html.escape(title)} — SpectaShell Manual', description=html.escape(description),
-                           url=url, css=CSS_VERSION, version=ver, commit=commit,
+                           url=url, css=CSS_VERSION, commit=commit,
                            menu=menu('/spectashell/manual/'))
         page += (f'    <nav class="crumb" aria-label="Breadcrumb"><a href="/spectashell/manual/">Manual</a><span>/</span>'
                  f'<span>{html.escape(title)}</span></nav>\n')
         page += '<div class="manual">\n' + sidebar(groups, name) + '\n<article class="mdoc">\n'
         page += f'<h1>{html.escape(title)}</h1>\n'
-        page += f'<p class="mupd">For {ver}' + (f' · Last updated: {updated}' if updated else '') + '</p>\n'
+        page += f'<p class="mupd">Last updated: {updated}</p>\n' if updated else ''
         page += on_page + '\n' + body + '\n' + steps + '\n</article>\n</div>\n' + FOOT
         write(root, f'spectashell/manual/{name[:-3]}/index.html', page)
 
@@ -602,12 +599,11 @@ def main():
     page = HEAD.format(file='spectashell/manual/index.html', source='help/contents.md', title='Manual — SpectaShell',
                        description='The SpectaShell manual: connecting to hosts, shells that keep running, the '
                                    'terminal, files, ports and pages, devices and keys, teams, and reference.',
-                       url=url, css=CSS_VERSION, version=ver, commit=commit,
+                       url=url, css=CSS_VERSION, commit=commit,
                            menu=menu('/spectashell/manual/'))
     page += ('<section class="hero mhero"><span class="eyebrow">SpectaShell · Manual</span><h1>Manual</h1>'
              '<p class="lede">The help that comes with SpectaShell, to read before you install it: how to connect '
-             'to your hosts, keep shells running, work in the terminal, and share with a team.</p>'
-             f'<p class="mver">For {ver}. The app’s Help shows the same version, on every page.</p></section>\n')
+             'to your hosts, keep shells running, work in the terminal, and share with a team.</p></section>\n')
     page += '<div class="mcards">\n'
     for group, docs in groups:
         page += f'<section class="mcgroup"><h2>{html.escape(group)}</h2><div class="mcgrid">\n'
@@ -625,7 +621,7 @@ def main():
         body = blocks(lines, site_link(name), Anchors(), [])
         page = HEAD.format(file=path + 'index.html', source='site/' + name,
                            title=f'{html.escape(title)} — SpectaShell', description=html.escape(first_sentence(lines)),
-                           url='/' + path, css=CSS_VERSION, version=ver, commit=commit, menu=menu(None))
+                           url='/' + path, css=CSS_VERSION, commit=commit, menu=menu(None))
         page += '<article class="mdoc mpage">\n' + f'<h1>{html.escape(title)}</h1>\n'
         page += (f'<p class="mupd">Last updated: {updated}</p>\n' if updated else '') + body + '\n</article>\n'
         write(root, path + 'index.html', page + foot('© 2026 Calida Lab'))
@@ -644,7 +640,7 @@ def main():
                 broken.append(f'{name}: {href} (no such heading)')
     if broken:
         raise SystemExit('build-manual.py: links that lead nowhere:\n  ' + '\n  '.join(broken))
-    print(f'build-manual.py: {len(order)} documents of {ver}, from {commit}, written to {root}/spectashell/manual/;'
+    print(f'build-manual.py: {len(order)} documents, from {commit}, written to {root}/spectashell/manual/;'
           f' Docs/site\'s pages and the menu too')
 
 

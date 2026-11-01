@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  Its layout follows the device: on the Mac a 470 pt card, its buttons in a row at the right with the default
 //  rightmost; on the iPad a 450 pt card; on the iPhone a bottom sheet whose buttons stack full width, default first.
@@ -19,6 +19,10 @@
 //  fast host the next question (Add Key, after the password) was shown before the password's sheet had finished
 //  going, and its late dismissal answered Add Key with no: the key was never added, and the dialog's Add Key then
 //  answered a question that had ended (2026-10-24, the M5 iPad and the iPhone).
+//
+//  A secret's field takes the system's AutoFill (Field.Content): the user's own password manager — Passwords,
+//  1Password — fills it after its own Face ID, and SpectaShell still stores nothing (Kennt, 2026-11-01). The field had
+//  been given the names' setting, which turns AutoFill off (`.textContentType(.none)`), so a password was always typed.
 //
 
 import SwiftUI
@@ -42,11 +46,19 @@ struct DialogContent: Identifiable {
     }
 
     struct Field {
+        /// What a field holds, for the system's AutoFill: a secret the user's password manager may fill, a one-time
+        /// code (iOS offers one from Messages or Passwords), or text nothing fills (a name).
+        enum Content { case text, password, oneTimeCode }
+
         let label: String
         var secure = true
         var mono = false
         var initial = ""
         var prompt = ""
+        /// nil: a secure field holds a password, any other text.
+        var content: Content? = nil
+
+        var filledAs: Content { content ?? (secure ? .password : .text) }
     }
 
     /// A check box above the buttons; the buttons read it from its box when chosen.
@@ -213,7 +225,7 @@ struct SDDialog: View {
             }
             .textFieldStyle(.plain)
             .font(field.mono ? .system(size: 14, design: .monospaced) : .system(size: 15))
-            .plainEntry()
+            .entry(field.filledAs)
             .focused($fieldFocused)
             .onSubmit { choose(defaultAction) }
             .padding(.horizontal, 12)
@@ -364,5 +376,28 @@ extension View {
     /// Shows `item`, when there is one, in SDDialog in a sheet of its own (DialogSheet).
     func dialogSheet(item: Binding<DialogContent?>) -> some View {
         modifier(DialogSheet(item: item))
+    }
+}
+
+extension View {
+    /// A dialog's field: a name as plainEntry() makes it; a password or a one-time code with no capitals or corrections,
+    /// marked for AutoFill.
+    @ViewBuilder func entry(_ content: DialogContent.Field.Content) -> some View {
+        switch content {
+        case .text:
+            plainEntry()
+        case .password:
+            #if os(iOS)
+            textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.password)
+            #else
+            autocorrectionDisabled().textContentType(.password)
+            #endif
+        case .oneTimeCode:
+            #if os(iOS)
+            textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.oneTimeCode)
+            #else
+            autocorrectionDisabled().textContentType(.oneTimeCode)
+            #endif
+        }
     }
 }

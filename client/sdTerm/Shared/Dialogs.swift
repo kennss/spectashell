@@ -6,10 +6,11 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  The keep-shells question names no system or size: it is asked before connecting (04-APP.md §1, decided 2026-10-23).
-//  A secret is never stored; the dialogs say so.
+//  A secret is never stored; the dialogs say so. Its field takes the system's AutoFill (SDDialog.swift), so the user's
+//  own password manager can fill it; a host's question is a one-time code when its prompt names one (asksForCode).
 //
 
 import Foundation
@@ -84,7 +85,8 @@ enum Dialogs {
                 return DialogContent(
                     icon: .glyph("#", .neutral), title: "\(host) asks", kicker: q.host, quote: quote,
                     field: .init(label: secret.prompt.trimmingCharacters(in: .whitespaces), secure: !secret.echo,
-                                 mono: secret.echo),
+                                 mono: secret.echo,
+                                 content: Self.asksForCode(secret.prompt) ? .oneTimeCode : secret.echo ? .text : .password),
                     actions: [.init(title: "Cancel") { _ in cancel() }, .init(title: "Continue", kind: .primary, run: send)],
                     foot: "What \(host) asks is shown as it sends it. Nothing is stored.", cancel: cancel)
             }
@@ -102,6 +104,15 @@ enum Dialogs {
         case .sign, nil:
             return nil
         }
+    }
+
+    /// Whether a host's own question asks for a one-time code rather than a password, by its prompt's words: PAM's
+    /// "Verification code:" (Google Authenticator), "OTP", "Token code:", "Duo two-factor" and the like. Such a field
+    /// is a one-time code for AutoFill; any other secret is a password.
+    static func asksForCode(_ prompt: String) -> Bool {
+        let words = prompt.lowercased()
+        return ["code", "otp", "token", "one-time", "one time", "two-factor", "2fa", "authenticator", "passcode"]
+            .contains { words.contains($0) }
     }
 
     /// A host key that changed (§7.2): the connection was refused; Forget Old Key… asks again (§7.2b).
