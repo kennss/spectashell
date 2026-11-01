@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  Taken out of ConnectView.swift on 2026-10-23, when the Hosts view (HostsView.swift, design round 3) replaced New
 //  Connection.
@@ -113,7 +113,7 @@ final class ConnectModel {
     @ObservationIgnored lazy var clouds = CloudInventories(connect: self, store: cloudStore, transport: transport)
 
     init(store: HostBookStore, cloudStore: any CloudCredentialStore = CloudKeychain(),
-         transport: any HTTPTransport = URLSessionTransport(), defaults: UserDefaults = .standard) {
+         transport: any HTTPTransport = URLSessionTransport(), defaults: UserDefaults = AppDefaults.store) {
         self.store = store
         self.cloudStore = cloudStore
         self.transport = transport

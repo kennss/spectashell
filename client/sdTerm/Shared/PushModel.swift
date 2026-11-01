@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-30
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  A messenger's model (§2, Kennt 2026-10-30): every host with a keeper sends — the Mac's own shells among them — to
 //  every device of the user's that receives — the Mac among them — by one set of rules. Nothing is turned on host by
@@ -102,6 +102,8 @@ final class PushModel {
     /// At launch: this device's record says whether it receives, the hosts recorded for it are followed, and the APNs
     /// token is asked for.
     func start() {
+        // The demo sends and receives no notification (DemoMode).
+        guard !DemoMode.isOn else { return }
         if device.enabled { Task { await askToNotify() } }
         publish()
         bookChanged()

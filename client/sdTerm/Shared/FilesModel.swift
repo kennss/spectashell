@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  The work is the core's (core/internal/files): the folder is read over SFTP, the changes are done on the host. A
 //  folder shown is asked again every `pollEvery` while its view is on screen, and listed again only when it changed
@@ -198,8 +198,8 @@ final class FilesModel {
     /// Raised to give the pane's collection the keyboard: Tab in the pane beside (FilesPage, FileEdit.switchSide).
     var keyboardRequest = 0
     /// The icon view rather than the table; the last chosen is the next window's (sdfile.md §2).
-    var asIcons = UserDefaults.standard.bool(forKey: FilesModel.iconsKey) {
-        didSet { UserDefaults.standard.set(asIcons, forKey: Self.iconsKey) }
+    var asIcons = AppDefaults.store.bool(forKey: FilesModel.iconsKey) {
+        didSet { AppDefaults.store.set(asIcons, forKey: Self.iconsKey) }
     }
     /// What the last change did ("Moved 2 items."), or why it failed; the status line says it.
     private(set) var report = ""

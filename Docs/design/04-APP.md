@@ -673,6 +673,25 @@ it runs what it is asked with no sandbox; a password-protected one was refused b
 safety check as a remote-execution surface (2026-11-01), rightly. *Turned down:* a Linux container,
 whose Docker Desktop would not start without someone at the screen.
 
+**Every video shows its devices, at their true sizes** (Kennt, 2026-11-01: "the device should stand
+out, and the sizes differ"). `scripts/site-media/compose.py` puts each recording in a drawn MacBook
+Pro, iPad Pro or iPhone Pro, the screens at their real sizes to each other, on the site's
+background. *Why:* a screen alone did not say which device it was; side by side, an iPad and an
+iPhone looked the same size. The devices are drawn there; Apple's product images have terms of
+their own.
+
+**The Mac app has a demo mode, for its recordings: `SPECTASHELL_DEMO` names a folder** (Kennt,
+2026-11-01, over a separate macOS account). Launched so (`DemoMode.swift`), the app keeps its files
+in that folder, its settings in a suite of their own (`AppDefaults.store`), its device and listing
+keys under a Keychain service of their own that never asks for the owner, its `~/.ssh` and this
+Mac's keepers in that folder too, with no SSH agent, This Mac's files at the folder's `home`; and it
+starts no iCloud sync and no push. `scripts/site-media/shoot.sh mac` launches it with
+`macdemo.py`'s world and records its window alone (`window.swift`, `screencapture`). *Why:* the Mac
+app's pictures are made on the developer's Mac, where the app is also theirs; run as itself it
+showed their hosts and their computer's name and would have synced the demo's hosts into their
+iCloud. Checked on 2026-11-01: the user's settings, files and device key were unchanged after a
+recording. *Turned down:* a macOS account of the demo's, a login by hand at each recording.
+
 **The sitemap's SpectaShell entries are made from the pages, at each deploy** (Kennt, 2026-11-01).
 `scripts/build-sitemap.py` rewrites them in a copy of calidalab.ai's `sitemap.xml` from every page
 under `/spectashell/` and `/ko/spectashell/`: its address from the page's canonical link, its

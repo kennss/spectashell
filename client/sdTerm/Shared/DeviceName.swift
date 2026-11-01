@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-11-01
 //
 //  iPadOS and iOS tell an app only "iPad" or "iPhone" for the device's name (the user's own needs an entitlement Apple
 //  grants on request): two iPads were both "iPad" in every list of who holds a shell and in hosts' authorized_keys
@@ -32,8 +32,8 @@ final class DeviceName {
     var custom: String {
         didSet {
             let name = custom.trimmingCharacters(in: .whitespacesAndNewlines)
-            if name.isEmpty { UserDefaults.standard.removeObject(forKey: Self.key) } else {
-                UserDefaults.standard.set(name, forKey: Self.key)
+            if name.isEmpty { AppDefaults.store.removeObject(forKey: Self.key) } else {
+                AppDefaults.store.set(name, forKey: Self.key)
             }
             for listener in listeners { listener(current) }
         }
@@ -49,7 +49,7 @@ final class DeviceName {
     }
 
     private init() {
-        custom = UserDefaults.standard.string(forKey: Self.key) ?? ""
+        custom = AppDefaults.store.string(forKey: Self.key) ?? ""
     }
 
     /// The name in use: the user's, else the default.

@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  At launch the windows saved last time come back from the shells still in their keepers (MacWindows.restore).
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
@@ -105,6 +105,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     static var isTestHost: Bool { AppFolders.isTestHost }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The website's recordings run the app apart from its user's (DemoMode), set before anything starts.
+        DemoMode.prepare()
         guard !AppDelegate.isTestHost else { return }
         NSApp.mainMenu = MainMenu.build(snippets: snippetsMenu.menu)
         session.onReady = { [weak self] kept, localUnavailable in

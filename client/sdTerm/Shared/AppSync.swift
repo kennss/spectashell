@@ -11,7 +11,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  The trusted host keys are the core's (its known_hosts file); the app holds the list the core last sent. A key from
 //  another device is sent to the core and counted as trusted at once, until the core's answer to that request
@@ -92,8 +92,9 @@ final class AppSync: SyncSource {
         self.session = session
         self.looks = looks
         trustFile = folder.appendingPathComponent("key-trust.json")
-        UserDefaults.standard.register(defaults: [Self.enabledKey: true])
-        cloud = allowed && Self.isEntitled
+        AppDefaults.store.register(defaults: [Self.enabledKey: true])
+        // The demo never syncs: its hosts must not reach the user's iCloud (DemoMode).
+        cloud = allowed && Self.isEntitled && !DemoMode.isOn
             ? CloudSync(containerID: Self.containerID, ledgerURL: folder.appendingPathComponent("sync.plist")) : nil
         trust = Self.loadTrust(trustFile)
         connect.onChange = { [weak self] in self?.cloud?.localChanged() }
@@ -111,10 +112,10 @@ final class AppSync: SyncSource {
     var isEnabled: Bool {
         get {
             access(keyPath: \.isEnabled)
-            return UserDefaults.standard.bool(forKey: Self.enabledKey)
+            return AppDefaults.store.bool(forKey: Self.enabledKey)
         }
         set {
-            withMutation(keyPath: \.isEnabled) { UserDefaults.standard.set(newValue, forKey: Self.enabledKey) }
+            withMutation(keyPath: \.isEnabled) { AppDefaults.store.set(newValue, forKey: Self.enabledKey) }
             if newValue {
                 startIfReady()
             } else {

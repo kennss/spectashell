@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-24
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  The text is the platform's text view on TextKit 2 (UITextView, NSTextView), which TextKit 2 lays out only near the
 //  screen, so an 8 MiB log opens without laying out all of it. Edit makes it take typing, with the platform's own undo;
@@ -95,7 +95,7 @@ struct FileTextView: View {
 
     /// The viewer's text size, its own (the iPhone's terminal is set small, to hold its columns), kept on the device;
     /// pinched, or ⌘+ and ⌘−.
-    @AppStorage("files.viewerTextSize") private var textSize = FileTextView.defaultTextSize
+    @AppStorage("files.viewerTextSize", store: AppDefaults.store) private var textSize = FileTextView.defaultTextSize
 
     #if os(macOS)
     static let defaultTextSize = 13.0

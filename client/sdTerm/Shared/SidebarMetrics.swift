@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-25
+//  @lastUpdated 2026-11-01
 //
 //  The sidebar is drawn by sdTerm (design README §1), not by a source-list table, so it does not follow the setting by
 //  itself: it had 13-point rows 30 points high whatever the setting, which read small beside the iPad's 15 (Kennt,
@@ -32,7 +32,7 @@ final class SidebarMetrics {
     /// The size chosen in Settings, kept on this Mac.
     var size: SidebarSize {
         didSet {
-            UserDefaults.standard.set(size.rawValue, forKey: SidebarSize.key)
+            AppDefaults.store.set(size.rawValue, forKey: SidebarSize.key)
             remeasure()
         }
     }
@@ -52,7 +52,7 @@ final class SidebarMetrics {
     @ObservationIgnored private var watcher: SizeModeWatcher?
 
     private init() {
-        let size = UserDefaults.standard.string(forKey: SidebarSize.key).flatMap(SidebarSize.init(rawValue:)) ?? .automatic
+        let size = AppDefaults.store.string(forKey: SidebarSize.key).flatMap(SidebarSize.init(rawValue:)) ?? .automatic
         self.size = size
         (text, rowHeight) = Self.measured(size.rowSizeStyle)
         watcher = SizeModeWatcher { [weak self] in
@@ -109,10 +109,10 @@ final class SidebarMetrics {
         init(_ changed: @escaping @Sendable () -> Void) {
             self.changed = changed
             super.init()
-            UserDefaults.standard.addObserver(self, forKeyPath: Self.key, options: [], context: nil)
+            AppDefaults.store.addObserver(self, forKeyPath: Self.key, options: [], context: nil)
         }
 
-        deinit { UserDefaults.standard.removeObserver(self, forKeyPath: Self.key) }
+        deinit { AppDefaults.store.removeObserver(self, forKeyPath: Self.key) }
 
         override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
                                    context: UnsafeMutableRawPointer?) {

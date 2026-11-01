@@ -393,10 +393,13 @@ final class TerminalSession {
     private var fileWrites: [UInt64: (SCFileWritten) -> Void] = [:]
     private var nextTransfer: UInt64 = 1
     /// This device's key, from the Keychain; signing with it asks the owner.
-    private let identityStore = KeychainIdentityStore(comment: TerminalSession.deviceKeyComment)
+    private let identityStore = DemoMode.isOn
+        ? KeychainIdentityStore(comment: TerminalSession.deviceKeyComment, service: DemoMode.keychainService)
+        : KeychainIdentityStore(comment: TerminalSession.deviceKeyComment)
     /// The listing key's: hosts take it only to list their keepers, and it signs with no one asked (02-CONNECTIONS.md
     /// §3).
-    private let listingStore = KeychainIdentityStore.listing(comment: TerminalSession.listingKeyComment)
+    private let listingStore = KeychainIdentityStore.listing(comment: TerminalSession.listingKeyComment,
+                                                             service: DemoMode.isOn ? DemoMode.keychainService : nil)
 
     init() {
         core = Core { [weak self] message in
@@ -432,7 +435,7 @@ final class TerminalSession {
             $0.build = Self.keeperBuild ?? "\(version)+\(build)"
             $0.crashFile = support.appendingPathComponent("core-crash.log").path
             #if os(macOS)
-            $0.sshDir = (NSHomeDirectory() as NSString).appendingPathComponent(".ssh")
+            $0.sshDir = DemoMode.subfolder("ssh")?.path ?? (NSHomeDirectory() as NSString).appendingPathComponent(".ssh")
             #endif
             $0.knownHosts = support.appendingPathComponent("known_hosts").path
             $0.deviceHome = DeviceFiles.home.path(percentEncoded: false)
@@ -476,9 +479,9 @@ final class TerminalSession {
     /// took the other's shells for its own).
     static let deviceID: String = {
         let key = "app.deviceID"
-        if let id = UserDefaults.standard.string(forKey: key), !id.isEmpty { return id }
+        if let id = AppDefaults.store.string(forKey: key), !id.isEmpty { return id }
         let id = UUID().uuidString
-        UserDefaults.standard.set(id, forKey: key)
+        AppDefaults.store.set(id, forKey: key)
         return id
     }()
 
@@ -1590,7 +1593,8 @@ enum AppFolders {
         let base = isTestHost
             ? FileManager.default.temporaryDirectory.appendingPathComponent(
                 "test-host-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
-            : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            : DemoMode.subfolder("support") ?? FileManager.default.urls(for: .applicationSupportDirectory,
+                                                                         in: .userDomainMask)[0]
         let folder = base.appendingPathComponent("sdTerm", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])

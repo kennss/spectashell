@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  The core does the work on these files as on a host's (core/internal/files' Device); the app tells it the folders at
 //  Start (`home`, `downloads`, `trash`).
@@ -50,7 +50,7 @@ enum DeviceFiles {
     /// iPad and iPhone, which Files shows as the app's folder.
     static var home: URL {
         #if os(macOS)
-        FileManager.default.homeDirectoryForCurrentUser
+        DemoMode.subfolder("home") ?? FileManager.default.homeDirectoryForCurrentUser
         #else
         URL.documentsDirectory
         #endif
@@ -115,7 +115,7 @@ final class PickedFolders {
 
     private init() {
         #if os(iOS)
-        let saved = UserDefaults.standard.array(forKey: Self.key) as? [Data] ?? []
+        let saved = AppDefaults.store.array(forKey: Self.key) as? [Data] ?? []
         var changed = false
         for data in saved {
             var stale = false
@@ -156,6 +156,6 @@ final class PickedFolders {
 
     private func save() {
         let bookmarks = folders.compactMap { try? $0.url.bookmarkData() }
-        UserDefaults.standard.set(bookmarks, forKey: Self.key)
+        AppDefaults.store.set(bookmarks, forKey: Self.key)
     }
 }

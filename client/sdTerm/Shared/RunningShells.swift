@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  The last lines of a shell open here are its pane's (TerminalModel's screen); of a shell elsewhere, its keeper's,
 //  which draws its output and writes them into its description (KEEPER.md §4, 2026-10-25) — none from an earlier
@@ -666,7 +666,7 @@ final class RunningGroupChoices {
     @ObservationIgnored private let defaults: UserDefaults
     private static let key = "runningGroupChoices"
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = AppDefaults.store) {
         self.defaults = defaults
         choices = (defaults.data(forKey: Self.key)).flatMap { try? JSONDecoder().decode([String: Choice].self, from: $0) }
             ?? [:]

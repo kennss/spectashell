@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-01
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/SiliconDeskSSH/DeviceIdentity.swift on 2026-10-23. Changed:
 //  no swift-nio-ssh — the OpenSSH public key format (RFC 4253 §6.6, RFC 5656 §3.1) is written here, and a signature is
@@ -190,25 +190,34 @@ public struct KeychainIdentityStore: Sendable {
     public let comment: String
     /// The Keychain account: the device key's, or the listing key's.
     public let account: String
-    /// Whether the key asks for its owner where the device can ask: the device key does, the listing key never.
+    /// The Keychain service: `service`, or another's, apart from it (the app's demo, which records the website's
+    /// pictures with keys of its own).
+    public let keychainService: String
+    /// Whether the key asks for its owner where the device can ask: the device key does, the listing key never, nor a
+    /// key of another service.
     private let asks: Bool
 
     /// The device key's store.
     public init(comment: String) {
-        self.comment = comment
-        account = Self.account
-        asks = true
+        self.init(comment: comment, account: Self.account, service: Self.service, asks: true)
     }
 
-    private init(comment: String, account: String, asks: Bool) {
+    /// A device key of another service, apart from the user's, which never asks for the owner.
+    public init(comment: String, service: String) {
+        self.init(comment: comment, account: Self.account, service: service, asks: false)
+    }
+
+    private init(comment: String, account: String, service: String, asks: Bool) {
         self.comment = comment
         self.account = account
+        keychainService = service
         self.asks = asks
     }
 
-    /// The listing key's store: a key that signs with no one asked, which hosts take only to list their keepers.
-    public static func listing(comment: String) -> KeychainIdentityStore {
-        KeychainIdentityStore(comment: comment, account: listingAccount, asks: false)
+    /// The listing key's store: a key that signs with no one asked, which hosts take only to list their keepers; of
+    /// `service` when given, else the user's.
+    public static func listing(comment: String, service: String? = nil) -> KeychainIdentityStore {
+        KeychainIdentityStore(comment: comment, account: listingAccount, service: service ?? Self.service, asks: false)
     }
 
     /// The device's key, made on first use, and made anew when the owner can now be asked and the key does not ask.
@@ -306,7 +315,7 @@ public struct KeychainIdentityStore: Sendable {
     private func baseQuery() -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
+            kSecAttrService as String: keychainService,
             kSecAttrAccount as String: account,
         ]
         #if os(iOS)

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-01
 //
 //  The engine reads no UserDefaults (TerminalKit's TerminalPaneView takes its settings); the keys are its conventions,
 //  so the app and the engine name each setting the same way. Settings stay on the device (06-SYNC.md §1) — the text
@@ -202,7 +202,7 @@ final class TerminalSettingsStore {
     /// What a page's address field searches with (WebPage.typedURL).
     var searchEngine: SearchEngine { didSet { defaults.set(searchEngine.rawValue, forKey: SearchEngine.key) } }
 
-    init(defaults: UserDefaults = .standard, folder: URL = AppFolders.support) {
+    init(defaults: UserDefaults = AppDefaults.store, folder: URL = AppFolders.support) {
         self.defaults = defaults
         themes = ThemeLibrary(folder: folder.appendingPathComponent("Themes", isDirectory: true))
         fonts = FontLibrary(folder: folder.appendingPathComponent("Fonts", isDirectory: true))
