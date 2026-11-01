@@ -1,6 +1,6 @@
 # Windows — desks, panes, tabs and pages
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-02
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -197,7 +197,10 @@ way to take another device's desk on purpose, never one that follows by itself.
   terminal's colour scheme may be near the sidebar's (Kennt, 2026-10-25: "the two cannot be told
   apart"). The keys are those of the desks (§1, above): Command-T a tab, Command-W closes it,
   Option-Command-W the desk, Shift-Command-W the window, which asks first when it holds a shell;
-  with the page in front the Mac turns off what acts on a pane (`validateMenuItem`). Shift-Command-]
+  with the page in front the Mac turns off what acts on a pane (`validateMenuItem`), and the iPad
+  its menu's split, Close Tab, Close Desk, Rename Desk and tab keys, while the model's split and
+  Close Tab do nothing then (`WindowModel.deskInFront`): until 2026-11-02 the iPad's changed the
+  desk hidden behind the page. Shift-Command-]
   and [ go round the strip, the page counting as its first, on the iPad too; Command-1 to 9 count
   the desks alone.
   Each window is one `NSWindow` (`MacChrome.tabbedWindow`, `MacWindowController`) with a transparent

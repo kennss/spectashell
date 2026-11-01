@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-02
 //
 //  The states and their actions are the design's (02-CONNECTIONS.md §2, §3); their words follow round 3 §8 where the
 //  app knows what they say. The transfer line is hidden while a state line shows.
@@ -191,9 +191,12 @@ struct StateLine: View {
             }
             Spacer(minLength: 8)
             ForEach(Array(state.actions.enumerated()), id: \.offset) { index, action in
+                // A button keeps its width and the title and detail wrap instead: on the iPhone's width the buttons
+                // were squeezed, and Reconnect broke into "Reconnec / t" (the simulator, 2026-11-02).
                 Button(title(action)) { run(action) }
                     .buttonStyle(SDButtonStyle(kind: action == .forgetKey ? .destructive : (index == 0 && action != .forgetKey
                         ? .primary : .secondary), height: 30))
+                    .fixedSize()
             }
         }
         .padding(.horizontal, 14)

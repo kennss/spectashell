@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-02
 //
 //  AppDelegate is the app's UIKit delegate for what SwiftUI does not pass on: remote notifications, by which CloudKit
 //  says another device changed what syncs (AppSync) — a SwiftUI app receives none without a delegate (SpectaBooks
@@ -51,6 +51,7 @@ private struct TerminalCommands: Commands {
     let app: AppModel
     @FocusedValue(\.window) private var window
     private var settings: TerminalSettingsStore { app.settings }
+    private var deskInFront: Bool { window?.deskInFront ?? false }
 
     /// A terminal command with its shortcut, sent to the terminal that holds the keyboard; with none holding it, the
     /// chain finds no one to answer, and nothing happens.
@@ -92,10 +93,14 @@ private struct TerminalCommands: Commands {
             .keyboardShortcut("k", modifiers: [.command, .shift])
         }
         CommandMenu("Shell") {
+            // The commands that change the desk in front do nothing with Hosts in front, as on the Mac: they would
+            // change the desk hidden behind it (WindowModel.deskInFront).
             Button("Split Left and Right") { window?.split(along: .horizontal) }
                 .keyboardShortcut("d")
+                .disabled(!deskInFront)
             Button("Split Top and Bottom") { window?.split(along: .vertical) }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(!deskInFront)
             Button("Equalize Splits") { window?.equalizeSplits() }
                 .keyboardShortcut("=", modifiers: [.command, .control])
                 .disabled(!(window?.canEqualize ?? false))
@@ -106,13 +111,16 @@ private struct TerminalCommands: Commands {
             Button("Open Location…") { window?.openLocation() }
                 .keyboardShortcut("l")
                 .disabled(!(window?.canOpenWeb ?? false))
-            Button("Rename Desk…") { window?.renaming = window?.currentTab }
+            Button("Rename Desk…") { if let window, window.deskInFront { window.renaming = window.currentTab } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(!deskInFront)
             Divider()
             Button("Close Tab") { window?.closePaneInUse() }
                 .keyboardShortcut("w")
-            Button("Close Desk") { if let window { window.closeTab(at: window.selected) } }
+                .disabled(!deskInFront)
+            Button("Close Desk") { if let window, window.deskInFront { window.closeTab(at: window.selected) } }
                 .keyboardShortcut("w", modifiers: [.command, .option])
+                .disabled(!deskInFront)
             Button("End Shell") { window?.endShellInUse() }
                 .disabled(window?.shellToEndInUse == nil)
             Divider()
@@ -122,8 +130,10 @@ private struct TerminalCommands: Commands {
                 .keyboardShortcut("]", modifiers: [.command, .shift])
             Button("Select Previous Tab") { window?.showNeighbourTab(-1) }
                 .keyboardShortcut(.tab, modifiers: [.control, .shift])
+                .disabled(!deskInFront)
             Button("Select Next Tab") { window?.showNeighbourTab(1) }
                 .keyboardShortcut(.tab, modifiers: .control)
+                .disabled(!deskInFront)
             // Command-1 … 9: a desk by its number.
             ForEach(1...9, id: \.self) { number in
                 Button("Desk \(number)") { window?.selectTab(number - 1) }

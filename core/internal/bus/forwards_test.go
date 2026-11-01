@@ -1,11 +1,11 @@
 // forwards_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-11-02
 //
 // Purpose: Port Forwarding (forwards.go): a host's port opened here carries a connection both
 // ways; its number taken when free, else the next free one; a port named and in use fails; a
 // connection nothing on the host takes is said while the forward runs, and the next one made
-// clears it; Stop closes the port.
+// clears it; Stop closes the port; a port that is none is refused.
 
 //go:build unix
 
@@ -127,4 +127,30 @@ func TestAHostsPortOpensHere(t *testing.T) {
 	}
 	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_StopForward{StopForward: &cpb.StopForward{ForwardId: 3}}})
 	a.forward(3, cpb.Forward_STATE_STOPPED)
+}
+
+func TestAPortThatIsNoneIsRefused(t *testing.T) {
+	for _, c := range []struct{ local, remote int }{{0, 0}, {0, 70000}, {70000, 8188}} {
+		if err := checkPorts(c.local, c.remote); err == nil {
+			t.Errorf("local %d, remote %d: accepted", c.local, c.remote)
+		}
+	}
+	for _, c := range []struct{ local, remote int }{{0, 8188}, {9000, 1}, {65535, 65535}} {
+		if err := checkPorts(c.local, c.remote); err != nil {
+			t.Errorf("local %d, remote %d: %v", c.local, c.remote, err)
+		}
+	}
+	// Refused before connecting: nothing is asked, and the app is told why.
+	box := (&sshtest.Server{Password: "pw", Jumps: true}).Start(t)
+	wall := (&sshtest.Server{Password: "pw"}).Start(t)
+	a := newApp(t)
+	a.startWithSSH(box, wall)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_StartForward{StartForward: &cpb.StartForward{
+		ForwardId: 1, Destination: &cpb.Destination{Host: "box"}, RemotePort: 0}}})
+	if failed := a.forward(1, cpb.Forward_STATE_FAILED); !strings.Contains(failed.GetError(), "port 0") {
+		t.Fatalf("failed with %q, want port 0 named", failed.GetError())
+	}
+	if n := a.countQuestions(); n != 0 {
+		t.Fatalf("%d questions, want none", n)
+	}
 }

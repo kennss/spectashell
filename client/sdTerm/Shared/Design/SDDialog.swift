@@ -150,7 +150,10 @@ struct SDDialog: View {
             }
             buttons
             if !content.foot.isEmpty {
+                // It wraps as the paragraphs do: in the iPhone's half-height sheet it was cut to one line ("…so they
+                // will not as…", the simulator, 2026-11-02).
                 Text(content.foot).font(.system(size: 12)).foregroundStyle(SD.faint)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity).multilineTextAlignment(.center)
             }
         }

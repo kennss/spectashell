@@ -1,6 +1,6 @@
 # Connections — how SpectaShell reaches a shell
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-02
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §5, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -429,7 +429,12 @@ line, from New Forward, or with the host's first connection for a saved one.
   pool's client again, quietly, so after the network dropped it comes from a new connection, and one
   that would need the user fails that connection rather than ask.
 - **Its number here is the host's when free, else the next free one** (at most 20 on), said in the
-  list ("6006 was in use here"); a port the user names is that one or none.
+  list ("6006 was in use here"); a port the user names is that one or none. A remote port outside
+  1–65535 is refused before connecting (`checkPorts`): port 0 made the listener take a port the
+  system chose while the app was told 0.
+- **The app sees a forward's state and its port together** (`ForwardsModel.update` changes it
+  whole): a state set before its port told a page "running at port 0", and its load of
+  127.0.0.1:0 opened a page of port 0 beside the shell (2026-11-02).
 - **A connection nothing on the host takes is said while the forward runs**, and the next one made
   clears it: the forward stays, as the program there may be about to start.
 - **Saved forwards belong to their host and sync with it** (06-SYNC.md §1): host, both ports, what

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-02
 //
 //  A page of a host is loaded at the forward of its port here (`127.0.0.1:<local>`), which `WebPages` holds for it
 //  (ForwardsModel.hold) and follows: when the forward runs, the page loads; when its port here changes (the iPad
@@ -60,11 +60,14 @@ struct LocalPage: Equatable {
     /// The loopback names a program prints for itself.
     static let hosts: Set<String> = ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"]
 
-    /// nil for any address but an http one on loopback.
+    /// nil for any address but an http one on loopback, and for port 0, which is none: a page of port 0 was opened
+    /// beside a shell from a load of 127.0.0.1:0 (ForwardsModel's header, 2026-11-02).
     init?(_ url: URL) {
         guard url.scheme?.lowercased() == "http", let host = url.host(percentEncoded: false)?.lowercased(),
               Self.hosts.contains(host) else { return nil }
-        port = url.port ?? 80
+        let port = url.port ?? 80
+        guard (1...65535).contains(port) else { return nil }
+        self.port = port
         path = Self.path(of: url)
     }
 

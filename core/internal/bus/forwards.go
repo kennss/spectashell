@@ -1,6 +1,6 @@
 // forwards.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-02
 //
 // Purpose: Port Forwarding (Docs/design/02-CONNECTIONS.md §5, design ROUND3.md §5): a port of a
 // host opened on this device — connections to 127.0.0.1:<local> here go, over the host's SSH
@@ -15,6 +15,9 @@
 //     a new connection, and one that needs the user fails that connection rather than ask.
 //   - A local port of 0 takes the remote port's number, or the first of the next maxTries that is
 //     free ("6006 was in use here"); a port the user named is that one or none.
+//   - A remote port outside 1–65535, or a local one above it, is refused before connecting: port 0
+//     there is no port, and here it made listen open one the system chose while the app was told
+//     port 0 (a page of port 0 beside a shell, 2026-11-01).
 //   - A connection the host refuses (nothing listens there) is said in Forward.error while the
 //     forward runs; the next one made clears it.
 
@@ -75,6 +78,10 @@ func (c *Core) onStartForward(s *cpb.StartForward) {
 	}
 	if start == nil {
 		fail(errors.New("the core was not started"))
+		return
+	}
+	if err := checkPorts(int(s.GetLocalPort()), int(s.GetRemotePort())); err != nil {
+		fail(err)
 		return
 	}
 	state(cpb.Forward_STATE_STARTING, 0, "")
@@ -206,6 +213,18 @@ func (c *Core) stopForwards() {
 
 // listen opens 127.0.0.1:local, or with local 0 the remote port's number or the first free one of
 // the next maxTries.
+// checkPorts refuses a remote port that is none (0, or above 65535) and a local one above 65535;
+// a local 0 asks for the remote number or the next free one.
+func checkPorts(local, remote int) error {
+	if remote < 1 || remote > 65535 {
+		return fmt.Errorf("port %d is no port of the host", remote)
+	}
+	if local < 0 || local > 65535 {
+		return fmt.Errorf("port %d is no port here", local)
+	}
+	return nil
+}
+
 func listen(local, remote int) (net.Listener, int, error) {
 	if local != 0 {
 		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(local)))

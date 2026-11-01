@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-02
 //
 //  The Mac and the iPad share it (Kennt, 2026-10-25: the Mac's tabs as the iPad's, in a strip of the app's own): a
 //  split goes beside the pane in use and opens on its host, over the same connection, or for a local shell on the Mac
@@ -131,6 +131,9 @@ final class WindowModel {
 
     /// Whether the window shows Hosts rather than a terminal tab.
     var hostsInFront: Bool { showsHosts || tabs.isEmpty }
+    /// A desk is in front, for the commands that change it (split, close, rename): with Hosts in front they would
+    /// change the desk hidden behind it. The Mac's menu asked this of each command; the iPad's did not (2026-11-02).
+    var deskInFront: Bool { !hostsInFront && currentTab != nil }
     @ObservationIgnored private unowned let app: WindowServices
 
     init(id: String, services: WindowServices) {
@@ -432,7 +435,7 @@ final class WindowModel {
 
     /// A new shell beside the pane in use: on its host, or (the Mac) a local one in its folder.
     func split(along axis: SplitAxis) {
-        guard let tab = currentTab, let focused = tab.focused else { return }
+        guard deskInFront, let tab = currentTab, let focused = tab.focused else { return }
         let new = if let destination = focused.destination {
             session.openHost(destination, origin: originBeside(focused) ?? app.connect.origin(of: destination))
         } else {
@@ -625,9 +628,10 @@ final class WindowModel {
     /// The tab holding terminal `id`.
     func tab(holding id: UInt64) -> WindowTab? { tabs.first { $0.handles[id] != nil } }
 
-    /// Closes the pane in use.
+    /// Closes the pane in use; nothing with Hosts in front.
     func closePaneInUse() {
-        if let focus = currentTab?.tab.focus { close(focus) }
+        guard deskInFront, let focus = currentTab?.tab.focus else { return }
+        close(focus)
     }
 
     /// Closes a tab: its shells end when this device started them, else are left to their keepers

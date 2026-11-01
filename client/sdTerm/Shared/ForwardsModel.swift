@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-02
 //
 //  The work is the core's (forwards.go): it listens on 127.0.0.1 here and carries each connection over the host's
 //  SSH connection. A forward is one per host and remote port: asking again for one that runs gives the one there.
@@ -22,6 +22,11 @@
 //  iOS suspends an app away from the screen, and its listening sockets with it (ROUND3.md §5's banner): the forwards
 //  are stopped when the app goes to the background (`suspend`) and started again, at the ports they had, when it
 //  comes back (`resume`).
+//
+//  A change the core tells is made to a forward at once, whole (`update`): the pages are told of every change as it
+//  happens (`onChange`), and a running state set before its port told a page "running at port 0". It loaded
+//  127.0.0.1:0, and that load, decided after the port came, was taken for a link to port 0 of the host and opened a
+//  page of port 0 beside the shell (2026-11-02; ForwardUpdateTests).
 //
 
 import Foundation
@@ -179,22 +184,26 @@ final class ForwardsModel {
 
     private func update(_ message: SCForward) {
         guard let index = forwards.firstIndex(where: { $0.id == message.forwardID }) else { return }
+        var forward = forwards[index]
         switch message.state {
         case .starting:
-            forwards[index].state = .starting
+            forward.state = .starting
         case .running:
-            if forwards[index].state != .running { forwards[index].started = .now }
-            forwards[index].state = .running
-            forwards[index].localPort = Int(message.localPort)
-            forwards[index].error = message.error
+            if forward.state != .running { forward.started = .now }
+            forward.state = .running
+            forward.localPort = Int(message.localPort)
+            forward.error = message.error
         case .failed:
-            forwards[index].state = .failed
-            forwards[index].error = message.error
+            forward.state = .failed
+            forward.error = message.error
         case .stopped:
             forwards.remove(at: index)
+            return
         default:
-            break
+            return
         }
+        // One change, whole: the pages see the state and its port together (see the header).
+        forwards[index] = forward
     }
 
     private func name(of destination: SCDestination) -> String {
