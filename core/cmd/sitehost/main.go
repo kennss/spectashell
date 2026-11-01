@@ -20,6 +20,9 @@
 //   sandbox, as the tests' server does. So it takes no password, only the keys in the demo home's
 //   .ssh/authorized_keys — the recording simulators' device keys, put there by studio.sh — and
 //   listens on loopback only, which a simulator shares.
+// - Files over SFTP are fenced (jail.go): the demo home as itself, every other path a root of the
+//   demo's own, so no folder or disk of this Mac's is listed (the app lists a Mac's disks from
+//   /Volumes).
 // - Forwards (direct-tcpip) reach this Mac's loopback only: a page beside a shell is a port of the
 //   shell's machine (Docs/help/files.md), and nothing else is the demo's to reach.
 // - Any user name logs in; the shells and commands are this Mac's user's, with HOME, USER and the
@@ -71,13 +74,20 @@ func main() {
 		log.Fatal(err)
 	}
 
+	// Files over SFTP, fenced (jail.go): the demo home, and a root of the demo's own for everything else.
+	fence := jail{root: filepath.Join(*dir, "root"), home: home}
+	if err := makeRoot(fence.root, home); err != nil {
+		log.Fatal(err)
+	}
+	handlers := fence.handlers()
 	server := &sshtest.Server{
-		HostKeys: []ssh.Signer{key},
-		SFTP:     true,
-		Jumps:    true,
-		JumpTo:   func(host string, _ uint32) bool { return host == "localhost" || host == "127.0.0.1" || host == "::1" },
-		Home:     home,
-		Shell:    "/bin/zsh",
+		HostKeys:     []ssh.Signer{key},
+		SFTP:         true,
+		SFTPHandlers: &handlers,
+		Jumps:        true,
+		JumpTo:       func(host string, _ uint32) bool { return host == "localhost" || host == "127.0.0.1" || host == "::1" },
+		Home:         home,
+		Shell:        "/bin/zsh",
 		Env: []string{
 			"PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
 			"SHELL=/bin/zsh", "USER=sam", "LOGNAME=sam", "LANG=en_US.UTF-8", "ZDOTDIR=" + home,

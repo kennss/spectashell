@@ -349,22 +349,48 @@ MENU = [('/spectashell/', 'Overview'), ('/spectashell/sessions/', 'Sessions'), (
         ('/spectashell/manual/', 'Manual')]
 
 
-def nav(current, korean='/ko/spectashell/'):
+# The menu in Korean (Kennt, 2026-11-01: the Korean site on a par with the English): the product pages and Security
+# have Korean pages under /ko; the manual is the help's, in English, and says so.
+MENU_KO = {'/spectashell/': '개요', '/spectashell/sessions/': 'Sessions', '/spectashell/agents/': 'Agents',
+           '/spectashell/notifications/': '알림', '/spectashell/ssh/': 'SSH 클라이언트',
+           '/spectashell/compare/': '비교', '/spectashell/security/': '보안', '/spectashell/manual/': '매뉴얼(영문)'}
+
+
+def korean_path(path):
+    """A page's Korean twin: /ko before a product page or Security; the manual has none."""
+    return path if path.startswith('/spectashell/manual/') else '/ko' + path
+
+
+def nav(current, korean='/ko/spectashell/', english=None):
     """The product pages' top bar, `current` (a path of MENU, or None) marked and 한국어 leading to
     `korean`: the links, folded behind the button on a narrow screen by menu.js, and "Get notified"
-    beside them."""
-    links = '\n'.join(
-        f'<a class="ss-nl ss-on" aria-current="page" href="{path}">{label}</a>' if path == current
-        else f'<a class="ss-nl" href="{path}">{label}</a>' for path, label in MENU)
+    beside them. With `english` (the English page's path), the Korean bar: Korean labels and pages,
+    and English leading to that page."""
+    ko = english is not None
+    def link(path, label):
+        target = korean_path(path) if ko else path
+        label = MENU_KO[path] if ko else label
+        extra = ' hreflang="en"' if ko and target == path else ''
+        if path == current:
+            return f'<a class="ss-nl ss-on" aria-current="page" href="{target}"{extra}>{label}</a>'
+        return f'<a class="ss-nl" href="{target}"{extra}>{label}</a>'
+    links = '\n'.join(link(path, label) for path, label in MENU)
+    switch = (f'<a class="ss-nl" href="{english}" lang="en" hreflang="en" style="font-family: \'Geist Mono\',monospace; '
+              f'font-size: 12px">English</a>' if ko else
+              f'<a class="ss-nl" href="{korean}" lang="ko" hreflang="ko" style="font-family: \'Geist Mono\',monospace; '
+              f'font-size: 12px">한국어</a>')
+    home = '/ko/spectashell/' if ko else '/spectashell/'
+    button = '출시 알림 받기' if ko else 'Get notified'
+    menu_label = '메뉴' if ko else 'Menu'
     return f'''<nav class="ss-nav" aria-label="SpectaShell" style="max-width: 1240px; margin: 0 auto; padding: 8px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px">
-<a href="/spectashell/" style="display: flex; align-items: center; gap: 10px; min-height: 44px; color: #e9eaed; font-weight: 600; font-size: 16px"><img src="/assets/icons/spectashell.png" alt="" style="width: 28px; height: 28px; border-radius: 7px">SpectaShell</a>
+<a href="{home}" style="display: flex; align-items: center; gap: 10px; min-height: 44px; color: #e9eaed; font-weight: 600; font-size: 16px"><img src="/assets/icons/spectashell.png" alt="" style="width: 28px; height: 28px; border-radius: 7px">SpectaShell</a>
 <div class="ss-navr">
 <div class="ss-links" id="ss-links">
 {links}
-<a class="ss-nl" href="{korean}" lang="ko" style="font-family: 'Geist Mono',monospace; font-size: 12px">한국어</a>
+{switch}
 </div>
-<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">Get notified</a>
-<button class="ss-menu" type="button" aria-controls="ss-links" aria-expanded="false" aria-label="Menu" hidden><span></span><span></span><span></span></button>
+<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">{button}</a>
+<button class="ss-menu" type="button" aria-controls="ss-links" aria-expanded="false" aria-label="{menu_label}" hidden><span></span><span></span><span></span></button>
 </div>
 </nav>'''
 
@@ -385,6 +411,14 @@ FOOT_LINKS = ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px">'
               '<a href="/spectashell/privacy/" style="color: #a8acb4">Privacy</a>'
               '<a href="/spectashell/support/" style="color: #a8acb4">Support</a>'
               '<a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>')
+
+# The foot's links on a Korean page: Security in Korean; the manual, Privacy and Support are English.
+FOOT_LINKS_KO = ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px">'
+                 '<a href="/ko/spectashell/security/" style="color: #a8acb4">보안</a>'
+                 '<a href="/spectashell/manual/" hreflang="en" style="color: #a8acb4">매뉴얼(영문)</a>'
+                 '<a href="/spectashell/privacy/" hreflang="en" style="color: #a8acb4">개인정보 처리방침(영문)</a>'
+                 '<a href="/spectashell/support/" hreflang="en" style="color: #a8acb4">지원(영문)</a>'
+                 '<a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>')
 
 # What the foot's links were before Privacy and Support, as the design pages still have them.
 FOOT_LINKS_DESIGN = ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px">'

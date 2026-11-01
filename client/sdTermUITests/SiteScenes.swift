@@ -82,6 +82,90 @@ final class SiteScenes: XCTestCase {
         dump("ready")
     }
 
+    /// Files (the iPad): SFTP's two panes — this iPad's files and the demo host's — and a file dragged from one to the
+    /// other. Its own frames (`frame`) around the drag; shoot.sh's screenshots during it, which the test cannot take.
+    func testSceneFiles() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.activate()
+        tap("sidebar.files")
+        pause(1)
+        let studio = element("files.host.\(Self.host.label)")
+        if studio.waitForExistence(timeout: 5) { studio.tap() }
+        pause(3)
+        dump("files-1-host")
+        tap("files.split")
+        pause(2)
+        // The second pane: this iPad's own files.
+        tap("files.device")
+        pause(3)
+        dump("files-2-split")
+        let file = element("files.row.notes.md")
+        XCTAssertTrue(file.waitForExistence(timeout: 10), "this iPad's pane lists notes.md")
+        let target = element("files.pane.left").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+        startFrames()
+        frames(for: 1.4)
+        file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.8, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.6)
+        frames(for: 2.6)
+        dump("files-3-dropped")
+    }
+
+    /// Scrollback, restored (the iPad): the run's log in a kept shell; the app left for the Home Screen and back, the
+    /// screen as it was; then scrolled back through what it printed. Its own frames (`frame`), as the scene moves.
+    func testSceneScrollback() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.activate()
+        let terminal = openShell()
+        terminal.typeText("cd ~/vit-train && clear && python3 train.py --log\n")
+        hideKeyboard()
+        pause(6)
+        startFrames()
+        frames(for: 1.2)
+        XCUIDevice.shared.press(.home)
+        frames(for: 1.2)
+        app.activate()
+        frames(for: 2.4)
+        for _ in 0..<5 {
+            terminal.swipeDown(velocity: .slow)
+            frames(for: 0.4)
+        }
+        frames(for: 1.4)
+    }
+
+    /// One switch per device (the iPhone): Settings, scrolled down to Notify This Device, then the switch turned on. A
+    /// UI test's simulator gives a recorder no frames, so the scene is its own screenshots (`frame`), and where the
+    /// switch is (`switch.rect`, fractions of the screen) for shoot.sh to close in on it before it turns: once on, the
+    /// simulator's line below it says it waits for Apple (it gets no push token), which the take keeps out of view.
+    func testSceneNotifySwitch() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.activate()
+        app.tabBars.buttons["Settings"].tap()
+        let toggle = app.switches["Notify This Device"].firstMatch
+        for _ in 0..<12 where !toggle.exists || !toggle.isHittable { app.swipeUp() }
+        // Off first, out of the take, with the section in the screen's upper half.
+        if (toggle.value as? String) == "1" {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            pause(2)
+        }
+        for _ in 0..<6 where toggle.frame.minY > app.frame.height * 0.5 { app.swipeUp(velocity: .slow) }
+        pause(1)
+        // The take: Settings at its Notifications; then (`zoom.at`, milliseconds) closed in on the switch's row; then on.
+        startFrames()
+        frames(for: 1.4)
+        let screen = app.frame, row = toggle.frame
+        try "\(row.minX / screen.width),\(row.minY / screen.height),\(row.width / screen.width),\(row.height / screen.height)"
+            .write(to: folder.appendingPathComponent("switch.rect"), atomically: true, encoding: .utf8)
+        try String(Int(Date.now.timeIntervalSince(framesStarted) * 1000))
+            .write(to: folder.appendingPathComponent("zoom.at"), atomically: true, encoding: .utf8)
+        frames(for: 1.8)
+        try String(Int(Date.now.timeIntervalSince(framesStarted) * 1000))
+            .write(to: folder.appendingPathComponent("tap.at"), atomically: true, encoding: .utf8)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        frames(for: 1.8)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+        if allow.exists { allow.tap() }
+    }
+
     /// A trigger (the iPad, seed.py's "Loss is NaN"): the run's log in the left pane and its dashboard in the right,
     /// the one in front. On the take's cue the log prints "loss: nan": the trigger lights the line and, the log's pane
     /// not being looked at, marks it and notifies (Docs/help/terminal.md, Triggers).
@@ -344,6 +428,29 @@ final class SiteScenes: XCTestCase {
     }
 
     private func pause(_ seconds: TimeInterval) { _ = app.staticTexts["never.there"].waitForExistence(timeout: seconds) }
+
+    /// A scene's own frames, for what a recorder cannot take while the test holds the simulator: screenshots named by
+    /// the milliseconds since `startFrames()`, which shoot.sh makes a video of at their own times.
+    private var framesStarted = Date.now
+
+    private func startFrames() {
+        framesStarted = .now
+        // When, for screenshots taken beside the test (shoot.sh) while it cannot take its own.
+        try? String(Int(framesStarted.timeIntervalSince1970 * 1000))
+            .write(to: folder.appendingPathComponent("frames.start"), atomically: true, encoding: .utf8)
+        try? FileManager.default.createDirectory(at: folder.appendingPathComponent("frames"),
+                                                 withIntermediateDirectories: true)
+    }
+
+    /// Screenshots, as fast as they come, for `seconds`.
+    private func frames(for seconds: TimeInterval) {
+        let until = Date.now.addingTimeInterval(seconds)
+        repeat {
+            let ms = Int(Date.now.timeIntervalSince(framesStarted) * 1000)
+            try? XCUIScreen.main.screenshot().pngRepresentation
+                .write(to: folder.appendingPathComponent(String(format: "frames/%07d.png", ms)))
+        } while Date.now < until
+    }
 
     /// The screen's elements and picture at a step, for whoever changes a scene.
     private func dump(_ step: String) { dumpOf(app, step) }

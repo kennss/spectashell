@@ -21,6 +21,12 @@
 #   standing on one line.
 # - The recorder writes a frame only when the screen changes: each recording is held on its last
 #   frame to the seconds asked, from where it is asked to start, as a steady 30 a second.
+# - --zoom START,DEVICE[,x,y,w,h] pushes in, from START seconds, on that device's screen, or the part
+#   of it given as fractions of its width and height (a banner, a switch), and holds there: what is
+#   too small to read at a third of a page's width is shown close. A zoomed video is drawn at twice
+#   the size (K) and zoomed down to 1920 × 1080, so the close view stays sharp.
+# - Together, the MacBook stands large in the middle, the iPad (drawn smaller than its true size, as
+#   Kennt asked, 2026-11-01) in front of its lower left corner, the iPhone in front of its lower right.
 
 import argparse
 import subprocess
@@ -29,7 +35,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-W, H = 1920, 1080
+OUT_W, OUT_H = 1920, 1080
+K = 1  # the drawing's scale: 2 when the video zooms
+W, H = OUT_W, OUT_H
 BACKGROUND = (11, 12, 14)
 GLOW = (255, 184, 77)
 SS = 3  # drawing is made this many times larger, then scaled down, for smooth edges
@@ -49,7 +57,7 @@ def background():
     image = Image.new("RGB", (W, H), BACKGROUND)
     glow = Image.new("L", (W, H), 0)
     ImageDraw.Draw(glow).ellipse([W * 0.12, H * 0.38, W * 0.88, H * 1.25], fill=60)
-    glow = glow.filter(ImageFilter.GaussianBlur(160))
+    glow = glow.filter(ImageFilter.GaussianBlur(160 * K))
     image.paste(Image.new("RGB", (W, H), GLOW), (0, 0), glow.point(lambda v: v * 0.35))
     return image
 
@@ -173,8 +181,10 @@ def macbook(screen_w, screen_h):
 
 
 def held(seconds, start):
-    return (f"trim=start={start},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={seconds},fps=30,"
-            f"trim=duration={seconds},setpts=PTS-STARTPTS")
+    """A recording as a steady 30 a second from `start` for `seconds`: made steady before it is cut, so a cut between
+    two of the recorder's frames shows the one before (the screen as it was), not the next."""
+    return (f"tpad=stop_mode=clone:stop_duration={start + seconds},fps=30,trim=start={start}:duration={seconds},"
+            f"setpts=PTS-STARTPTS")
 
 
 def main():
@@ -184,8 +194,13 @@ def main():
         parser.add_argument(f"--{kind}")
         parser.add_argument(f"--{kind}-from", type=float, default=0)
     parser.add_argument("--seconds", type=float, required=True)
+    parser.add_argument("--zoom", help="START,DEVICE[,x,y,w,h]: push in on that device's screen, or a part of it")
     a = parser.parse_args()
     assert a.mac or a.ipad or a.iphone, "a recording of a device"
+    global K, W, H
+    if a.zoom:
+        K = 2
+        W, H = OUT_W * K, OUT_H * K
     if a.mac:
         placed = trio_or_mac(a)
     else:
@@ -207,14 +222,14 @@ def trio_or_mac(a):
     """The MacBook alone, centred; or with the others, standing on one line: the iPad in front on its left, the
     iPhone in front on its right. Drawn back to front."""
     if not (a.ipad or a.iphone):
-        return [place("mac", a.mac, a.mac_from, 820 / MAC_CM[1] * 0.92, W / 2, H / 2)]
-    scale = 26.5  # pixels a centimetre: the three side by side, touching only at their edges
-    floor = H - 150
-    placed = [place("mac", a.mac, a.mac_from, scale, W * 0.575, floor - 30, "bottom")]
+        return [place("mac", a.mac, a.mac_from, 820 * K / MAC_CM[1] * 0.92, W / 2, H / 2)]
+    scale = 30 * K  # pixels a centimetre: the MacBook large; the iPhone at its true size to it
+    # The pictures' bottoms are their shadows' room, below the devices.
+    placed = [place("mac", a.mac, a.mac_from, scale, W * 0.5, H * 0.91, "bottom")]
     if a.ipad:
-        placed.append(place("ipad", a.ipad, a.ipad_from, scale, W * 0.215, floor + 20, "bottom"))
+        placed.append(place("ipad", a.ipad, a.ipad_from, scale * 0.66, W * 0.205, H * 1.04, "bottom"))
     if a.iphone:
-        placed.append(place("iphone", a.iphone, a.iphone_from, scale, W * 0.885, floor + 40, "bottom"))
+        placed.append(place("iphone", a.iphone, a.iphone_from, scale, W * 0.835, H * 1.04, "bottom"))
     return placed
 
 
@@ -222,12 +237,12 @@ def ipad_and_iphone(a):
     """The iPad or the iPhone alone, centred; or both, the iPhone in front of the iPad's lower right corner."""
     # The iPad's screen height in the frame sets the scale; the iPhone's follows its true size to it.
     if a.ipad and a.iphone:
-        ipad_h = 780
+        ipad_h = 780 * K
     elif a.ipad:
-        ipad_h = 830
+        ipad_h = 830 * K
     else:
         ipad_h = 0
-    px_per_cm = ipad_h / IPAD_CM[1] if ipad_h else 880 / IPHONE_CM[1]
+    px_per_cm = ipad_h / IPAD_CM[1] if ipad_h else 880 * K / IPHONE_CM[1]
     placed = []  # (kind, recording, start, screen size, device picture, its top-left in the frame)
     if a.ipad:
         size = (round(IPAD_CM[0] * px_per_cm), round(IPAD_CM[1] * px_per_cm))
@@ -249,6 +264,25 @@ def ipad_and_iphone(a):
     return placed
 
 
+def zoom(spec, placed):
+    """zoompan's filter for --zoom START,DEVICE[,x,y,w,h]: from START, over 0.8 seconds eased, from the whole frame to
+    the part of the device's screen asked, filling 92% of the frame; held there; out at 1920 × 1080."""
+    parts = spec.split(",")
+    start, kind = float(parts[0]), parts[1]
+    fx, fy, fw, fh = (float(v) for v in parts[2:6]) if len(parts) == 6 else (0, 0, 1, 1)
+    _, _, _, size, _, at, where = next(p for p in placed if p[0] == kind)
+    rx, ry = where[0] + at[0] + fx * size[0], where[1] + at[1] + fy * size[1]
+    rw, rh = fw * size[0], fh * size[1]
+    target = min(W / rw, H / rh) * 0.92
+    cx, cy = rx + rw / 2, ry + rh / 2
+    # p: 0 before START, eased to 1 over 0.8 s (smoothstep), kept in register 1 for x and y.
+    ease = f"st(0,clip((on/30-{start})/0.8,0,1));st(1,ld(0)*ld(0)*(3-2*ld(0)))"
+    z = f"{ease};1+({target}-1)*ld(1)"
+    x = f"{ease};clip({W / 2}+({cx}-{W / 2})*ld(1)-iw/zoom/2,0,iw-iw/zoom)"
+    y = f"{ease};clip({H / 2}+({cy}-{H / 2})*ld(1)-ih/zoom/2,0,ih-ih/zoom)"
+    return f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={OUT_W}x{OUT_H}:fps=30"
+
+
 def write(a, placed):
     """The devices' recordings, each in its picture, drawn in order on the background."""
     with tempfile.TemporaryDirectory() as folder:
@@ -265,6 +299,9 @@ def write(a, placed):
             graph.append(f"[{last}][s{n}]overlay={where[0] + at[0]}:{where[1] + at[1]}[b{n}]")
             graph.append(f"[b{n}][{frame}:v]overlay={where[0]}:{where[1]}[d{n}]")
             last = f"d{n}"
+        if a.zoom:
+            graph.append(f"[{last}]{zoom(a.zoom, placed)}[z]")
+            last = "z"
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map",
                         f"[{last}]", "-t", str(a.seconds), "-c:v", "libx264", "-preset", "slow", "-crf", "22",
                         "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", a.out], check=True)

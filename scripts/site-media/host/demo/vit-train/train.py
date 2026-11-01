@@ -208,6 +208,11 @@ def log_main():
     the loss goes to nan and the run stops, as a diverging run does."""
     import os
     cue = os.path.expanduser("~/.cue")
+    # The run so far, at once, as a log one comes back to holds it.
+    for earlier in range(50, 3201, 50):
+        filled = max(0, min(10, round((2.6 - loss_at(earlier)) / 2.2 * 10)))
+        print(f"{GREY}step {earlier:6,}{RESET}  {WHITE}loss {loss_at(earlier):.4f}{RESET}  {AMBER}{'▰' * filled}"
+              f"{LINE}{'▱' * (10 - filled)}{RESET}  {CYAN}val {val_at(earlier):.3f}{RESET}", flush=True)
     step = 3200
     while True:
         step += 50

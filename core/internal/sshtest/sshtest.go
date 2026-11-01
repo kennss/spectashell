@@ -57,6 +57,9 @@ type Server struct {
 	// JumpTo, when set, says which direct-tcpip targets are allowed (host as the client named it); the rest are
 	// refused as prohibited.
 	JumpTo func(host string, port uint32) bool
+	// SFTPHandlers, when set, serve the sftp subsystem through pkg/sftp's request server, starting at Home, instead
+	// of the file system as it is (sitehost's fenced view).
+	SFTPHandlers *sftp.Handlers
 	// Shell is the program a shell request starts; /bin/sh when empty.
 	Shell string
 	// Env is added to what shells and commands start with (PATH, SPECTASHELL_RUNTIME_DIR).
@@ -494,6 +497,15 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request, conn *ssh.Ser
 			ssh.Unmarshal(req.Payload, &sub)
 			if sub.Name != "sftp" || !s.SFTP || forced != "" {
 				req.Reply(false, nil)
+				continue
+			}
+			if s.SFTPHandlers != nil {
+				server := sftp.NewRequestServer(ch, *s.SFTPHandlers, sftp.WithStartDirectory(s.Home))
+				req.Reply(true, nil)
+				go func() {
+					server.Serve()
+					ch.Close()
+				}()
 				continue
 			}
 			server, err := sftp.NewServer(ch, sftp.WithServerWorkingDirectory(s.Home))

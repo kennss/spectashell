@@ -25,10 +25,17 @@ per scene, not an evening at two devices.
   the app the script launched — a shell open, a command running — and ends; then its take, in
   `take()`, is recorded with `simctl io recordVideo` while the script plays what happens (the
   network gone for a few seconds) and waits. The video and a poster go to `.build/site-media/out/`.
-- `compose.py` — every video's last step: each recording in a drawn device (an iPad Pro in
-  landscape, an iPhone Pro upright, with their shadows) at the two screens' true sizes to each other,
-  on the site's background, 1920 × 1080. Together the iPhone stands in front of the iPad. The devices
+- `compose.py` — every video's last step: each recording in a drawn device (a MacBook Pro, an iPad
+  Pro in landscape, an iPhone Pro upright, with their shadows) at the screens' true sizes to each
+  other, on the site's background, 1920 × 1080. Together the iPhone stands in front of the iPad; all
+  three, the MacBook large in the middle with the iPad and the iPhone in front of it. `--zoom` pushes
+  in on a device's screen, or a part of it (a banner, a switch), from a given second. The devices
   are drawn there, not Apple's product images, whose use has terms of its own.
+- `lockscreen.py` — an iPhone's lock screen receiving SpectaShell's notifications, drawn, for the
+  Notifications scenes the simulator cannot record (it takes no wallpaper and gets no push): the
+  amber wallpaper, the time, and each notification in the app's own words (PushContent). `--focus`
+  shows the newest held, as iOS shows it; `--stack-out` writes where the stack ended, for
+  compose.py's `--zoom`.
 - `macdemo.py`, `window.swift` — the Mac: the app run in its demo mode (`SPECTASHELL_DEMO`,
   client/sdTerm/Shared/DemoMode.swift; 04-APP.md §7) on the iPad's demo world, its window opening on
   a shell kept on the demo host; and that window found on screen, to record it alone with
@@ -52,6 +59,9 @@ scripts/site-media/shoot.sh pair Watch          # both simulators: out/watch.mp4
 scripts/site-media/shoot.sh stills              # the SSH Client's pictures: out/stills/feat-*.jpg
 scripts/site-media/shoot.sh firstlaunch         # out/first-launch.mp4
 scripts/site-media/shoot.sh mac SameShell       # the Mac, then all three: out/mac-same-shell.mp4
+scripts/site-media/shoot.sh files               # SFTP's drag, from the scene's frames: out/files.mp4
+scripts/site-media/shoot.sh scrollback          # out/scrollback.mp4
+scripts/site-media/shoot.sh switch              # out/notify-switch.mp4
 scripts/site-media/studio.sh down               # after: the demo host and its keepers stopped
 ```
 
@@ -64,6 +74,9 @@ scripts/site-media/studio.sh down               # after: the demo host and its k
 | `TriggerNaN` | iPad | The run's log beside its dashboard (`train.py --log`); on the cue the loss goes to nan: the trigger "Loss is NaN" (seed.py) lights the line, marks the log's pane and notifies, the pane not being the one looked at |
 | `firstlaunch` | iPhone | The app's first launch on a simulator made for it and removed after: a second of the Home Screen, then Hosts from the app's first frame (`drawn_at`; a Debug build's cold start is seconds of black) |
 | `mac SameShell` | all three | The dashboard on the iPad, then on the Mac, which opens that shell at launch; the iPhone takes it from the Mac, and the Mac and the iPad say another device took it. The Mac shows Hosts at launch (MacWindows.restore), so the shell's tab is brought in front with Select Next Tab, sent by System Events |
+| `files` | iPad | SFTP's two panes, this iPad's files and the demo host's, and a file dragged from one to the other |
+| `scrollback` | iPad | The run's log in a kept shell; the app left for the Home Screen and back, the screen as it was; then scrolled back through what it printed |
+| `switch` | iPhone | Settings, closing in on Notify This Device as it turns on. The simulator gets no push token and shows "Waiting for Apple…" under the switch, so the frames after the tap are the frame before it with the switch's own pixels from after it |
 | `stills` | iPad | Hosts, SFTP, Port Forwarding, Snippets, Keys and History with seed.py's data, turned and cropped to the page as the site's pictures are |
 | `PageTour` | iPad | aurora's page opened beside its shell and driven by `spectashell-keeper page`. Does not work yet: the page never loads and a page of port 0 opens (Docs/TODO-2026-10-27.md) |
 | `Notifications` | iPhone | A command's own notification (OSC 777) arriving on the Home Screen through the relay, no app open. Not recorded yet: the simulator's app gets no APNs token (Settings says "Waiting for Apple…"; its apsd reaches the sandbox and holds the app's iCloud topic, never the app's own), 2026-11-01 |
@@ -89,6 +102,12 @@ held on its last frame to them.
 The simulator cannot be given a wallpaper: its wallpaper editor never draws the photo, and saves
 black (2026-11-01).
 
+`files`, `scrollback` and `switch` are made from screenshots, not the recorder: the test takes its
+own (`XCUIScreen`, named by milliseconds since its start, `frames.start`), which works while it
+holds the simulator, as the recorder does not. While `files` drags, the test can take none, so two
+`simctl io screenshot` loops beside it take them by the clock, and the script ends them however it
+ends. `frames_video` shows each screenshot until the next one's time.
+
 ## Rules
 
 - **Demo data only.** Nothing of a real machine, address, account or key appears: the host is
@@ -102,5 +121,10 @@ black (2026-11-01).
   `.ssh/authorized_keys`, the recording simulators' device keys, read from the host book the app
   keeps there. It listens on loopback only, which a simulator shares. Stop it when the recording is
   done.
+- **The demo host's files are fenced.** Its SFTP (`core/cmd/sitehost/jail.go`) serves the demo
+  home as itself and every other path from a root of the demo's own, made at start
+  (`Users/Shared/sam`, `Volumes/Archive`): served as they were, the app's Files listed this Mac's own
+  disks from `/Volumes` (2026-11-01). Paths are cleaned first, so `..` cannot climb out, and links
+  are neither made nor read.
 - **A scene waits on the app's own marks** — a pane's size label, a dialog's buttons — never on what
   a shell printed, which the terminal does not show to accessibility.

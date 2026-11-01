@@ -14,6 +14,9 @@
 #        scripts/site-media/shoot.sh stills                  the SSH Client page's pictures, with seed.py's data
 #        scripts/site-media/shoot.sh firstlaunch             the app's first launch, on a simulator made for it
 #        scripts/site-media/shoot.sh mac SameShell           the Mac (its demo mode), the iPad and the iPhone
+#        scripts/site-media/shoot.sh files                   SFTP's two panes and a drag between them (iPad)
+#        scripts/site-media/shoot.sh scrollback              a pane's scrollback, restored (iPad)
+#        scripts/site-media/shoot.sh switch                  Settings' Notify This Device turned on (iPhone)
 #   .build/site-media/out/<scene>.mp4 and <scene>.jpg
 #
 # Notes:
@@ -195,6 +198,8 @@ take() {
 		touch /Users/Shared/sam/.cue
 		sleep 9
 		record_stop
+		# Close on the banner, top centre, as it comes in.
+		echo "3.8,ipad,0.27,0,0.46,0.13" >"$dir/zoom"
 		;;
 	PageTour)
 		# The tour starts on its cue: the page opens beside the shell, is edited, reloaded and clicked through.
@@ -231,8 +236,40 @@ encode() {
 	from=0
 	[ -f "$STATE/scenes/$name/trim" ] && from=$(cat "$STATE/scenes/$name/trim")
 	seconds=$(python3 -c "print($(cat "$raw.seconds") - $from)")
-	python3 "$HERE/compose.py" --out "$OUT/$name.mp4" --$kind "$raw" --$kind-from "$from" --seconds "$seconds" >/dev/null
+	# A take may push in on what is too small to read (its `zoom`, compose.py's --zoom).
+	zoom=""
+	[ -f "$STATE/scenes/$name/zoom" ] && zoom="--zoom=$(cat "$STATE/scenes/$name/zoom")"
+	python3 "$HERE/compose.py" --out "$OUT/$name.mp4" --$kind "$raw" --$kind-from "$from" --seconds "$seconds" $zoom \
+		>/dev/null
 	poster "$name"
+}
+
+# frames_video <folder of frames named by milliseconds> <out> [landscape]: a scene's own screenshots (SiteScenes'
+# `frames`, and shoot.sh's beside a test) as a video, each shown until the next one's time; the last for half a
+# second. A test's screenshot of a landscape iPad is the screen as the device holds it, upright: turned here.
+frames_video() {
+	python3 - "$1" "$2" "${3:-}" <<'PY'
+import subprocess, sys
+from pathlib import Path
+from PIL import Image
+folder, out, landscape = Path(sys.argv[1]), sys.argv[2], sys.argv[3] == "landscape"
+shots = sorted(folder.glob("*.png"), key=lambda p: int(p.stem))
+for shot in shots:
+    image = Image.open(shot)
+    if landscape and image.size[1] > image.size[0]:
+        image.rotate(90, expand=True).save(shot)
+times = [int(p.stem) / 1000 for p in shots]
+lines = []
+for i, shot in enumerate(shots):
+    lines.append(f"file '{shot}'")
+    lines.append(f"duration {(times[i + 1] - times[i]) if i + 1 < len(shots) else 0.5:.3f}")
+lines.append(f"file '{shots[-1]}'")  # concat's last duration needs the file again
+listing = folder / "frames.txt"
+listing.write_text("\n".join(lines) + "\n")
+subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
+                "-vf", "fps=30", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", out], check=True)
+print(f"{times[-1] + 0.5:.2f}")
+PY
 }
 
 # poster <name>: the video's last frame, its poster.
@@ -385,8 +422,9 @@ pair() {
 		turned=$(amber_at "$dir/raw.mp4")
 		[ -n "$turned" ] || { echo "shoot: the card never turned amber; see $dir/raw.mp4" >&2; exit 1; }
 		from=$(python3 -c "print(max(0, $turned - 3))")
+		# Close on the Running card, at the screen's top, as it turns.
 		python3 "$HERE/compose.py" --out "$OUT/no-window.mp4" --iphone "$dir/raw.mp4" --iphone-from "$from" --seconds 8 \
-			>/dev/null
+			--zoom "3.3,iphone,0,0.08,1,0.36" >/dev/null
 		poster no-window
 		echo "shoot: the card turned amber at ${turned}s of the take"
 		;;
@@ -496,6 +534,77 @@ scene)
 	;;
 pair) pair "${2:?the scene: SameShell, Watch or NoWindow}" ;;
 mac) mac "${2:?the scene: SameShell}" ;;
+files)
+	# Files: SFTP's two panes and a drag from this iPad's to the demo host's (testSceneFiles). The test cannot take
+	# screenshots while it drags: two loops here take them meanwhile, by the clock, put in with the test's own.
+	dev=$(udid ipad)
+	beside="$STATE/scenes/files-beside"
+	rm -rf "$beside"; mkdir -p "$beside"
+	for offset in 0 0.25; do
+		( sleep "$offset"; while :; do
+			xcrun simctl io "$dev" screenshot --type=png "$beside/tmp-$offset.png" >/dev/null 2>&1 &&
+				mv "$beside/tmp-$offset.png" "$beside/$(perl -MTime::HiRes=time -e 'printf "%d", time*1000').png"
+		done ) &
+		echo $! >>"$beside/loops"
+	done
+	# The loops end with the script, however it ends: left running, they held its output open (2026-11-01).
+	trap 'for pid in $(cat "$beside/loops" 2>/dev/null); do kill "$pid" 2>/dev/null; done' EXIT
+	run ipad testSceneFiles files
+	for pid in $(cat "$beside/loops"); do kill "$pid" 2>/dev/null; done
+	dir="$STATE/scenes/files"
+	start=$(cat "$dir/frames.start")
+	# The screenshots beside the test, between its first and last frame, named by milliseconds since its start.
+	last=$(ls "$dir/frames" | sed 's/.png//' | sort -n | tail -1)
+	for shot in "$beside"/[0-9]*.png; do
+		at=$(( $(basename "$shot" .png) - start ))
+		[ "$at" -ge 0 ] && [ "$at" -le "$last" ] && cp "$shot" "$dir/frames/$(printf %07d "$at").png"
+	done
+	seconds=$(frames_video "$dir/frames" "$dir/raw.mp4" landscape)
+	python3 "$HERE/compose.py" --out "$OUT/files.mp4" --ipad "$dir/raw.mp4" --seconds "$seconds" >/dev/null
+	poster files
+	;;
+scrollback)
+	# Scrollback, restored: the iPad's own frames (testSceneScrollback), in its device.
+	run ipad testSceneScrollback scrollback
+	dir="$STATE/scenes/scrollback"
+	seconds=$(frames_video "$dir/frames" "$dir/raw.mp4" landscape)
+	python3 "$HERE/compose.py" --out "$OUT/scrollback.mp4" --ipad "$dir/raw.mp4" --seconds "$seconds" >/dev/null
+	poster scrollback
+	;;
+switch)
+	# One switch per device: the iPhone's Settings, from the scene's own frames, closing in on Notify This Device
+	# before it turns on (testSceneNotifySwitch).
+	run iphone testSceneNotifySwitch notify-switch
+	dir="$STATE/scenes/notify-switch"
+	# On, a device shows the switch on and nothing under it once its push token comes; the simulator, which gets
+	# none, shows "This Device — Waiting for Apple…" under it for good (PushViews.swift, push.waitingForApple). The
+	# frames after the tap are the frame before it with the switch's own pixels from after it: the device's picture.
+	python3 - "$dir" <<'PY'
+import sys
+from pathlib import Path
+from PIL import Image
+folder = Path(sys.argv[1])
+tap = int((folder / "tap.at").read_text())
+x, y, w, h = (float(v) for v in (folder / "switch.rect").read_text().split(","))
+shots = sorted((folder / "frames").glob("*.png"), key=lambda p: int(p.stem))
+before = [p for p in shots if int(p.stem) <= tap][-1]
+after = [p for p in shots if int(p.stem) > tap]
+base = Image.open(before).convert("RGB")
+on = Image.open(after[-1]).convert("RGB")
+W, H = base.size
+# The switch alone: inset from the row's edges, which on the frame after hold the waiting row's separator.
+box = (round((x + w * 0.7) * W), round((y + h * 0.14) * H), round((x + w * 0.985) * W), round((y + h * 0.86) * H))
+device = base.copy()
+device.paste(on.crop(box), box[:2])
+for shot in after:
+    device.save(shot)
+PY
+	seconds=$(frames_video "$dir/frames" "$dir/raw.mp4")
+	zoom_at=$(python3 -c "print($(cat "$dir/zoom.at") / 1000)")
+	python3 "$HERE/compose.py" --out "$OUT/notify-switch.mp4" --iphone "$dir/raw.mp4" --seconds "$seconds" \
+		--zoom "$zoom_at,iphone,$(cat "$dir/switch.rect")" >/dev/null
+	poster notify-switch
+	;;
 firstlaunch)
 	# The app's first launch, recorded from the tap: no sign-in, straight to Hosts. On a simulator of its own, made
 	# for it and removed after, so the recording iPhone keeps its device key and the demo host.
