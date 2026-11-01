@@ -10,6 +10,10 @@
 # Usage: scripts/site-media/shoot.sh prepare <ipad|iphone>   the simulator, built app, demo host
 #        scripts/site-media/shoot.sh setup <ipad|iphone>     the demo host in the app's host book
 #        scripts/site-media/shoot.sh scene <ipad|iphone> <Scene>   records testScene<Scene>
+#        scripts/site-media/shoot.sh pair <SameShell|Watch|NoWindow>  the iPad and the iPhone on one shell
+#        scripts/site-media/shoot.sh stills                  the SSH Client page's pictures, with seed.py's data
+#        scripts/site-media/shoot.sh firstlaunch             the app's first launch, on a simulator made for it
+#        scripts/site-media/shoot.sh mac SameShell           the Mac (its demo mode), the iPad and the iPhone
 #   .build/site-media/out/<scene>.mp4 and <scene>.jpg
 #
 # Notes:
@@ -82,43 +86,73 @@ prepare() {
 	echo "shoot: $1 is $dev, ready"
 }
 
+# Builds the app and its tests for the kind's simulator.
+build() {
+	(cd "$ROOT/client" && xcodegen generate >/dev/null && xcodebuild build-for-testing -project sdTerm.xcodeproj \
+		-scheme sdTerm-iOS -destination "id=$1" -derivedDataPath "$DD" -quiet)
+}
+
+# Runs one test of SiteScenes on a simulator, its steps saved in the folder it is given.
+# (sh has no local variables: its own are t_*, so a caller's $dir and $dev stay theirs.)
+test_in() {
+	t_dev=$1 t_test=$2 t_dir=$3
+	if ! (cd "$ROOT/client" && TEST_RUNNER_SDTERM_SCENE_DIR="$t_dir" xcodebuild test-without-building \
+		-project sdTerm.xcodeproj -scheme sdTerm-iOS -destination "id=$t_dev" -derivedDataPath "$DD" \
+		-only-testing "sdTermUITests/SiteScenes/$t_test" >"$t_dir/test.log" 2>&1); then
+		grep -E "error:" "$t_dir/test.log" | head -5 >&2
+		echo "shoot: $t_test failed; its steps are in $t_dir" >&2
+		exit 1
+	fi
+}
+
+# The app launched afresh on a simulator, with no tab to restore and seed.py's demo data, so every scene starts
+# from the same world; the test then activates it, so it outlives the test.
+launch_app() {
+	xcrun simctl terminate "$1" ai.calidalab.sdterm 2>/dev/null || true
+	data=$(xcrun simctl get_app_container "$1" ai.calidalab.sdterm data)
+	rm -f "$data/Library/Application Support/sdTerm/layout.json"
+	python3 "$HERE/seed.py" "$data" >/dev/null
+	# No take's cue left from an earlier scene: a demo script would act on it at once.
+	rm -f /Users/Shared/sam/.cue
+	xcrun simctl launch "$1" ai.calidalab.sdterm >/dev/null
+	sleep 3
+}
+
+# A scene's folder, empty.
+scene_dir() {
+	rm -rf "$STATE/scenes/$1"
+	mkdir -p "$STATE/scenes/$1" "$OUT"
+	echo "$STATE/scenes/$1"
+}
+
 # Runs testName on the kind's simulator against a running app: the test only gets the scene ready (it activates
 # the app this script launched, so the app outlives it) and saves its steps in the scene's folder.
 run() {
 	kind=$1 test=$2 name=$3
 	dev=$(udid "$kind")
 	boot "$dev" "$kind"
-	(cd "$ROOT/client" && xcodegen generate >/dev/null && xcodebuild build-for-testing -project sdTerm.xcodeproj \
-		-scheme sdTerm-iOS -destination "id=$dev" -derivedDataPath "$DD" -quiet)
+	build "$dev"
 	# Every scene starts alike: no shell on the demo host, no tab the app would restore.
 	"$HERE/studio.sh" fresh
-	xcrun simctl terminate "$dev" ai.calidalab.sdterm 2>/dev/null || true
-	data=$(xcrun simctl get_app_container "$dev" ai.calidalab.sdterm data)
-	rm -f "$data/Library/Application Support/sdTerm/layout.json"
-	dir="$STATE/scenes/$name"
-	rm -rf "$dir"
-	mkdir -p "$dir" "$OUT"
-	xcrun simctl launch "$dev" ai.calidalab.sdterm >/dev/null
-	sleep 3
-	if ! (cd "$ROOT/client" && TEST_RUNNER_SDTERM_SCENE_DIR="$dir" xcodebuild test-without-building \
-		-project sdTerm.xcodeproj -scheme sdTerm-iOS -destination "id=$dev" -derivedDataPath "$DD" \
-		-only-testing "sdTermUITests/SiteScenes/$test" >"$dir/test.log" 2>&1); then
-		grep -E "error:" "$dir/test.log" | head -5 >&2
-		echo "shoot: $test failed; its steps are in $dir" >&2
-		exit 1
-	fi
+	dir=$(scene_dir "$name")
+	launch_app "$dev"
+	test_in "$dev" "$test" "$dir"
 }
 
 # The take, recorded once the test is gone: simctl's recorder gets no frames while a UI test holds the simulator
 # (2026-11-01: none for 18 of 19 seconds, whatever the test did), and records them at once after.
+# record_start <simulator> <folder> [file]: records to <folder>/<file> (raw.mp4), its recorder's pid in $recorder;
+# record_stop writes the seconds it recorded beside it (<file>.seconds), which the recorder's file may not last.
 record_start() {
-	xcrun simctl io "$1" recordVideo --codec=h264 --force "$2/raw.mp4" >"$2/recorder.log" 2>&1 &
+	file=${3:-raw.mp4}
+	echo "$2/$file $(date +%s)" >"$STATE/recording-$(basename "$file")"
+	xcrun simctl io "$1" recordVideo --codec=h264 --force "$2/$file" >"$2/$file.log" 2>&1 &
 	recorder=$!
-	until grep -q "Recording started" "$2/recorder.log" 2>/dev/null; do
+	until grep -q "Recording started" "$2/$file.log" 2>/dev/null; do
 		if ! kill -0 "$recorder" 2>/dev/null; then
 			# A recording left by a run cut short holds the recorder ("Host recording is already in progress",
 			# 2026-11-01); shutting the simulator down ends it.
-			cat "$2/recorder.log" >&2
+			cat "$2/$file.log" >&2
 			echo "shoot: the recorder did not start; xcrun simctl shutdown $1, then again" >&2
 			exit 1
 		fi
@@ -126,9 +160,17 @@ record_start() {
 	done
 }
 
+# record_stop [pid]: the recorder given, else the last one started.
 record_stop() {
-	kill -INT "$recorder"
-	wait "$recorder" || true
+	pid=${1:-$recorder}
+	kill -INT "$pid"
+	wait "$pid" || true
+	for note in "$STATE"/recording-*; do
+		[ -f "$note" ] || continue
+		read -r path started <"$note"
+		[ -f "$path.seconds" ] || echo $(($(date +%s) - started)) >"$path.seconds"
+		rm -f "$note"
+	done
 }
 
 # Each scene's take: what happens while it is recorded, played by this script.
@@ -142,6 +184,25 @@ take() {
 		sleep 4
 		"$HERE/studio.sh" drop 5 >/dev/null
 		sleep 15
+		record_stop
+		;;
+	TriggerNaN)
+		# The dashboard in the pane in front; beside it the run's log, where the loss goes to nan on the cue: the
+		# trigger lights the line, marks the pane, and notifies, as the pane is not the one looked at.
+		rm -f /Users/Shared/sam/.cue
+		record_start "$dev" "$dir"
+		sleep 3
+		touch /Users/Shared/sam/.cue
+		sleep 9
+		record_stop
+		;;
+	PageTour)
+		# The tour starts on its cue: the page opens beside the shell, is edited, reloaded and clicked through.
+		rm -f /Users/Shared/sam/.cue
+		record_start "$dev" "$dir"
+		sleep 1.5
+		touch /Users/Shared/sam/.cue
+		sleep 45
 		record_stop
 		;;
 	Notifications)
@@ -162,18 +223,265 @@ take() {
 	esac
 }
 
+# encode <kind> <name>: a scene's take in its device (compose.py), from its trim to the end it was recorded to.
 encode() {
 	kind=$1 name=$2
 	raw="$STATE/scenes/$name/raw.mp4"
 	[ -f "$raw" ] || { echo "shoot: the scene recorded nothing" >&2; exit 1; }
-	# The recorder writes a frame only when the screen changes; fps=30 makes a steady video of them, and ffmpeg
-	# turns the picture as the recorder marked it.
 	from=0
 	[ -f "$STATE/scenes/$name/trim" ] && from=$(cat "$STATE/scenes/$name/trim")
-	ffmpeg -loglevel error -y -ss "$from" -i "$raw" -vf "fps=30,scale='min(1920,iw)':-2:flags=lanczos" \
-		-c:v libx264 -preset slow -crf 24 -pix_fmt yuv420p -movflags +faststart -an "$OUT/$name.mp4"
-	ffmpeg -loglevel error -y -sseof -0.1 -i "$OUT/$name.mp4" -frames:v 1 -q:v 3 "$OUT/$name.jpg"
-	echo "shoot: $OUT/$name.mp4 ($(du -h "$OUT/$name.mp4" | cut -f1)), poster $OUT/$name.jpg"
+	seconds=$(python3 -c "print($(cat "$raw.seconds") - $from)")
+	python3 "$HERE/compose.py" --out "$OUT/$name.mp4" --$kind "$raw" --$kind-from "$from" --seconds "$seconds" >/dev/null
+	poster "$name"
+}
+
+# poster <name>: the video's last frame, its poster.
+poster() {
+	ffmpeg -loglevel error -y -sseof -0.1 -i "$OUT/$1.mp4" -frames:v 1 -q:v 3 "$OUT/$1.jpg"
+	echo "shoot: $OUT/$1.mp4 ($(du -h "$OUT/$1.mp4" | cut -f1)), poster $OUT/$1.jpg"
+}
+
+
+# ---- Scenes of two devices: the iPad and the iPhone on one shell of the demo host (scripts/site-media/README.md).
+# Each device's test gets it ready and ends; the takes are recorded after, both at once where both show.
+
+# alone <recording> <seconds> <out>: the iPad's recording alone, in its device (compose.py).
+alone() {
+	python3 "$HERE/compose.py" --out "$3" --ipad "$1" --seconds "$2" >/dev/null
+}
+
+# together <iPad's> <iPhone's> <seconds> <out>: the two recorded at once, each in its device, at their true sizes.
+together() {
+	python3 "$HERE/compose.py" --out "$4" --ipad "$1" --iphone "$2" --seconds "$3" >/dev/null
+}
+
+# amber_at <recording>: the second at which the waiting amber first shows: the first frame the recorder wrote (one
+# per change) with clearly more amber pixels (#f5b301 and its neighbours) than its first frame had.
+amber_at() {
+	frames="$STATE/frames"
+	rm -rf "$frames"; mkdir -p "$frames"
+	# showinfo logs at the info level; -fps_mode passthrough keeps one image per frame written.
+	ffmpeg -loglevel info -i "$1" -vf showinfo -fps_mode passthrough "$frames/%d.png" 2>"$frames/info.txt"
+	python3 - "$frames" <<'PY'
+import re, sys
+from pathlib import Path
+from PIL import Image
+folder = Path(sys.argv[1])
+times = [float(t) for t in re.findall(r'pts_time:([0-9.]+)', (folder / 'info.txt').read_text())]
+def amber(n):
+    image = Image.open(folder / f'{n + 1}.png').convert('RGB')
+    return sum(1 for r, g, b in image.getdata() if r > 200 and 120 < g < 200 and b < 90)
+base = amber(0)
+for n, t in enumerate(times[1:], 1):
+    if amber(n) > base * 1.3 + 40:
+        print(f'{t:.2f}')
+        break
+PY
+}
+
+# drawn_at <recording>: the second at which an app first drew after a black screen: the first frame the recorder
+# wrote, after one that was nearly all black, that is not.
+drawn_at() {
+	frames="$STATE/frames"
+	rm -rf "$frames"; mkdir -p "$frames"
+	ffmpeg -loglevel info -i "$1" -vf showinfo -fps_mode passthrough "$frames/%d.png" 2>"$frames/info.txt"
+	python3 - "$frames" <<'PY'
+import re, sys
+from pathlib import Path
+from PIL import Image, ImageStat
+folder = Path(sys.argv[1])
+times = [float(t) for t in re.findall(r'pts_time:([0-9.]+)', (folder / 'info.txt').read_text())]
+seen_black = False
+for n, t in enumerate(times):
+    image = Image.open(folder / f'{n + 1}.png').convert('L')
+    # The status bar stays drawn on a black launch: below it, the screen.
+    lit = sum(1 for v in image.crop((0, image.size[1] // 10, image.size[0], image.size[1])).getdata() if v > 60)
+    if lit < 2000:
+        seen_black = True
+    elif seen_black:
+        print(f'{t:.2f}')
+        break
+PY
+}
+
+# Parts joined into the scene's video, and its poster.
+join() {
+	out=$1; shift
+	list="$STATE/join.txt"
+	: >"$list"
+	for part in "$@"; do echo "file '$part'" >>"$list"; done
+	ffmpeg -loglevel error -y -f concat -safe 0 -i "$list" -c:v libx264 -preset slow -crf 24 -pix_fmt yuv420p \
+		-movflags +faststart -an "$OUT/$out.mp4"
+	poster "$out"
+}
+
+# Both simulators booted and built, the demo host's shells ended, and the iPad running the training (Sessions'
+# test), the shell the iPhone then opens.
+pair_ready() {
+	ipad=$(udid ipad) iphone=$(udid iphone)
+	boot "$ipad" ipad
+	boot "$iphone" iphone
+	build "$ipad"
+	"$HERE/studio.sh" fresh
+	dir=$(scene_dir "$1")
+	mkdir -p "$dir/ipad" "$dir/iphone"
+	launch_app "$ipad"
+	test_in "$ipad" testSceneSessions "$dir/ipad"
+	launch_app "$iphone"
+}
+
+pair() {
+	case "$1" in
+	SameShell)
+		# The training on the iPad; then the iPhone opens the same shell, and the iPad's pane says another device
+		# took it while the phone goes on with it.
+		pair_ready same-shell
+		record_start "$ipad" "$dir" ipad-1.mp4
+		sleep 5
+		record_stop
+		test_in "$iphone" testSceneTakeOver "$dir/iphone"
+		record_start "$ipad" "$dir" ipad-2.mp4; a=$recorder
+		record_start "$iphone" "$dir" iphone-2.mp4; b=$recorder
+		sleep 6
+		record_stop "$a"; record_stop "$b"
+		alone "$dir/ipad-1.mp4" 5 "$dir/part-1.mp4"
+		together "$dir/ipad-2.mp4" "$dir/iphone-2.mp4" 6 "$dir/part-2.mp4"
+		join same-shell "$dir/part-1.mp4" "$dir/part-2.mp4"
+		;;
+	Watch)
+		# The iPhone watches the iPad's shell: the training goes on in both, the iPad keeping the keyboard.
+		pair_ready watch
+		test_in "$iphone" testSceneWatchIt "$dir/iphone"
+		record_start "$ipad" "$dir" ipad.mp4; a=$recorder
+		record_start "$iphone" "$dir" iphone.mp4; b=$recorder
+		sleep 8
+		record_stop "$a"; record_stop "$b"
+		together "$dir/ipad.mp4" "$dir/iphone.mp4" 8 "$dir/part.mp4"
+		join watch "$dir/part.mp4"
+		;;
+	NoWindow)
+		# The iPad starts a deploy in a kept shell and its app quits: no window has the shell. On the iPhone's Hosts,
+		# the shell's card turns amber when the deploy asks — at the next listing, within RunningShells.refreshEvery
+		# (30 s) of the question, which the take cues and then waits for.
+		ipad=$(udid ipad) iphone=$(udid iphone)
+		boot "$ipad" ipad
+		boot "$iphone" iphone
+		build "$ipad"
+		"$HERE/studio.sh" fresh
+		dir=$(scene_dir no-window)
+		mkdir -p "$dir/ipad" "$dir/iphone"
+		launch_app "$ipad"
+		test_in "$ipad" testSceneDeployStarts "$dir/ipad"
+		xcrun simctl terminate "$ipad" ai.calidalab.sdterm
+		launch_app "$iphone"
+		test_in "$iphone" testSceneRunningList "$dir/iphone"
+		rm -f /Users/Shared/sam/.cue
+		record_start "$iphone" "$dir"
+		sleep 2
+		touch /Users/Shared/sam/.cue
+		sleep 38
+		record_stop
+		# The take from 3 seconds before the card turned amber to 5 after.
+		turned=$(amber_at "$dir/raw.mp4")
+		[ -n "$turned" ] || { echo "shoot: the card never turned amber; see $dir/raw.mp4" >&2; exit 1; }
+		from=$(python3 -c "print(max(0, $turned - 3))")
+		python3 "$HERE/compose.py" --out "$OUT/no-window.mp4" --iphone "$dir/raw.mp4" --iphone-from "$from" --seconds 8 \
+			>/dev/null
+		poster no-window
+		echo "shoot: the card turned amber at ${turned}s of the take"
+		;;
+	*) echo "shoot: no pair scene $1" >&2; exit 2 ;;
+	esac
+}
+
+# ---- The Mac (the app's demo mode, client/sdTerm/Shared/DemoMode.swift): run apart from this Mac's user — its own
+# files, settings, keys and keepers, no iCloud and no push — on macdemo.py's world, and recorded by its window alone.
+
+MAC_DD="$STATE/dd-mac"
+MAC_APP="$MAC_DD/Build/Products/Debug/SpectaShell.app"
+MAC_DEMO="$STATE/mac-demo"
+KEEPER=/Users/Shared/sam/.local/share/spectashell/current/spectashell-keeper
+
+mac_build() {
+	(cd "$ROOT/client" && xcodegen generate >/dev/null && xcodebuild build -project sdTerm.xcodeproj -scheme sdTerm-macOS \
+		-configuration Debug -derivedDataPath "$MAC_DD" -quiet)
+}
+
+# The demo's running app (only the one this script built: the user's own app is never touched).
+mac_pid() { pgrep -f "$MAC_APP/Contents/MacOS/SpectaShell" | tail -1; }
+
+mac_quit() {
+	pid=$(mac_pid)
+	[ -z "$pid" ] || { kill "$pid"; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; }
+}
+
+# mac_open: the demo launched, until its window is on screen.
+mac_open() {
+	open -n -a "$MAC_APP" --env SPECTASHELL_DEMO="$MAC_DEMO" --args -ApplePersistenceIgnoreState YES
+	until [ -n "$(mac_pid)" ] && xcrun swift "$HERE/window.swift" "$(mac_pid)" >/dev/null 2>&1; do sleep 0.5; done
+}
+
+# Launches the demo, named "MacBook Pro" in its own settings (never this Mac's name). Its device key is made at its
+# first launch: the demo host is then told it, and the demo launched again, so it connects.
+mac_launch() {
+	mac_quit
+	defaults write ai.calidalab.sdterm.demo app.deviceName "MacBook Pro"
+	# Read in a video a third of a page wide: larger than the Mac's own 14 points.
+	defaults write ai.calidalab.sdterm.demo terminal.fontSize -float 16
+	mac_open
+	keys=/Users/Shared/sam/.ssh/authorized_keys
+	before=$(wc -l <"$keys")
+	"$HERE/studio.sh" authorize "$MAC_DEMO/support/sdTerm/hosts.json" >/dev/null
+	if [ "$(wc -l <"$keys")" != "$before" ]; then
+		mac_quit
+		mac_open
+	fi
+}
+
+# mac_front_shell: the restored shell's tab in front of the Hosts page the app shows at launch (MacWindows.restore), as
+# the user would: Select Next Tab, Shift-Command-].
+mac_front_shell() {
+	osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(mac_pid)) to set frontmost to true" \
+		-e 'delay 0.5' -e 'tell application "System Events" to keystroke "]" using {command down, shift down}' >/dev/null
+}
+
+# mac_record <seconds> <file>: the demo's window alone, in the background (its pid in $mac_recorder).
+mac_record() {
+	rect=$(xcrun swift "$HERE/window.swift" "$(mac_pid)")
+	screencapture -x -v -V "$1" -R"$rect" "$2" </dev/null >/dev/null 2>&1 &
+	mac_recorder=$!
+}
+
+mac() {
+	case "$1" in
+	SameShell)
+		# The training on the iPad, then on the Mac, which opens the same shell at launch (macdemo.py's layout);
+		# then the iPhone takes it from the Mac, and the Mac and the iPad say another device took it.
+		pair_ready mac-same-shell
+		mac_build
+		python3 "$HERE/macdemo.py" world "$MAC_DEMO" "$(xcrun simctl get_app_container "$ipad" ai.calidalab.sdterm data)"
+		HOME=/Users/Shared/sam "$KEEPER" list >"$dir/kept.json"
+		python3 "$HERE/macdemo.py" layout "$MAC_DEMO" "$dir/kept.json"
+		mac_launch
+		sleep 6
+		mac_front_shell
+		sleep 2
+		mac_record 5 "$dir/mac-1.mov"
+		wait "$mac_recorder"
+		test_in "$iphone" testSceneTakeOver "$dir/iphone"
+		mac_record 6 "$dir/mac-2.mov"
+		record_start "$ipad" "$dir" ipad-2.mp4; a=$recorder
+		record_start "$iphone" "$dir" iphone-2.mp4; b=$recorder
+		wait "$mac_recorder"
+		record_stop "$a"; record_stop "$b"
+		mac_quit
+		python3 "$HERE/compose.py" --out "$dir/part-1.mp4" --mac "$dir/mac-1.mov" --seconds 5 >/dev/null
+		python3 "$HERE/compose.py" --out "$dir/part-2.mp4" --mac "$dir/mac-2.mov" --ipad "$dir/ipad-2.mp4" \
+			--iphone "$dir/iphone-2.mp4" --seconds 6 >/dev/null
+		join mac-same-shell "$dir/part-1.mp4" "$dir/part-2.mp4"
+		;;
+	*) echo "shoot: no Mac scene $1" >&2; exit 2 ;;
+	esac
 }
 
 case "${1:-}" in
@@ -186,8 +494,69 @@ scene)
 	take "$kind" "$scene" "$name"
 	encode "$kind" "$name"
 	;;
+pair) pair "${2:?the scene: SameShell, Watch or NoWindow}" ;;
+mac) mac "${2:?the scene: SameShell}" ;;
+firstlaunch)
+	# The app's first launch, recorded from the tap: no sign-in, straight to Hosts. On a simulator of its own, made
+	# for it and removed after, so the recording iPhone keeps its device key and the demo host.
+	dev=$(xcrun simctl create "iPhone" "$(kind_type iphone)" "$RUNTIME")
+	boot "$dev"
+	build "$dev"
+	dir=$(scene_dir first-launch)
+	xcrun simctl install "$dev" "$DD/Build/Products/Debug-iphonesimulator/SpectaShell.app"
+	xcrun simctl spawn "$dev" defaults write ai.calidalab.sdterm terminal.fontSize -float "$(font_size iphone)"
+	record_start "$dev" "$dir"
+	sleep 1
+	xcrun simctl launch "$dev" ai.calidalab.sdterm >/dev/null
+	sleep 12
+	record_stop
+	xcrun simctl shutdown "$dev"
+	xcrun simctl delete "$dev"
+	# A Debug build's cold start is seconds of black: the Home Screen for a second, then from the app's first frame.
+	drawn=$(drawn_at "$dir/raw.mp4")
+	[ -n "$drawn" ] || { echo "shoot: the app never drew; see $dir/raw.mp4" >&2; exit 1; }
+	python3 "$HERE/compose.py" --out "$dir/part-1.mp4" --iphone "$dir/raw.mp4" --seconds 1 >/dev/null
+	python3 "$HERE/compose.py" --out "$dir/part-2.mp4" --iphone "$dir/raw.mp4" --iphone-from "$drawn" --seconds 5 \
+		>/dev/null
+	join first-launch "$dir/part-1.mp4" "$dir/part-2.mp4"
+	echo "shoot: the app drew at ${drawn}s"
+	;;
+stills)
+	# The SSH Client page's stills, on the iPad with seed.py's demo data: .build/site-media/scenes/stills/still-*.png.
+	dev=$(udid ipad)
+	boot "$dev" ipad
+	build "$dev"
+	"$HERE/studio.sh" fresh
+	dir=$(scene_dir stills)
+	launch_app "$dev"
+	test_in "$dev" testStills "$dir"
+	# The test's pictures are the screen as the device holds it (portrait): turned, the sidebar and status bar left
+	# out as the site's pictures always had them, down to what the page shows, as JPEG.
+	mkdir -p "$OUT/stills"
+	python3 - "$dir" "$OUT/stills" <<'PY'
+import sys
+from pathlib import Path
+from PIL import Image
+source, out = Path(sys.argv[1]), Path(sys.argv[2])
+for picture in sorted(source.glob("still-*.png")):
+    image = Image.open(picture).convert("RGB").rotate(90, expand=True)
+    w, h = image.size
+    page = image.crop((round(w * 0.1745), round(h * 0.03), w, h))
+    # Down to the last row that is not the background, and a margin; the window's resize handle, in the bottom
+    # right corner, is not the page's.
+    grey = page.convert("L").point(lambda v: 255 if v > 40 else 0)
+    grey.paste(0, (grey.size[0] - 90, grey.size[1] - 90, grey.size[0], grey.size[1]))
+    box = grey.getbbox()
+    bottom = min(page.size[1], (box[3] if box else page.size[1]) + 40)
+    page = page.crop((0, 0, page.size[0], bottom))
+    page = page.resize((1800, round(1800 * page.size[1] / page.size[0])), Image.LANCZOS)
+    name = "feat-" + picture.stem[len("still-"):] + ".jpg"
+    page.save(out / name, quality=85, optimize=True, progressive=True)
+    print(f"shoot: {out / name} {page.size[0]}x{page.size[1]}")
+PY
+	;;
 *)
-	sed -n '9,13p' "$0" >&2
+	sed -n '9,17p' "$0" >&2
 	exit 2
 	;;
 esac

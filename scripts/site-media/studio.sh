@@ -8,8 +8,9 @@
 # "sam@studio", so what a recording shows is the demo's, never this Mac's user or files.
 #
 # Usage: scripts/site-media/studio.sh up        build sitehost, make the home (once), start it
-#        scripts/site-media/studio.sh authorize <simulator>   let that simulator's app log in: its
-#                                               device key, read from the app's host book there
+#        scripts/site-media/studio.sh authorize <simulator|hosts.json>   let that app log in: its
+#                                               device key, read from its host book (a simulator's app's,
+#                                               or the Mac demo's file)
 #        scripts/site-media/studio.sh fresh     end every keeper and program it started, keeping it up
 #        scripts/site-media/studio.sh down      stop it, and every keeper and program it started
 #        scripts/site-media/studio.sh drop <s>  drop every connection, refusing new ones for <s>
@@ -103,11 +104,16 @@ fresh() {
 }
 
 authorize() {
-	data=$(xcrun simctl get_app_container "$1" ai.calidalab.sdterm data)
+	# A simulator's app, by its container; or a host book's file itself (the Mac's demo, scripts/site-media/shoot.sh).
+	if [ -f "$1" ]; then
+		book_file=$1
+	else
+		book_file="$(xcrun simctl get_app_container "$1" ai.calidalab.sdterm data)/Library/Application Support/sdTerm/hosts.json"
+	fi
 	key=$(/usr/bin/python3 -c 'import json,sys
-book = json.load(open(sys.argv[1] + "/Library/Application Support/sdTerm/hosts.json"))
+book = json.load(open(sys.argv[1]))
 keys = [d["loginKey"] for d in book.get("devices", []) if d.get("loginKey")]
-print(keys[0] if len(keys) == 1 else "")' "$data")
+print(keys[0] if len(keys) == 1 else "")' "$book_file")
 	[ -n "$key" ] || { echo "studio: no single device key in $1's app; launch the app there once" >&2; exit 1; }
 	make_home
 	mkdir -p "$DEMO_HOME/.ssh"
@@ -121,7 +127,7 @@ print(keys[0] if len(keys) == 1 else "")' "$data")
 case "${1:-}" in
 up) up ;;
 authorize)
-	[ $# -eq 2 ] || { echo "usage: studio.sh authorize <simulator>" >&2; exit 2; }
+	[ $# -eq 2 ] || { echo "usage: studio.sh authorize <simulator|hosts.json>" >&2; exit 2; }
 	authorize "$2"
 	;;
 down) down ;;

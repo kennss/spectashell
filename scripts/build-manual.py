@@ -52,7 +52,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HELP = os.path.join(ROOT, 'Docs', 'help')
 SITE_DOCS = os.path.join(ROOT, 'Docs', 'site')
-CSS_VERSION = '12'
+CSS_VERSION = '13'
 
 
 # Inline: code spans, links, emphasis.
@@ -424,6 +424,7 @@ MENU_JS = """// menu.js — made by sdTerm's scripts/build-manual.py; not edited
 # nine links would wrap (they did at 1024), the links behind the button, in a panel under the bar.
 MENU_CSS = """.ss-navr{display:flex;align-items:center;gap:0 20px}
 .ss-links{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}
+.ss-nav a.ss-nl.ss-on{color:#e9eaed;box-shadow:inset 0 -2px 0 #ffb84d}
 .ss-menu{display:none;align-items:center;justify-content:center;flex-direction:column;gap:5px;width:44px;height:44px;margin-right:-8px;padding:0;border:0;border-radius:10px;background:transparent;cursor:pointer}
 .ss-menu span{display:block;width:20px;height:2px;border-radius:1px;background:#e9eaed;transition:transform .2s ease,opacity .2s ease}
 .ss-menu:focus-visible{outline:2px solid #ffb84d;outline-offset:2px}
@@ -452,6 +453,8 @@ def write_menu_assets(root):
     path = os.path.join(root, 'assets', 'spectashell', 'site.css')
     css = open(path).read()
     css = re.sub(re.escape(MENU_CSS_BEGIN) + '.*?' + re.escape(MENU_CSS_END) + '\n?', '', css, flags=re.S)
+    # The blank line each block is put after would stay where the block was, one more at each build.
+    css = re.sub(r'\n{3,}', '\n\n', css)
     open(path, 'w').write(css.rstrip('\n') + '\n\n' + MENU_CSS_BEGIN + '\n' + MENU_CSS + MENU_CSS_END + '\n')
 
 
