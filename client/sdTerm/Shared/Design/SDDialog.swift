@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-02
 //
 //  Its layout follows the device: on the Mac a 470 pt card, its buttons in a row at the right with the default
 //  rightmost; on the iPad a 450 pt card; on the iPhone a bottom sheet whose buttons stack full width, default first.
@@ -19,6 +19,13 @@
 //  fast host the next question (Add Key, after the password) was shown before the password's sheet had finished
 //  going, and its late dismissal answered Add Key with no: the key was never added, and the dialog's Add Key then
 //  answered a question that had ended (2026-10-24, the M5 iPad and the iPhone).
+//
+//  On the iPad and iPhone a dialog takes the keyboard focus into its sheet: its field, or, without one, a holder that
+//  asks for no keyboard (DialogFocusHolder). A sheet that took none left the focus where it was, so the terminal's
+//  on-screen keyboard and key row stayed up over the iPhone's half-height sheet and covered its buttons — the host key
+//  question's Trust and Connect on a first connection (the website's recording, 2026-10-31). The terminal giving the
+//  keyboard up as the dialog came was not enough: UIKit keeps the keyboard of a presentation's start whoever holds it
+//  (probe, 2026-11-02). When the sheet goes, UIKit gives the focus back to the terminal, its keyboard with it.
 //
 //  A secret's field takes the system's AutoFill (Field.Content): the user's own password manager — Passwords,
 //  1Password — fills it after its own Face ID, and SpectaShell still stores nothing (Kennt, 2026-11-01). The field had
@@ -152,6 +159,9 @@ struct SDDialog: View {
         .background(SD.sheetCard)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dialog.card")
+        #if os(iOS)
+        .background { if content.field == nil { DialogFocusHolder() } }
+        #endif
         .onAppear { fieldFocused = content.field != nil }
         .onDisappear { if !answered { content.cancel() } }
         .onExitCommandIfMac {
@@ -294,6 +304,27 @@ struct SDDialog: View {
         }
     }
 }
+
+#if os(iOS)
+/// Holds the keyboard focus for a dialog with no field, and asks for no keyboard: what had the focus behind the sheet
+/// — a terminal, with its on-screen keyboard and key row — lets it go, and has it back when the sheet has gone.
+private struct DialogFocusHolder: UIViewRepresentable {
+    func makeUIView(context: Context) -> Holder { Holder() }
+    func updateUIView(_ view: Holder, context: Context) {}
+
+    final class Holder: UIView {
+        override var canBecomeFirstResponder: Bool { true }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            isAccessibilityElement = false
+            // UIKit refuses the first responder until the move has finished.
+            DispatchQueue.main.async { [weak self] in _ = self?.becomeFirstResponder() }
+        }
+    }
+}
+#endif
 
 private extension View {
     /// Escape cancels on the Mac (the iPad's hardware keyboard reaches the sheet's own dismissal).
