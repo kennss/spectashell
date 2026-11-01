@@ -5,8 +5,8 @@
 // Purpose: a demo SSH host for the website's recordings (scripts/site-media/README.md): the app in
 // a simulator logs in to it as it would to a server, and what the pictures show is the demo's —
 // "sam@studio", a home of demo projects — never this Mac's user, files or name. It is the core's
-// test server (internal/sshtest) on a port of this Mac's loopback, with a login shell, SFTP and a
-// password for the first login, behind a front that can make the network go away: a request to
+// test server (internal/sshtest) on a port of this Mac's loopback, with a login shell, SFTP and
+// forwards to its own loopback, behind a front that can make the network go away: a request to
 // the control address drops every connection and refuses new ones for as long as it asks, so a
 // recording shows a shell that lives through a lost connection.
 //
@@ -20,6 +20,8 @@
 //   sandbox, as the tests' server does. So it takes no password, only the keys in the demo home's
 //   .ssh/authorized_keys — the recording simulators' device keys, put there by studio.sh — and
 //   listens on loopback only, which a simulator shares.
+// - Forwards (direct-tcpip) reach this Mac's loopback only: a page beside a shell is a port of the
+//   shell's machine (Docs/help/files.md), and nothing else is the demo's to reach.
 // - Any user name logs in; the shells and commands are this Mac's user's, with HOME, USER and the
 //   prompt the demo's (<folder>/home/.zshrc, written by scripts/site-media/studio.sh).
 // - A keeper started over it keeps its folder under the demo home (~/Library/Application
@@ -72,6 +74,8 @@ func main() {
 	server := &sshtest.Server{
 		HostKeys: []ssh.Signer{key},
 		SFTP:     true,
+		Jumps:    true,
+		JumpTo:   func(host string, _ uint32) bool { return host == "localhost" || host == "127.0.0.1" || host == "::1" },
 		Home:     home,
 		Shell:    "/bin/zsh",
 		Env: []string{

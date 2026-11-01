@@ -54,6 +54,9 @@ type Server struct {
 	Jumps       bool   // direct-tcpip allowed
 	SFTP        bool   // the sftp subsystem served
 	Home        string
+	// JumpTo, when set, says which direct-tcpip targets are allowed (host as the client named it); the rest are
+	// refused as prohibited.
+	JumpTo func(host string, port uint32) bool
 	// Shell is the program a shell request starts; /bin/sh when empty.
 	Shell string
 	// Env is added to what shells and commands start with (PATH, SPECTASHELL_RUNTIME_DIR).
@@ -317,6 +320,10 @@ func (s *Server) serve(c net.Conn) {
 			}
 			if ssh.Unmarshal(nc.ExtraData(), &to) != nil {
 				nc.Reject(ssh.ConnectionFailed, "bad request")
+				continue
+			}
+			if s.JumpTo != nil && !s.JumpTo(to.Host, to.Port) {
+				nc.Reject(ssh.Prohibited, "not to "+to.Host)
 				continue
 			}
 			target, err := net.Dial("tcp", net.JoinHostPort(to.Host, fmt.Sprint(to.Port)))
