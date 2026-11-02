@@ -595,7 +595,12 @@ Checked on 2026-10-23, for what §3 to §7 name:
   staples the app and a signed DMG of it. The keepers for Mac hosts are signed there because the
   notary opens a `.gz` in the bundle: the first submission was refused while they were signed ad
   hoc, and the second, with them signed, was accepted.
-- **The iPad and iPhone app** goes through TestFlight, then the App Store.
+- **The iPad and iPhone app** goes through TestFlight, then the App Store. `scripts/release-ios.sh`
+  (2026-11-02) archives the Release build, exports it for the App Store against production iCloud
+  and push, checks the Apple Distribution signatures, both production entitlements and that the
+  keepers inside are of the app's own build, then uploads it with the Apple ID signed in to Xcode
+  (`SKIP_UPLOAD=1` stops before). The build number is never changed by the export: the keepers'
+  build id is made from it at build time, so each upload of a version raises it in `project.yml`.
 - **The iOS app and its Notification Service Extension each carry a privacy manifest**
   (`PrivacyInfo.xcprivacy`, 2026-11-01), declared from the binaries' symbols, not from memory. The
   app: UserDefaults for its own settings (CA92.1); file timestamps (C617.1), from the core's `stat`,
