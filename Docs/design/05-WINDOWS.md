@@ -177,6 +177,17 @@ way to take another device's desk on purpose, never one that follows by itself.
 - *Turned down:* syncing desks through iCloud, a record that outlives its shells and needs a
   schema of its own for what the keepers can hold; and opening another device's desk by itself,
   which would undo the decision above that each device lays out its own windows.
+- *Pages stay on the device that opened them* (Kennt, 2026-11-02, after a page opened on the iPad
+  beside the Mac's shells did not come back to the Mac with Take Back, nor did a shell the iPad
+  split off; the Mac merges those itself when it wants them). A page that followed would bring its
+  address and nothing else: its cookies and logins are this device's, in its host's store (§2), so
+  it would most often open at a login, without its scroll or what was typed. Opening it again
+  takes two taps on the Mac, the globe listing the ports its shell listens on. And the keepers
+  would hold what the user browses, on the host and before a teammate watching the shell, where
+  now they hold only how the panes are split: a field of the keeper's Meta, the Security page and
+  `engine/Docs/KEEPER.md` changed for that. *Turned down for now:* port pages following as their
+  port and path, pages of the web left out. Worth weighing again if agents' `page open` (§3) makes
+  opening them by hand a chore; nothing built today stands in its way.
 
 - **The Mac's tabs are the iPad's: one strip of the app's own, in the title bar's row** (Kennt,
   2026-10-25: "the Mac design is cluttered — tidy it into traditional tabs", beside Termius's one
