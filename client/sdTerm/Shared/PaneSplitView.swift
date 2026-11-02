@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-02
 //
 //  A drag moves one divider: the two children beside it trade length, each kept at least `minimum` points, and the
 //  others stay put. A double-click (a double tap on the iPad) on a divider gives those two half of their length each
@@ -19,7 +19,11 @@
 //  moves over it, so the terminal beneath, which sets the arrow as the pointer leaves it, does not take it away.
 //
 //  A pane whose place in the tree changes (a split made around it, its split dissolved) gets its terminal view built
-//  again; its model keeps the screen and the history, so nothing it shows is lost.
+//  again; its model keeps the screen and the history, so nothing it shows is lost. So does a place that shows another
+//  pane — a pane's other tab (05-WINDOWS.md §1): each leaf is told apart by its pane, not only by its place. Told by
+//  place alone, the tab shown before kept its view, given the new tab's model; already first responder, it never said it
+//  took the keyboard, the window kept the earlier tab as the one in use, and the tab the user typed in was marked unread
+//  by its program's "Finished" and stayed amber (2026-11-02, PaneSplitIdentityTests).
 //
 
 import Layout
@@ -40,7 +44,7 @@ struct PaneSplitView<Leaf: View>: View {
     private func node(_ tree: PaneTree<PaneID>, path: [Int]) -> AnyView {
         switch tree {
         case .leaf(let id):
-            AnyView(leaf(id))
+            AnyView(leaf(id).id(id))
         case .split(let axis, let children, let fractions):
             AnyView(SplitNode(axis: axis, count: children.count, fractions: fractions,
                               resize: { resize(path, $0) }) { index in

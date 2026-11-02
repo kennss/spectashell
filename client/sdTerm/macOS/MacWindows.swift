@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-02
 //
 //  Was TerminalWindows, which kept a window per tab in the system's tab groups; since 2026-10-25 a window holds its
 //  tabs (MacWindowController, WindowModel), as the iPad's does.
@@ -207,6 +207,18 @@ final class MacWindows: WindowServices {
             return false
         }
         return controller.model.shows(handle)
+    }
+
+    /// Each condition of `isInView` for `handle`, for Attention's log: whether the app is active, which window holds it
+    /// and whether that is key, Hosts in front, the pane in use of the tab in front, and whether that tab holds this
+    /// very handle.
+    func whyInView(_ handle: TerminalHandle) -> String {
+        guard let controller = controller(of: handle) else { return "active=\(NSApp.isActive) window=none" }
+        let model = controller.model
+        let tab = model.currentTab
+        let same = tab.map { $0.handles[handle.id] === handle } ?? false
+        return "active=\(NSApp.isActive) key=\(controller.window?.isKeyWindow == true) hosts=\(model.hostsInFront) "
+            + "focus=\(tab.map { String(describing: $0.tab.focus) } ?? "none") same=\(same) shows=\(model.shows(handle))"
     }
 
     /// The window and tab holding terminal `id`.

@@ -105,7 +105,7 @@ cd client/sdTermKit && xcrun swift test
 cd client && xcodegen generate && xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-macOS test
 
 # The Mac app people download, only when Kennt calls a release: Developer ID, production iCloud and
-# push, notarized and stapled, as .build/release-mac/SpectaShell-<version>.dmg (01-DESIGN.md §8.2).
+# push, notarized and stapled, as .build/release-mac/SpectaShell-<version>-<build>.dmg (01-DESIGN.md §8.2).
 # SKIP_NOTARIZE=1 builds and checks it without Apple's notary
 scripts/release-mac.sh
 

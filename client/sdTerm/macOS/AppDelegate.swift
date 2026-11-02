@@ -120,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         session.follow(shellIntegrationOf: settings)
         followAppearance()
         attention.isInView = { [unowned self] in windows.isInView($0) }
+        attention.whyInView = { [unowned self] in windows.whyInView($0) }
         attention.show = { [unowned self] in windows.show($0) }
         attention.handles = { [unowned self] in windows.allHandles }
         attention.rules = { [unowned self] in connectModel.book.rules }

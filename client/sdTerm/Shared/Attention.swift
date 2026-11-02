@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-02
 //
 //  Written after SiliconDesk's host/internal/apps/terminal/attention.go, whose rules it keeps:
 //  - A bell is only a mark: the pane is unread while the user is not looking at it; nothing is posted (the pane already
@@ -44,6 +44,7 @@
 import Foundation
 import Hosts
 import Observation
+import OSLog
 import Push
 #if os(macOS)
 import AppKit
@@ -78,6 +79,9 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 
     /// Whether the pane holds the keyboard in the key window of the active app.
     var isInView: (TerminalHandle) -> Bool = { _ in false }
+    /// Why a pane is in view or not, each condition of `isInView`, for the log (`marked`, `seen`); empty where the
+    /// platform does not tell.
+    var whyInView: (TerminalHandle) -> String = { _ in "" }
     /// Brings the pane to the front and gives it the keyboard.
     var show: (TerminalHandle) -> Void = { _ in }
     /// Every pane there is.
@@ -102,6 +106,14 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
     var openKept: (_ hostRef: String, _ keeper: String) -> Void = { _, _ in }
 
     private var heldTimer: DispatchWorkItem?
+    /// Each pane marked unread and each one seen, with why it was or was not in view: kept by the system's log, so a
+    /// mark left on a pane in front can be traced afterwards (2026-11-02: SS stayed amber while Kennt typed in it).
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "sdTerm", category: "attention")
+
+    /// Records that `handle` was marked unread by `event`.
+    private func marked(_ handle: TerminalHandle, by event: String) {
+        Self.log.notice("unread \(handle.id, privacy: .public) keeper \(handle.keeperID, privacy: .public) by \(event, privacy: .public): \(self.whyInView(handle), privacy: .public)")
+    }
 
     /// With `asSystemDelegate`, notifications that are clicked come back here (the app's one Attention).
     init(asSystemDelegate: Bool = true) {
@@ -115,6 +127,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         if !isInView(handle) {
             handle.attention.unread = true
             handle.attention.waitingSince = Date()
+            marked(handle, by: "notification")
         }
         notify(handle, title: note.title, body: note.body, urgent: false, kind: .message, posted: rules().fromPrograms)
     }
@@ -124,6 +137,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         if !isInView(handle) {
             handle.attention.unread = true
             handle.attention.waitingSince = Date()
+            marked(handle, by: "trigger")
         }
         notify(handle, title: name, body: line, urgent: false, kind: .trigger)
     }
@@ -138,6 +152,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         if !isInView(handle) {
             handle.attention.unread = true
             handle.attention.waitingSince = Date()
+            marked(handle, by: "connection")
         }
         let title = opening ? "Could not connect to \(placeOf(handle))" : "The connection to \(placeOf(handle)) ended"
         notify(handle, title: title, body: Sentence.of(reason), urgent: false, kind: .connection)
@@ -147,12 +162,14 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         guard !handle.attention.unread, !isInView(handle) else { return }
         handle.attention.unread = true
         handle.attention.waitingSince = Date()
+        marked(handle, by: "bell")
     }
 
     func status(_ status: TKTerminalStatus, in handle: TerminalHandle) {
         let before = handle.attention.status.state
         handle.attention.status = status
         guard status.state != before else { return }
+        Self.log.notice("status \(handle.id, privacy: .public) keeper \(handle.keeperID, privacy: .public) \(before, privacy: .public) -> \(status.state, privacy: .public) kind=\(status.kind, privacy: .public) restored=\(status.restored, privacy: .public) inView=\(self.isInView(handle), privacy: .public) unread=\(handle.attention.unread, privacy: .public): \(self.whyInView(handle), privacy: .public)")
         // No longer waiting: what said it was, here or pushed, has passed.
         if before == "blocked" { waitPassed(keeper: handle.keeperID) }
         handle.attention.acked = false
@@ -160,6 +177,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
             handle.attention.waitingSince = Date()
             if status.state == "done" && !isInView(handle) && !status.restored {
                 handle.attention.unread = true
+                marked(handle, by: "done")
             }
             if !status.restored {
                 let (title, body) = Self.statusNote(status)
@@ -181,6 +199,7 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
         if !isInView(handle) {
             handle.attention.unread = true
             handle.attention.waitingSince = Date()
+            marked(handle, by: "command")
         }
         let (title, body) = Self.commandNote(command)
         notify(handle, title: title, body: body, urgent: false,
@@ -189,6 +208,9 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 
     /// The pane came into view: what it held is seen.
     func seen(_ handle: TerminalHandle) {
+        if handle.attention.waiting {
+            Self.log.notice("seen \(handle.id, privacy: .public) keeper \(handle.keeperID, privacy: .public): \(self.whyInView(handle), privacy: .public)")
+        }
         notices.markRead(terminal: handle.id, keeper: handle.keeperID)
         removeDelivered(keeper: handle.keeperID)
         guard handle.attention.unread || (handle.attention.status.state == "blocked" && !handle.attention.acked) else {

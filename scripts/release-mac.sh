@@ -9,7 +9,7 @@
 # entitlement in it, notarize and staple the app, then a DMG of it, signed, notarized and stapled,
 # and the appcast that offers it to the copies already installed (Sparkle 2, Updater.swift).
 #
-# Usage: scripts/release-mac.sh                    (writes .build/release-mac/SpectaShell-<version>.dmg
+# Usage: scripts/release-mac.sh                    (writes .build/release-mac/SpectaShell-<version>-<build>.dmg
 #                                                   and .build/release-mac/appcast/appcast.xml)
 #   SKIP_NOTARIZE=1 scripts/release-mac.sh         build, sign and check only, without Apple's notary
 #   NOTARY_PROFILE=<name> scripts/release-mac.sh   another notarytool keychain profile
@@ -162,7 +162,9 @@ spctl --assess --type execute --verbose "$APP"
 
 echo "==> The DMG"
 STAGING="$OUT/dmg"
-DMG="$OUT/SpectaShell-$VERSION.dmg"
+# Named by its build too: a version's later build is a file of its own on the site, beside the one already there
+# (2026-11-02: 0.9.0 (2) would have taken 0.9.0 (1)'s name).
+DMG="$OUT/SpectaShell-$VERSION-$BUILD.dmg"
 mkdir -p "$STAGING"
 ditto "$APP" "$STAGING/SpectaShell.app"
 ln -s /Applications "$STAGING/Applications"
