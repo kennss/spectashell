@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-02
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalNSView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
@@ -33,6 +33,12 @@
 //   5. Everything else goes through the input method (insertText / setMarkedText).
 //  Page Up/Down scroll the history unless the program is full-screen (alternate screen); Shift-Page Up/Down always go
 //  to the program.
+//
+//  Copy is there with a selection, and while the program tracks the mouse even without one: a drag goes to the program
+//  then, which selects and copies by itself (Claude Code puts the text on the clipboard, OSC 52), so Command-C, typed
+//  from habit after it, found Copy disabled and macOS beeped although the text was copied (Kennt, 2026-11-02). With
+//  nothing selected here it copies nothing. In a shell, which leaves the mouse to the view, Copy still needs a
+//  selection, and Command-C with none still beeps.
 //
 
 #if os(macOS)
@@ -546,7 +552,7 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
-        case #selector(copy(_:)): core.selectedText() != nil
+        case #selector(copy(_:)): core.selectedText() != nil || core.programWantsMouse
         case #selector(paste(_:)): NSPasteboard.general.string(forType: .string) != nil && core.model != nil
         case let action?: core.canPerform(action) ?? true
         default: true

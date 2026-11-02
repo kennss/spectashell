@@ -1,6 +1,6 @@
 # Working in the terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-02
 
 A window holds terminal tabs, and each tab can be split into panes, side by side or stacked, each
 pane with a shell of its own. A shell runs on a host you connect to, or, on a Mac, on the Mac
@@ -202,6 +202,8 @@ ctrl, the arrows and more (see [On the iPad and iPhone](ipad-iphone.md)).
   open, and is never saved, since it may hold passwords; **Clear History** at its end empties it.
 - When a program uses the mouse (`htop`, an editor with mouse support), clicks go to the program.
   Hold Shift while you drag to select text instead — with a Mac's mouse or trackpad, or an iPad's.
+  A program that selects text itself, as Claude Code does, also copies it itself; Command-C after
+  it does nothing more, and stays quiet.
 - On the iPad and iPhone, touch and hold to select a word, then drag to extend the selection; a
   menu offers Copy, Paste and Select All.
 - A program in the terminal may put text on your clipboard, such as a "copy" key in a command-line
