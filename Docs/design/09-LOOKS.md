@@ -1,6 +1,6 @@
 # Looks — the terminal's fonts and colours
 
-> Author: Kennt Kim · Created: 2026-10-31 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-31 · Last updated: 2026-11-02
 >
 > Status: **designed, reviewed, decided (§10) and built** (2026-10-31, §12), but for what §10.9
 > leaves for later and the few parts §12 lists as not built. Decided with Kennt on 2026-10-31 to
@@ -750,5 +750,8 @@ Where the building learned something, or chose what the design left open:
   notice comes with it.
 - **About** is a pane of Settings of its own: the version, and the Licences inline on the Mac, a
   page on the iPad and iPhone.
-- **Still to verify**: the symbols font takes Hack's extra glyphs (U+276C–2771) under Hack's MIT
-  part; that Bitstream Vera, Hack's other source, has none of them is not yet checked.
+- **Hack's extra glyphs are not Bitstream Vera's** (checked 2026-11-02): the symbols font takes
+  them (U+276C–2771) under Hack's MIT part, and none of the six is in Bitstream Vera 1.10, Hack's
+  other source, whose ten faces map 256 characters each (GNOME's `ttf-bitstream-vera-1.10.tar.bz2`,
+  SHA-256 `db5b27df…d178dc`, read with fontTools). They came after it, in DejaVu, whose changes are
+  public domain, or in Hack itself, MIT: both on the list (§8).
