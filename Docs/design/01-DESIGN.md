@@ -583,11 +583,21 @@ Checked on 2026-10-23, for what §3 to §7 name:
 
 ### 8.2 Distribution
 
-- **The Mac app is notarized and updates itself with Sparkle 2** (Kennt, 2026-10-23), as
-  SiliconScope does: an EdDSA-signed appcast, its `SUFeedURL` and `SUPublicEDKey` in Info.plist.
-  sdTerm's repository is private, so its GitHub releases are not public: the appcast and the disk
-  images are served from calidalab.ai, behind Cloudflare like the other sites. The CloudKit
-  entitlement needs a Developer ID provisioning profile in the app (06-SYNC.md §1).
+- **The Mac app is notarized and updates itself with Sparkle 2** (Kennt, 2026-10-23; built
+  2026-11-02), as SiliconScope does: an EdDSA-signed appcast, its `SUFeedURL` and `SUPublicEDKey` in
+  Info.plist. sdTerm's repository is private, so its GitHub releases are not public: the appcast
+  (`https://www.calidalab.ai/spectashell/appcast.xml`) and the disk images
+  (`/spectashell/download/SpectaShell-<version>.dmg`, and `SpectaShell.dmg`, a link to the newest,
+  which every Download for Mac button on the site points at, so no page changes with a release) are
+  served from calidalab.ai, behind Cloudflare like the other sites (Kennt, 2026-11-02: a 72 MB DMG
+  costs the server next to nothing; Cloudflare R2 is the way out if downloads grow). The key is
+  SpectaShell's own, not SiliconScope's — Sparkle's keychain account `spectashell` on the releasing
+  Mac — so one app's key signs no other's updates; losing it would leave the installed copies with
+  no update they accept, so it must be exported and kept apart
+  (`generate_keys --account spectashell -x`). The updater runs in Release builds only
+  (`Updater.swift`): a Debug build installed from Xcode would otherwise be replaced by the release
+  of its version. The CloudKit entitlement needs a Developer ID provisioning profile in the app
+  (06-SYNC.md §1).
 - **One script makes the Mac release, and checks it before Apple does** (`scripts/release-mac.sh`,
   2026-11-01). It archives the Release build, exports it with Developer ID against production iCloud
   and push, signs the keepers the app puts on other Macs, checks every signature (Developer ID,

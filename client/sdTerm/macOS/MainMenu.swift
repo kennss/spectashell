@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-02
 //
 //  The menu bar holds the keys, not the views (TerminalKit's TerminalActions.swift): a key equivalent is answered by
 //  the menu first, so every shortcut lives here; the file manager's keys that would take a text field's own
@@ -56,6 +56,8 @@ enum MainMenu {
     private static func appMenu() -> NSMenu {
         let menu = NSMenu(title: AppName.shown)
         menu.addItem(item("About \(AppName.shown)", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        // The Mac app updates itself (Updater.swift); disabled in a Debug build, which has no updater.
+        menu.addItem(Updater.menuItem())
         menu.addItem(.separator())
         menu.addItem(item("Settings…", #selector(AppDelegate.showSettings(_:)), ","))
         menu.addItem(.separator())

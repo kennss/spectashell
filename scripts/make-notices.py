@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # make-notices.py
 # Author: Kennt Kim
-# Created: 2026-10-31 · Last updated: 2026-10-31
+# Created: 2026-10-31 · Last updated: 2026-11-02
 #
 # Purpose: writes client/sdTerm/Shared/Generated/Libraries.json, the libraries built into
 # SpectaShell's binaries and the keepers it carries, each with its licence text exactly as it ships
@@ -16,10 +16,14 @@
 #   for iOS and macOS, as scripts/build-core.sh builds it) and of the keeper
 #   (engine/cmd/spectashell-keeper, for macOS and Linux, as engine/scripts/build-keeper.sh builds it,
 #   under the engine's pinned toolchain), from `go list -deps`; the Go runtime and standard library
-#   themselves ("Go"); and every pin of the Swift packages' Package.resolved files.
+#   themselves ("Go"); every pin of the Swift packages' Package.resolved files; and the remote
+#   packages the app's project declares itself (client/project.yml's `packages:` with a url: Sparkle,
+#   in the Mac app alone, 2026-11-02).
 # - A Go module's texts are read from the module cache, a Swift package's from its checkout
-#   (`swift package resolve`), which must be at its pinned revision. When the Xcode project exists,
-#   its own Package.resolved must pin the same: that is what the app links.
+#   (`swift package resolve`), which must be at its pinned revision; an app package's from a clone
+#   of its exactVersion tag in .build/app-packages (app_packages), made without Xcode, so a fresh
+#   clone checks it too. When the Xcode project exists, its own Package.resolved must pin the same
+#   revisions as all of these together: that is what the app links.
 # - Go's LICENSE is in GOROOT, or beside it where Homebrew moves it (GOROOT is its libexec).
 # - Each entry: name (module path, "Go" or the package's identity), version (the module's, Go's
 #   GOVERSION or the package's tag; two versions of one module — SDCore's and the keeper's — are
@@ -52,6 +56,8 @@ GO_PROGRAMS = [
      [("darwin", "arm64", "1"), ("darwin", "amd64", "1"), ("linux", "arm64", "0"), ("linux", "amd64", "0")], True),
 ]
 SWIFT_PACKAGES = ["client/TerminalKit", "client/sdTermKit"]
+APP_SPEC = ROOT / "client/project.yml"
+APP_CHECKOUTS = ROOT / ".build/app-packages"
 APP_RESOLVED = ROOT / "client/sdTerm.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 
 LICENCE_FILE = re.compile(r"^(LICEN[CS]E|COPYING)(\..*)?$", re.I)
@@ -84,6 +90,13 @@ REVIEWED: dict[str, tuple[str, str, str]] = {
         "its COPYING holds cmark's BSD-2-Clause and the MIT of the code it derives from (houdini, "
         "buffer, utf8proc, normalize.py); the CommonMark spec under CC-BY-SA 4.0 is a test file, not "
         "built into the app (Docs/design/01-DESIGN.md §8.1)",
+    ),
+    "sparkle": (
+        "MIT AND BSD-2-Clause AND Zlib",
+        "389a4e4e9a32f059775b13a06e25a591445ba229d2838d26dd3e7c0c45127cfe",
+        "its LICENSE holds Sparkle's MIT and, under EXTERNAL LICENSES, bsdiff 4.3 (BSD, two clauses), "
+        "sais-lite (MIT), orlp's Ed25519 (zlib) and SUSignatureVerifier.m (BSD, two clauses); read "
+        "2026-11-02 (Docs/design/01-DESIGN.md §8.1)",
     ),
 }
 
@@ -193,6 +206,37 @@ def go_entries() -> list[dict[str, str]]:
     return entries
 
 
+def app_packages() -> dict[str, tuple[str, str, pathlib.Path]]:
+    """The remote packages client/project.yml declares for the app itself, each cloned at its exactVersion tag into
+    APP_CHECKOUTS: identity (as Package.resolved names it) → (version, url, checkout)."""
+    text = APP_SPEC.read_text()
+    block = re.search(r"^packages:\n((?:[ #].*\n|\n)*)", text, re.M)
+    if block is None:
+        raise NoticeError(f"{APP_SPEC.relative_to(ROOT)}: no packages")
+    out: dict[str, tuple[str, str, pathlib.Path]] = {}
+    for name, body in re.findall(r"^  (\w[\w-]*):\n((?:    .*\n|  #.*\n)*)", block.group(1), re.M):
+        url = re.search(r"^    url: *(\S+)", body, re.M)
+        if url is None:
+            continue  # a local package (TerminalKit, sdTermKit), read above
+        version = re.search(r"^    exactVersion: *\"?([^\s\"]+)", body, re.M)
+        if version is None:
+            raise NoticeError(f"{APP_SPEC.relative_to(ROOT)}: package {name} is not pinned with exactVersion")
+        url_text = url.group(1).removesuffix(".git")
+        identity = url_text.rsplit("/", 1)[-1].lower()
+        checkout = APP_CHECKOUTS / identity
+        tag = version.group(1)
+        if checkout.is_dir():
+            at = subprocess.run(["git", "describe", "--tags", "--exact-match"], cwd=checkout, capture_output=True,
+                                text=True).stdout.strip()
+            if at != tag:  # another version, or not a clone of a tag: cloned again
+                subprocess.run(["rm", "-rf", str(checkout)], check=True)
+        if not checkout.is_dir():
+            checkout.parent.mkdir(parents=True, exist_ok=True)
+            run(["git", "clone", "--quiet", "--depth", "1", "--branch", tag, url_text, str(checkout)], ROOT)
+        out[identity] = (tag, url_text, checkout)
+    return out
+
+
 def swift_entries() -> list[dict[str, str]]:
     pins: dict[str, tuple[str, str, str, pathlib.Path]] = {}
     for package in SWIFT_PACKAGES:
@@ -208,12 +252,16 @@ def swift_entries() -> list[dict[str, str]]:
             if name in pins and pins[name][:3] != key[:3]:
                 raise NoticeError(f"{name}: pinned at {pins[name][0]} and {key[0]} by the Swift packages")
             pins.setdefault(name, key)
+    for name, (version, url, checkout) in app_packages().items():
+        if name in pins:
+            raise NoticeError(f"{name}: declared by the app and pinned by a Swift package; keep one")
+        pins[name] = (version, run(["git", "rev-parse", "HEAD"], checkout).strip(), url, checkout)
     if APP_RESOLVED.exists():
         app = {pin["identity"]: pin["state"]["revision"] for pin in json.loads(APP_RESOLVED.read_text())["pins"]}
         ours = {name: key[1] for name, key in pins.items()}
         if app != ours:
             raise NoticeError(f"the app's Package.resolved ({APP_RESOLVED.relative_to(ROOT)}) pins {app}, the "
-                              f"Swift packages {ours}: resolve them alike")
+                              f"Swift packages and the app's own {ours}: resolve them alike")
     entries = []
     for name, (version, revision, url, checkout) in pins.items():
         head = run(["git", "rev-parse", "HEAD"], checkout).strip() if checkout.is_dir() else "none"

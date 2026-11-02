@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # build-manual.py
 # Author: Kennt Kim
-# Created: 2026-10-30 · Last updated: 2026-11-01
+# Created: 2026-10-30 · Last updated: 2026-11-02
 #
 # Purpose: writes the pages of SpectaShell's website that are made from this repository, in the
 # site's design (/assets/spectashell/site.css): the manual, from the user help in Docs/help — its
@@ -34,11 +34,15 @@
 #   (a document added or removed changes the sitemap), and deploy.
 # - The menu and the foot are the product pages' (Docs/design_handoff_website, built 2026-10-31):
 #   Overview · Sessions · Agents · Notifications · SSH Client · Compare · Security · Manual · 한국어
-#   and "Get notified", Manual marked (Kennt, 2026-10-31: the manual and Security read as another
+#   and "Download for Mac", Manual marked (Kennt, 2026-10-31: the manual and Security read as another
 #   site beside the new pages). The menu is made here alone, nav(); the design pages' build
 #   (Docs/design_handoff_website/build/build_site.py) imports it for the product pages and Security.
 # - On a narrow screen the menu folds behind a button (Kennt, 2026-11-01: on a phone its nine links
-#   took a quarter of the first screen), "Get notified" staying beside it. The fold is the script's:
+#   took a quarter of the first screen), "Download for Mac" staying beside it.
+# - The calls to be told at launch became the Mac app's download on 2026-11-02 (0.9.0, Kennt): the
+#   menu's button, the foot's and the product pages' (download_button), each with what it needs and
+#   that iPad and iPhone follow beside it. They link a name that stays, SpectaShell.dmg, which the
+#   release points at its newest disk image (01-DESIGN.md §8.2), so no page changes with a release. The fold is the script's:
 #   without it the links wrap as before, so the menu is never out of reach.
 # - Docs/site's pages are written like the help, but a link in them is a whole address, as they
 #   are read on the website alone.
@@ -337,7 +341,23 @@ HEAD = '''<!DOCTYPE html>
   <div class="wrap">
 '''
 
-NOTIFY = 'mailto:kennt@calidalab.ai?subject=SpectaShell%20launch'
+# The Mac app's newest disk image, under a name that stays (the notes); and what is said beside its button.
+DOWNLOAD = '/spectashell/download/SpectaShell.dmg'
+DOWNLOAD_NOTE = 'macOS 15 or later · Free · iPad and iPhone coming soon'
+DOWNLOAD_NOTE_KO = 'macOS 15 이상 · 무료 · iPad·iPhone은 곧 나옵니다'
+
+
+def download_button(style: str, ko: bool = False, note: bool = True) -> str:
+    """A call's button as the Mac app's download, styled as the call was, with what it needs under it (Kennt,
+    2026-11-02: beside it, the note stood between the hero's two buttons): one group, so the two stay together
+    wherever the call stood. Without the note, the button alone: the home's hero puts it under its row of two
+    buttons instead, where it would otherwise push them apart (build_site.py's HERO_NOTE)."""
+    label, words = ('Mac용 다운로드', DOWNLOAD_NOTE_KO) if ko else ('Download for Mac', DOWNLOAD_NOTE)
+    button = f'<a class="ss-btn" href="{DOWNLOAD}" style="{style}">{label}</a>'
+    if not note:
+        return button
+    return (f'<span class="ss-dl" style="display: inline-flex; flex-direction: column; align-items: center; '
+            f'gap: 8px">{button}<span style="font-size: 13px; color: #8a8e98">{words}</span></span>')
 
 # The product pages' menu, as their design has it (header): (path, label).
 MENU = [('/spectashell/', 'Overview'), ('/spectashell/sessions/', 'Sessions'), ('/spectashell/agents/', 'Agents'),
@@ -377,7 +397,7 @@ def nav(current, korean='/ko/spectashell/', english=None):
               f'<a class="ss-nl" href="{korean}" lang="ko" hreflang="ko" style="font-family: \'Geist Mono\',monospace; '
               f'font-size: 12px">한국어</a>')
     home = '/ko/spectashell/' if ko else '/spectashell/'
-    button = '출시 알림 받기' if ko else 'Get notified'
+    button = 'Mac용 다운로드' if ko else 'Download for Mac'
     menu_label = '메뉴' if ko else 'Menu'
     return f'''<nav class="ss-nav" aria-label="SpectaShell" style="max-width: 1240px; margin: 0 auto; padding: 8px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px">
 <a href="{home}" style="display: flex; align-items: center; gap: 10px; min-height: 44px; color: #e9eaed; font-weight: 600; font-size: 16px"><img src="/assets/icons/spectashell.png" alt="" style="width: 28px; height: 28px; border-radius: 7px">SpectaShell</a>
@@ -386,7 +406,7 @@ def nav(current, korean='/ko/spectashell/', english=None):
 {links}
 {switch}
 </div>
-<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">{button}</a>
+<a class="ss-btn" href="{DOWNLOAD}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">{button}</a>
 <button class="ss-menu" type="button" aria-controls="ss-links" aria-expanded="false" aria-label="{menu_label}" hidden><span></span><span></span><span></span></button>
 </div>
 </nav>'''
@@ -490,12 +510,12 @@ def write_menu_assets(root):
 
 
 def foot(note):
-    """The page's end: back to the overview, the call to be told at launch, and the foot."""
+    """The page's end: back to the overview, the Mac app's download, and the foot."""
     return f'''  </div>
 <div class="ss-root">
 <section style="max-width: 1200px; margin: 0 auto; padding: clamp(56px,7vw,88px) clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; border-top: 1px solid #1b1d21; border-bottom: 1px solid #1b1d21">
 <a href="/spectashell/" style="display: flex; flex-direction: column; gap: 6px; min-height: 44px"><span style="font: 500 12px 'Geist Mono',monospace; letter-spacing: .08em; text-transform: uppercase; color: #8a8e98">Back to</span><span style="font: 700 clamp(24px,2.6vw,32px) 'Bricolage Grotesque',sans-serif; color: #e9eaed">Overview →</span></a>
-<a class="ss-btn" href="{NOTIFY}" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 24px; border-radius: 12px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 16px">Get notified at launch</a>
+{download_button('display: inline-flex; align-items: center; min-height: 52px; padding: 0 24px; border-radius: 12px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 16px')}
 </section>
 <footer style="max-width: 1240px; margin: 0 auto; padding: 28px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; font-size: 13px; color: #8a8e98">
 <span>{note}</span>

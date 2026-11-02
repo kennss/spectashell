@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # check-licences.py
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-31
+# Created: 2026-10-23 · Last updated: 2026-11-02
 #
 # Purpose: fails when any dependency of sdTerm is not under a licence that lets it be sold
 # (Docs/design/01-DESIGN.md §8.1): every Go module the engine, the core and the push relay require, and every Swift
@@ -16,7 +16,8 @@
 #   only through EXCEPTIONS below, each with the reason Kennt agreed to it.
 # - Go modules are read from the module cache (`go list -m -json all`, after `go mod download`).
 # - Swift packages are resolved into each package's .build (`xcrun swift package resolve`), and
-#   their checkouts' licence files read.
+#   their checkouts' licence files read; so are the packages the app's project declares itself
+#   (client/project.yml), cloned by scripts/make-notices.py's app_packages.
 # - A file is classified by phrases every copy of the licence carries; one that names a forbidden
 #   licence anywhere in its first 4 KiB fails even if it also names an allowed one (dual licences
 #   are decided by hand, through EXCEPTIONS).
@@ -114,6 +115,8 @@ def swift_dependencies() -> dict[str, pathlib.Path]:
             name = pin["identity"]
             version = pin["state"].get("version") or pin["state"].get("revision", "?")
             out[name + "@" + version] = cwd / ".build" / "checkouts" / name
+    for name, (version, _, checkout) in make_notices().app_packages().items():
+        out[name + "@" + version] = checkout
     return out
 
 
@@ -156,11 +159,17 @@ def check_resources() -> list[str]:
     return problems
 
 
-def check_notices() -> list[str]:
-    """Libraries.json against what scripts/make-notices.py makes now: a list of failures."""
+def make_notices():
+    """scripts/make-notices.py, as a module."""
     spec = importlib.util.spec_from_file_location("make_notices", ROOT / "scripts/make-notices.py")
     notices = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(notices)
+    return notices
+
+
+def check_notices() -> list[str]:
+    """Libraries.json against what scripts/make-notices.py makes now: a list of failures."""
+    notices = make_notices()
     try:
         expected = notices.render()
     except notices.NoticeError as error:

@@ -1,6 +1,6 @@
 # Security and privacy
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-02
 
 SpectaShell has no account of its own. It reaches your hosts over your own SSH login, syncs through
 your own iCloud, and runs no network service on your device or your hosts. Its one server is a relay
@@ -118,6 +118,10 @@ The keeper:
   (see [Notifications from hosts](#notifications-from-hosts)).
 - **Keeps your shell's output in memory.** On disk, beside its socket, it writes only a short
   description of the shell, with its last few lines, readable by you alone.
+- **Is open source.** Its whole source, with the terminal engine it links, is published under
+  Apache 2.0 at
+  [github.com/kennss/spectashell-keeper](https://github.com/kennss/spectashell-keeper), with how
+  to rebuild the Linux keepers to the same bytes and how to report a vulnerability.
 - **Changes none of your shell files.** Shell integration, which marks prompts and commands in
   bash, zsh and fish, is loaded by how the keeper starts the shell, from scripts in its own folder.
   Your `.bashrc`, `.zshrc` and fish configuration are not edited.
@@ -160,6 +164,10 @@ when it is opened from the Dock.
 - **The web pages you open** in a page beside a shell or in the browser.
 - **SpectaShell's relay** (`push.calidalab.ai`), only from a device you turned notifications on
   for and the hosts that notify it (see [Notifications from hosts](#notifications-from-hosts)).
+- **Updates, on the Mac.** The Mac app asks `www.calidalab.ai` for its list of updates once a day
+  if you let it, and when you choose **Check for Updates…** in the SpectaShell menu. The request
+  carries the app's name and version and nothing about your Mac. An update is installed only when
+  it is signed with SpectaShell's own key. The iPad and iPhone app updates through the App Store.
 
 A port forward you start listens on your device's own address (127.0.0.1), so other machines on
 your network cannot use it. SpectaShell sends no usage data.

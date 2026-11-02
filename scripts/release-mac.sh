@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # release-mac.sh
 # Author: Kennt Kim
-# Created: 2026-11-01 · Last updated: 2026-11-01
+# Created: 2026-11-01 · Last updated: 2026-11-02
 #
 # Purpose: makes the Mac app people download (AGENTS.md: the Mac app is distributed directly,
 # Developer ID, notarized, not sandboxed): archive the Release build, export it signed with the
 # Developer ID certificate against the production iCloud and push, check every signature and
-# entitlement in it, notarize and staple the app, then a DMG of it, signed, notarized and stapled.
+# entitlement in it, notarize and staple the app, then a DMG of it, signed, notarized and stapled,
+# and the appcast that offers it to the copies already installed (Sparkle 2, Updater.swift).
 #
-# Usage: scripts/release-mac.sh                    (writes .build/release-mac/SpectaShell-<version>.dmg)
+# Usage: scripts/release-mac.sh                    (writes .build/release-mac/SpectaShell-<version>.dmg
+#                                                   and .build/release-mac/appcast/appcast.xml)
 #   SKIP_NOTARIZE=1 scripts/release-mac.sh         build, sign and check only, without Apple's notary
 #   NOTARY_PROFILE=<name> scripts/release-mac.sh   another notarytool keychain profile
 #
@@ -29,6 +31,20 @@
 #   only the bundle's own code: the notary opens a .gz and refused the app while they were signed
 #   ad hoc (2026-11-01). Their lines of keepers/SHA256SUMS are made again for the signed binaries,
 #   the checksums the security page publishes; then the app is signed again, its entitlements kept.
+# - Sparkle.framework is embedded and signed by the export; the check below requires each of its
+#   executables (the framework, Autoupdate, Updater.app, its XPC services) signed as the app is, as
+#   the notary does. The archive resolves its packages into $OUT/packages, so Sparkle's tools are at
+#   a known place.
+# - The appcast: generate_appcast signs the notarized DMG with SpectaShell's EdDSA key (Sparkle's
+#   keychain account "spectashell", made with generate_keys; never in the repository) and writes
+#   appcast.xml for SUFeedURL, its download under https://www.calidalab.ai/spectashell/download/.
+#   Both are published there by hand (Docs/design/01-DESIGN.md §8.2). Without the key the release
+#   stops before the appcast.
+# - The key reaches generate_appcast through generate_keys, the program that made it and so the one
+#   the keychain lets read it without asking: exported into a folder of this user's alone (mktemp
+#   -d), read on standard input, and erased at once, even on failure. generate_appcast reading the
+#   keychain itself needs the user to allow it in a dialog, which a script run without a screen
+#   cannot show (2026-11-02: errSecInteractionNotAllowed, -25308, and no appcast).
 
 set -euo pipefail
 
@@ -41,6 +57,10 @@ OUT=".build/release-mac"
 ARCHIVE="$OUT/SpectaShell.xcarchive"
 EXPORT="$OUT/export"
 APP="$EXPORT/SpectaShell.app"
+PACKAGES="$OUT/packages"
+SPARKLE_BIN="$PACKAGES/artifacts/sparkle/Sparkle/bin"
+SPARKLE_ACCOUNT="spectashell"
+DOWNLOADS="https://www.calidalab.ai/spectashell/download/"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -51,7 +71,10 @@ echo "==> The project, from client/project.yml"
 echo "==> Archiving the Release build"
 xcodebuild archive -project client/sdTerm.xcodeproj -scheme sdTerm-macOS -configuration Release \
   -destination 'generic/platform=macOS' -archivePath "$ARCHIVE" -allowProvisioningUpdates \
+  -clonedSourcePackagesDirPath "$PACKAGES" \
   >"$OUT/archive.log" 2>&1 || { tail -30 "$OUT/archive.log"; exit 1; }
+"$SPARKLE_BIN/generate_keys" --account "$SPARKLE_ACCOUNT" -p >/dev/null 2>&1 \
+  || { echo "release-mac: no Sparkle key for \"$SPARKLE_ACCOUNT\" in the keychain (the notes)" >&2; exit 1; }
 
 echo "==> Exporting, signed with Developer ID, for production iCloud and push"
 cat >"$OUT/ExportOptions.plist" <<PLIST
@@ -107,6 +130,13 @@ for f in "$work"/spectashell-keeper-darwin-*; do check_signed "$f" "$(basename "
 for ext in "$APP"/Contents/PlugIns/*.appex; do
   [ -e "$ext" ] && check_signed "$ext" "$(basename "$ext")"
 done
+sparkle="$APP/Contents/Frameworks/Sparkle.framework"
+[ -d "$sparkle" ] || { echo "  ✗ no Sparkle.framework in the app"; fail=1; }
+check_signed "$sparkle" "Sparkle.framework"
+for part in "$sparkle"/Versions/Current/Autoupdate "$sparkle"/Versions/Current/Updater.app \
+  "$sparkle"/Versions/Current/XPCServices/*.xpc; do
+  [ -e "$part" ] && check_signed "$part" "Sparkle's $(basename "$part")"
+done
 entitlements="$(codesign -d --entitlements :- "$APP" 2>/dev/null)"
 want() { # <key> <value>: the app's entitlement has it
   if ! /usr/bin/python3 -c 'import plistlib,sys; d=plistlib.loads(sys.stdin.buffer.read()); sys.exit(0 if d.get(sys.argv[1])==sys.argv[2] else 1)' "$1" "$2" <<<"$entitlements"; then
@@ -146,5 +176,16 @@ xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"
 spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 
-echo "==> Done: $DMG"
+echo "==> The appcast"
+APPCAST="$OUT/appcast"
+mkdir -p "$APPCAST"
+cp "$DMG" "$APPCAST/"
+keydir="$(mktemp -d)"
+trap 'rm -P -f "$keydir/key" 2>/dev/null; rm -rf "$keydir"' EXIT
+"$SPARKLE_BIN/generate_keys" --account "$SPARKLE_ACCOUNT" -x "$keydir/key" >/dev/null
+"$SPARKLE_BIN/generate_appcast" --ed-key-file - --download-url-prefix "$DOWNLOADS" "$APPCAST" <"$keydir/key"
+rm -P -f "$keydir/key"
+grep -q "sparkle:edSignature" "$APPCAST/appcast.xml" || { echo "release-mac: the appcast's update is not signed" >&2; exit 1; }
+
+echo "==> Done: $DMG and $APPCAST/appcast.xml"
 shasum -a 256 "$DMG"
