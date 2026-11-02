@@ -1,6 +1,6 @@
 # The app — screens, menus, settings, attention and help
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-02
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -315,7 +315,8 @@ sdTermKit's `Snippets` (`SnippetBook.swift`), the app's `SnippetsModel.swift`, `
   and the key row's { } key.
 - **The right-hand panel is the Mac's inspector**: the split view's own, toggled from the tab
   strip's last button and View ▸ Show Side Panel (Option-Command-I), 310 pt wide. On the iPad it
-  sits beside the panes when the window is wider than tall, toggled from the tab strip. Its
+  sits beside the panes when the window is wider than tall, toggled from the tab strip, and slides
+  in and out as the Mac's does (Kennt, 2026-11-02: it appeared and vanished at once). Its
   History is the pane's shell's commands as shell integration reports them ended; Info is the
   keeper's Info frame. A port's Forward waits for Port Forwarding (phase 3).
 - **History is kept by shell, not by pane**: a command is recorded under its keeper's id, the same

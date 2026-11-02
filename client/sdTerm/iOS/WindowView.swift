@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-02
 //
 //  Send to Host uploads files picked from Files or photos from the library into the user's Downloads on the host of
 //  the pane in use, and types their paths there, as a drop does (HostFiles.swift, 03-FILES.md §1) — on an iPad a
@@ -292,8 +292,13 @@ private struct WindowContent: View {
                                           forwardPort: { port in
                                               if let handle = tab.focused { forward(port, of: handle) }
                                           })
+                        .transition(.move(edge: .trailing))
                     }
                 }
+                // The panel slides in and out, as the Mac's inspector does, whichever control toggles it (the strip, the
+                // View menu); the panes narrow and widen with it, a shell told each new size on the way, as on the Mac.
+                .animation(.smooth(duration: 0.25), value: model.panelOpen)
+                .clipped()
             }
         }
         .background(SD.win)

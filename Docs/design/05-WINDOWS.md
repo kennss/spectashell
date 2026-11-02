@@ -280,6 +280,19 @@ way to take another device's desk on purpose, never one that follows by itself.
   double tap. Checked on the Mac that day, five local shells with `top` in one: Equalize Splits from
   the Shell menu and the ⋯ menu evened them, `top` redrew at its new width, a divider double-clicked
   evened its two panes only, and the layout came back as it was after a relaunch.
+- **A run of resizes reaches the program as its first and its last** (Kennt, 2026-11-02;
+  `Terminal.Resize` in `engine/termhost/termhost.go`). A pane that grows or shrinks over an
+  animation asks for a new size at each frame: the iPad's side panel, made to slide in as the
+  Mac's does that day, told a shell twelve sizes in a quarter of a second (100 to 74 columns, in
+  the simulator's log), and a Mac window dragged larger, or its inspector opening, does the same.
+  Claude Code on a host redraws its whole conversation at each, 100 to 260 ms apiece (the
+  iPhone's measure of 2026-10-31). So the first resize goes at once — a split, Equalize Splits, a
+  bigger font are still one, felt at once — and those that follow within 100 ms wait until none
+  has come for that long, when the last is sent. The screen keeps its size while they wait, as the
+  program does, so the two never disagree; the pane drawn wider or narrower than its screen for
+  that moment is the price. kitty waits the same way (`resize_debounce_time`, 0.1 s), its
+  behaviour followed, not its code
+  (`TestResizesOneAfterAnotherReachTheProgramAsTheFirstAndTheLast`).
 - **The iPhone shows one pane at a time.** A desk with splits shows the pane in use, with a
   control to move to the others; desks are chosen from a switcher (`PhoneSwitcher`). A split made
   on the iPad and opened on the iPhone keeps its panes.
