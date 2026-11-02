@@ -1,6 +1,6 @@
 # What SpectaShell does not do
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-02
 
 Some things other terminals do, SpectaShell leaves out on purpose, and a few are still to come.
 Each is here with the reason, so you know what to use instead.
@@ -51,10 +51,12 @@ it shows in Quick Look (see [Files, ports and pages](files.md)).
 
 ## No password vault
 
-**SpectaShell never stores a password or a passphrase, so there is none to sync.** A connection
-asks for one each time it needs it. To log in without typing one, let a host take this device's
-key: SpectaShell offers to add it after you log in with a password (see [Your devices, keys and
-iCloud](devices.md)). Each device has a key of its own, which never leaves it.
+**SpectaShell never stores a password or a passphrase, so there is none to sync.** A connection asks
+for one each time it needs it, and your own password manager can fill it: the login dialogs take the
+system's AutoFill, so Passwords or 1Password keeps it, not SpectaShell (see [Hosts and
+connections](hosts.md)). To log in without one, let a host take this device's key: SpectaShell
+offers to add it after you log in with a password (see [Your devices, keys and iCloud](devices.md)).
+Each device has a key of its own, which never leaves it.
 
 The one kind of secret SpectaShell keeps is a cloud account's credentials, for listing its
 machines. They are kept in the Keychain, and reach your other devices through iCloud Keychain
