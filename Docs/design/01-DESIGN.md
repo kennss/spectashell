@@ -151,8 +151,9 @@ therefore means publishing the engine with it; a keeper without the emulator wou
 amber mark on every other device.
 
 **The engine and the keeper program are their own repository, `kennss/spectashell-keeper`, mounted
-at `engine/` as a Git submodule** (Kennt, 2026-10-29; private until the public beta, when it is
-published under Apache 2.0). *Why:* everything a host runs is then in one repository that can be
+at `engine/` as a Git submodule** (Kennt, 2026-10-29), public under Apache 2.0 since 2026-11-02
+(Kennt; planned for the public beta, made public sooner, its whole history checked first for keys,
+real addresses and names). *Why:* everything a host runs is then in one repository that can be
 read, and the app builds from the exact commit it records, so the published source is the source of
 the published keepers. A Go module required by version was weighed and not taken: working on both at
 once would have meant a `go.work` pointing at a local checkout, and an app built from uncommitted

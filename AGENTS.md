@@ -1,6 +1,6 @@
 # AGENTS.md — working on sdTerm
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-11-02
 
 Instructions for coding agents (and people) changing this repository. Read this first, then the
 document for the part you touch. [`CLAUDE.md`](CLAUDE.md) only points here.
@@ -205,9 +205,9 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
   engine's `Link` interface; the keeper's protocol is the engine's own (`engine/Docs/KEEPER.md`).
   The keeper program (`engine/host/`, `engine/cmd/spectashell-keeper`) may name sdTerm and
   SpectaShell; nothing else in the engine imports it.
-- **The engine is a repository that will be public.** `engine/` is the submodule
-  `kennss/spectashell-keeper` (private until the public beta, when it is published under Apache 2.0;
-  Kennt, 2026-10-29): no real machine, address, user name or key goes into it — examples only
+- **The engine is a public repository.** `engine/` is the submodule `kennss/spectashell-keeper`,
+  public under Apache 2.0 since 2026-11-02 (Kennt; planned on 2026-10-29 for the public beta, made
+  public sooner): no real machine, address, user name or key goes into it — examples only
   (`example.com`, `/home/sam`) — and it holds nothing a host does not run; SSH and the rest of the
   app stay in `core/`. A change to it is committed there first, then here with the submodule's new
   commit (01-DESIGN.md §3.2).
