@@ -398,11 +398,11 @@ decided on 2026-10-25, for the reason above.
   name is loaded again at its own, since a browser keeps cookies by name. *Evidence:* on the
   iPad the forward of 3000 got 3000 here, the login's return to `localhost:3000` counted as the
   page itself and stayed, and the dev server got no cookie on it, the one it had set at
-  `127.0.0.1` (Kennt, 2026-11-02; a stand-in server logging each request's cookies). An address of another scheme
-  (`mailto:`) goes to the system. Its alerts, confirmations and prompts are asked as the platform
-  asks them; a file to upload is picked with the platform's picker; a download is saved where a file
-  dropped on a pane goes (the Mac's Downloads, the app's Documents on the iPad and iPhone,
-  `DeviceFiles.downloads`), said in the pane's bar.
+  `127.0.0.1` (Kennt, 2026-11-02; a stand-in server logging each request's cookies). An address
+  of another scheme (`mailto:`) goes to the system. Its alerts, confirmations and prompts are asked
+  as the platform asks them; a file to upload is picked with the platform's picker; a download is
+  saved where a file dropped on a pane goes (the Mac's Downloads, the app's Documents on the iPad
+  and iPhone, `DeviceFiles.downloads`), said in the pane's bar.
 - **The pane's bar** holds Back, Forward, Reload, the address field, Open in Browser and Close. The
   field shows a port page's host before the address as its shell prints it
   (`http://localhost:8188/lab`), not the forward's address here, and takes an address or words to
@@ -443,11 +443,12 @@ sees.
   open, snapshot, click, fill, type, press, select, check, wait, get, eval, screenshot, console —
   which agents already know. A host whose shells are not kept has no keeper program and no pages for
   agents: putting a program there was not what the user answered.
-- **It finds its own shell.** The command looks for the keeper it runs under: `SDTERM_KEEPER_ID`,
-  which keepers started from 2026-10-25 set, then its parent processes, one of which is a keeper's
-  shell or the keeper itself (keepers started before set nothing). The keeper's description says
-  which device holds the shell now (`meta.client_id`, `attached`); a shell no device holds has no
-  page to use, and the command says so.
+- **It finds its own shell.** The command looks for the keeper it runs under:
+  `SPECTASHELL_KEEPER_ID`, which keepers started from 2026-11-02 set (`SDTERM_KEEPER_ID` from
+  2026-10-25, read as well; 01-DESIGN.md §3.2), then its parent processes, one of which is a
+  keeper's shell or the keeper itself (keepers started before set nothing). The keeper's
+  description says which device holds the shell now (`meta.client_id`, `attached`); a shell no
+  device holds has no page to use, and the command says so.
 - **It reaches that device through a private socket on the host and the device's own SSH
   connection.** No port is opened, here or there. On a host, the core runs
   `spectashell-keeper pages-relay <device>` over an exec channel of each connection, for as long as

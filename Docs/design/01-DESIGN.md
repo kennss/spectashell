@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-11-02
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -203,9 +203,22 @@ repository was not taken either: two places drift.
 - **The engine's messages are the engine's.** `terminal.proto` lives under the engine, in its own
   package; `core.proto` (connecting, questions, the host book) is the app layer's and imports it,
   never the reverse.
-- **The engine's own name is sdterm** — the terminal it was in SiliconDesk. Its shell integration
-  keeps sdterm's names (the scripts, `SDTERM_*` variables, OSC 133's `sdterm_started` option): they
-  are the terminal's, and hosts where SiliconDesk installed the scripts already send them.
+- **The engine's own name is SpectaShell's** (2026-11-02, before the engine's repository is
+  published; it was sdterm, the terminal it was in SiliconDesk). A developer reading their server or
+  the engine's source should not meet a name the product does not have, as with the keeper program
+  and its folders (AGENTS.md). Its shell integration is `spectashell.bash`, `.zsh` and `.fish`, its
+  variables `SPECTASHELL_*`, OSC 133's start option `spectashell_started`, the page commands'
+  variable `SPECTASHELL_KEEPER_ID`, and XTVERSION's answer when the app gives no name `spectashell`.
+  Two earlier names are still read, since what sends them outlives the change:
+  - `sdterm_started`, which SiliconDesk's scripts send on the hosts where it installed them, and
+    the engine's own sent until then; a shell keeps the script it started with.
+  - `SDTERM_KEEPER_ID`, in shells keepers started from 2026-10-25 to 2026-11-02, so a page command
+    in a tmux server started there still finds its shell.
+  The scripts' folder on the Mac is kept from build to build, so the engine's `Install` removes
+  what it holds that is not one of the scripts: fish reads every file in `vendor_conf.d`, and the
+  old `sdterm.fish` beside the new one would have marked each prompt twice. One name stays the first
+  one: the prefix of the digest that names a device's page socket, "sdTerm pages device", since the
+  app and a host's keeper compute it each from its own build.
 - **Nothing in the engine is named after SiliconDesk or sdTerm's app.** No `SD` prefixes, no
   `silicondesk` paths or identifiers, no `TERM_PROGRAM` baked in: what a host program should be
   told is given to the engine by its user. Only the header notes name the SiliconDesk file a piece
