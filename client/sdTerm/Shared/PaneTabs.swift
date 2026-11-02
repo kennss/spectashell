@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-29
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-02
 //
 //  The bar is there with one tab too (Kennt, 2026-10-29: "each split gets its tabs, as in cmux"; the first build showed
 //  it from two tabs on, so it was not seen). Its buttons first make their pane the one in use, then act as the menus
@@ -26,8 +26,10 @@
 //
 //  Zoom Pane (05-WINDOWS.md §1, Kennt 2026-10-30) draws the pane alone over the whole desk, and back: its button is the
 //  bar's last, filled in the tint while zoomed, and a double-click (a double tap on the iPad) on the bar's empty part
-//  does it too — the quicker way by hand, as a window's title bar zooms a Mac window. A tab's own tap is not delayed by
-//  it: the tab's gesture is the inner one, and wins.
+//  does it too — the quicker way by hand, as a window's title bar zooms a Mac window. The double-click is on the empty
+//  part alone, a filler after the tabs as wide as what is left of the bar, never around the tabs: put on the bar, every
+//  tab's click waited to learn it was no double-click — the tab was shown about 360 ms after the mouse went up on the
+//  Mac (Kennt, 2026-11-02: "about half a second"; the tap's event was that old when it arrived).
 //
 
 import SwiftUI
@@ -56,6 +58,8 @@ struct PaneTabBar: View {
     let shown: PaneID
     @State private var renaming: PaneID?
     @State private var newName = ""
+    /// The width of the bar's tabs' part, so its empty end fills what the tabs leave.
+    @State private var barWidth: CGFloat = 0
 
     #if os(macOS)
     private let height: CGFloat = 28
@@ -76,13 +80,17 @@ struct PaneTabBar: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
                     ForEach(tabs, id: \.self) { pane in item(pane) }
+                    // The bar's empty end, beside the tabs, not around them (see the notes): a double-click zooms.
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                        .onTapGesture(count: 2) { if zooms { zoom() } }
                 }
                 .padding(.horizontal, 4)
+                .frame(minWidth: barWidth, alignment: .leading)
             }
-            // The bar's empty end: a tab dropped there goes last; a double-click there zooms the pane; a drag moves it.
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
+            // A tab dropped on the bar's empty end goes last; a drag from it moves the pane.
             .paneTabDrop(model: model, tab: tab, shown: shown, before: nil)
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) { if zooms { zoom() } }
             .paneDrag { PaneDragItem(window: model.id, desk: tab.id, kind: .whole(shown)) }
             paneButton("plus", "New Tab") { model.newTabInPane() }
             SwiftUI.Menu { pageMenu } label: {
