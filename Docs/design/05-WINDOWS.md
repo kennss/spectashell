@@ -393,7 +393,12 @@ decided on 2026-10-25, for the reason above.
   host of the shell the page is beside, as a link that shell prints does: a port page's own port
   goes to its path over its forward — a login sends the browser back to
   `http://localhost:3000/callback`, which on the iPad is the forward's port here — and another port
-  of the host opens in the page's place, over a forward of its own. An address of another scheme
+  of the host opens in the page's place, over a forward of its own. The page stays at one loopback
+  name (`127.0.0.1` for a host's port, `localhost` for this Mac's): its own port under the other
+  name is loaded again at its own, since a browser keeps cookies by name. *Evidence:* on the
+  iPad the forward of 3000 got 3000 here, the login's return to `localhost:3000` counted as the
+  page itself and stayed, and the dev server got no cookie on it, the one it had set at
+  `127.0.0.1` (Kennt, 2026-11-02; a stand-in server logging each request's cookies). An address of another scheme
   (`mailto:`) goes to the system. Its alerts, confirmations and prompts are asked as the platform
   asks them; a file to upload is picked with the platform's picker; a download is saved where a file
   dropped on a pane goes (the Mac's Downloads, the app's Documents on the iPad and iPhone,

@@ -13,6 +13,12 @@
 //  started it again after the app came back), the page loads again at the path it showed. A page of this device loads
 //  at `localhost:<port>`, as printed: a server on the Mac may listen on ::1 only.
 //
+//  The page is always at that one name (`here`). An address of its own port under another loopback name is loaded again
+//  at `here`, never left as it is: a browser keeps cookies by name, and `localhost` and `127.0.0.1` are two sites to it.
+//  A login sent back to `http://localhost:3000/callback` on an iPad whose forward of 3000 happened to get 3000 here
+//  stayed at `localhost` and arrived without the cookie the dev server set at `127.0.0.1`, so the login failed (Kennt,
+//  2026-11-02; the simulator, whose forward got another port, rerouted it and passed).
+//
 //  The pane is a browser (Kennt, 2026-10-27): a page goes wherever its links, redirects and the address typed take it —
 //  a login at another site that comes back to the dev server, the server deployed, its documents — and a window it
 //  opens (`target="_blank"`) opens in the same view (`route`). A loopback address means the host of the shell the page
@@ -277,6 +283,8 @@ final class WebPage: NSObject {
         }
         if isHere(url) { return .stay }
         guard let local = LocalPage(url) else { return .stay }
+        // Its own port here under another loopback name: loaded again at `here` (see the header).
+        if !isWeb, let localPort, url.port == localPort { return .ownPort(local.path) }
         return !isWeb && local.port == port ? .ownPort(local.path) : .otherPort(local)
     }
 
@@ -302,10 +310,9 @@ final class WebPage: NSObject {
 
     func clearConsole() { console.removeAll() }
 
-    /// Whether `url` is this page's port here, where its forward is.
+    /// Whether `url` is this page's port here, where its forward is, under the name the page is loaded at (`here`).
     func isHere(_ url: URL) -> Bool {
-        guard !isWeb, let host = url.host(percentEncoded: false)?.lowercased(), LocalPage.hosts.contains(host)
-        else { return false }
+        guard !isWeb, url.host(percentEncoded: false)?.lowercased() == here else { return false }
         return url.port == localPort
     }
 

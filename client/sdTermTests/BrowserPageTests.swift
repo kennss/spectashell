@@ -5,11 +5,12 @@
 //               page's navigations go — the web stays in the pane, a loopback address is the page's host's, its own
 //               port over its forward (a login coming back to the dev server) — a page of the web opened beside the
 //               pane in use and saved and restored as one, Open Location, and another port of the host opened in the
-//               page's place.
+//               page's place; and its own port under another loopback name loaded again at the name it is at, so a
+//               login comes back with its cookies (2026-11-02).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-02
 //
 //  The core is not started: a forward's state is given to ForwardsModel as the core would say it.
 //
@@ -106,6 +107,25 @@ struct BrowserPageTests {
         #expect(page.route(URL(string: "mailto:kennt@example.com")!) == .outside)
         #expect(page.route(URL(string: "about:blank")!) == .stay)
         #expect(page.isOnItsPort && page.addressText == "http://localhost:3000/")
+    }
+
+    /// The page's own port under another loopback name is loaded again at the name the page is at: cookies are kept by
+    /// name, and `localhost` and `127.0.0.1` are two sites. On the iPad (Kennt, 2026-11-02) the forward of 3000 got 3000
+    /// here, so the login sent back to `http://localhost:3000/callback` counted as the page itself, stayed at
+    /// `localhost`, and reached the dev server without the cookie it had set at `127.0.0.1`.
+    @Test func itsOwnPortUnderAnotherNameIsLoadedAtItsName() throws {
+        let services = Services()
+        let page = services.pages.open(on: Self.box, port: 3000, path: "/")
+        try services.forwardRuns(for: page, at: 3000)
+        #expect(page.route(URL(string: "http://127.0.0.1:3000/app")!) == .stay)
+        #expect(page.route(URL(string: "http://localhost:3000/callback?code=1")!) == .ownPort("/callback?code=1"))
+        #expect(page.urlHere?.host() == "127.0.0.1")
+
+        // Its forward at another port: that port under `localhost` is still the page itself.
+        let other = services.pages.open(on: Self.box, port: 8188, path: "/")
+        try services.forwardRuns(for: other, at: 52001)
+        #expect(other.route(URL(string: "http://127.0.0.1:52001/lab")!) == .stay)
+        #expect(other.route(URL(string: "http://localhost:52001/lab")!) == .ownPort("/lab"))
     }
 
     /// A page of the web holds no forward, keeps the web's website data, and its loopback addresses are the host of the
