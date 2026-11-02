@@ -214,11 +214,12 @@ repository was not taken either: two places drift.
     the engine's own sent until then; a shell keeps the script it started with.
   - `SDTERM_KEEPER_ID`, in shells keepers started from 2026-10-25 to 2026-11-02, so a page command
     in a tmux server started there still finds its shell.
-  The scripts' folder on the Mac is kept from build to build, so the engine's `Install` removes
-  what it holds that is not one of the scripts: fish reads every file in `vendor_conf.d`, and the
-  old `sdterm.fish` beside the new one would have marked each prompt twice. One name stays the first
-  one: the prefix of the digest that names a device's page socket, "sdTerm pages device", since the
-  app and a host's keeper compute it each from its own build.
+  A host's scripts are beside each build's keeper, a new folder each build, but the Mac app's local
+  shells take theirs from the app's own folder, kept from build to build, so the engine's `Install`
+  removes what a folder holds that is not one of the scripts: fish reads every file in
+  `vendor_conf.d`, and the old `sdterm.fish` beside the new one would have marked each prompt twice.
+  One name stays the first one: the prefix of the digest that names a device's page socket, "sdTerm
+  pages device", since the app and a host's keeper compute it each from its own build.
 - **Nothing in the engine is named after SiliconDesk or sdTerm's app.** No `SD` prefixes, no
   `silicondesk` paths or identifiers, no `TERM_PROGRAM` baked in: what a host program should be
   told is given to the engine by its user. Only the header notes name the SiliconDesk file a piece
