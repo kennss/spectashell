@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # build-manual.py
 # Author: Kennt Kim
-# Created: 2026-10-30 · Last updated: 2026-11-02
+# Created: 2026-10-30 · Last updated: 2026-11-04
 #
 # Purpose: writes the pages of SpectaShell's website that are made from this repository, in the
 # site's design (/assets/spectashell/site.css): the manual, from the user help in Docs/help — its
@@ -34,13 +34,14 @@
 #   (a document added or removed changes the sitemap), and deploy.
 # - The menu and the foot are the product pages' (Docs/design_handoff_website, built 2026-10-31):
 #   Overview · Sessions · Agents · Notifications · SSH Client · Compare · Security · Manual · 한국어
-#   and "Mac Beta", Manual marked (Kennt, 2026-10-31: the manual and Security read as another
+#   and "Get the Beta", Manual marked (Kennt, 2026-10-31: the manual and Security read as another
 #   site beside the new pages). The menu is made here alone, nav(); the design pages' build
 #   (Docs/design_handoff_website/build/build_site.py) imports it for the product pages and Security.
 # - On a narrow screen the menu folds behind a button (Kennt, 2026-11-01: on a phone its nine links
-#   took a quarter of the first screen), "Mac Beta" staying beside it.
+#   took a quarter of the first screen), "Get the Beta" staying beside it.
 # - The calls to be told at launch became the Mac app's download on 2026-11-02 (0.9.0, a beta, and
-#   named so on every button: "Download the Mac Beta", the menu's "Mac Beta"; Kennt): the
+#   named so on every button: "Download the Mac Beta"; Kennt), and from 2026-11-04 the iPad and iPhone's TestFlight
+#   beta beside it, the menu's "Get the Beta" going to the home page's buttons: the
 #   menu's button, the foot's and the product pages' (download_button), each with what it needs and
 #   that iPad and iPhone follow beside it. They link a name that stays, SpectaShell.dmg, which the
 #   release points at its newest disk image (01-DESIGN.md §8.2), so no page changes with a release. The fold is the script's:
@@ -344,21 +345,31 @@ HEAD = '''<!DOCTYPE html>
 
 # The Mac app's newest disk image, under a name that stays (the notes); and what is said beside its button.
 DOWNLOAD = '/spectashell/download/SpectaShell.dmg'
-DOWNLOAD_NOTE = 'macOS 15 or later · Free · iPad and iPhone coming soon'
-DOWNLOAD_NOTE_KO = 'macOS 15 이상 · 무료 · iPad·iPhone은 곧 나옵니다'
+# The iPad and iPhone beta's public TestFlight link (Kennt, 2026-11-04: the beta review passed).
+TESTFLIGHT = 'https://testflight.apple.com/join/wMgwwcKb'
+DOWNLOAD_NOTE = 'Free · macOS 15, iPadOS 18, iOS 18 or later'
+DOWNLOAD_NOTE_KO = '무료 · macOS 15, iPadOS 18, iOS 18 이상'
+# Where the menu's Get the Beta goes: the home page's buttons (build_site.py puts the anchor there).
+BETA = '/spectashell/#beta'
+# The end of a download group, so a build finds a group it made before and makes it again (build_site.py's downloads).
+DOWNLOAD_END = '<!--/ss-dl-->'
 
 
 def download_button(style: str, ko: bool = False, note: bool = True) -> str:
-    """A call's button as the Mac app's download, styled as the call was, with what it needs under it (Kennt,
-    2026-11-02: beside it, the note stood between the hero's two buttons): one group, so the two stay together
-    wherever the call stood. Without the note, the button alone: the home's hero puts it under its row of two
-    buttons instead, where it would otherwise push them apart (build_site.py's HERO_NOTE)."""
-    label, words = ('Mac 베타 다운로드', DOWNLOAD_NOTE_KO) if ko else ('Download the Mac Beta', DOWNLOAD_NOTE)
-    button = f'<a class="ss-btn" href="{DOWNLOAD}" style="{style}">{label}</a>'
+    """A call's buttons as the beta's: the Mac app's download, styled as the call was, and the iPad and iPhone's
+    TestFlight beta beside it, outlined in the same colour (Kennt, 2026-11-04), with what they need under them: one group,
+    so they stay together wherever the call stood. Without the note, the buttons alone: the home's hero puts it under
+    its row of buttons instead, where it would otherwise push them apart (build_site.py's HERO_NOTE)."""
+    mac, ios, words = (('Mac 베타 다운로드', 'iPad·iPhone 베타 참여', DOWNLOAD_NOTE_KO) if ko else
+                       ('Download the Mac Beta', 'Join the iPad & iPhone Beta', DOWNLOAD_NOTE))
+    outline = style.replace('background: #ffb84d; color: #1a1410', 'border: 1px solid #ffb84d; color: #ffb84d')
+    buttons = (f'<a class="ss-btn" href="{DOWNLOAD}" style="{style}">{mac}</a>'
+               f'<a class="ss-ghost" href="{TESTFLIGHT}" rel="noopener" style="{outline}">{ios}</a>')
     if not note:
-        return button
-    return (f'<span class="ss-dl" style="display: inline-flex; flex-direction: column; align-items: center; '
-            f'gap: 8px">{button}<span style="font-size: 13px; color: #8a8e98">{words}</span></span>')
+        return buttons
+    return (f'<span class="ss-dl" style="display: inline-flex; flex-direction: column; align-items: center; gap: 8px">'
+            f'<span style="display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 10px">{buttons}</span>'
+            f'<span style="font-size: 13px; color: #8a8e98">{words}</span></span>{DOWNLOAD_END}')
 
 # The product pages' menu, as their design has it (header): (path, label).
 MENU = [('/spectashell/', 'Overview'), ('/spectashell/sessions/', 'Sessions'), ('/spectashell/agents/', 'Agents'),
@@ -398,7 +409,8 @@ def nav(current, korean='/ko/spectashell/', english=None):
               f'<a class="ss-nl" href="{korean}" lang="ko" hreflang="ko" style="font-family: \'Geist Mono\',monospace; '
               f'font-size: 12px">한국어</a>')
     home = '/ko/spectashell/' if ko else '/spectashell/'
-    button = 'Mac 베타' if ko else 'Mac Beta'
+    button = '베타 받기' if ko else 'Get the Beta'
+    beta = '/ko' + BETA if ko else BETA
     menu_label = '메뉴' if ko else 'Menu'
     return f'''<nav class="ss-nav" aria-label="SpectaShell" style="max-width: 1240px; margin: 0 auto; padding: 8px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px">
 <a href="{home}" style="display: flex; align-items: center; gap: 10px; min-height: 44px; color: #e9eaed; font-weight: 600; font-size: 16px"><img src="/assets/icons/spectashell.png" alt="" style="width: 28px; height: 28px; border-radius: 7px">SpectaShell</a>
@@ -407,7 +419,7 @@ def nav(current, korean='/ko/spectashell/', english=None):
 {links}
 {switch}
 </div>
-<a class="ss-btn" href="{DOWNLOAD}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">{button}</a>
+<a class="ss-btn" href="{beta}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">{button}</a>
 <button class="ss-menu" type="button" aria-controls="ss-links" aria-expanded="false" aria-label="{menu_label}" hidden><span></span><span></span><span></span></button>
 </div>
 </nav>'''
