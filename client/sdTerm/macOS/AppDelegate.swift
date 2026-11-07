@@ -7,9 +7,12 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-02
+//  @lastUpdated 2026-11-07
 //
 //  At launch the windows saved last time come back from the shells still in their keepers (MacWindows.restore).
+//  Quitting asks first (Settings ▸ Terminal ▸ Ask Before Quitting, on by default; Kennt, 2026-11-07), with a "Don't
+//  ask again" that turns it off. It does not ask when macOS logs out, restarts or shuts down (the quit event's reason),
+//  when Sparkle quits to install an update the user chose (Updater.isRelaunching), or in the unit tests' host.
 //  isTerminating is set once the app has agreed to quit, so the windows it closes on the way out do not hang their
 //  shells up (MacWindowController.windowWillClose); the layout is saved before the core stops.
 //
@@ -283,8 +286,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if settings.askBeforeQuitting && !AppDelegate.isTestHost && !Updater.isRelaunching && !systemIsQuitting() {
+            let alert = NSAlert()
+            alert.messageText = "Quit \(AppName.shown)?"
+            alert.informativeText = "Your shells keep running in their keepers, and come back when you open "
+                + "\(AppName.shown) again."
+            alert.addButton(withTitle: "Quit")
+            alert.addButton(withTitle: "Cancel")
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "Don't ask again"
+            let answer = alert.runModal()
+            guard answer == .alertFirstButtonReturn else { return .terminateCancel }
+            if alert.suppressionButton?.state == .on { settings.askBeforeQuitting = false }
+        }
         AppDelegate.isTerminating = true
         return .terminateNow
+    }
+
+    /// The quit comes from macOS logging out, restarting or shutting down: its quit event names a reason, which a quit
+    /// the user asks for (⌘Q, the Dock) does not.
+    private func systemIsQuitting() -> Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventClass == kCoreEventClass,
+              event.eventID == kAEQuitApplication else { return false }
+        return event.attributeDescriptor(forKeyword: kAEQuitReason) != nil
     }
 
     func applicationWillTerminate(_ notification: Notification) {

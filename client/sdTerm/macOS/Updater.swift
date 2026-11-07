@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-11-02
-//  @lastUpdated 2026-11-02
+//  @lastUpdated 2026-11-07
 //
 //  Started only in a Release build, the one people download (scripts/release-mac.sh). A Debug build — the one installed
 //  from Xcode on the author's Mac, or the host of the unit tests — has no updater: Sparkle would replace it with the
@@ -24,12 +24,22 @@ import Sparkle
 enum Updater {
     /// Sparkle's controller in a Release build; nil in a Debug one (see the notes).
     private(set) static var controller: SPUStandardUpdaterController?
+    /// Sparkle is quitting the app to install an update and open it again (see the notes).
+    private(set) static var isRelaunching = false
+    /// Sparkle keeps its delegate weakly.
+    private static let delegate = Delegate()
+
+    private final class Delegate: NSObject, SPUUpdaterDelegate {
+        func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+            MainActor.assumeIsolated { Updater.isRelaunching = true }
+        }
+    }
 
     /// Starts the updater, once, as the app finishes launching.
     static func start() {
         #if !DEBUG
         guard controller == nil else { return }
-        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: delegate, userDriverDelegate: nil)
         #endif
     }
 

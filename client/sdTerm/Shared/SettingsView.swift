@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-07
 //
 //  Written after the logic of SiliconDesk's Terminal Options (client/SiliconDesk/Desktop/StyleManager.swift, its
 //  Terminal section); its text and colours became 09-LOOKS.md's on 2026-10-31 (LooksSettings.swift), the bundled fonts'
@@ -164,12 +164,22 @@ struct SettingsView<Leading: View>: View {
             Picker("Search With", selection: $store.searchEngine) {
                 ForEach(SearchEngine.allCases) { Text($0.name).tag($0) }
             }
+            #if os(macOS)
+            Toggle("Ask Before Quitting", isOn: $store.askBeforeQuitting)
+            #endif
         } header: {
             Text("Shell")
         } footer: {
+            #if os(macOS)
+            Text("Marks prompts and commands and reports the folder. It is injected when a shell starts; your shell files "
+                 + "are not changed. Search With is what a page's address bar searches when what you type is not an "
+                 + "address. Ask Before Quitting asks when you quit SpectaShell; your shells keep running in their "
+                 + "keepers either way.")
+            #else
             Text("Marks prompts and commands and reports the folder. It is injected when a shell starts; your shell files "
                  + "are not changed. Search With is what a page's address bar searches when what you type is not an "
                  + "address.")
+            #endif
         }
     }
 }

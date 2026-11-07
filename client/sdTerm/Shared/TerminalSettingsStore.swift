@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-07
 //
 //  The engine reads no UserDefaults (TerminalKit's TerminalPaneView takes its settings); the keys are its conventions,
 //  so the app and the engine name each setting the same way. Settings stay on the device (06-SYNC.md §1) — the text
@@ -199,6 +199,10 @@ final class TerminalSettingsStore {
     /// off on the Mac, whose browser is a window beside.
     var webLinksBeside: Bool { didSet { defaults.set(webLinksBeside, forKey: Self.webLinksBesideKey) } }
     static let webLinksBesideKey = "terminal.webLinksBeside"
+    /// The Mac asks before it quits (⌘Q): on by default (Kennt, 2026-11-07). Quitting leaves every shell in its keeper,
+    /// but closes every window, which a slip of ⌘W's neighbour should not.
+    var askBeforeQuitting: Bool { didSet { defaults.set(askBeforeQuitting, forKey: Self.askBeforeQuittingKey) } }
+    static let askBeforeQuittingKey = "app.askBeforeQuitting"
     /// What a page's address field searches with (WebPage.typedURL).
     var searchEngine: SearchEngine { didSet { defaults.set(searchEngine.rawValue, forKey: SearchEngine.key) } }
 
@@ -219,6 +223,7 @@ final class TerminalSettingsStore {
         keyRowWithKeyboard = defaults.bool(forKey: TerminalPreferences.keyRowWithKeyboardKey)
         appearance = defaults.string(forKey: AppAppearance.key).flatMap(AppAppearance.init(rawValue:)) ?? .system
         searchEngine = defaults.string(forKey: SearchEngine.key).flatMap(SearchEngine.init(rawValue:)) ?? .default
+        askBeforeQuitting = defaults.object(forKey: Self.askBeforeQuittingKey) as? Bool ?? true
         #if os(macOS)
         webLinksBeside = defaults.object(forKey: Self.webLinksBesideKey) as? Bool ?? false
         #else

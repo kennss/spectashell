@@ -1,6 +1,6 @@
 # Using SpectaShell
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-07
 
 SpectaShell is a terminal for the Mac, the iPad and the iPhone. On a Mac it opens shells on the Mac
 itself. On every device it opens shells on any machine you can log in to over SSH — a server, a
@@ -135,8 +135,10 @@ window; on the iPhone it is the Settings tab.
   dark — Minimum Contrast, themes you import, and on the Mac the sidebar's size.
 - **Keyboard**: **Use Option as Meta**, and on the iPad and iPhone the key row above the on-screen
   keyboard.
-- **Shell**: the bell, the scroll bar, **Shell Integration**, **Open Web Links Beside the Shell**
-  and **Search With** (the engine a page's address field searches, Google at first).
+- **Shell**: the bell, the scroll bar, **Shell Integration**, **Open Web Links Beside the Shell**,
+  **Search With** (the engine a page's address field searches, Google at first) and, on the Mac,
+  **Ask Before Quitting** (on at first: ⌘Q asks before SpectaShell quits; your shells keep running
+  in their keepers either way).
 - **Notifications**: **Notify This Device**, and what notifies you on all your devices — **Needs
   You**, **Finished**, **From Programs**, **A Command Ends** — with **While I'm Using SpectaShell**
   and **The Mac Is Away** (see [When a program wants you](terminal.md#when-a-program-wants-you)).

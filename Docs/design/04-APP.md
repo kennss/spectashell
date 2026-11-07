@@ -1,6 +1,6 @@
 # The app — screens, menus, settings, attention and help
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-02
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-07
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -490,6 +490,12 @@ choice (`preferredColorScheme` on iOS, `NSApp.appearance` on the Mac), and the t
 follows it; the colours a program is told when it asks (OSC 10, 11) follow it too, on the
 iPad and iPhone as on the Mac. On the iPad, Settings opens from a gear in the sidebar's header as
 well as from the device row, which did not look like a button.
+
+**The Mac asks before it quits, unless told not to** (Kennt, 2026-11-07): Settings › Shell › Ask
+Before Quitting, on at first. ⌘Q sits beside ⌘W, and quitting closes every window, though the
+shells stay in their keepers; the question says so, and its "Don't ask again" turns the setting
+off. It does not ask when macOS logs out, restarts or shuts down (the quit event names a reason),
+or when Sparkle quits to install an update the user chose (`Updater.isRelaunching`).
 
 ## 4. The iPad and iPhone
 
