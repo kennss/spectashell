@@ -1,6 +1,6 @@
 // install.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-07
 //
 // Purpose: putting spectashell-keeper on a host (Docs/design/02-CONNECTIONS.md §3), as
 // SiliconDesk's SessionInstaller puts its session there: `uname` for the system and machine, the
@@ -29,6 +29,12 @@
 // - The SHA-256 is compared on the host (sha256sum, else shasum, 2026-10-29), so a keeper damaged
 //   on its way is never run or kept; it guards the transfer, not the account: whoever can write to
 //   ~/.local/share can change the keeper after it is checked, and is that user already.
+// - A Mac host is sent an app bundle, spectashell-keeper.app, in a gzipped tar (Package), unpacked
+//   beside the link spectashell-keeper to its executable, so every path that names the program
+//   (attach, the relay, `current/spectashell-keeper`) still does (2026-11-07): macOS keeps a privacy
+//   grant for a bundle by its id across builds, and for a lone binary by its path, which is new at
+//   every build (02-CONNECTIONS.md §1). Its SHA-256 is the tar's as sent; tar unpacks it without
+//   gzip, which every Mac has anyway.
 // - Systems: Linux x86_64 and aarch64, macOS arm64 and x86_64. Any other is an error that names it,
 //   and names the app as its user knows it, SpectaShell (it said "sdTerm" until 2026-10-27).
 
@@ -70,7 +76,7 @@ type Keeper struct {
 var plain = regexp.MustCompile(`^[A-Za-z0-9._+-]+$`)
 
 // Ensure puts build's keeper on the host unless it is there already, and returns it. keepers is
-// the folder of the app's gzipped binaries (spectashell-keeper-<goos>-<goarch>.gz).
+// the folder of the app's keepers, as Package names them.
 func Ensure(r Runner, keepers, build string) (Keeper, error) {
 	if !plain.MatchString(build) {
 		return Keeper{}, fmt.Errorf("the build %q cannot name a folder", build)
@@ -101,7 +107,7 @@ func Ensure(r Runner, keepers, build string) (Keeper, error) {
 	if lines[3] == want {
 		return k, nil
 	}
-	if err := upload(r, filepath.Join(keepers, "spectashell-keeper-"+system+".gz"), build, lines[4] == "gzip", want); err != nil {
+	if err := upload(r, filepath.Join(keepers, Package(system)), system, build, lines[4] == "gzip", want); err != nil {
 		return Keeper{}, err
 	}
 	removeOld(r, k, build)
@@ -130,11 +136,26 @@ func systemOf(kernel, machine string) (string, error) {
 	return goos + "-" + goarch, nil
 }
 
-// upload sends the binary, checks that it arrived whole and that it runs as build's.
-func upload(r Runner, gz, build string, hostHasGzip bool, want string) error {
-	data, err := os.ReadFile(gz)
+// Package is the file of the app's keepers (the folder Ensure is given) for system: a Linux
+// binary gzipped, a Mac app bundle in a gzipped tar.
+func Package(system string) string {
+	if isMac(system) {
+		return "spectashell-keeper-" + system + ".app.tar.gz"
+	}
+	return "spectashell-keeper-" + system + ".gz"
+}
+
+func isMac(system string) bool { return strings.HasPrefix(system, "darwin-") }
+
+// upload sends the keeper, checks that it arrived whole and that it runs as build's.
+func upload(r Runner, pkg, system, build string, hostHasGzip bool, want string) error {
+	data, err := os.ReadFile(pkg)
 	if err != nil {
 		return fmt.Errorf("the app has no keeper for this host: %w", err)
+	}
+	if isMac(system) {
+		sum := sha256.Sum256(data)
+		return placeBundle(r, data, hex.EncodeToString(sum[:]), build, want)
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
@@ -165,6 +186,27 @@ func place(r Runner, payload []byte, unpack, sum, build, want string) error {
 		`if [ -n "$h" ] && [ "$h" != "`+sum+`" ]; then rm -f "$t"; echo "`+damaged+`" >&2; exit 3; fi; `+
 		`mv -f "$t" "$d/spectashell-keeper"; `+
 		`"$d/spectashell-keeper" version; touch "$d/.complete"; ln -sfn "`+build+`" "$HOME/.local/share/spectashell/current"'`, payload)
+	if err != nil {
+		return fmt.Errorf("installing the keeper: %w", err)
+	}
+	if got := strings.TrimSpace(out); got != want {
+		return fmt.Errorf("the installed keeper says %q, want %q", got, want)
+	}
+	return nil
+}
+
+// placeBundle unpacks tgz, a Mac's keeper bundle in a gzipped tar, as build's keeper on the host
+// if the tar's SHA-256 is sum, links spectashell-keeper to its executable, and runs it, which must
+// say want. A bundle already there (a build installed again) is replaced by a rename.
+func placeBundle(r Runner, tgz []byte, sum, build, want string) error {
+	out, err := run(r, `sh -c 'set -e; umask 077; d="$HOME/.local/share/spectashell/`+build+`"; mkdir -p "$d"; `+
+		`t="$d/.spectashell-keeper.$$"; trap "rm -rf \"$t\" \"$t.tar.gz\"" EXIT; cat > "$t.tar.gz"; `+
+		`if command -v shasum >/dev/null 2>&1; then h=$(shasum -a 256 "$t.tar.gz"); `+
+		`elif command -v sha256sum >/dev/null 2>&1; then h=$(sha256sum "$t.tar.gz"); else h=""; fi; h=${h%% *}; `+
+		`if [ -n "$h" ] && [ "$h" != "`+sum+`" ]; then echo "`+damaged+`" >&2; exit 3; fi; `+
+		`mkdir "$t"; tar -xzf "$t.tar.gz" -C "$t"; rm -rf "$d/spectashell-keeper.app"; mv "$t/spectashell-keeper.app" "$d/"; `+
+		`ln -sfn spectashell-keeper.app/Contents/MacOS/spectashell-keeper "$d/spectashell-keeper"; `+
+		`"$d/spectashell-keeper" version; touch "$d/.complete"; ln -sfn "`+build+`" "$HOME/.local/share/spectashell/current"'`, tgz)
 	if err != nil {
 		return fmt.Errorf("installing the keeper: %w", err)
 	}

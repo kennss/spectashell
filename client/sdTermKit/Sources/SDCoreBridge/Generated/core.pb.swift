@@ -10,7 +10,7 @@
 
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-07
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start
@@ -1426,8 +1426,9 @@ public nonisolated struct SCStart: @unchecked Sendable {
     set {_uniqueStorage()._retiredDeviceKeys = newValue}
   }
 
-  /// The folder of the keepers for hosts the app carries (spectashell-keeper-<goos>-<goarch>.gz), put on
-  /// a host whose shells are kept (Destination.keeper); empty: none can be.
+  /// The folder of the keepers for hosts the app carries (spectashell-keeper-<goos>-<goarch>.gz; a
+  /// Mac's spectashell-keeper-darwin-<goarch>.app.tar.gz), put on a host whose shells are kept
+  /// (Destination.keeper); empty: none can be.
   public var hostKeepers: String {
     get {_storage._hostKeepers}
     set {_uniqueStorage()._hostKeepers = newValue}

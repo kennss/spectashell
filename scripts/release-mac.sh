@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # release-mac.sh
 # Author: Kennt Kim
-# Created: 2026-11-01 · Last updated: 2026-11-02
+# Created: 2026-11-01 · Last updated: 2026-11-07
 #
 # Purpose: makes the Mac app people download (AGENTS.md: the Mac app is distributed directly,
 # Developer ID, notarized, not sandboxed): archive the Release build, export it signed with the
@@ -23,14 +23,14 @@
 #   export sets both to production (iCloudContainerEnvironment; the Developer ID profile's
 #   aps-environment), which the check below insists on — a download on the development container
 #   would sync with no one (06-SYNC.md §1).
-# - The keeper in Contents/Helpers is signed by the build's "Bundle spectashell-keeper" phase, with
-#   a secure timestamp in Release (client/project.yml); the check below requires it Developer ID
-#   signed, under the hardened runtime, with a timestamp, as the notary does.
-# - The keepers the app puts on other Macs (Contents/Resources/keepers/*-darwin-*.gz) are signed
-#   here too, Developer ID with the hardened runtime and a timestamp, after the export, which signs
-#   only the bundle's own code: the notary opens a .gz and refused the app while they were signed
-#   ad hoc (2026-11-01). Their lines of keepers/SHA256SUMS are made again for the signed binaries,
-#   the checksums the security page publishes; then the app is signed again, its entitlements kept.
+# - The keepers are app bundles, SpectaShell Keeper (02-CONNECTIONS.md §1), signed by
+#   scripts/build-keepers.sh in the build — Developer ID, the hardened runtime and, in Release, a
+#   secure timestamp: the one in Contents/Helpers, and those the app puts on Macs, in gzipped tars
+#   (Contents/Resources/keepers/*-darwin-*.app.tar.gz). The check below unpacks those and requires
+#   all of them so signed, as the notary does — it opens the tars, and refused the app while the
+#   keepers in them were signed ad hoc (2026-11-01) — and keepers/SHA256SUMS to name their
+#   executables' checksums, the ones the security page publishes. Until 2026-11-07 the keepers were
+#   lone binaries, signed again here after the export.
 # - Sparkle.framework is embedded and signed by the export; the check below requires each of its
 #   executables (the framework, Autoupdate, Updater.app, its XPC services) signed as the app is, as
 #   the notary does. The archive resolves its packages into $OUT/packages, so Sparkle's tools are at
@@ -94,21 +94,15 @@ xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$EXPORT" \
   >"$OUT/export.log" 2>&1 || { tail -30 "$OUT/export.log"; exit 1; }
 [ -d "$APP" ] || { echo "release-mac: no $APP after the export" >&2; exit 1; }
 
-echo "==> Signing the keepers for Mac hosts"
+echo "==> Unpacking the keepers for Mac hosts"
 keepers="$APP/Contents/Resources/keepers"
 work="$OUT/keepers"
 mkdir -p "$work"
-for gz in "$keepers"/spectashell-keeper-darwin-*.gz; do
-  name="$(basename "$gz" .gz)"
-  gunzip -c "$gz" >"$work/$name"
-  codesign --force --options runtime --timestamp --identifier ai.calidalab.sdterm.keeper --sign "$DEV_ID" "$work/$name"
-  gzip -9 -n -c "$work/$name" >"$gz"
-  sum="$(shasum -a 256 "$work/$name" | cut -d' ' -f1)"
-  /usr/bin/sed -i '' -E "s/^[0-9a-f]{64}  $name\$/$sum  $name/" "$keepers/SHA256SUMS"
-  grep -q "^$sum  $name$" "$keepers/SHA256SUMS" || { echo "release-mac: $name's checksum was not updated" >&2; exit 1; }
+for tgz in "$keepers"/spectashell-keeper-darwin-*.app.tar.gz; do
+  name="$(basename "$tgz" .app.tar.gz)"
+  mkdir -p "$work/$name"
+  tar -xzf "$tgz" -C "$work/$name"
 done
-codesign -d --entitlements :- "$APP" >"$OUT/app.entitlements" 2>/dev/null
-codesign --force --options runtime --timestamp --entitlements "$OUT/app.entitlements" --sign "$DEV_ID" "$APP"
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
@@ -125,8 +119,14 @@ check_signed() { # <path> <what>: Developer ID, hardened runtime, a secure times
   if ! grep -q "^Timestamp=" <<<"$info"; then echo "  ✗ $2: no secure timestamp"; fail=1; fi
 }
 check_signed "$APP" "the app"
-check_signed "$APP/Contents/Helpers/spectashell-keeper" "the keeper in Helpers"
-for f in "$work"/spectashell-keeper-darwin-*; do check_signed "$f" "$(basename "$f") for Mac hosts"; done
+check_signed "$APP/Contents/Helpers/spectashell-keeper.app" "the keeper in Helpers"
+for d in "$work"/spectashell-keeper-darwin-*; do
+  name="$(basename "$d")"
+  check_signed "$d/spectashell-keeper.app" "$name for Mac hosts"
+  codesign --verify --strict "$d/spectashell-keeper.app" || { echo "  ✗ $name: its signature does not verify"; fail=1; }
+  sum="$(shasum -a 256 "$d/spectashell-keeper.app/Contents/MacOS/spectashell-keeper" | cut -d' ' -f1)"
+  grep -q "^$sum  $name$" "$keepers/SHA256SUMS" || { echo "  ✗ $name: keepers/SHA256SUMS does not name its executable"; fail=1; }
+done
 for ext in "$APP"/Contents/PlugIns/*.appex; do
   [ -e "$ext" ] && check_signed "$ext" "$(basename "$ext")"
 done

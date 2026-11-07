@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-11-02
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-11-07
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -508,9 +508,11 @@ require, so the direction of §3.2 holds by construction. The Go module is a rep
 
 - **Builds.** `scripts/build-core.sh` builds `SDCore.xcframework` (§4.1);
   `engine/scripts/build-keeper.sh` builds `spectashell-keeper` for Linux x86_64 and aarch64 (static,
-  no cgo) and the Mac (arm64 and x86_64, signed with the app), with their checksums (§3.2). The Mac
-  app carries the Mac keeper for its own shells and all four for hosts, gzipped; the iOS app carries
-  the four.
+  no cgo) and the Mac (arm64 and x86_64), with their checksums (§3.2). The Mac's is an app bundle,
+  SpectaShell Keeper, signed by Calida Lab's Developer ID in every build of both apps
+  (`scripts/build-keepers.sh`), so macOS keeps one privacy grant for it (02-CONNECTIONS.md §1). The
+  Mac app carries the Mac keeper for its own shells and all four for hosts, gzipped (the Macs' as
+  bundles in tars); the iOS app carries the four.
 - **Generated files** are committed, as in SiliconDesk: the protobuf code for Go and Swift from
   `proto/` (buf). The xcframework and the Xcode project are not.
 - **Tests.** `go vet ./... && go test -race ./...` in `engine/`, `core/` and `relay/`;
@@ -600,17 +602,19 @@ Checked on 2026-10-23, for what §3 to §7 name:
   (06-SYNC.md §1).
 - **One script makes the Mac release, and checks it before Apple does** (`scripts/release-mac.sh`,
   2026-11-01). It archives the Release build, exports it with Developer ID against production iCloud
-  and push, signs the keepers the app puts on other Macs, checks every signature (Developer ID,
-  hardened runtime, a secure timestamp) and both production entitlements, then notarizes and
-  staples the app and a signed DMG of it. The keepers for Mac hosts are signed there because the
-  notary opens a `.gz` in the bundle: the first submission was refused while they were signed ad
-  hoc, and the second, with them signed, was accepted.
+  and push, checks every signature (Developer ID, hardened runtime, a secure timestamp) — the
+  keepers the app puts on other Macs too, unpacked from their tars — and both production
+  entitlements, then notarizes and staples the app and a signed DMG of it. The keepers for Mac hosts
+  must be so signed because the notary opens what the bundle carries: the first submission was
+  refused while they were signed ad hoc, and the second, with them signed, was accepted. The script
+  signed them after the export until 2026-11-07; the build signs them since.
 - **The iPad and iPhone app** goes through TestFlight, then the App Store. `scripts/release-ios.sh`
   (2026-11-02) archives the Release build, exports it for the App Store against production iCloud
-  and push, checks the Apple Distribution signatures, both production entitlements and that the
-  keepers inside are of the app's own build, then uploads it with the Apple ID signed in to Xcode
-  (`SKIP_UPLOAD=1` stops before). The build number is never changed by the export: the keepers'
-  build id is made from it at build time, so each upload of a version raises it in `project.yml`.
+  and push, checks the Apple Distribution signatures, both production entitlements, that the keepers
+  inside are of the app's own build and that those for Macs are signed with Developer ID, then
+  uploads it with the Apple ID signed in to Xcode (`SKIP_UPLOAD=1` stops before). The build number
+  is never changed by the export: the keepers' build id is made from it at build time, so each
+  upload of a version raises it in `project.yml`.
 - **The iOS app and its Notification Service Extension each carry a privacy manifest**
   (`PrivacyInfo.xcprivacy`, 2026-11-01), declared from the binaries' symbols, not from memory. The
   app: UserDefaults for its own settings (CA92.1); file timestamps (C617.1), from the core's `stat`,

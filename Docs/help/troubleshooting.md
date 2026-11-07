@@ -1,6 +1,6 @@
 # When something goes wrong
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-07
 
 When a shell is not simply running, a line under its pane takes the place of the status line and
 says why, with what you can do about it. For a shell in a keeper, **Running** says the same in a
@@ -193,6 +193,14 @@ what to send (see [Reporting a problem](#reporting-a-problem)).
 
 When the pane says "The connection to this shell's keeper ended", **Reconnect** takes the shell up
 again.
+
+## "Operation not permitted" on a Mac
+
+A shell on a Mac that says "Operation not permitted" for your Desktop, Documents or Downloads folder
+was refused by macOS. Kept shells open those folders as **SpectaShell Keeper**: in System Settings ▸
+Privacy & Security ▸ Files and Folders, turn on the folder under SpectaShell Keeper, and run the
+command again. A shell started by an earlier version of SpectaShell cannot be given the folder this
+way; close it and open a new one.
 
 ## A page will not load
 

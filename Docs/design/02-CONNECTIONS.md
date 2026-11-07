@@ -1,6 +1,6 @@
 # Connections — how SpectaShell reaches a shell
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-02
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-07
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §5, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -9,12 +9,12 @@
 ## 1. Local shells on the Mac
 
 Every local shell runs in a keeper, as every shell does in SiliconDesk: the app carries
-`spectashell-keeper` (built for the Mac, signed with the app) and starts one per shell with
-SiliconDesk's handshake (`keeper.Start`: a JSON configuration on standard input, `ready` on standard
-output, `Setsid`). So quitting the app, updating it or a crash leaves every shell running, and the
-next launch gives each back with its screen, as SiliconDesk's sessions do; after a restart of the
-Mac, which no shell survives, the app asks and reopens (sdterm.md §2.3), with the Mac's boot time
-(`kern.boottime`) in place of Linux's `boot_id`.
+`spectashell-keeper` (built for the Mac as an app bundle, SpectaShell Keeper, below) and starts one
+per shell with SiliconDesk's handshake (`keeper.Start`: a JSON configuration on standard input,
+`ready` on standard output, a session of its own). So quitting the app, updating it or a crash
+leaves every shell running, and the next launch gives each back with its screen, as SiliconDesk's
+sessions do; after a restart of the Mac, which no shell survives, the app asks and reopens
+(sdterm.md §2.3), with the Mac's boot time (`kern.boottime`) in place of Linux's `boot_id`.
 
 - **The keeper the app carries is replaced by a rename, never written over.** *Bug fixed
   (2026-10-23):* two shells ended when a rebuild copied a new `spectashell-keeper` over the old file
@@ -24,6 +24,33 @@ Mac, which no shell survives, the app asks and reopens (sdterm.md §2.3), with t
   their own file. *Evidence:* with a keeper running, a reinstall gave the file a new inode while the
   keeper still ran the old one. An update that replaces the whole app (Sparkle, 01-DESIGN.md §8.2)
   also leaves running keepers their files.
+- **A keeper on a Mac answers for itself to macOS's privacy checks, as SpectaShell Keeper.** *Bug
+  fixed (2026-11-07):* shells kept on the Mac reached over SSH from itself lost `~/Desktop` once the
+  app relaunched — `ls ~/Desktop` said "Operation not permitted" while `~/Documents` still read.
+  macOS (TCC) judges a file access by the process responsible for it, and a keeper started by
+  `spectashell-keeper start` over SSH answered to that SSH login's `sshd-session`; once the
+  connection ended, tccd judged by a process that was gone and refused ("Platform binary prompting
+  is 'Deny' because: is Platform Binary"), for the rest of the shell's life. A keeper outlives the
+  connection that started it by design, so it now starts responsible for itself (`posix_spawn` with
+  `responsibility_spawnattrs_setdisclaim`, as iTerm2 and VS Code start their shells;
+  `keeper/spawn_darwin.go`), whether the app or SSH starts it, and macOS asks once, for "SpectaShell
+  Keeper", whose answer serves every keeper after. For that the keeper is an app bundle,
+  `spectashell-keeper.app` (id `ai.calidalab.sdterm.keeper`), signed by Calida Lab's Developer ID in
+  every build of both apps (`scripts/build-keepers.sh`); `spectashell-keeper` beside it, in the Mac
+  app's `Contents/Helpers` and in a host's build folder (§3), is a link to its executable, so every
+  path that named the program still does. *Evidence,* each with a small probe that reads
+  `~/Desktop`, run over SSH to this Mac: a plain child of the probe was refused; a child started
+  disclaimed made macOS ask under the probe's own name, and read once allowed; a lone binary signed
+  with the Developer ID was asked about again at another path (tccd recorded it by
+  `identifier_type=Path`); a bundle so signed was asked about once (`identifier_type=Bundle ID`),
+  and a second build of it at another path, and the same run through a link, read without asking.
+  The engine's test `TestSpawnedKeeperAnswersForItself` fails without the disclaim: the child
+  answers to the test's `sshd-session`. *What it costs:* a Mac reached only over SSH, with no one at
+  its screen, asks there the first time a kept shell opens a protected folder, and the shell waits
+  for the answer; granting SpectaShell Keeper the folders, or Full Disk Access, in System Settings ›
+  Privacy & Security answers it ahead (the help's security page). Before, such a shell read the
+  folder only while its SSH connection lived. *Turned down:* keeping the keeper a lone binary, which
+  macOS records by path, so each build's new folder would ask again.
 - **A replay is drawn at the sizes its output was written at.** *Bug fixed (2026-10-23):* after
   a relaunch a shell showed a lone `%` above its prompt. zsh ends each command's output with a
   mark (PROMPT_SP: `%`, spaces to the last column, a carriage return, a space over the `%`) that
@@ -233,12 +260,15 @@ its own small `main`:
   system and machine (Linux x86_64 and aarch64, macOS arm64 and x86_64), the binary gzipped over an
   exec channel's standard input into `~/.local/share/spectashell/<build>/`, a temporary name renamed
   into place, `version` checked, then a `.complete` marker. Every command is wrapped in `sh -c`, so
-  the user's shell does not matter.
+  the user's shell does not matter. A Mac is sent the app bundle, `spectashell-keeper.app`, in a
+  gzipped tar, unpacked beside the link `spectashell-keeper` to its executable (2026-11-07, §1);
+  the keeper writes its shell integration scripts beside the bundle, never inside it, which would
+  break its signature (`hostkeeper.ProgramDir`).
   - *The binary is compared before it is kept* (2026-10-29): its SHA-256 on the host (`sha256sum`,
-    else `shasum`) must be the app's binary's, or it is removed unrun and the install fails
-    (`TestAKeeperThatArrivesDamagedIsNotKept`). A host with neither tool is not refused; the
-    keeper's `version` is then the only check. It guards the transfer, not the account: whoever
-    can write to `~/.local/share` is that user already.
+    else `shasum`) must be the app's binary's (a Mac's: the tar's as sent), or it is removed unrun
+    and the install fails (`TestAKeeperThatArrivesDamagedIsNotKept`). A host with neither tool is
+    not refused; the keeper's `version` is then the only check. It guards the transfer, not the
+    account: whoever can write to `~/.local/share` is that user already.
 - **Sockets depend on the host's system.**
   - *Linux:* `/tmp/spectashell-<uid>/keepers/`, tmux's place and SiliconDesk's — not
     `$XDG_RUNTIME_DIR`, which logind deletes when the user's last login ends unless lingering is on
@@ -340,8 +370,8 @@ its own small `main`:
 - **Asked once per host** (M3, 2026-10-23). The first connection to a host asks whether to keep
   its shells running there, saying what is put where; the answer is kept per host
   (`[user@]host[:port]`, in the host book) and changed from the host's menu in New Connection.
-  The app carries the four host keepers gzipped (Linux and macOS, x86_64 and arm64; 2.5–5.9 MB
-  each) in `Contents/Resources/keepers`.
+  The app carries the four host keepers gzipped (Linux and macOS, x86_64 and arm64, the Macs' as
+  bundles in tars; 3.5–8.3 MB each) in `Contents/Resources/keepers`.
 - **A lost link comes back by itself.** A terminal whose link to a keeper on a host is lost keeps
   its pane and says it is reconnecting; SDCore connects again at once, then after 1, 2, 4… up to
   30 seconds, and at once whenever the app asks for a check, attaching the same terminal anew so

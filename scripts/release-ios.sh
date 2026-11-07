@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # release-ios.sh
 # Author: Kennt Kim
-# Created: 2026-11-02 · Last updated: 2026-11-02
+# Created: 2026-11-02 · Last updated: 2026-11-07
 #
 # Purpose: sends the iPad and iPhone app to App Store Connect, for TestFlight and then the App Store
 # (01-DESIGN.md §8.2): archive the Release build, export it for the App Store against the
@@ -24,6 +24,10 @@
 #   App Store export uses production for both (iCloudContainerEnvironment; the App Store profile's
 #   aps-environment), which the check below insists on, as release-mac.sh does — a TestFlight build
 #   on the development container would sync with no one (06-SYNC.md §1).
+# - The keepers the app puts on Macs (keepers/*-darwin-*.app.tar.gz) are app bundles signed by
+#   Calida Lab's Developer ID in the build (scripts/build-keepers.sh), so macOS keeps one privacy
+#   grant for them (02-CONNECTIONS.md §1); to the App Store they are data in a tar. The check below
+#   unpacks them and requires that signature, with the hardened runtime and a timestamp.
 # - Export compliance is answered in App Store Connect for each build (Docs/TODO), until the
 #   questions the first upload asks are recorded and ITSAppUsesNonExemptEncryption can be set.
 
@@ -107,8 +111,20 @@ case "$keepers_build" in
   "$VERSION+$BUILD."*) ;;
   *) echo "  ✗ the keepers are of build \"$keepers_build\", not $VERSION+$BUILD"; fail=1 ;;
 esac
+# The keepers for Macs: Developer ID bundles, whole (the notes).
+for tgz in "$APP"/keepers/spectashell-keeper-darwin-*.app.tar.gz; do
+  name="$(basename "$tgz" .app.tar.gz)"
+  mkdir -p "$OUT/keepers/$name"
+  tar -xzf "$tgz" -C "$OUT/keepers/$name"
+  bundle="$OUT/keepers/$name/spectashell-keeper.app"
+  info="$(codesign -dvv "$bundle" 2>&1)"
+  grep -q "Authority=Developer ID Application: .*($TEAM_ID)" <<<"$info" || { echo "  ✗ $name is not signed with Developer ID"; fail=1; }
+  grep -q "flags=.*runtime" <<<"$info" || { echo "  ✗ $name is not under the hardened runtime"; fail=1; }
+  grep -q "^Timestamp=" <<<"$info" || { echo "  ✗ $name has no secure timestamp"; fail=1; }
+  codesign --verify --strict "$bundle" || { echo "  ✗ $name: its signature does not verify"; fail=1; }
+done
 [ "$fail" = 0 ] || { echo "release-ios: the export is not what a release must be" >&2; exit 1; }
-echo "  ✓ Apple Distribution; production iCloud and push; keepers $keepers_build"
+echo "  ✓ Apple Distribution; production iCloud and push; keepers $keepers_build, Developer ID for Macs"
 
 if [ "${SKIP_UPLOAD:-0}" = 1 ]; then
   echo "==> Not uploaded (SKIP_UPLOAD=1): $IPA"

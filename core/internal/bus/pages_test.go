@@ -1,6 +1,6 @@
 // pages_test.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-11-01
+// Created: 2026-10-25 · Last updated: 2026-11-07
 //
 // Purpose: an agent's page command from its shell to the app and back (pages.go,
 // Docs/design/05-WINDOWS.md §3), end to end: the keeper program's `page` command typed into a kept
@@ -14,18 +14,16 @@
 package bus
 
 import (
-	"compress/gzip"
 	"encoding/json"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	"github.com/kennss/sdTerm/core/internal/keepertest"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/host/pages"
@@ -140,29 +138,7 @@ func TestAnAgentInAKeptShellOnAHostUsesThePageBesideIt(t *testing.T) {
 }
 
 // keeperProgram builds the keeper program for this machine and returns its path.
-func keeperProgram(t *testing.T) string {
-	t.Helper()
-	dir := hostKeepers(t, "test-build")
-	f, err := os.Open(filepath.Join(dir, "spectashell-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	zr, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bin := filepath.Join(dir, "spectashell-keeper")
-	out, err := os.OpenFile(bin, os.O_CREATE|os.O_WRONLY, 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.Copy(out, zr); err != nil {
-		t.Fatal(err)
-	}
-	out.Close()
-	return bin
-}
+func keeperProgram(t *testing.T) string { return keepertest.Program(t, "test-build") }
 
 func TestAnAgentInAShellOfThisMacUsesThePageBesideIt(t *testing.T) {
 	_, keepers := testKeepers(t)

@@ -1,6 +1,6 @@
 # Security and privacy
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-02
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-07
 
 SpectaShell has no account of its own. It reaches your hosts over your own SSH login, syncs through
 your own iCloud, and runs no network service on your device or your hosts. Its one server is a relay
@@ -125,6 +125,13 @@ The keeper:
 - **Changes none of your shell files.** Shell integration, which marks prompts and commands in
   bash, zsh and fish, is loaded by how the keeper starts the shell, from scripts in its own folder.
   Your `.bashrc`, `.zshrc` and fish configuration are not edited.
+- **Asks once on a Mac before your shells open protected folders.** On a Mac, the keeper is an app,
+  **SpectaShell Keeper**, signed by Calida Lab, and macOS treats what your kept shells open as its
+  doing. The first time one opens your Desktop, Documents or Downloads folder, macOS asks whether
+  SpectaShell Keeper may; your answer holds for every later shell and every update. On a Mac you
+  reach only over SSH, the question appears on that Mac's screen and the shell waits for it: allow
+  SpectaShell Keeper ahead in System Settings ▸ Privacy & Security ▸ Files and Folders (or Full
+  Disk Access). The same applies to your Mac's local shells.
 
 ### Lines in authorized_keys
 

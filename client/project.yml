@@ -4,7 +4,7 @@
 # @author      Kennt Kim
 # @company     Calida Lab
 # @created     2026-10-23
-# @lastUpdated 2026-11-02
+# @lastUpdated 2026-11-07
 #
 # The apps are shown as SpectaShell, of the Specta family (Kennt, 2026-10-23): CFBundleName, CFBundleDisplayName and
 # PRODUCT_NAME, so the Mac's app is SpectaShell.app. sdTerm stays the name of everything the user does not see and
@@ -29,14 +29,15 @@
 # every `xcodegen generate` (so they are not committed): a file written by hand at `entitlements.path` is overwritten
 # with the properties given here — with none, an empty one, which took iCloud out of both apps on 2026-10-23.
 #
-# The "Bundle spectashell-keeper" phase builds the keeper for the Mac
-# (engine/scripts/build-keeper.sh) into Contents/Helpers and signs it with the app's identity and
-# the hardened runtime, before Xcode signs the app around it. The new keeper is copied and signed
-# under a temporary name and renamed into place, never written over the old file: a keeper still
-# running the old one would be killed by the system ("SIGKILL (Code Signature Invalid)", an invalid
-# page, at its next page-in) — which ended two shells on 2026-10-23 when a rebuild copied over the
-# file in place. A rename leaves the running keepers their own file. An unchanged keeper is not
-# copied at all. The same phase copies the keepers for hosts (gzipped, Linux and macOS) into
+# The "Bundle spectashell-keeper" phase builds the keeper for the Mac (scripts/build-keepers.sh, which runs
+# engine/scripts/build-keeper.sh) as an app bundle, SpectaShell Keeper, signed by Calida Lab's Developer ID with the
+# hardened runtime, and puts it in Contents/Helpers before Xcode signs the app around it; Helpers/spectashell-keeper
+# is a link to its executable. It is a bundle so macOS keeps one privacy grant for it across builds (2026-11-07,
+# 02-CONNECTIONS.md §1). The new keeper is copied under a temporary name and renamed into place, never written over
+# the old one: a keeper still running the old file would be killed by the system ("SIGKILL (Code Signature
+# Invalid)", an invalid page, at its next page-in) — which ended two shells on 2026-10-23 when a rebuild copied over
+# the file in place. A rename leaves the running keepers their own file. An unchanged keeper is not copied at all.
+# The same phase copies the keepers for hosts (Linux binaries gzipped, Mac bundles in gzipped tars) into
 # Contents/Resources/keepers, data the core sends to a host (02-CONNECTIONS.md §3).
 
 name: sdTerm
@@ -187,25 +188,26 @@ targets:
       - name: Bundle spectashell-keeper
         script: |
           set -e
-          "$SRCROOT/../engine/scripts/build-keeper.sh" "$DERIVED_FILE_DIR/keeper" "$MARKETING_VERSION+$CURRENT_PROJECT_VERSION"
+          "$SRCROOT/../scripts/build-keepers.sh" "$DERIVED_FILE_DIR/keeper" "$MARKETING_VERSION+$CURRENT_PROJECT_VERSION" "$CONFIGURATION"
           helpers="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
           mkdir -p "$helpers"
           # Helpers holds this phase's keeper alone: a file an earlier build put there under another name (sdterm-keeper,
           # before 2026-10-29) is removed. Removing, like the rename below, leaves a keeper running that file its own.
-          find "$helpers" -mindepth 1 -maxdepth 1 ! -name spectashell-keeper ! -name .spectashell-keeper.new -exec rm -rf {} +
+          find "$helpers" -mindepth 1 -maxdepth 1 ! -name spectashell-keeper ! -name spectashell-keeper.app ! -name .spectashell-keeper.app.new -exec rm -rf {} +
           # What was installed last is noted outside the bundle: a stray file in Helpers would break its signature.
           resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-          if [ -x "$helpers/spectashell-keeper" ] && [ -d "$resources/keepers" ] && cmp -s "$DERIVED_FILE_DIR/keeper/spectashell-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"; then exit 0; fi
-          # Replaced by a rename, never written in place: keepers running the old file keep it (see the notes above).
-          new="$helpers/.spectashell-keeper.new"
-          cp "$DERIVED_FILE_DIR/keeper/spectashell-keeper" "$new"
-          if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
-            # A release is notarized, which wants a secure timestamp; a debug build is signed without one, offline.
-            timestamp=--timestamp=none
-            if [ "$CONFIGURATION" = Release ]; then timestamp=--timestamp; fi
-            codesign --force --options runtime "$timestamp" --identifier ai.calidalab.sdterm.keeper --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$new"
-          fi
-          mv -f "$new" "$helpers/spectashell-keeper"
+          if [ -L "$helpers/spectashell-keeper" ] && [ -x "$helpers/spectashell-keeper" ] && [ -d "$resources/keepers" ] && cmp -s "$DERIVED_FILE_DIR/keeper/spectashell-keeper.hash" "$DERIVED_FILE_DIR/installed.hash"; then exit 0; fi
+          # The keeper is an app bundle signed by build-keepers.sh (02-CONNECTIONS.md §1), copied as it is. Replaced by a
+          # rename, never written in place: keepers running the old one keep it (see the notes above).
+          new="$helpers/.spectashell-keeper.app.new"
+          rm -rf "$new"
+          ditto "$DERIVED_FILE_DIR/keeper/spectashell-keeper.app" "$new"
+          rm -rf "$helpers/spectashell-keeper.app"
+          mv "$new" "$helpers/spectashell-keeper.app"
+          # Contents/Helpers/spectashell-keeper stays the program's path (the core's local shells, agents' page commands),
+          # a link into the bundle; an earlier build's binary there is removed first, which leaves its keepers their file.
+          rm -f "$helpers/spectashell-keeper"
+          ln -s spectashell-keeper.app/Contents/MacOS/spectashell-keeper "$helpers/spectashell-keeper"
           # The keepers for hosts are data the core sends over SSH, never run here.
           rm -rf "$resources/keepers"
           cp -R "$DERIVED_FILE_DIR/keeper/hosts" "$resources/keepers"
@@ -214,12 +216,13 @@ targets:
         # replaced after the app's signature broke it ("a sealed resource is missing or invalid", 2026-10-25).
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/spectashell-keeper
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/spectashell-keeper.app/Contents/MacOS/spectashell-keeper
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/build
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/SHA256SUMS
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-linux-amd64.gz
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-linux-arm64.gz
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-amd64.gz
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-arm64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-amd64.app.tar.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-arm64.app.tar.gz
         basedOnDependencyAnalysis: false
   sdTerm-iOS:
     type: application
@@ -341,8 +344,9 @@ targets:
       - name: Bundle the keepers for hosts
         script: |
           set -e
-          "$SRCROOT/../engine/scripts/build-keeper.sh" "$DERIVED_FILE_DIR/keeper" "$MARKETING_VERSION+$CURRENT_PROJECT_VERSION"
-          # Data the core sends to a host; never run on the device.
+          "$SRCROOT/../scripts/build-keepers.sh" "$DERIVED_FILE_DIR/keeper" "$MARKETING_VERSION+$CURRENT_PROJECT_VERSION" "$CONFIGURATION"
+          # Data the core sends to a host; never run on the device. The Mac hosts' are bundles signed by Calida Lab's
+          # Developer ID, inside a gzipped tar: data to the App Store, never code of this app.
           resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           rm -rf "$resources/keepers"
           cp -R "$DERIVED_FILE_DIR/keeper/hosts" "$resources/keepers"
@@ -352,8 +356,8 @@ targets:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/SHA256SUMS
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-linux-amd64.gz
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-linux-arm64.gz
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-amd64.gz
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-arm64.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-amd64.app.tar.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/keepers/spectashell-keeper-darwin-arm64.app.tar.gz
         basedOnDependencyAnalysis: false
   # The Notification Service Extension (Docs/design/08-PUSH.md §6): it opens a host's notification with the device's
   # seal key. It links Push alone, never the core: an extension has about 24 MB.

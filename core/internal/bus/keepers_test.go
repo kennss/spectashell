@@ -1,6 +1,6 @@
 // keepers_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-01
+// Created: 2026-10-23 · Last updated: 2026-11-07
 //
 // Purpose: terminals in keepers on hosts (hosts.go, Docs/design/02-CONNECTIONS.md §3), driven as
 // the app drives them against the test SSH server, whose commands run on this machine: the keeper
@@ -23,7 +23,6 @@
 package bus
 
 import (
-	"compress/gzip"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -32,9 +31,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,32 +39,14 @@ import (
 	"time"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	"github.com/kennss/sdTerm/core/internal/keepertest"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/keeper"
 )
 
-// hostKeepers builds the keeper for this machine as build, gzipped as the app carries it.
-func hostKeepers(t *testing.T, build string) string {
-	t.Helper()
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "bin")
-	cmd := exec.Command("go", "build", "-ldflags", "-X main.build="+build, "-o", bin, "github.com/kennss/spectashell-keeper/cmd/spectashell-keeper")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	raw, _ := os.ReadFile(bin)
-	f, err := os.Create(filepath.Join(dir, "spectashell-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	zw := gzip.NewWriter(f)
-	zw.Write(raw)
-	zw.Close()
-	f.Close()
-	os.Remove(bin)
-	return dir
-}
+// hostKeepers builds the keeper for this machine as build, packed as the app carries it.
+func hostKeepers(t *testing.T, build string) string { return keepertest.Keepers(t, build) }
 
 // progress is what the core told of terminal id's connecting so far, split into its attempts.
 func (a *app) progress(id uint64) [][]*cpb.ConnectProgress {

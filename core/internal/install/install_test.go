@@ -1,10 +1,11 @@
 // install_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-11-07
 //
 // Purpose: putting the keeper on a host (install.go), over SSH to the test server, which runs its
-// commands on this machine: the binary for this system lands in ~/.local/share/spectashell/<build>/,
-// runs as that build, and is marked complete; a second Ensure uses it as it is; a build folder
+// commands on this machine: the keeper for this system lands in ~/.local/share/spectashell/<build>/
+// (on a Mac its app bundle, beside the link spectashell-keeper to its executable), runs as that
+// build, and is marked complete; a second Ensure uses it as it is; a build folder
 // nothing runs from goes, and one a program runs from stays; a host without gzip is sent the binary as it is; a keeper that
 // arrives other than it was sent is neither kept nor run; and a system with no keeper is named in the error.
 
@@ -13,7 +14,6 @@
 package install
 
 import (
-	"compress/gzip"
 	"context"
 	"os"
 	"os/exec"
@@ -23,33 +23,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kennss/sdTerm/core/internal/keepertest"
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/sdTerm/core/internal/sshtest"
 )
 
 // keepers builds the keeper for this machine as build, into a folder as the app carries them.
-func keepers(t *testing.T, build string) string {
-	t.Helper()
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "bin")
-	cmd := exec.Command("go", "build", "-ldflags", "-X main.build="+build, "-o", bin, "github.com/kennss/spectashell-keeper/cmd/spectashell-keeper")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	raw, err := os.ReadFile(bin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Create(filepath.Join(dir, "spectashell-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	zw := gzip.NewWriter(f)
-	zw.Write(raw)
-	zw.Close()
-	f.Close()
-	return dir
-}
+func keepers(t *testing.T, build string) string { return keepertest.Keepers(t, build) }
 
 type trustAll struct{}
 
@@ -100,6 +80,17 @@ func TestEnsureInstallsOnceAndRemovesOldBuilds(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(k.Path), ".complete")); err != nil {
 		t.Fatal("not marked complete")
+	}
+	if runtime.GOOS == "darwin" {
+		// The program's path is a link into the bundle, which arrives with its signature whole:
+		// macOS knows the keeper by it (02-CONNECTIONS.md §1).
+		if target, err := os.Readlink(k.Path); err != nil || target != "spectashell-keeper.app/Contents/MacOS/spectashell-keeper" {
+			t.Fatalf("%s -> %q %v", k.Path, target, err)
+		}
+		app := filepath.Join(filepath.Dir(k.Path), "spectashell-keeper.app")
+		if out, err := exec.Command("codesign", "--verify", "--strict", app).CombinedOutput(); err != nil {
+			t.Fatalf("codesign --verify: %v\n%s", err, out)
+		}
 	}
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Fatalf("the old build is still there (%v)", err)
@@ -160,10 +151,11 @@ func TestEnsureKeepsTheBuildsProgramsRunFrom(t *testing.T) {
 	}
 }
 
-func TestAHostWithoutGzipGetsTheBinaryAsItIs(t *testing.T) {
+func TestAHostWithoutGzipGetsTheKeeper(t *testing.T) {
 	// A PATH with what the commands need, and no gzip.
 	bin := t.TempDir()
-	for _, tool := range []string{"sh", "uname", "mkdir", "chmod", "mv", "cat", "touch", "rm", "ln"} {
+	// A Mac is sent a tar, which unpacks it without gzip.
+	for _, tool := range []string{"sh", "uname", "mkdir", "chmod", "mv", "cat", "touch", "rm", "ln", "tar"} {
 		path, err := exec.LookPath(tool)
 		if err != nil {
 			t.Skip(tool, "not found")
@@ -201,11 +193,16 @@ func TestSystems(t *testing.T) {
 // before it is run, and its build is not marked complete.
 func TestAKeeperThatArrivesDamagedIsNotKept(t *testing.T) {
 	s := (&sshtest.Server{Password: "pw"}).Start(t)
-	gz, err := os.ReadFile(filepath.Join(keepers(t, "b3"), "spectashell-keeper-"+runtime.GOOS+"-"+runtime.GOARCH+".gz"))
+	pkg, err := os.ReadFile(filepath.Join(keepers(t, "b3"), Package(keepertest.System)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = place(connect(t, s), gz, "gzip -dc", strings.Repeat("0", 64), "b3", "spectashell-keeper b3")
+	wrong := strings.Repeat("0", 64)
+	if isMac(keepertest.System) {
+		err = placeBundle(connect(t, s), pkg, wrong, "b3", "spectashell-keeper b3")
+	} else {
+		err = place(connect(t, s), pkg, "gzip -dc", wrong, "b3", "spectashell-keeper b3")
+	}
 	if err == nil || !strings.Contains(err.Error(), damaged) {
 		t.Fatalf("err = %v, want %q", err, damaged)
 	}
