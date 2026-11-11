@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-10
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalViewCore.swift on 2026-10-23.
 //  Changed: what SiliconDesk's widget and session did is the engine's user's, through the hooks the pane view sets
@@ -47,6 +47,16 @@
 //  does. Mouse
 //  actions go to the program only while it tracks the mouse (wheel also on the alternate screen); otherwise they
 //  select and scroll locally. Holding Shift always selects locally (xterm's convention).
+//
+//  Text the input method commits stays drawn until the program shows it (`unechoed`, 2026-11-10). Composed text is
+//  drawn by the view; committed, it goes to the program and comes back in a frame as the program echoes it. The view
+//  stopped drawing it at the commit, so the syllable vanished until the echo came and then reappeared: the last
+//  Korean syllable blinked out on Return and Shift-Return (Kennt), where English, never drawn by the view, did not.
+//  It is now drawn where it was composed, plain, until a frame moves the cursor past it (each syllable echoed drops
+//  off its front), or moves the cursor anywhere else, or after a key, changes the cursor's row (the echo and what the
+//  key did, at once); and at most `unechoedLife` with no sign of the echo, for a program that echoes nothing (a
+//  password). Text typed while some waits joins it, so it is drawn in order. What is being composed is drawn after
+//  it, where the cursor will be.
 //
 
 import CoreGraphics
@@ -143,6 +153,8 @@ final class TerminalViewCore {
     var jumpedPrompt: Int?
     var selection: TerminalSelection?
     private(set) var markedText = ""
+    /// Committed text the program has not shown yet, drawn where it was composed (see the notes).
+    private(set) var unechoed: Unechoed?
     var focused = false
     private(set) var bellUntil: Date?
     private var wheelRemainder: CGFloat = 0
@@ -171,6 +183,7 @@ final class TerminalViewCore {
         jumpedPrompt = nil
         selection = nil
         lastReported = nil
+        forgetUnechoed()
         observation = model?.observe { [weak self] change in self?.modelChanged(change) }
         if model != nil { reportGrid() }
         publishScroll()
@@ -202,6 +215,7 @@ final class TerminalViewCore {
 
     private func modelChanged(_ change: TerminalChange) {
         guard let model else { return }
+        if unechoed != nil { followEcho(change, cursor: model.cursor) }
         if model.alternateScreen {
             if scrollOffset != 0 { scrollOffset = 0 }
             jumpedPrompt = nil
@@ -325,7 +339,9 @@ final class TerminalViewCore {
     var cursorRect: CGRect {
         guard let model else { return CGRect(x: inset, y: inset, width: renderer.cellWidth, height: renderer.cellHeight) }
         let viewRow = model.history.count + model.cursor.row - topLine
-        return zoomed(CGRect(x: inset + CGFloat(model.cursor.column) * renderer.cellWidth,
+        // After the committed text still drawn there (unechoed): where the composing text is.
+        let column = model.cursor.column + (unechoed.map { TerminalWidth.of($0.text) } ?? 0)
+        return zoomed(CGRect(x: inset + CGFloat(column) * renderer.cellWidth,
                              y: inset + CGFloat(viewRow) * renderer.cellHeight, width: renderer.cellWidth,
                              height: renderer.cellHeight))
     }
@@ -508,9 +524,7 @@ final class TerminalViewCore {
     /// Ends composition, sending what was composed (the input method's "accept as typed").
     func commitMarkedText() {
         guard !markedText.isEmpty else { return }
-        let text = markedText
-        markedText = ""
-        insertText(text)
+        insertText(markedText)
     }
 
     func discardMarkedText() {
@@ -520,10 +534,91 @@ final class TerminalViewCore {
         }
     }
 
+    // MARK: Committed text, until the program shows it
+
+    /// Text the input method committed, drawn from `start` until the program's echo is on the screen (see the notes).
+    struct Unechoed {
+        var text: String
+        /// The cursor's cell when it was committed: where the program will show it.
+        var start: (column: Int, row: Int)
+        /// A key or a paste went after it: its echo may come with their effect, in the same frame.
+        var keysAfter = false
+    }
+
+    /// The longest committed text is drawn with no sign of its echo — none of it echoed, nothing more typed: a program
+    /// that echoes nothing (a password prompt) leaves the screen as it was.
+    static let unechoedLife: TimeInterval = 1
+    /// Counts the waits' deadlines, so that only the latest ends the wait.
+    private var unechoedDeadline = 0
+
+    /// What the view draws at the cursor: the committed text waiting for its echo, then what is being composed.
+    var shownInput: String { (unechoed?.text ?? "") + markedText }
+
+    /// Keeps `text`, just sent, drawn until it is echoed.
+    private func awaitEcho(_ text: String) {
+        guard let model else { return }
+        if var waiting = unechoed, !waiting.keysAfter {
+            waiting.text += text
+            unechoed = waiting
+        } else {
+            unechoed = Unechoed(text: text, start: (model.cursor.column, model.cursor.row))
+        }
+        extendUnechoed()
+    }
+
+    /// Ends the wait `unechoedLife` from now, unless it moves on before.
+    private func extendUnechoed() {
+        unechoedDeadline += 1
+        let deadline = unechoedDeadline
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.unechoedLife) { [weak self] in
+            guard let self, self.unechoedDeadline == deadline else { return }
+            self.forgetUnechoed()
+        }
+    }
+
+    /// A frame came: drops what it echoed (see the notes).
+    private func followEcho(_ change: TerminalChange, cursor: TerminalCursor) {
+        guard var waiting = unechoed else { return }
+        let moved = cursor.column != waiting.start.column || cursor.row != waiting.start.row
+        if waiting.keysAfter {
+            if moved || change.all || change.scrolled > 0 || change.rows.contains(waiting.start.row) {
+                forgetUnechoed()
+            }
+            return
+        }
+        guard moved else { return }
+        // The cursor after a whole number of the waiting characters: those were echoed.
+        var width = 0
+        for (i, ch) in waiting.text.enumerated() {
+            width += TerminalWidth.of(String(ch))
+            if cursor.row == waiting.start.row, cursor.column == waiting.start.column + width {
+                let rest = String(waiting.text.dropFirst(i + 1))
+                if rest.isEmpty {
+                    forgetUnechoed()
+                } else {
+                    waiting.text = rest
+                    waiting.start = (cursor.column, cursor.row)
+                    unechoed = waiting
+                    extendUnechoed()
+                }
+                return
+            }
+        }
+        forgetUnechoed()
+    }
+
+    private func forgetUnechoed() {
+        guard unechoed != nil else { return }
+        unechoed = nil
+        invalidate(nil)
+    }
+
     // MARK: Input
 
     func insertText(_ text: String) {
         guard !text.isEmpty else { return }
+        // Text that replaces what the view drew, or follows text still waiting, is drawn until echoed.
+        let drawn = !markedText.isEmpty || unechoed?.keysAfter == false
         markedText = ""
         scrollToBottom()
         clearSelection()
@@ -537,12 +632,16 @@ final class TerminalViewCore {
                 buffer.append(ch)
             }
         }
-        if !buffer.isEmpty { send(.text(buffer)) }
+        if !buffer.isEmpty {
+            send(.text(buffer))
+            if drawn, !text.contains(where: { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }) { awaitEcho(buffer) }
+        }
         invalidate(nil)
     }
 
     func sendKey(_ code: TKTerminalKeyCode, modifiers: UInt32, text: String = "") {
         scrollToBottom()
+        unechoed?.keysAfter = true
         send(.key(TKTerminalKey.with {
             $0.code = code
             $0.modifiers = modifiers
@@ -554,6 +653,7 @@ final class TerminalViewCore {
         guard !text.isEmpty else { return }
         TerminalPasteHistory.shared.add(text)
         scrollToBottom()
+        unechoed?.keysAfter = true
         send(.paste(text))
     }
 
@@ -874,10 +974,17 @@ final class TerminalViewCore {
         let cursorViewRow = model.history.count + model.cursor.row - top
         if cursorViewRow >= 0, cursorViewRow < g.rows, !model.closed {
             let y = inset + CGFloat(cursorViewRow) * cellHeight
+            // Committed text waiting for its echo, plain, then what is being composed (or the cursor) after it.
+            var cursor = model.cursor
+            if let waiting = unechoed, waiting.start.row == cursor.row {
+                renderer.drawMarkedText(waiting.text, at: cursor, underlined: false, theme: theme, y: y, inset: inset,
+                                        in: ctx)
+                cursor.column += TerminalWidth.of(waiting.text)
+            }
             if hasMarkedText {
-                renderer.drawMarkedText(markedText, at: model.cursor, theme: theme, y: y, inset: inset, in: ctx)
-            } else if !model.cursor.hidden {
-                renderer.drawCursor(model.cursor, line: model.screen[model.cursor.row], styles: model.styles,
+                renderer.drawMarkedText(markedText, at: cursor, theme: theme, y: y, inset: inset, in: ctx)
+            } else if !cursor.hidden {
+                renderer.drawCursor(cursor, line: model.screen[cursor.row], styles: model.styles,
                                     theme: theme, y: y, inset: inset, columns: model.columns, focused: focused,
                                     in: ctx)
             }

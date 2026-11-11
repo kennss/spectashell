@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-10
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalRenderer.swift on 2026-10-23.
 //
@@ -474,11 +474,12 @@ final class TerminalRenderer {
         ctx.restoreGState()
     }
 
-    /// Draws input-method text being composed at the cursor, over the grid: underlined, on the default background.
-    func drawMarkedText(_ text: String, at cursor: TerminalCursor, theme: TerminalTheme, y: CGFloat, inset: CGFloat,
-                        in ctx: CGContext) {
+    /// Draws input-method text at the cursor, over the grid, on the default background: underlined while it is being
+    /// composed; plain once committed, while it waits for the program's echo (TerminalViewCore's `unechoed`).
+    func drawMarkedText(_ text: String, at cursor: TerminalCursor, underlined: Bool = true, theme: TerminalTheme,
+                        y: CGFloat, inset: CGFloat, in ctx: CGContext) {
         guard !text.isEmpty else { return }
-        let cells = text.unicodeScalars.reduce(0) { $0 + TerminalWidth.of($1) }
+        let cells = TerminalWidth.of(text)
         let rect = CGRect(x: columnX(cursor.column, inset: inset), y: y, width: CGFloat(cells) * cellWidth,
                           height: cellHeight)
         ctx.saveGState()
@@ -501,6 +502,10 @@ final class TerminalRenderer {
         }
         let line = TerminalLine(runs: runs, wrapped: false)
         drawText(line, styles: [TerminalStyle()], theme: theme, y: y, inset: inset, columns: .max, in: ctx)
+        guard underlined else {
+            ctx.restoreGState()
+            return
+        }
         ctx.setStrokeColor(theme.colors.foreground)
         ctx.setLineWidth(1.5)
         let uy = rect.maxY - 1
@@ -527,5 +532,10 @@ enum TerminalWidth {
             0x1F900...0x1F9FF, 0x20000...0x3FFFD,
         ]
         return wide.contains { $0.contains(v) } ? 2 : 1
+    }
+
+    /// The columns `text` takes.
+    static func of(_ text: String) -> Int {
+        text.unicodeScalars.reduce(0) { $0 + of($1) }
     }
 }

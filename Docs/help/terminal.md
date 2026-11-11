@@ -1,6 +1,6 @@
 # Working in the terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-02
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-10
 
 A window holds terminal tabs, and each tab can be split into panes, side by side or stacked, each
 pane with a shell of its own. A shell runs on a host you connect to, or, on a Mac, on the Mac
@@ -164,7 +164,8 @@ connection does. A tab's tile shows its host, and a shell on the Mac has the Mac
   **Settings ▸ Keyboard ▸ Use Option as Meta**: Option with a key then sends Escape and the key.
 - **Korean, Japanese and Chinese.** Type with your device's input method as usual. The text is
   composed at the cursor, underlined, and reaches the program when you finish each character or
-  word.
+  word. A finished character stays where it was until the program shows it, so the last one does
+  not blink out when you press Return.
 - **A command typed with the Korean input on.** When the shell cannot find a command such as
   `ㅣㄴ`, a line under the pane says "ㅣㄴ was typed with the Korean input on. Run ls?" — the
   keys you meant, read from where they sit on the keyboard. **Run** runs it; × dismisses the line.

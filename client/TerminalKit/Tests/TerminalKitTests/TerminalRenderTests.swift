@@ -4,11 +4,12 @@
 //               two cells; only glyphs wider than their cells shrunk), backgrounds fill exactly their cells, the block
 //               cursor is drawn; text a trigger matched is marked yellow; the input-method protocol (NSTextInputClient on macOS, UITextInput on iPadOS) sends
 //               composed Korean text exactly once (commit by insertText, by unmarkText, and before a Control key), never
-//               the marked text; and Shift-Return is sent as Return with Shift.
+//               the marked text; and Shift-Return is sent as Return with Shift. Committed text stays drawn until
+//               the program echoes it, so the last syllable does not blink out on Return.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-11-10
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalRenderTests.swift on 2026-10-23.
 //
@@ -296,6 +297,101 @@ private func pixel(_ p: (pixels: [UInt8], width: Int, height: Int, core: Termina
 /// Hangul under each font (Docs/SDTERM-2.md §5.1; Docs/design/09-LOOKS.md §3.2): D2Coding's fill their two cells,
 /// and under another font Hangul falls back to D2Coding sized to that font's cell. Measured as the share of the Hangul cells' width that holds ink. Set
 /// TERMINALKIT_RENDER_OUT to get terminal-font-sf-mono.png and terminal-font-d2coding.png.
+/// A frame of the sample terminal (sampleTerminal) with the cursor at (column, row) and `text` from column 6 of row 2.
+@MainActor
+private func echo(_ seq: UInt64, _ text: String, cursor: (column: Int, row: Int)) -> TKTerminalFrame {
+    TKTerminalFrame.with {
+        $0.seq = seq
+        $0.columns = 12
+        $0.rows = 3
+        $0.changedRows = [TKTerminalRow.with { $0.index = 2; $0.line.runs = [run("      "), run(text, wide: true)] }]
+        $0.cursor = TKTerminalCursor.with { $0.column = UInt32(cursor.column); $0.row = UInt32(cursor.row) }
+    }
+}
+
+/// Dark pixels drawn inside the cell (column, row), a pixel in from its edges, unfocused. A wide character drawn from
+/// the column before covers it; the cursor, a cell outline there, does not.
+@MainActor
+private func inkInCells(_ core: TerminalViewCore, column: Int, row: Int) -> Int {
+    core.theme = TerminalThemes.basicLight
+    let size = CGSize(width: 2 * core.inset + 12 * core.renderer.cellWidth,
+                      height: 2 * core.inset + 3 * core.renderer.cellHeight)
+    core.setBounds(size)
+    let w = Int(size.width * 2), h = Int(size.height * 2)
+    var pixels = [UInt8](repeating: 0, count: w * h * 4)
+    pixels.withUnsafeMutableBytes { buffer in
+        let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: 2, y: -2)
+        core.draw(in: ctx, dirty: CGRect(origin: .zero, size: size))
+    }
+    let cell = core.renderer.cellWidth, height = core.renderer.cellHeight
+    let x0 = Int((core.inset + CGFloat(column) * cell) * 2) + 2
+    let x1 = Int((core.inset + CGFloat(column + 1) * cell) * 2) - 2
+    // The cell's text, above the bottom two pixels (where the marked text's underline is).
+    let y0 = Int((core.inset + CGFloat(row) * height) * 2) + 2
+    let y1 = Int((core.inset + CGFloat(row + 1) * height) * 2) - 4
+    var ink = 0
+    for y in y0..<y1 {
+        for x in x0..<x1 where pixels[(y * w + x) * 4] < 128 { ink += 1 }
+    }
+    return ink
+}
+
+// Kennt, 2026-11-10: the last Korean syllable vanished on Return and came back with the program's echo.
+@MainActor @Test func aSyllableCommittedByReturnStaysDrawnUntilEchoed() throws {
+    let model = try sampleTerminal() // the cursor at column 6 of row 2, nothing there
+    let core = TerminalViewCore(fontSize: 13, scale: 2)
+    core.bind(model)
+    core.setMarkedText("한")
+    #expect(inkInCells(core, column: 7, row: 2) > 0)
+    // Return: the input method commits the syllable, then Return goes; no frame has come back yet.
+    core.commitMarkedText()
+    core.sendKey(.enter, modifiers: 0)
+    #expect(inkInCells(core, column: 7, row: 2) > 0)
+    // The echo: the program shows it and moved on to the next line.
+    try model.apply(echo(2, "한", cursor: (0, 2)))
+    #expect(inkInCells(core, column: 7, row: 2) > 0)
+}
+
+@MainActor @Test func committedTextStaysDrawnUntilTheProgramEchoesIt() throws {
+    let model = try sampleTerminal() // the cursor at column 6 of row 2
+    let core = TerminalViewCore(fontSize: 13, scale: 2)
+    var sent: [TKTerminalInput.OneOf_Kind] = []
+    core.send = { sent.append($0) }
+    core.bind(model)
+
+    // Return after a syllable: it is committed, sent, and still drawn until the echo moves the cursor.
+    core.setMarkedText("한")
+    core.commitMarkedText()
+    core.sendKey(.enter, modifiers: 0)
+    #expect(sent.contains(.text("한")) && core.shownInput == "한")
+    try model.apply(echo(2, "한", cursor: (0, 2)))
+    #expect(core.shownInput == "" && core.unechoed == nil)
+
+    // Typing ahead of the echo: each syllable echoed drops off; the one being composed is drawn after the rest.
+    try model.apply(echo(3, "", cursor: (6, 2)))
+    core.setMarkedText("가")
+    core.insertText("가") // the input method commits 가 as 나 begins
+    core.setMarkedText("나")
+    core.insertText("나")
+    core.setMarkedText("다")
+    #expect(core.shownInput == "가나다")
+    try model.apply(echo(4, "", cursor: (6, 2))) // output elsewhere: nothing echoed yet
+    #expect(core.unechoed?.text == "가나")
+    try model.apply(echo(5, "가", cursor: (8, 2)))
+    #expect(core.unechoed?.text == "나" && core.unechoed?.start.column == 8)
+    try model.apply(echo(6, "가나", cursor: (10, 2)))
+    #expect(core.unechoed == nil && core.shownInput == "다")
+
+    // English, never drawn by the view, is not held.
+    core.discardMarkedText()
+    core.insertText("a")
+    #expect(core.unechoed == nil)
+}
+
 @MainActor @Test func d2CodingHangulFillsItsCells() throws {
     func inkShare(_ font: TerminalFontChoice) throws -> CGFloat {
         let m = TerminalModel(id: TerminalID(1))
