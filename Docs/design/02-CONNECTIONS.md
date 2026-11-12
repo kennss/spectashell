@@ -1,6 +1,6 @@
 # Connections — how SpectaShell reaches a shell
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-07
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-12
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §5, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -68,6 +68,19 @@ sessions do; after a restart of the Mac, which no shell survives, the app asks a
   on macOS: keeper ids are 16 characters, and a home folder too long for them is an error the app
   shows, never a silent failure. It is the same folder a keeper uses when this Mac is reached as a
   host (§3), so a shell started here can be taken over from the iPhone over SSH to this Mac.
+- **A shell to follow from the iPad is opened on the Mac as a local shell, not over SSH to the Mac
+  itself** (2026-11-11). A local shell's keeper is started by the app, in the user's graphical
+  login session (Aqua), and its shell can use the login keychain; a keeper started over SSH is in
+  that login's session (Background), as every SSH login on a Mac is, and the keychain refuses it
+  ("User interaction is not allowed"), so `codesign` with the Developer ID fails with
+  errSecInternalComponent, and so do `gh`, notarytool's keychain profiles and whatever else reads
+  the keychain, until `security unlock-keychain` in that shell. The iPad lists a local shell under
+  the Mac's host all the same: `spectashell-keeper list` reads the whole folder, the app's keepers
+  too. *Evidence:* Kennt kept his Mac's shells over SSH from the Mac app to the Mac itself, so the
+  iPad could follow them; in one, `launchctl managername` said `Background` and a SiliconScope
+  release could not sign until the keychain was unlocked; in a local tab the same checks said `Aqua`
+  and the keychain opened, and the iPad attached to it. Nothing in the app changed: the help's
+  keepers page says which to open.
 - **A keeper whose socket or description was removed makes them again**, within 10 seconds
   (`reachableEvery`) or at once on SIGUSR1, as tmux does with its socket; the folder too, the user's
   own (0700). Without its socket no client can reach a keeper again, though it and its shell run on.

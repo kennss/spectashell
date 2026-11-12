@@ -1,6 +1,6 @@
 # Shells that keep running
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-12
 
 A shell in SpectaShell can outlive the connection that opened it. A small program,
 `spectashell-keeper`, holds the shell and its last output on the machine where it runs. When the
@@ -34,6 +34,12 @@ on the iPhone, and come back to the Mac to find it where you left it.
 Every shell you open on your Mac runs in a keeper; there is nothing to choose. The iPad and iPhone
 have no shells of their own (see [What SpectaShell does not do](limits.md)), but they can reach your
 Mac as a host, and keep its shells running as on any other host (see [On a host](#on-a-host)).
+
+To follow a shell of your Mac on the iPad, open it on the Mac as usual, not by adding the Mac to
+its own Hosts. The iPad lists your Mac's shells under the Mac's host, these too. A shell opened
+over SSH, even to the same Mac, is an SSH login to macOS: your keychain is locked to it, so
+`codesign`, `gh` and anything else that reads the keychain fails ("User interaction is not
+allowed") until you run `security unlock-keychain` in it.
 
 When you quit SpectaShell, your local shells keep running. The next time you open it, your windows
 come back with their tabs and splits, each pane on its shell with its screen. A shell that no saved
