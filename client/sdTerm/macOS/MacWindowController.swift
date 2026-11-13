@@ -18,7 +18,8 @@
 //  The sidebar's and the content's SwiftUI takes no safe area from the title bar (MacChrome.split's `underTitlebar`):
 //  with it, a page's scroll view reached up under the strip, and its scroll edge backdrop covered the strip and the
 //  sidebar's header (seen in the window's views, 2026-10-25). In full screen the toolbar hides with the menu bar
-//  (MacChrome.fullScreenOptions), or its window covers the strip.
+//  (MacChrome.fullScreenOptions), or its window covers the strip, and the empty toolbar is hidden, so the title bar
+//  that comes down is a plain one.
 //
 //  The rules of panes and tabs are WindowModel's. Closing the window hangs its shells up, as closing a tab does, after
 //  the user agrees when it holds a shell; quitting the app leaves them to their keepers (AppDelegate.isTerminating).
@@ -355,9 +356,18 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
         MacChrome.fullScreenOptions(proposedOptions)
     }
 
+    /// The empty toolbar only makes the windowed title bar the strip's 52-point row; in full screen the strip is not in
+    /// the title bar, which slides down with the menu bar, and with the toolbar it came down 66 points tall (Kennt,
+    /// 2026-11-13: "too thick", beside Terminal's). Hidden there, it is a plain title bar's height; it is shown again
+    /// once the window is out, when AppKit has given back the title bar (set as it leaves, it was undone).
+    func windowWillEnterFullScreen(_ notification: Notification) { window?.toolbar?.isVisible = false }
+
     func windowDidEnterFullScreen(_ notification: Notification) { followTrafficLights() }
 
-    func windowDidExitFullScreen(_ notification: Notification) { followTrafficLights() }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        window?.toolbar?.isVisible = true
+        followTrafficLights()
+    }
 
     func windowDidBecomeKey(_ notification: Notification) {
         if let focused = model.focusedInView { attention?.seen(focused) }

@@ -44,8 +44,9 @@ struct MacWindowsTests {
         #expect(controller == nil, "its controller was freed")
     }
 
-    /// In full screen the strip's row is the window's: AppKit's window of the title bar and toolbar hides with the menu
-    /// bar. Shown, it lay over the strip and the panes' tops and took their clicks (2026-11-13).
+    /// In full screen the strip's row is the window's: AppKit's window of the title bar hides with the menu bar, and
+    /// comes down as high as a plain title bar. Shown, it lay over the strip and the panes' tops and took their clicks
+    /// (2026-11-13). Out of full screen, the strip's row is the title bar's again.
     @Test func inFullScreenNothingCoversTheStrip() async throws {
         let windows = try #require((NSApp.delegate as? AppDelegate)?.windows)
         let before = Set(NSApp.windows.map(ObjectIdentifier.init))
@@ -62,10 +63,21 @@ struct MacWindowsTests {
         let atRow = NSWindow.windowNumber(at: row, belowWindowWithWindowNumber: 0)
         let over = NSApp.windows.first { $0.windowNumber == atRow }.map { "\(type(of: $0))" } ?? "another app's"
         #expect(atRow == window.windowNumber, "the strip's row is \(over) window, not the window's")
+        // The title bar that slides down with the menu bar is a plain one, without the empty toolbar that makes the
+        // windowed row 52 points high: with it, it came down 66 points tall (2026-11-13).
+        let plain = NSWindow.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                                       styleMask: [.titled]).height - 100
+        let titlebar = try #require(window.standardWindowButton(.closeButton)?.window)
+        #expect(titlebar !== window, "in full screen the title bar is in a window of its own")
+        #expect(titlebar.frame.height == plain, "the full-screen title bar is \(titlebar.frame.height) points high")
         let exited = NotificationCenter.default.notifications(named: NSWindow.didExitFullScreenNotification,
                                                               object: window)
         window.toggleFullScreen(nil)
         for await _ in exited { break }
+        // Out of full screen, the toolbar is back and the traffic lights are in the middle of the strip's row again.
+        let close = try #require(window.standardWindowButton(.closeButton))
+        let frame = try #require(window.contentView?.superview)
+        #expect(frame.bounds.height - close.convert(close.bounds, to: nil).midY == TabStripMetrics.mac.height / 2)
     }
 
     /// The test host's files are its run's, not the user's: a window a test opened and closed saved the user's layout

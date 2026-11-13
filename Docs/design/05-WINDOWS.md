@@ -234,7 +234,11 @@ way to take another device's desk on purpose, never one that follows by itself.
   moves the title bar and toolbar into a window of their own, `NSToolbarFullScreenWindow`, 66 points
   over the content's top, which drew its backdrop and took the clicks there; hidden, it slides down
   only with the menu bar, as Safari's. *Evidence:* the window at the strip's row in full screen was
-  that one; `MacWindowsTests.inFullScreenNothingCoversTheStrip` fails without the option.
+  that one; `MacWindowsTests.inFullScreenNothingCoversTheStrip` fails without the option. The
+  empty toolbar is hidden while the window is in full screen, so the title bar that comes down with
+  the menu bar is a plain one, 32 points, not 66 (Kennt, 2026-11-13: "too thick", beside
+  Terminal's); it is shown again once the window is out — set as the window leaves, AppKit undid it
+  and the windowed row stayed 32 points. The same test measures both.
   *Given up* with the system's tabs: Merge All Windows and dragging a tab out into a window of its
   own. *Turned down on 2026-10-23,
   then taken:* a strip of sdTerm's own "would have to rebuild all of that, as iTerm2's does" — what
