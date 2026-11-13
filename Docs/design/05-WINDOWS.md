@@ -1,6 +1,6 @@
 # Windows — desks, panes, tabs and pages
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-02
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-13
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -227,8 +227,16 @@ way to take another device's desk on purpose, never one that follows by itself.
   that was the scroll edge below, not the toolbar: the sidebar's and content's SwiftUI take no safe
   area from the title bar (`safeAreaRegions = []`, `MacChrome.split`'s `underTitlebar`), since with
   it a page's scroll view reached up under the strip and its scroll edge backdrop covered the strip
-  and the sidebar's header (found in the window's view tree). *Given up* with the system's tabs:
-  Merge All Windows and dragging a tab out into a window of its own. *Turned down on 2026-10-23,
+  and the sidebar's header (found in the window's view tree). In full screen the toolbar hides with
+  the menu bar (`MacChrome.fullScreenOptions`, `.autoHideToolbar`) and the strip leaves no room for
+  the traffic lights, which are not in the window there. *Bug fixed (2026-11-13):* in full screen
+  the strip was gone under an empty grey band and the panes' bars were cut at their top — AppKit
+  moves the title bar and toolbar into a window of their own, `NSToolbarFullScreenWindow`, 66 points
+  over the content's top, which drew its backdrop and took the clicks there; hidden, it slides down
+  only with the menu bar, as Safari's. *Evidence:* the window at the strip's row in full screen was
+  that one; `MacWindowsTests.inFullScreenNothingCoversTheStrip` fails without the option.
+  *Given up* with the system's tabs: Merge All Windows and dragging a tab out into a window of its
+  own. *Turned down on 2026-10-23,
   then taken:* a strip of sdTerm's own "would have to rebuild all of that, as iTerm2's does" — what
   it rebuilt is the tab model the iPad already had. Windows are AppKit's (`NSWindow`), which give
   sdTerm the first responder and restoration directly. *Why AppKit and not SwiftUI's `WindowGroup`:*

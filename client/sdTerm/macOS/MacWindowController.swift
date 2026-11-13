@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-13
 //
 //  Replaces the system's window tabs (Kennt, 2026-10-25: a title row over a row of full-width tabs was cluttered beside
 //  Termius's one row and the iPad's strip). The window is MacChrome.tabbedWindow: an empty toolbar makes its title bar
@@ -17,7 +17,8 @@
 //  Control.
 //  The sidebar's and the content's SwiftUI takes no safe area from the title bar (MacChrome.split's `underTitlebar`):
 //  with it, a page's scroll view reached up under the strip, and its scroll edge backdrop covered the strip and the
-//  sidebar's header (seen in the window's views, 2026-10-25).
+//  sidebar's header (seen in the window's views, 2026-10-25). In full screen the toolbar hides with the menu bar
+//  (MacChrome.fullScreenOptions), or its window covers the strip.
 //
 //  The rules of panes and tabs are WindowModel's. Closing the window hangs its shells up, as closing a tab does, after
 //  the user agrees when it holds a shell; quitting the app leaves them to their keepers (AppDelegate.isTerminating).
@@ -145,7 +146,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
     // MARK: Traffic lights
 
     /// Keeps `state.trafficLightsWidth` where the traffic lights end, which the strip leaves free while the sidebar is
-    /// collapsed; it changes as the window leaves full screen.
+    /// collapsed; none in full screen, where they are not in the window.
     private func followTrafficLights() {
         guard let window, let width = MacChrome.trafficLightsWidth(of: window) else { return }
         if state.trafficLightsWidth != width { state.trafficLightsWidth = width }
@@ -348,6 +349,13 @@ final class MacWindowController: NSWindowController, NSWindowDelegate {
     func windowDidMove(_ notification: Notification) { windows.changed() }
 
     func windowDidResize(_ notification: Notification) { windows.changed() }
+
+    func window(_ window: NSWindow, willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions = [])
+        -> NSApplication.PresentationOptions {
+        MacChrome.fullScreenOptions(proposedOptions)
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) { followTrafficLights() }
 
     func windowDidExitFullScreen(_ notification: Notification) { followTrafficLights() }
 

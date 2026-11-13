@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-13
 //
 //  A window holds its tabs, in a strip of the app's own in its title bar's row (`tabbedWindow`, MacWindowController,
 //  05-WINDOWS.md §1; until 2026-10-25 they were the system's window tabs, each a window with its own sidebar and
@@ -117,11 +117,20 @@ enum MacChrome {
         return window
     }
 
-    /// The width a window's traffic lights take from its leading edge: past the zoom button, with a gap. Nil in full
-    /// screen, where they are not in the window.
+    /// The width a window's traffic lights take from its leading edge: past the zoom button, with a gap. None in full
+    /// screen, where they are not in the window but in the title bar that slides down with the menu bar.
     static func trafficLightsWidth(of window: NSWindow) -> CGFloat? {
-        guard !window.styleMask.contains(.fullScreen), let zoom = window.standardWindowButton(.zoomButton) else { return nil }
+        if window.styleMask.contains(.fullScreen) { return 0 }
+        guard let zoom = window.standardWindowButton(.zoomButton) else { return nil }
         return zoom.convert(zoom.bounds, to: nil).maxX + 12
+    }
+
+    /// A tabbed window's full screen hides its toolbar with the menu bar. In full screen AppKit moves the title bar and
+    /// its toolbar into a window of their own (NSToolbarFullScreenWindow), 66 points high, over the content's top; shown
+    /// all the time, it covered the strip and the top of the panes and took their clicks (2026-11-13). Hidden, it
+    /// slides down with the menu bar when the pointer reaches the screen's top, as Safari's does.
+    static func fullScreenOptions(_ proposed: NSApplication.PresentationOptions) -> NSApplication.PresentationOptions {
+        proposed.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])
     }
 
     /// A SwiftUI view in a window's split: it takes the size the window gives it. By default a hosting controller makes
