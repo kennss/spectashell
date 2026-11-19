@@ -6,11 +6,13 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-11-02
-//  @lastUpdated 2026-11-07
+//  @lastUpdated 2026-11-20
 //
 //  Started only in a Release build, the one people download (scripts/release-mac.sh). A Debug build — the one installed
 //  from Xcode on the author's Mac, or the host of the unit tests — has no updater: Sparkle would replace it with the
-//  release of the same version, and a test run must reach nothing on the network. Its menu item is then disabled.
+//  release of the same version, and a test run must reach nothing on the network. Its menu item is then disabled. Nor
+//  in the demo (DemoMode), which the website's pictures are taken of in a Release build (scripts/site-media/shoot.sh
+//  desk): its window would show the user's own update state, and Sparkle keeps that in the app's own settings.
 //
 //  Sparkle sends the server only what an update check needs — its request for the appcast, with the app's name and
 //  version in the User-Agent — and no system profile (SUEnableSystemProfiling is not set). It asks the user, at the
@@ -38,7 +40,7 @@ enum Updater {
     /// Starts the updater, once, as the app finishes launching.
     static func start() {
         #if !DEBUG
-        guard controller == nil else { return }
+        guard controller == nil, !DemoMode.isOn else { return }
         controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: delegate, userDriverDelegate: nil)
         #endif
     }

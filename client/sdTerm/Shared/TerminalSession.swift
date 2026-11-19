@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-20
 //
 //  Threading: SDCore calls back on its own threads, in order; every message is handed to the main queue with
 //  DispatchQueue.main.async, which keeps that order (a Task would not), and handled there. Frames are acknowledged once
@@ -432,6 +432,9 @@ final class TerminalSession {
             $0.keepersOverride = "SPECTASHELL_RUNTIME_DIR"
             $0.integrationDir = support.appendingPathComponent("shell-integration").path
             $0.preferredLanguages = Locale.preferredLanguages
+            // The environment as it is now, with what DemoMode.prepare changed: the core's own copy is the one Go took
+            // when the app was loaded, before any of the app's code ran (core.proto, Start.environment).
+            $0.environment = ProcessInfo.processInfo.environment.map { "\($0.key)=\($0.value)" }
             $0.build = Self.keeperBuild ?? "\(version)+\(build)"
             $0.crashFile = support.appendingPathComponent("core-crash.log").path
             #if os(macOS)

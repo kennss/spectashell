@@ -1,7 +1,7 @@
 #!/bin/sh
 # shoot.sh
 # Author: Kennt Kim
-# Created: 2026-11-01 · Last updated: 2026-11-01
+# Created: 2026-11-01 · Last updated: 2026-11-20
 #
 # Purpose: records the website's scenes (scripts/site-media/README.md): each a UI test of
 # client/sdTermUITests/SiteScenes.swift played in a simulator of its own against the demo host
@@ -14,6 +14,9 @@
 #        scripts/site-media/shoot.sh stills                  the SSH Client page's pictures, with seed.py's data
 #        scripts/site-media/shoot.sh firstlaunch             the app's first launch, on a simulator made for it
 #        scripts/site-media/shoot.sh mac SameShell           the Mac (its demo mode), the iPad and the iPhone
+#        scripts/site-media/shoot.sh desk                    the Overview's desk: the Mac's window of agents,
+#                                                            the iPad's and the iPhone's screens before it
+#        scripts/site-media/shoot.sh desk-compose <png>      the desk again from a window taken by hand
 #        scripts/site-media/shoot.sh files                   SFTP's two panes and a drag between them (iPad)
 #        scripts/site-media/shoot.sh scrollback              a pane's scrollback, restored (iPad)
 #        scripts/site-media/shoot.sh switch                  Settings' Notify This Device turned on (iPhone)
@@ -435,14 +438,17 @@ pair() {
 # ---- The Mac (the app's demo mode, client/sdTerm/Shared/DemoMode.swift): run apart from this Mac's user — its own
 # files, settings, keys and keepers, no iCloud and no push — on macdemo.py's world, and recorded by its window alone.
 
-MAC_DD="$STATE/dd-mac"
-MAC_APP="$MAC_DD/Build/Products/Debug/SpectaShell.app"
-MAC_DEMO="$STATE/mac-demo"
+# The demo is the Release build, signed with the Developer ID as the installed app is (release-mac.sh, not notarized),
+# and kept outside ~/Desktop, where the repository may be. macOS keeps one privacy grant a bundle id, checked against
+# the signature it was given to: a Debug build, of the app's bundle id but another signature, asking for the Desktop or
+# Screen Recording replaced the installed app's grant, whose shells then lost the Desktop (2026-11-20).
+MAC_STATE="$HOME/Library/Caches/ai.calidalab.sdterm.site-media"
+MAC_APP="$MAC_STATE/release/export/SpectaShell.app"
+MAC_DEMO="$MAC_STATE/mac-demo"
 KEEPER=/Users/Shared/sam/.local/share/spectashell/current/spectashell-keeper
 
 mac_build() {
-	(cd "$ROOT/client" && xcodegen generate >/dev/null && xcodebuild build -project sdTerm.xcodeproj -scheme sdTerm-macOS \
-		-configuration Debug -derivedDataPath "$MAC_DD" -quiet)
+	SKIP_NOTARIZE=1 RELEASE_MAC_OUT="$MAC_STATE/release" "$ROOT/scripts/release-mac.sh" >/dev/null
 }
 
 # The demo's running app (only the one this script built: the user's own app is never touched).
@@ -454,18 +460,22 @@ mac_quit() {
 }
 
 # mac_open: the demo launched, until its window is on screen.
+# open passes on the environment it is run in; the demo is given none of this shell's (a terminal's own variables, such
+# as the keeper id of the shell the script runs in), only what a login gives.
 mac_open() {
-	open -n -a "$MAC_APP" --env SPECTASHELL_DEMO="$MAC_DEMO" --args -ApplePersistenceIgnoreState YES
+	env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+		open -n -a "$MAC_APP" --env SPECTASHELL_DEMO="$MAC_DEMO" --args -ApplePersistenceIgnoreState YES
 	until [ -n "$(mac_pid)" ] && xcrun swift "$HERE/window.swift" "$(mac_pid)" >/dev/null 2>&1; do sleep 0.5; done
 }
 
 # Launches the demo, named "MacBook Pro" in its own settings (never this Mac's name). Its device key is made at its
 # first launch: the demo host is then told it, and the demo launched again, so it connects.
+# mac_launch [points]: the terminal's font size, 16 unless given — read in a video a third of a page wide, larger than
+# the Mac's own 14.
 mac_launch() {
 	mac_quit
 	defaults write ai.calidalab.sdterm.demo app.deviceName "MacBook Pro"
-	# Read in a video a third of a page wide: larger than the Mac's own 14 points.
-	defaults write ai.calidalab.sdterm.demo terminal.fontSize -float 16
+	defaults write ai.calidalab.sdterm.demo terminal.fontSize -float "${1:-16}"
 	mac_open
 	keys=/Users/Shared/sam/.ssh/authorized_keys
 	before=$(wc -l <"$keys")
@@ -488,6 +498,64 @@ mac_record() {
 	rect=$(xcrun swift "$HERE/window.swift" "$(mac_pid)")
 	screencapture -x -v -V "$1" -R"$rect" "$2" </dev/null >/dev/null 2>&1 &
 	mac_recorder=$!
+}
+
+# mac_still <file>: the demo's window alone with its shadow, at the screen's pixels. Needs Screen Recording for the
+# terminal the script runs in; without it, says how to take it by hand.
+mac_still() {
+	if ! screencapture -x -l "$(xcrun swift "$HERE/window.swift" --id "$(mac_pid)")" "$1" 2>/dev/null || [ ! -s "$1" ]; then
+		echo "shoot: no Screen Recording here; take the window by hand (Shift-Command-4, Space, click it) as $1" >&2
+		return 1
+	fi
+}
+
+# desk_mac_end: the Mac desk's own shells ended, found by their sockets in the demo's keepers' folder (the user's own
+# keepers are left alone); the demo host's are ended by each run (studio.sh fresh).
+desk_mac_end() {
+	for pid in $(pgrep -f spectashell-keeper 2>/dev/null || true); do
+		if lsof -a -p "$pid" -U -Fn 2>/dev/null | grep -q "^n$MAC_DEMO/keepers/"; then
+			kill "$pid" 2>/dev/null || true
+		fi
+	done
+}
+
+# desk: the Overview's picture (still.py, out/desk.jpg). First the devices, each starting from a demo host with no
+# shells (run): the iPad on a training run's dashboard (testSceneSessions), the iPhone on a deploy that asks before
+# production (testSceneDeployAsks, its question on the cue), each screen taken as it is. Then the Mac (macdemo.py desk):
+# agents at work on this Mac beside the run on the demo host, its first tab in front, its window taken alone.
+desk() {
+	"$HERE/studio.sh" up >/dev/null
+	# The home is made once; the run's script is the one the projects have now.
+	cp "$HERE/host/demo/vit-train/train.py" /Users/Shared/sam/vit-train/train.py
+	run ipad testSceneSessions desk-ipad
+	sleep 3
+	xcrun simctl io "$(udid ipad)" screenshot --type=png "$STATE/scenes/desk-ipad/screen.png" >/dev/null
+	run iphone testSceneDeployAsks desk-iphone
+	touch /Users/Shared/sam/.cue
+	sleep 4
+	xcrun simctl io "$(udid iphone)" screenshot --type=png "$STATE/scenes/desk-iphone/screen.png" >/dev/null
+	dir=$(scene_dir desk)
+	mac_build
+	if [ ! -f "$MAC_DEMO/support/sdTerm/hosts.json" ]; then
+		python3 "$HERE/macdemo.py" world "$MAC_DEMO" "$(xcrun simctl get_app_container "$(udid ipad)" ai.calidalab.sdterm data)"
+	fi
+	mac_quit
+	desk_mac_end
+	python3 "$HERE/macdemo.py" desk "$MAC_DEMO" "$MAC_APP/Contents/Helpers/spectashell-keeper" "$KEEPER"
+	mac_launch 13
+	# Claude Code reaches its question, where it stays (its default permission mode asks before any edit or command);
+	# 25 seconds were too few when it thought longer (2026-11-20).
+	sleep 90
+	mac_front_shell || echo "shoot: bring the desk's first tab to the front by hand" >&2
+	sleep 2
+	mac_still "$dir/mac.png" || exit 1
+	desk_compose "$dir/mac.png"
+}
+
+# desk_compose <window.png>: the desk's picture from the Mac's window and the devices' screens.
+desk_compose() {
+	python3 "$HERE/still.py" --mac "$1" --ipad "$STATE/scenes/desk-ipad/screen.png" \
+		--iphone "$STATE/scenes/desk-iphone/screen.png" --out "$OUT/desk.jpg"
 }
 
 mac() {
@@ -534,6 +602,8 @@ scene)
 	;;
 pair) pair "${2:?the scene: SameShell, Watch or NoWindow}" ;;
 mac) mac "${2:?the scene: SameShell}" ;;
+desk) desk ;;
+desk-compose) desk_compose "${2:?the window of the Mac, a PNG}" ;;
 files)
 	# Files: SFTP's two panes and a drag from this iPad's to the demo host's (testSceneFiles). The test cannot take
 	# screenshots while it drags: two loops here take them meanwhile, by the clock, put in with the test's own.

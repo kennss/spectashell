@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-11-01
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-20
 //
 //  Why: the Mac app's pictures are made on the developer's Mac, where the app is also theirs. Run as itself it would
 //  show their hosts, their ~/.ssh/config and agent, their Mac's kept shells and home, sign with their device key (and
@@ -19,7 +19,10 @@
 //    SPECTASHELL_RUNTIME_DIR) and `home` (This Mac in Files).
 //  - Settings are a suite of their own (`AppDefaults.store`), never the app's domain.
 //  - The device and listing keys are Keychain items of their own service, and never ask for the owner.
-//  - `prepare()` runs first at launch, before the core starts: the environment the core and its keepers read.
+//  - `prepare()` runs first at launch, before the core starts: the environment the core and its keepers read. The core
+//    hears it through Start.environment (TerminalSession.start): Go took its own copy of the environment when the app
+//    was loaded, so a change made here never reached it, and a demo listed its user's own shells and offered their
+//    SSH agent (2026-11-20).
 //
 
 import Foundation

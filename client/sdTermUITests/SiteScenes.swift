@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-11-01
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-20
 //
 //  Runs only when shoot.sh asks: TEST_RUNNER_SDTERM_SCENE_DIR names the scene's folder, never on a device of anyone's
 //  own. A scene's test only gets it ready and ends: simctl's recorder gets no frames while a UI test holds the
@@ -252,6 +252,18 @@ final class SiteScenes: XCTestCase {
         dump("deploying")
     }
 
+    /// The Overview's desk, the iPhone's part (shoot.sh desk): a deploy in a kept shell on the demo host, which asks
+    /// before production on the cue the script gives after the test, its pane turning amber; then the screen is taken.
+    func testSceneDeployAsks() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.activate()
+        let terminal = openShell()
+        terminal.typeText("cd ~/ledger-api && clear && ./deploy.sh\n")
+        hideKeyboard()
+        pause(4)
+        dump("deploying")
+    }
+
     /// No window, the iPhone's part: Hosts, its Running group open on the demo host's kept shell, where the deploy's
     /// question turns it amber.
     func testSceneRunningList() throws {
@@ -398,7 +410,12 @@ final class SiteScenes: XCTestCase {
     private func hideKeyboard() {
         let hide = app.keyboards.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hide keyboard' OR label CONTAINS[c] 'dismiss'")).firstMatch
         // On a landscape iPad it may be listed while off the screen (its frame below the window, 2026-11-01).
-        if hide.waitForExistence(timeout: 3) && hide.isHittable { hide.tap() }
+        if hide.waitForExistence(timeout: 3) && hide.isHittable {
+            hide.tap()
+        } else if app.keyboards.firstMatch.exists, element("keyrow.keyboard").isHittable {
+            // The iPhone's keyboard has no key of its own to put it away (2026-11-20): the key row's.
+            element("keyrow.keyboard").tap()
+        }
         dump("keyboard-hidden")
     }
 

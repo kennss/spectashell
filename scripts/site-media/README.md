@@ -1,6 +1,6 @@
 # Site media — the website's recordings, made again with one command
 
-> Author: Kennt Kim · Created: 2026-11-01 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-11-01 · Last updated: 2026-11-20
 
 The website shows the app at work in short videos, one for each thing it claims (Kennt, 2026-11-01:
 "at the level of getmoshi.app, which shows the product moving, not screenshots"). They are recorded
@@ -40,6 +40,11 @@ per scene, not an evening at two devices.
   client/sdTerm/Shared/DemoMode.swift; 04-APP.md §7) on the iPad's demo world, its window opening on
   a shell kept on the demo host; and that window found on screen, to record it alone with
   `screencapture`. The user's own app, files, settings and keys are never touched.
+- `still.py` — the Overview's desk picture: the Mac's window taken alone, large, with the iPad's and
+  the iPhone's screens in compose.py's devices before its lower right, on the page's own background.
+  `macdemo.py desk` starts the desk's shells and lays out its window: Claude Code and Codex, the
+  user's own and signed in, on this Mac in `~/demo` (the demo host's HOME has no login keychain),
+  beside a training run on the demo host.
 - `seed.py` — the demo data the SSH Client's pictures show, put in a simulator's app while it is
   stopped: hosts in two groups (addresses of 192.0.2.0/24, kept for documentation), saved forwards,
   snippets, a trigger, a few files of the device's, and its history emptied. Every scene's app is
@@ -62,6 +67,7 @@ scripts/site-media/shoot.sh mac SameShell       # the Mac, then all three: out/m
 scripts/site-media/shoot.sh files               # SFTP's drag, from the scene's frames: out/files.mp4
 scripts/site-media/shoot.sh scrollback          # out/scrollback.mp4
 scripts/site-media/shoot.sh switch              # out/notify-switch.mp4
+scripts/site-media/shoot.sh desk                # out/desk.jpg (Screen Recording; desk-compose <png> by hand)
 scripts/site-media/studio.sh down               # after: the demo host and its keepers stopped
 ```
 
@@ -77,6 +83,7 @@ scripts/site-media/studio.sh down               # after: the demo host and its k
 | `files` | iPad | SFTP's two panes, this iPad's files and the demo host's, and a file dragged from one to the other |
 | `scrollback` | iPad | The run's log in a kept shell; the app left for the Home Screen and back, the screen as it was; then scrolled back through what it printed |
 | `switch` | iPhone | Settings, closing in on Notify This Device as it turns on. The simulator gets no push token and shows "Waiting for Apple…" under the switch, so the frames after the tap are the frame before it with the switch's own pixels from after it |
+| `desk` | all three | The Overview's picture: the Mac's window, Claude Code asking before an edit, Codex's review, the run's log on the demo host and the page; before it the iPad on the run's dashboard and the iPhone on a deploy asking before production. Claude Code is given 90 seconds to reach its question, where its default permission mode holds it |
 | `stills` | iPad | Hosts, SFTP, Port Forwarding, Snippets, Keys and History with seed.py's data, turned and cropped to the page as the site's pictures are |
 | `PageTour` | iPad | aurora's page opened beside its shell and driven by `spectashell-keeper page`. Does not work yet: the page never loads and a page of port 0 opens (Docs/TODO-2026-10-27.md) |
 | `Notifications` | iPhone | A command's own notification (OSC 777) arriving on the Home Screen through the relay, no app open. Not recorded yet: the simulator's app gets no APNs token (Settings says "Waiting for Apple…"; its apsd reaches the sandbox and holds the app's iCloud topic, never the app's own), 2026-11-01 |
@@ -114,6 +121,14 @@ ends. `frames_video` shows each screenshot until the next one's time.
   `sam@studio` at 127.0.0.1, the projects are `host/demo`, the simulators are named as the devices
   they stand for. iCloud sync is off in the app on each simulator, so no demo record reaches an
   account.
+- **The Mac's demo is the Developer ID build, off the Desktop and out of the script's shell.** It
+  is the Release build signed as the installed app is (`release-mac.sh`, not notarized, into
+  `~/Library/Caches/ai.calidalab.sdterm.site-media`, its folder beside it). macOS keeps one privacy
+  grant a bundle id, checked against the signature it was given to: a Debug build, of the app's
+  bundle id but another signature, asking for the Desktop or Screen Recording replaced the
+  installed app's grant, and its shells lost the Desktop (2026-11-20). It is launched with a
+  login's environment only (`mac_open`): `open` passes on its own, and the demo had the keeper id
+  of the shell that ran the script.
 - **The demo host forwards only to itself.** A page beside a shell is a port of the shell's
   machine, so `sitehost` carries forwards (`direct-tcpip`) to its own loopback and refuses the rest.
 - **The demo host takes keys only.** `sitehost` runs what it is asked as this Mac's user, with no

@@ -1,6 +1,6 @@
 // bus.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-20
 //
 // Purpose: SDCore's message layer (Docs/design/01-DESIGN.md §4.2): it reads the app's messages
 // (AppToCore), runs the terminals they ask for on the engine, and sends back their frames and
@@ -37,6 +37,7 @@ import (
 	"os"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -91,7 +92,9 @@ type Core struct {
 	// The arrangement each terminal's app last gave (SetArrangement), told to its keeper again at
 	// each attach: a terminal taken back from another device is given this device's desk again.
 	arrangements map[uint64]string
-	environment  []string
+	// The app's environment: Start.environment when it gives one, else the process's as Go took it.
+	// Set once, by Start, before anything reads it.
+	environment []string
 	// Whether the device is in front (SetFront, push.go), and what stops renewing its lease.
 	front     bool
 	frontStop chan struct{}
@@ -515,11 +518,14 @@ func (c *Core) onStart(s *cpb.Start) {
 	}
 	c.mu.Lock()
 	c.start = s
+	if env := s.GetEnvironment(); len(env) > 0 {
+		c.environment = slices.Clone(env)
+	}
 	c.mu.Unlock()
 	if s.GetKeeperPath() == "" {
 		ready.LocalUnavailable = "this device runs no local shells"
 	} else {
-		dir, err := keeper.Place{AppSupportName: s.GetKeepersFolder(), TempName: "spectashell", Override: s.GetKeepersOverride()}.Dir()
+		dir, err := c.keepersPlace(s)
 		if err != nil {
 			ready.LocalUnavailable = err.Error()
 		} else {
@@ -638,6 +644,17 @@ func (c *Core) onOpenLocal(o *pb.TerminalOpen) {
 			triggers: triggers, restorationID: o.GetRestorationId(), watch: o.GetJoin() && o.GetAdopt() != ""})
 		c.post(func() { c.opened(id) })
 	}()
+}
+
+// keepersPlace is this device's keepers' folder (keeper.Place), the variable that moves it read from
+// the app's environment (Start.environment), not the process's, which keeper.Place reads.
+func (c *Core) keepersPlace(s *cpb.Start) (string, error) {
+	if name := s.GetKeepersOverride(); name != "" {
+		if dir := c.getenv(name); dir != "" {
+			return dir, keeper.EnsurePrivateDir(dir)
+		}
+	}
+	return keeper.Place{AppSupportName: s.GetKeepersFolder(), TempName: "spectashell"}.Dir()
 }
 
 // keeperIn says whether keeper id is among listed and its program still runs.

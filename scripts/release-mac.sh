@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # release-mac.sh
 # Author: Kennt Kim
-# Created: 2026-11-01 · Last updated: 2026-11-07
+# Created: 2026-11-01 · Last updated: 2026-11-20
 #
 # Purpose: makes the Mac app people download (AGENTS.md: the Mac app is distributed directly,
 # Developer ID, notarized, not sandboxed): archive the Release build, export it signed with the
@@ -53,7 +53,9 @@ cd "$(dirname "$0")/.."
 TEAM_ID="8677QL77VJ"
 DEV_ID="Developer ID Application: YONG SOO KIM (${TEAM_ID})"
 NOTARY_PROFILE="${NOTARY_PROFILE:-WhisPlayInfo-notary}"
-OUT=".build/release-mac"
+# RELEASE_MAC_OUT: another folder for the build, which this script empties first — the website's demo (shoot.sh desk),
+# so a build for its pictures leaves the release's own files alone.
+OUT="${RELEASE_MAC_OUT:-.build/release-mac}"
 ARCHIVE="$OUT/SpectaShell.xcarchive"
 EXPORT="$OUT/export"
 APP="$EXPORT/SpectaShell.app"

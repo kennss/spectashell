@@ -1,6 +1,6 @@
 // bus_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-20
 //
 // Purpose: SDCore's message layer driven as the app drives it, with real keepers (this test binary
 // re-run as `keep`): Start answers Ready; a local shell opens and its frames show what it prints;
@@ -338,6 +338,38 @@ func TestShellEnvironment(t *testing.T) {
 	// A locale the app already has is kept.
 	if env := shellEnv([]string{"LC_ALL=fr_FR.UTF-8"}, []string{"ko-KR"}); !slices.Equal(env, []string{"LC_ALL=fr_FR.UTF-8"}) {
 		t.Fatalf("shellEnv with a locale = %q", env)
+	}
+}
+
+// The environment Start gives is the core's, not the process's: an app that changes its own after
+// the core was loaded (DemoMode.prepare: another keepers' folder, no SSH agent) is heard. Linked as
+// a C archive, Go took its copy of the process's environment before the app's code ran, so a demo
+// listed its user's own shells and offered their agent (2026-11-20).
+func TestTheEnvironmentIsTheOneStartGives(t *testing.T) {
+	base, keepers := testKeepers(t)
+	t.Setenv("SSH_AUTH_SOCK", filepath.Join(base, "the-users-agent.sock"))
+	demo := filepath.Join(base, "demo")
+	var env []string
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); k != "SDTERM_TEST_KEEPERS" && k != "SSH_AUTH_SOCK" {
+			env = append(env, kv)
+		}
+	}
+	env = append(env, "SDTERM_TEST_KEEPERS="+demo)
+
+	a := newApp(t)
+	t.Cleanup(func() { hangUpAll(t, demo) })
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Start{Start: &cpb.Start{
+		AppName: "sdTerm", AppVersion: "0.0-test", KeeperPath: os.Args[0], KeepersFolder: "sdTerm-test",
+		KeepersOverride: "SDTERM_TEST_KEEPERS", Build: "test", Environment: env}}})
+	a.find("Ready", func(m *cpb.CoreToApp) bool { return m.GetReady() != nil })
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 1, Argv: []string{"/bin/sh"}, Persist: true, Columns: 160, Rows: 24}}})
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "echo \"agent=[$SSH_AUTH_SOCK] keepers=$SDTERM_TEST_KEEPERS\"\n"}}}})
+	a.waitScreen(1, "agent=[] keepers="+demo)
+	if here, there := keeper.List(demo), keeper.List(keepers); len(here) != 1 || len(there) != 0 {
+		t.Fatalf("keepers: %d in Start's folder, %d in the process's; want 1 and 0", len(here), len(there))
 	}
 }
 

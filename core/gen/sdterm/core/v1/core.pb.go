@@ -2807,8 +2807,13 @@ type Start struct {
 	DeviceHome      string `protobuf:"bytes,19,opt,name=device_home,json=deviceHome,proto3" json:"device_home,omitempty"`
 	DeviceDownloads string `protobuf:"bytes,20,opt,name=device_downloads,json=deviceDownloads,proto3" json:"device_downloads,omitempty"`
 	DeviceTrash     string `protobuf:"bytes,21,opt,name=device_trash,json=deviceTrash,proto3" json:"device_trash,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The app's environment ("KEY=value") as it is when the app starts the core, which the core uses
+	// in place of its process's: linked as a C archive, Go took its copy when the app was loaded,
+	// before the app's code ran, so a change the app makes (DemoMode: another keepers' folder, no SSH
+	// agent) would never reach it. Empty: the process's own, as Go took it.
+	Environment   []string `protobuf:"bytes,22,rep,name=environment,proto3" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Start) Reset() {
@@ -2986,6 +2991,13 @@ func (x *Start) GetDeviceTrash() string {
 		return x.DeviceTrash
 	}
 	return ""
+}
+
+func (x *Start) GetEnvironment() []string {
+	if x != nil {
+		return x.Environment
+	}
+	return nil
 }
 
 // Where to connect, as ssh takes it: the host, then what overrides ~/.ssh/config for it.
@@ -9459,7 +9471,7 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\vterminal_id\x18\x02 \x01(\x04R\n" +
 	"terminalId\x12\x1c\n" +
 	"\tdirectory\x18\x03 \x01(\tR\tdirectory\x12\x14\n" +
-	"\x05paths\x18\x04 \x03(\tR\x05paths\"\xe2\x05\n" +
+	"\x05paths\x18\x04 \x03(\tR\x05paths\"\x84\x06\n" +
 	"\x05Start\x12\x19\n" +
 	"\bapp_name\x18\x01 \x01(\tR\aappName\x12\x1f\n" +
 	"\vapp_version\x18\x02 \x01(\tR\n" +
@@ -9490,7 +9502,8 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\vdevice_home\x18\x13 \x01(\tR\n" +
 	"deviceHome\x12)\n" +
 	"\x10device_downloads\x18\x14 \x01(\tR\x0fdeviceDownloads\x12!\n" +
-	"\fdevice_trash\x18\x15 \x01(\tR\vdeviceTrash\"\xbb\x01\n" +
+	"\fdevice_trash\x18\x15 \x01(\tR\vdeviceTrash\x12 \n" +
+	"\venvironment\x18\x16 \x03(\tR\venvironment\"\xbb\x01\n" +
 	"\vDestination\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04user\x18\x02 \x01(\tR\x04user\x12\x12\n" +

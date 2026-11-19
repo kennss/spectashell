@@ -1,6 +1,6 @@
 # The app — screens, menus, settings, attention and help
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-07
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-20
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -698,6 +698,18 @@ app's pictures are made on the developer's Mac, where the app is also theirs; ru
 showed their hosts and their computer's name and would have synced the demo's hosts into their
 iCloud. Checked on 2026-11-01: the user's settings, files and device key were unchanged after a
 recording. *Turned down:* a macOS account of the demo's, a login by hand at each recording.
+
+**The core takes the app's environment from Start, not from its process** (2026-11-20). The app
+sends it as it is when it starts the core (`Start.environment`), and the core reads it for this
+Mac's keepers' folder, its shells and the SSH agent. *Why:* linked as a C archive, Go takes its
+own copy of the environment when the app is loaded, before any of the app's code runs, so the demo
+mode's changes never reached the core: a demo window opened the developer's own local shells as
+its tabs, listened for pages in their keepers' folder and could use their SSH agent (seen on
+2026-11-20; `TestTheEnvironmentIsTheOneStartGives`). The Mac demo is the Release build signed with
+the Developer ID, kept in `~/Library/Caches`, off the Desktop, and starts no update check: macOS
+keeps one privacy grant a bundle id, checked against the signature it was given to, so a Debug
+build of the demo asking for the Desktop replaced the installed app's grant, and its shells lost
+the Desktop until it was given again.
 
 **The sitemap's SpectaShell entries are made from the pages, at each deploy** (Kennt, 2026-11-01).
 `scripts/build-sitemap.py` rewrites them in a copy of calidalab.ai's `sitemap.xml` from every page
