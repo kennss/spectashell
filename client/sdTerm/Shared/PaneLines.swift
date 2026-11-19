@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-02
+//  @lastUpdated 2026-11-20
 //
 //  The states and their actions are the design's (02-CONNECTIONS.md §2, §3); their words follow round 3 §8 where the
 //  app knows what they say. The transfer line is hidden while a state line shows.
@@ -244,7 +244,8 @@ struct StateLine: View {
 
 /// The status line (README §3): the state, then where it runs, the branch and the ports, separated by │, and the
 /// terminal's size at the right. A port on this Mac opens in the browser; one on a host is forwarded here
-/// (ROUND3.md §5).
+/// (ROUND3.md §5). In a narrow pane the state, the ports and the size keep their width and what runs where gives way,
+/// cut in its middle: given no width of their own they had wrapped, "waitin" over "g" (2026-11-20).
 struct StatusLine: View {
     let handle: TerminalHandle
     let place: String
@@ -258,7 +259,7 @@ struct StatusLine: View {
         HStack(spacing: 8) {
             StatusDot(colour: handle.needsUser ? SD.red : handle.attention.waiting ? SD.amber
                       : (handle.keeperID.isEmpty ? SD.faint : SD.alive), size: 6)
-            if handle.attention.waiting { Text("waiting").foregroundStyle(SD.amber) }
+            if handle.attention.waiting { Text("waiting").foregroundStyle(SD.amber).fixedSize() }
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
                 if index > 0 || handle.attention.waiting { Text("│").foregroundStyle(SD.faint) }
                 Text(part).lineLimit(1).truncationMode(.middle)
@@ -279,6 +280,7 @@ struct StatusLine: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(SD.tint)
+                    .fixedSize()
                     .contextMenu {
                         if let openPage {
                             Button("Open Page Beside", systemImage: "rectangle.split.2x1") { openPage(port) }
@@ -287,7 +289,7 @@ struct StatusLine: View {
                 }
             }
             Spacer(minLength: 8)
-            Text("\(handle.size.columns) × \(handle.size.rows)").foregroundStyle(SD.faint)
+            Text("\(handle.size.columns) × \(handle.size.rows)").foregroundStyle(SD.faint).fixedSize()
         }
         .font(.system(size: Self.textSize, design: .monospaced))
         .foregroundStyle(SD.sub)
