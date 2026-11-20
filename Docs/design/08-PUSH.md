@@ -1,6 +1,6 @@
 # Push — a notification to a device that is away
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-20
 >
 > Status: **built: the relay deployed, the keeper's side and the app's; the model made a messenger's
 > the same day** (§2, §11: one switch per device, every host, one set of rules). Decided with Kennt
@@ -549,6 +549,14 @@ this device, and opens a tapped notification's shell; Settings ▸ Notifications
 Device and the rules. The extension is `sdTerm/Notifications`, one source built for each platform
 (`sdTerm-Notifications`, `sdTerm-MacNotifications`). The iPhone and iPad say they went away from
 `AppModel.wentAway`, the Mac from `MacPresence`.
+
+**A notification has no actions: tapping it opens the pane, where the answer is given** (Kennt,
+2026-11-20). *Why:* an answer from the lock screen is given without what it answers — the diff, the
+command, the pane's last lines — and a Yes to the wrong question, a deploy to production or a
+command that deletes, cannot be taken back, while opening the pane costs a second. Not the app
+deciding for the user, but weighing a mistake that has no bound against a tap. *Turned down:*
+answering from the notification, as Moshi does (the Compare page lists it as what a Moshi user
+gives up).
 
 **The device keeps what re-enrolling needs.** The host key records in the book hold every host's
 public signing key for it, so a relay that lost the registration (§7.1) is given the hosts' keys
