@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 # build-sitemap.py
 # Author: Kennt Kim
-# Created: 2026-11-01 · Last updated: 2026-11-01
+# Created: 2026-11-01 · Last updated: 2026-11-21
 #
 # Purpose: writes SpectaShell's entries of calidalab.ai's sitemap from the pages themselves, so a
 # page added to the site (a product page, a document of the manual) is never left out of it again:
 # on 2026-11-01 the sitemap, kept by hand, named 4 of the 23 pages. The sitemap is the whole site's,
 # with Calida Lab's other products in it; their entries are kept as they are, and only SpectaShell's
-# (/spectashell/ and /ko/spectashell/) are made again.
+# (/spectashell/ and each language's, /<lang>/spectashell/) are made again.
 #
 # Usage: scripts/build-sitemap.py <site-root> <sitemap.xml>
-#   <site-root>    the site as deployed, with spectashell/ and ko/spectashell/ (build-manual.py's)
+#   <site-root>    the site as deployed, with spectashell/ and <lang>/spectashell/ (build-manual.py's)
 #   <sitemap.xml>  the site's sitemap, a copy of the server's; rewritten in place
 #
 # Notes:
@@ -22,19 +22,32 @@
 #   optional; a date guessed from the build (the files' times, today) would be wrong for most of
 #   them, and search engines stop trusting a sitemap whose dates are wrong.
 # - The other entries are copied byte for byte, so this changes nothing of the other products.
+# - The languages are build-manual.py's (LANGS), the one place they are named.
 
 import html
+import importlib.util
 import os
 import re
 import sys
 
-PRODUCT_DIRS = ('spectashell', os.path.join('ko', 'spectashell'))
+_spec = importlib.util.spec_from_file_location(
+    'build_manual', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build-manual.py'))
+_manual = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_manual)
+LANGS = list(_manual.LANGS)
+PRODUCT_DIRS = ('spectashell', *(os.path.join(lang, 'spectashell') for lang in LANGS))
 SITE = 'https://www.calidalab.ai'
 
 
+def language(path):
+    """The language of a SpectaShell page's path, 'en' or a code of LANGS; None for another product's."""
+    if path.startswith('/spectashell/'):
+        return 'en'
+    return next((lang for lang in LANGS if path.startswith(f'/{lang}/spectashell/')), None)
+
+
 def ours(loc):
-    path = loc[len(SITE):] if loc.startswith(SITE) else ''
-    return path.startswith('/spectashell/') or path.startswith('/ko/spectashell/')
+    return language(loc[len(SITE):] if loc.startswith(SITE) else '') is not None
 
 
 def page_entry(path):
@@ -90,10 +103,11 @@ def main():
 
     def order(loc):
         path = loc[len(SITE):]
-        english = path.startswith('/spectashell/')
-        base = path if english else path[len('/ko'):]
-        # The landing page first, then the product pages, then the manual; each English then Korean.
-        return (base != '/spectashell/', base.startswith('/spectashell/manual/'), base, not english)
+        lang = language(path)
+        base = path if lang == 'en' else path[len(lang) + 1:]
+        # The landing page first, then the product pages, then the manual; each English, then LANGS' order.
+        return (base != '/spectashell/', base.startswith('/spectashell/manual/'), base,
+                -1 if lang == 'en' else LANGS.index(lang))
 
     text = open(sitemap, encoding='utf-8').read()
     blocks = list(re.finditer(r'[ \t]*<url>.*?</url>\n?', text, re.S))

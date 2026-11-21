@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # build-manual.py
 # Author: Kennt Kim
-# Created: 2026-10-30 · Last updated: 2026-11-04
+# Created: 2026-10-30 · Last updated: 2026-11-21
 #
 # Purpose: writes the pages of SpectaShell's website that are made from this repository, in the
 # site's design (/assets/spectashell/site.css): the manual, from the user help in Docs/help — its
@@ -25,7 +25,7 @@
 #   app goes to the same heading here.
 # - A document's third line (the author line) is shown as "Last updated: <date>", as the app shows
 #   it; the title is the page's.
-# - The manual is in English only, as the help is; the Korean pages link to it and say so.
+# - The manual is in English only, as the help is; the other languages' pages link to it and say so.
 # - The pages name no version (Kennt, 2026-11-01): "For SpectaShell 0.5.0 (1)" beside the site's
 #   "Coming soon" read as a question — a beta or a development build? — to the agents that read the
 #   site for their users. Each page's head names the commit it was made from, marked when Docs/help
@@ -33,8 +33,8 @@
 # - The pages are never edited on the server: change Docs/help, run this, then build-sitemap.py
 #   (a document added or removed changes the sitemap), and deploy.
 # - The menu and the foot are the product pages' (Docs/design_handoff_website, built 2026-10-31):
-#   Overview · Sessions · Agents · Notifications · SSH Client · Compare · Security · Manual · 한국어
-#   and "Get the Beta", Manual marked (Kennt, 2026-10-31: the manual and Security read as another
+#   Overview · Sessions · Agents · Notifications · SSH Client · Compare · Security · Manual, the
+#   language list (English, 한국어, 日本語, 简体中文; LANGS) and "Get the Beta", Manual marked (Kennt, 2026-10-31: the manual and Security read as another
 #   site beside the new pages). The menu is made here alone, nav(); the design pages' build
 #   (Docs/design_handoff_website/build/build_site.py) imports it for the product pages and Security.
 # - On a narrow screen the menu folds behind a button (Kennt, 2026-11-01: on a phone its nine links
@@ -58,7 +58,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HELP = os.path.join(ROOT, 'Docs', 'help')
 SITE_DOCS = os.path.join(ROOT, 'Docs', 'site')
-CSS_VERSION = '14'
+CSS_VERSION = '15'
 
 
 # Inline: code spans, links, emphasis.
@@ -348,20 +348,63 @@ DOWNLOAD = '/spectashell/download/SpectaShell.dmg'
 # The iPad and iPhone beta's public TestFlight link (Kennt, 2026-11-04: the beta review passed).
 TESTFLIGHT = 'https://testflight.apple.com/join/wMgwwcKb'
 DOWNLOAD_NOTE = 'Free · macOS 15, iPadOS 18, iOS 18 or later'
-DOWNLOAD_NOTE_KO = '무료 · macOS 15, iPadOS 18, iOS 18 이상'
 # Where the menu's Get the Beta goes: the home page's buttons (build_site.py puts the anchor there).
 BETA = '/spectashell/#beta'
 # The end of a download group, so a build finds a group it made before and makes it again (build_site.py's downloads).
 DOWNLOAD_END = '<!--/ss-dl-->'
 
+# The product pages' menu, as their design has it (header): (path, label).
+MENU = [('/spectashell/', 'Overview'), ('/spectashell/sessions/', 'Sessions'), ('/spectashell/agents/', 'Agents'),
+        ('/spectashell/notifications/', 'Notifications'), ('/spectashell/ssh/', 'SSH Client'),
+        ('/spectashell/compare/', 'Compare'), ('/spectashell/security/', 'Security'),
+        ('/spectashell/manual/', 'Manual')]
 
-def download_button(style: str, ko: bool = False, note: bool = True) -> str:
+# The site's languages beside English (Kennt: Korean on 2026-11-01, Japanese and Simplified Chinese on 2026-11-21,
+# each on a par with the English and written anew in it, not translated). A language's pages are under
+# /<code>/spectashell/, and the code is their lang and hreflang too, as calidalab.ai's own /ja/ and /zh-Hans/ (its /zh/
+# is Traditional Chinese). The product pages and Security have a page in each; the manual, the privacy policy and the
+# support page are the help's and Docs/site's, in English only, and every language's menu and foot say so.
+LANGS = {
+    'ko': {'name': '한국어', 'language': '언어', 'menu_label': '메뉴', 'beta': '베타 받기',
+           'menu': ('개요', 'Sessions', 'Agents', '알림', 'SSH 클라이언트', '비교', '보안', '매뉴얼(영문)'),
+           'download': ('Mac 베타 다운로드', 'iPad·iPhone 베타 참여', '무료 · macOS 15, iPadOS 18, iOS 18 이상'),
+           'foot': ('보안', '매뉴얼(영문)', '개인정보 처리방침(영문)', '지원(영문)')},
+    'ja': {'name': '日本語', 'language': '言語', 'menu_label': 'メニュー', 'beta': 'ベータ版を入手',
+           'menu': ('概要', 'セッション', 'エージェント', '通知', 'SSHクライアント', '比較', 'セキュリティ',
+                    'マニュアル（英語）'),
+           'download': ('Mac版ベータをダウンロード', 'iPad・iPhoneのベータに参加', '無料 · macOS 15、iPadOS 18、iOS 18以降'),
+           'foot': ('セキュリティ', 'マニュアル（英語）', 'プライバシーポリシー（英語）', 'サポート（英語）')},
+    'zh-Hans': {'name': '简体中文', 'language': '语言', 'menu_label': '菜单', 'beta': '获取测试版',
+                'menu': ('概览', '会话', '智能体', '通知', 'SSH 客户端', '对比', '安全', '使用手册（英文）'),
+                'download': ('下载 Mac 测试版', '加入 iPad 和 iPhone 测试', '免费 · 支持 macOS 15、iPadOS 18、iOS 18 及更高版本'),
+                'foot': ('安全', '使用手册（英文）', '隐私政策（英文）', '帮助与支持（英文）')},
+}
+ENGLISH = {'name': 'English', 'language': 'Language', 'menu_label': 'Menu', 'beta': 'Get the Beta',
+           'menu': tuple(label for _, label in MENU),
+           'download': ('Download the Mac Beta', 'Join the iPad & iPhone Beta', DOWNLOAD_NOTE),
+           'foot': ('Security', 'Manual', 'Privacy', 'Support')}
+assert all(len(words['menu']) == len(MENU) for words in LANGS.values())
+# The pages in English only: a link to one stays English on every language's page.
+ENGLISH_ONLY = ('/spectashell/manual/', '/spectashell/privacy/', '/spectashell/support/')
+
+
+def words_of(lang):
+    return ENGLISH if lang == 'en' else LANGS[lang]
+
+
+def localized(path, lang):
+    """Where a link to the English page `path` leads on a page in `lang` ('en' or a code of LANGS): its twin in that
+    language, but for the pages in English only."""
+    return path if lang == 'en' or path.startswith(ENGLISH_ONLY) else f'/{lang}{path}'
+
+
+def download_button(style: str, lang: str = 'en', note: bool = True) -> str:
     """A call's buttons as the beta's: the Mac app's download, styled as the call was, and the iPad and iPhone's
     TestFlight beta beside it, outlined in the same colour (Kennt, 2026-11-04), with what they need under them: one group,
-    so they stay together wherever the call stood. Without the note, the buttons alone: the home's hero puts it under
-    its row of buttons instead, where it would otherwise push them apart (build_site.py's HERO_NOTE)."""
-    mac, ios, words = (('Mac 베타 다운로드', 'iPad·iPhone 베타 참여', DOWNLOAD_NOTE_KO) if ko else
-                       ('Download the Mac Beta', 'Join the iPad & iPhone Beta', DOWNLOAD_NOTE))
+    so they stay together wherever the call stood; in `lang`'s words. Without the note, the buttons alone: the home's
+    hero puts it under its row of buttons instead, where it would otherwise push them apart (build_site.py's
+    HERO_NOTE)."""
+    mac, ios, words = words_of(lang)['download']
     outline = style.replace('background: #ffb84d; color: #1a1410', 'border: 1px solid #ffb84d; color: #ffb84d')
     buttons = (f'<a class="ss-btn" href="{DOWNLOAD}" style="{style}">{mac}</a>'
                f'<a class="ss-ghost" href="{TESTFLIGHT}" rel="noopener" style="{outline}">{ios}</a>')
@@ -371,47 +414,35 @@ def download_button(style: str, ko: bool = False, note: bool = True) -> str:
             f'<span style="display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 10px">{buttons}</span>'
             f'<span style="font-size: 13px; color: #8a8e98">{words}</span></span>{DOWNLOAD_END}')
 
-# The product pages' menu, as their design has it (header): (path, label).
-MENU = [('/spectashell/', 'Overview'), ('/spectashell/sessions/', 'Sessions'), ('/spectashell/agents/', 'Agents'),
-        ('/spectashell/notifications/', 'Notifications'), ('/spectashell/ssh/', 'SSH Client'),
-        ('/spectashell/compare/', 'Compare'), ('/spectashell/security/', 'Security'),
-        ('/spectashell/manual/', 'Manual')]
+
+# The language list's mark: a globe, drawn in the link's colour.
+GLOBE = ('<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">'
+         '<circle cx="8" cy="8" r="6.5"/><path d="M1.5 8h13M8 1.5c1.9 2 2.8 4.1 2.8 6.5S9.9 12.5 8 14.5'
+         'M8 1.5C6.1 3.5 5.2 5.6 5.2 8s.9 4.5 2.8 6.5"/></svg>')
 
 
-# The menu in Korean (Kennt, 2026-11-01: the Korean site on a par with the English): the product pages and Security
-# have Korean pages under /ko; the manual is the help's, in English, and says so.
-MENU_KO = {'/spectashell/': '개요', '/spectashell/sessions/': 'Sessions', '/spectashell/agents/': 'Agents',
-           '/spectashell/notifications/': '알림', '/spectashell/ssh/': 'SSH 클라이언트',
-           '/spectashell/compare/': '비교', '/spectashell/security/': '보안', '/spectashell/manual/': '매뉴얼(영문)'}
-
-
-def korean_path(path):
-    """A page's Korean twin: /ko before a product page or Security; the manual has none."""
-    return path if path.startswith('/spectashell/manual/') else '/ko' + path
-
-
-def nav(current, korean='/ko/spectashell/', english=None):
-    """The product pages' top bar, `current` (a path of MENU, or None) marked and 한국어 leading to
-    `korean`: the links, folded behind the button on a narrow screen by menu.js, and "Get notified"
-    beside them. With `english` (the English page's path), the Korean bar: Korean labels and pages,
-    and English leading to that page."""
-    ko = english is not None
+def nav(current, lang='en', page=None):
+    """The product pages' top bar in `lang`, `current` (a path of MENU, or None) marked: the links, folded behind the
+    button on a narrow screen by menu.js, the language list, and "Get the Beta" beside them. The language list leads to
+    `page`'s twin in each language (the English path of the page the bar is on); for a page in English only, or none
+    given, to each language's Overview. Until 2026-11-21 it was one link, to Korean or back to English."""
+    words = words_of(lang)
     def link(path, label):
-        target = korean_path(path) if ko else path
-        label = MENU_KO[path] if ko else label
-        extra = ' hreflang="en"' if ko and target == path else ''
+        target = localized(path, lang)
+        extra = ' hreflang="en"' if lang != 'en' and target == path else ''
         if path == current:
             return f'<a class="ss-nl ss-on" aria-current="page" href="{target}"{extra}>{label}</a>'
         return f'<a class="ss-nl" href="{target}"{extra}>{label}</a>'
-    links = '\n'.join(link(path, label) for path, label in MENU)
-    switch = (f'<a class="ss-nl" href="{english}" lang="en" hreflang="en" style="font-family: \'Geist Mono\',monospace; '
-              f'font-size: 12px">English</a>' if ko else
-              f'<a class="ss-nl" href="{korean}" lang="ko" hreflang="ko" style="font-family: \'Geist Mono\',monospace; '
-              f'font-size: 12px">한국어</a>')
-    home = '/ko/spectashell/' if ko else '/spectashell/'
-    button = '베타 받기' if ko else 'Get the Beta'
-    beta = '/ko' + BETA if ko else BETA
-    menu_label = '메뉴' if ko else 'Menu'
+    links = '\n'.join(link(path, label) for (path, _), label in zip(MENU, words['menu']))
+    twin = page if page and not page.startswith(ENGLISH_ONLY) else '/spectashell/'
+    choices = '\n'.join(
+        f'<a class="ss-nl" href="{localized(twin, code)}" lang="{code}" hreflang="{code}"'
+        + (' aria-current="true"' if code == lang else '') + f'>{words_of(code)["name"]}</a>'
+        for code in ['en', *LANGS])
+    switch = (f'<details class="ss-lang"><summary aria-label="{words["language"]}: {words["name"]}">{GLOBE}'
+              f'{words["name"]}</summary><div class="ss-lang-list">\n{choices}\n</div></details>')
+    home = localized('/spectashell/', lang)
+    beta = localized('/spectashell/', lang) + '#beta'
     return f'''<nav class="ss-nav" aria-label="SpectaShell" style="max-width: 1240px; margin: 0 auto; padding: 8px clamp(16px,4vw,40px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px">
 <a href="{home}" style="display: flex; align-items: center; gap: 10px; min-height: 44px; color: #e9eaed; font-weight: 600; font-size: 16px"><img src="/assets/icons/spectashell.png" alt="" style="width: 28px; height: 28px; border-radius: 7px">SpectaShell</a>
 <div class="ss-navr">
@@ -419,36 +450,36 @@ def nav(current, korean='/ko/spectashell/', english=None):
 {links}
 {switch}
 </div>
-<a class="ss-btn" href="{beta}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">{button}</a>
-<button class="ss-menu" type="button" aria-controls="ss-links" aria-expanded="false" aria-label="{menu_label}" hidden><span></span><span></span><span></span></button>
+<a class="ss-btn" href="{beta}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">{words['beta']}</a>
+<button class="ss-menu" type="button" aria-controls="ss-links" aria-expanded="false" aria-label="{words['menu_label']}" hidden><span></span><span></span><span></span></button>
 </div>
 </nav>'''
 
 
-def menu(current):
-    """The top bar with its band, for a page of its own (the manual's, Docs/site's)."""
+def menu(current, page=None):
+    """The top bar with its band, for a page of its own (the manual's, Docs/site's), in English."""
     return f'''<div class="ss-root">
 <div style="position: relative; z-index: 5; border-bottom: 1px solid #1b1d21; background: rgba(11,12,14,.85)">
-{nav(current)}
+{nav(current, page=page)}
 </div>
 </div>'''
 
 
-# The foot's links, the same on every English page.
-FOOT_LINKS = ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px">'
-              '<a href="/spectashell/security/" style="color: #a8acb4">Security</a>'
-              '<a href="/spectashell/manual/" style="color: #a8acb4">Manual</a>'
-              '<a href="/spectashell/privacy/" style="color: #a8acb4">Privacy</a>'
-              '<a href="/spectashell/support/" style="color: #a8acb4">Support</a>'
-              '<a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>')
+def foot_links(lang='en'):
+    """The foot's links on a page in `lang`: Security in that language; the manual, Privacy and Support in English, and
+    on another language's page marked so."""
+    def a(path, label):
+        target = localized(path, lang)
+        extra = ' hreflang="en"' if lang != 'en' and target == path else ''
+        return f'<a href="{target}"{extra} style="color: #a8acb4">{label}</a>'
+    paths = ('/spectashell/security/', '/spectashell/manual/', '/spectashell/privacy/', '/spectashell/support/')
+    return ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px">'
+            + ''.join(a(path, label) for path, label in zip(paths, words_of(lang)['foot']))
+            + '<a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>')
 
-# The foot's links on a Korean page: Security in Korean; the manual, Privacy and Support are English.
-FOOT_LINKS_KO = ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px">'
-                 '<a href="/ko/spectashell/security/" style="color: #a8acb4">보안</a>'
-                 '<a href="/spectashell/manual/" hreflang="en" style="color: #a8acb4">매뉴얼(영문)</a>'
-                 '<a href="/spectashell/privacy/" hreflang="en" style="color: #a8acb4">개인정보 처리방침(영문)</a>'
-                 '<a href="/spectashell/support/" hreflang="en" style="color: #a8acb4">지원(영문)</a>'
-                 '<a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>')
+
+# The foot's links, the same on every English page.
+FOOT_LINKS = foot_links()
 
 # What the foot's links were before Privacy and Support, as the design pages still have them.
 FOOT_LINKS_DESIGN = ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px">'
@@ -457,12 +488,25 @@ FOOT_LINKS_DESIGN = ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px"
                      '<a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>')
 
 # The menu's script: it folds the links behind the button on a narrow screen. Escape, a link, a
-# click outside and a wider window close it.
+# click outside and a wider window close it. The language list is a <details>, open and closed by
+# the browser without the script; the script closes it too on Escape and a click outside it.
 MENU_JS = """// menu.js — made by sdTerm's scripts/build-manual.py; not edited by hand.
-// Folds the product pages' menu behind its button on a narrow screen (site.css, the menu's block).
+// Folds the product pages' menu behind its button on a narrow screen (site.css, the menu's block),
+// and closes the language list on Escape or a click outside it.
 (function () {
-  var nav = document.querySelector('.ss-nav'), button = nav && nav.querySelector('.ss-menu');
-  var links = document.getElementById('ss-links');
+  var nav = document.querySelector('.ss-nav');
+  if (!nav) return;
+  var lang = nav.querySelector('.ss-lang');
+  if (lang) {
+    document.addEventListener('click', function (e) { if (lang.open && !lang.contains(e.target)) lang.open = false; });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !lang.open) return;
+      lang.open = false;
+      lang.querySelector('summary').focus();
+      e.stopImmediatePropagation();  // the list closes first; a second Escape closes the menu
+    });
+  }
+  var button = nav.querySelector('.ss-menu'), links = document.getElementById('ss-links');
   if (!button || !links) return;
   nav.classList.add('ss-js');
   button.hidden = false;
@@ -492,6 +536,17 @@ MENU_CSS = """.ss-navr{display:flex;align-items:center;gap:0 20px}
 .ss-menu{display:none;align-items:center;justify-content:center;flex-direction:column;gap:5px;width:44px;height:44px;margin-right:-8px;padding:0;border:0;border-radius:10px;background:transparent;cursor:pointer}
 .ss-menu span{display:block;width:20px;height:2px;border-radius:1px;background:#e9eaed;transition:transform .2s ease,opacity .2s ease}
 .ss-menu:focus-visible{outline:2px solid #ffb84d;outline-offset:2px}
+.ss-lang{position:relative}
+.ss-lang>summary{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:#a8acb4;font-size:14px;cursor:pointer;list-style:none;-webkit-user-select:none;user-select:none}
+.ss-lang>summary::-webkit-details-marker{display:none}
+.ss-lang>summary::after{content:'';width:5px;height:5px;margin:0 2px 3px 1px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
+.ss-lang>summary:hover,.ss-lang[open]>summary{color:#e9eaed}
+.ss-lang>summary:focus-visible{outline:2px solid #ffb84d;outline-offset:2px;border-radius:6px}
+.ss-lang>summary svg{width:15px;height:15px;flex:none}
+.ss-lang-list{position:absolute;top:100%;right:-10px;z-index:10;display:flex;flex-direction:column;min-width:160px;padding:6px;background:#121417;border:1px solid #23262b;border-radius:10px;box-shadow:0 16px 32px rgba(0,0,0,.45)}
+.ss-nav .ss-lang-list a.ss-nl{display:flex;min-height:40px;padding:0 10px;border-radius:6px}
+.ss-nav .ss-lang-list a.ss-nl:hover{background:#1b1d21}
+.ss-nav .ss-lang-list a.ss-nl[aria-current]{color:#ffb84d}
 @media (max-width:1080px){
 .ss-nav.ss-js{position:relative;flex-wrap:nowrap}
 .ss-nav.ss-js .ss-navr{gap:0 12px}
@@ -500,6 +555,10 @@ MENU_CSS = """.ss-navr{display:flex;align-items:center;gap:0 20px}
 .ss-nav.ss-js.ss-open .ss-links{display:flex}
 .ss-nav.ss-js .ss-links .ss-nl{display:flex;align-items:center;min-height:48px;font-size:16px;border-bottom:1px solid #16181c}
 .ss-nav.ss-js .ss-links .ss-nl:last-child{border-bottom:0}
+.ss-nav.ss-js .ss-lang>summary{display:flex;min-height:48px;font-size:16px}
+.ss-nav.ss-js .ss-lang-list{position:static;min-width:0;padding:0 0 6px 22px;background:none;border:0;box-shadow:none}
+.ss-nav.ss-js .ss-links .ss-lang-list .ss-nl{min-height:44px;padding:0;font-size:15px;border-bottom:0}
+.ss-nav.ss-js .ss-links .ss-lang-list .ss-nl:hover{background:none}
 .ss-nav.ss-js.ss-open .ss-menu span:nth-child(1){transform:translateY(7px) rotate(45deg)}
 .ss-nav.ss-js.ss-open .ss-menu span:nth-child(2){opacity:0}
 .ss-nav.ss-js.ss-open .ss-menu span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
