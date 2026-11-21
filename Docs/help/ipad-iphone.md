@@ -1,6 +1,6 @@
 # On the iPad and iPhone
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-21
 
 On an iPad or an iPhone, SpectaShell is a terminal to your other machines: a server, a NAS, your
 Mac. It reaches them over SSH, as on the Mac, with the same hosts, snippets and trusted host keys
@@ -10,7 +10,8 @@ tabs and panes side by side, as the Mac does; the iPhone shows a tab bar and one
 ## Touch
 
 - Tap a terminal to type in it. The on-screen keyboard comes up, with the key row above it.
-- Drag up and down to scroll back through the history.
+- Drag up and down to scroll back through the history. Flick, and it glides on and slows down as
+  any list does; touch the screen to stop it.
 - Touch and hold to select a word, and drag to extend the selection. When you lift your finger, a
   menu offers Copy, Paste and Select All; over a link, also **Open Link** and **Copy Link**; over a
   path to a file on the host, **Open File** and **Copy Path**; over a command that shell

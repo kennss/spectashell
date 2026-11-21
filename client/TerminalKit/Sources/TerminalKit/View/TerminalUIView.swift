@@ -4,7 +4,7 @@
 //               UITextInput, so input methods (Korean, Japanese, Chinese) compose in the view and only committed text
 //               reaches the program. Hardware keyboards: special keys and Control combinations with key repeat.
 //               Software keyboard: the key row above it, as the settings choose (TerminalKeyRow.swift). Touch: drag
-//               scrolls, long-press selects and offers Copy/Paste (and Open Link over a link, Select and Copy Output
+//               scrolls and glides on when let go (TerminalFling.swift), long-press selects and offers Copy/Paste (and Open Link over a link, Select and Copy Output
 //               over a command); a trackpad pointer selects by dragging (with Shift, even while the program tracks the
 //               mouse); Command-tap opens a link. The app's key commands reach it through the responder chain: the
 //               terminal's own commands (TerminalAction: find, prompts and output, paste history). On the iPhone, Find
@@ -12,7 +12,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-21
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalUIView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
@@ -51,6 +51,11 @@
 //  The key row is the input accessory view, left out while a hardware keyboard is connected and the on-screen keyboard
 //  is down, unless the settings keep it (TerminalKeyRow.swift), and when it has no keys; a change of either, or of the
 //  setting, reloads the input views.
+//
+//  A drag let go at speed glides on, slowing as a scroll view does (TerminalFling, stepped by a display link), and so
+//  does a trackpad's two-finger scroll; a mouse wheel's notches do not, as on a Mac. A touch stops a glide, and the
+//  tap that stopped it does nothing else, as on a scroll view. Until 2026-11-21 a drag scrolled only as far as the
+//  finger moved (Kennt, on the iPhone: no glide after a flick).
 //
 //  A trackpad's or mouse's presses are TerminalPointerRecognizer's alone; the other gestures take only a finger's.
 //  Bugs fixed: (2026-10-20) the tap recognizer took a trackpad's click too, so a program tracking the mouse got press,
@@ -147,9 +152,13 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
         pan.delegate = self
         addGestureRecognizer(pan)
         let scroll = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
-        scroll.allowedScrollTypesMask = .all
+        scroll.allowedScrollTypesMask = .continuous
         scroll.allowedTouchTypes = []
         addGestureRecognizer(scroll)
+        wheelPan.addTarget(self, action: #selector(panned(_:)))
+        wheelPan.allowedScrollTypesMask = .discrete
+        wheelPan.allowedTouchTypes = []
+        addGestureRecognizer(wheelPan)
         let press = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
         press.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
         addGestureRecognizer(press)
@@ -227,7 +236,10 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        guard window != nil else { return }
+        guard window != nil else {
+            stopFling()
+            return
+        }
         core.setFont(size: core.renderer.fontSize, scale: traitCollection.displayScale)
         if takesKeyboardInWindow {
             takesKeyboardInWindow = false
@@ -256,6 +268,7 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     func setCovered(_ covered: Bool) {
         guard covered != self.covered else { return }
         if covered {
+            stopFling()
             keyboardOnUncover = isFirstResponder || takesKeyboardInWindow ? softKeyboardAway : nil
             takesKeyboardInWindow = false
             self.covered = true
@@ -762,6 +775,11 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     }
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
+        // The tap that stopped a glide was only that, as on a scroll view.
+        if touchStoppedFling {
+            touchStoppedFling = false
+            return
+        }
         if !isFirstResponder { _ = becomeFirstResponder() }
         // A click goes to the program after what was typed before it.
         if hangulHeld { commitComposition() }
@@ -777,18 +795,66 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     }
 
     private var lastPan: CGFloat = 0
+    /// A mouse wheel's notches: they scroll, but never glide.
+    private let wheelPan = UIPanGestureRecognizer()
+    /// The glide after a drag or a trackpad scroll let go (TerminalFling), the display link that steps it, the time
+    /// of its last step and where it scrolls (a program tracking the mouse gets its wheel there).
+    private var fling: TerminalFling?
+    private var flingLink: CADisplayLink?
+    private var flingTime: CFTimeInterval = 0
+    private var flingPoint: CGPoint = .zero
+    /// The touch now down stopped a glide: its tap does nothing else.
+    private var touchStoppedFling = false
 
     @objc private func panned(_ g: UIPanGestureRecognizer) {
         let y = g.translation(in: self).y
         switch g.state {
         case .began:
+            stopFling()
             lastPan = 0
         case .changed:
             core.wheel(points: y - lastPan, at: g.location(in: self), modifiers: 0)
             lastPan = y
+        case .ended where g !== wheelPan:
+            startFling(velocity: g.velocity(in: self).y, at: g.location(in: self))
         default:
             break
         }
+    }
+
+    private func startFling(velocity: CGFloat, at point: CGPoint) {
+        stopFling()
+        guard let glide = TerminalFling(velocity: velocity) else { return }
+        fling = glide
+        flingPoint = point
+        flingTime = CACurrentMediaTime()
+        let link = CADisplayLink(target: self, selector: #selector(flingStep(_:)))
+        link.add(to: .main, forMode: .common)
+        flingLink = link
+    }
+
+    @objc private func flingStep(_ link: CADisplayLink) {
+        let seconds = link.timestamp - flingTime
+        guard seconds > 0 else { return }
+        flingTime = link.timestamp
+        guard let distance = fling?.step(seconds) else {
+            stopFling()
+            return
+        }
+        core.wheel(points: distance, at: flingPoint, modifiers: 0)
+    }
+
+    /// Ends a glide; the display link, which holds the view, is let go with it.
+    private func stopFling() {
+        flingLink?.invalidate()
+        flingLink = nil
+        fling = nil
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touchStoppedFling = fling != nil
+        stopFling()
+        super.touchesBegan(touches, with: event)
     }
 
     @objc private func longPressed(_ g: UILongPressGestureRecognizer) {
