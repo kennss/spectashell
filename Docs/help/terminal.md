@@ -1,6 +1,6 @@
 # Working in the terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-10
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-22
 
 A window holds terminal tabs, and each tab can be split into panes, side by side or stacked, each
 pane with a shell of its own. A shell runs on a host you connect to, or, on a Mac, on the Mac
@@ -173,8 +173,10 @@ connection does. A tab's tile shows its host, and a shell on the Mac has the Mac
 - **The cursor** is a block, a bar or an underline, as the program asks, and blinks when it asks.
   In a pane that does not have the keyboard, a block cursor is drawn hollow.
 - **Scrolling back.** Scroll with the mouse wheel or the trackpad, drag with a finger on the iPad
-  and iPhone, or press Page Up and Page Down. The terminal keeps the last 10,000 lines. While you
-  are scrolled back, new output does not move what you read; typing takes you back to the bottom.
+  and iPhone, or press Page Up and Page Down. The text follows the trackpad, the Magic Mouse and
+  your finger smoothly; a mouse wheel that clicks moves three lines a click, more when you turn it
+  fast. The terminal keeps the last 10,000 lines. While you are scrolled back, new output does not
+  move what you read; typing takes you back to the bottom.
   In a full-screen program (an editor, `top`, Claude Code's full-screen mode), Page Up, Page Down
   and the wheel go to the program; Shift-Page Up and Shift-Page Down always do.
 - **The scroll bar** shows at the terminal's right edge while you scroll or are scrolled back. Drag

@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-19
-//  @lastUpdated 2026-10-23
+//  @lastUpdated 2026-11-22
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalPrompts.swift on 2026-10-23.
 //
@@ -52,6 +52,7 @@ extension TerminalViewCore {
         }
         let liveTop = model.history.count + max(0, model.rows - grid.rows)
         scrollOffset = max(0, min(liveTop - target, model.history.count))
+        scrollFraction = 0
         jumpedPrompt = model.historyBase + target
         invalidate(nil)
         return true
@@ -91,6 +92,7 @@ extension TerminalViewCore {
         if start.line < topLine || start.line >= topLine + rows {
             let liveTop = model.history.count + max(0, model.rows - rows)
             scrollOffset = max(0, min(liveTop - start.line, model.history.count))
+            scrollFraction = 0
         }
         invalidate(nil)
         return true

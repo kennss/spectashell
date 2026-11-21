@@ -12,7 +12,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-21
+//  @lastUpdated 2026-11-22
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalUIView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
@@ -55,7 +55,8 @@
 //  A drag let go at speed glides on, slowing as a scroll view does (TerminalFling, stepped by a display link), and so
 //  does a trackpad's two-finger scroll; a mouse wheel's notches do not, as on a Mac. A touch stops a glide, and the
 //  tap that stopped it does nothing else, as on a scroll view. Until 2026-11-21 a drag scrolled only as far as the
-//  finger moved (Kennt, on the iPhone: no glide after a flick).
+//  finger moved (Kennt, on the iPhone: no glide after a flick). The text follows the finger and the glide point by
+//  point, not a line at a time (TerminalViewCore.scroll(points:), 2026-11-22).
 //
 //  A trackpad's or mouse's presses are TerminalPointerRecognizer's alone; the other gestures take only a finger's.
 //  Bugs fixed: (2026-10-20) the tap recognizer took a trackpad's click too, so a program tracking the mouse got press,

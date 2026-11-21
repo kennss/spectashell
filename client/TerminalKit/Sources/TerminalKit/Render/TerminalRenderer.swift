@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-10
+//  @lastUpdated 2026-11-22
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalRenderer.swift on 2026-10-23.
 //
@@ -60,8 +60,9 @@ final class TerminalRenderer {
     private let fallbacks: TerminalFallbacks
     /// The characters drawn as shapes (TerminalDrawnCharacters.swift), cached per cell size.
     private let drawnShapes = TerminalDrawnShapeCache()
-    /// One device pixel, in points; lines' weight, the underline's.
-    private let pixel: CGFloat
+    /// One device pixel, in points; lines' weight, the underline's, and the step the view scrolls by
+    /// (TerminalViewCore.scroll(points:)).
+    let pixel: CGFloat
     private let lineThickness: CGFloat
 
     /// The part of two cells a wide glyph may fill before it is shrunk.

@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-10
+//  @lastUpdated 2026-11-22
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalViewCore.swift on 2026-10-23.
 //  Changed: what SiliconDesk's widget and session did is the engine's user's, through the hooks the pane view sets
@@ -18,10 +18,24 @@
 //  `scrollOffset` is how many lines the view is scrolled up from the live screen (0 = following output). While
 //  scrolled up, new output does not move the view: the offset grows by the lines appended to the history. Where the
 //  view is goes to the scroll bar (TerminalScrollState, publishScroll) at every change; without a bar the position is
-//  drawn over the text while scrolled up. On the alternate screen the view never scrolls: a full-screen program has no
-//  history of its own there, and the main screen's history shown above its screen mixed the two (*Bug fixed*,
+//  drawn over the text while scrolled up. On the alternate screen the view never scrolls: a full-screen program has
+//  no history of its own there, and the main screen's history shown above its screen mixed the two (*Bug fixed*,
 //  2026-10-20: a selection dragged past the top of Claude Code's full-screen pane scrolled into the shell's `ls`
 //  output above it). Entering it puts the view back at the bottom.
+//
+//  A scroll gesture moves the text by its points, to the device pixel (`scroll(points:)`, 2026-11-22): the view sits
+//  `scrollFraction` points below `scrollOffset`'s line, its rows drawn that much higher and the row under the grid's
+//  last showing its top. Until then the points were gathered until they made a line and the text jumped a line at a
+//  time: a trackpad, a Magic Mouse and a mouse that scrolls smoothly send a few points an event, so a slow scroll
+//  stood still and then stepped, unevenly (Kennt, 2026-11-21: the Mac's scrolling stuttered beside other terminals;
+//  his mouse's slow notch came as 1, 2 and 3 points 30 ms apart, a line being more than that). `scrollFraction` is 0
+//  at the live screen, so a view following output sits on its lines and `scrollOffset > 0` still means scrolled
+//  back. A program tracking the mouse gets whole lines (wheel reports) as before, its glide too (the Mac's momentum
+//  events, the iPad's and iPhone's TerminalFling): Kennt, 2026-11-22, kept it so, for Claude Code's full-screen mode
+//  tracks the mouse and a long conversation is flicked through there; a program that moves too far on it (vim) is
+//  for him to report. Turning back starts the gathered points afresh. A mouse wheel that turns in notches scrolls
+//  `linesPerNotch` lines a notch, more as the system accelerates it (`wheel(notches:)`); until then every notch was
+//  three lines however fast the wheel turned.
 //
 //  Paths to host files (TerminalLinks.pathMention) are links once the engine's user says they name a file: a path under
 //  the pointer (Command held) or clicked is asked about (askPaths) from the directory of the prompt above its line —
@@ -136,8 +150,18 @@ final class TerminalViewCore {
     private var observation: TerminalModel.Observation?
     /// Set here and by moving between prompts (TerminalPrompts.swift); the scroll bar hears of every change.
     var scrollOffset = 0 {
-        didSet { if scrollOffset != oldValue { publishScroll() } }
+        didSet {
+            // Back at the live screen, the view sits on its lines.
+            if scrollOffset == 0 { scrollFraction = 0 }
+            if scrollOffset != oldValue { publishScroll() }
+        }
     }
+    /// Points the text is drawn above where `scrollOffset` puts it, towards the live screen: 0 ..< cellHeight, on whole
+    /// device pixels; 0 at the live screen (see the notes). Moving to a line (a prompt, a match, the scroll bar) sets it
+    /// to 0, so that line is at the top.
+    var scrollFraction: CGFloat = 0
+    /// What a scroll gesture moved less than a device pixel, kept for the next one.
+    private var scrollResidue: CGFloat = 0
     /// Where the view is scrolled, for the scroll bar (TerminalScrollBar.swift); nil: none listens.
     var scrollState: TerminalScrollState? {
         didSet {
@@ -199,6 +223,9 @@ final class TerminalViewCore {
         lastScale = scale
         renderer = TerminalRenderer(fontSize: size, scale: scale, typeface: typeface)
         renderer.minimumContrast = minimumContrast
+        // Points within a line of the old size: the view goes to its line's top.
+        scrollFraction = 0
+        scrollResidue = 0
         reportGrid()
         publishScroll()
         invalidate(nil)
@@ -310,9 +337,22 @@ final class TerminalViewCore {
         guard let model else { return nil }
         let viewRow = model.history.count + row - topLine
         guard viewRow >= 0, viewRow < shown.rows + 1 else { return nil }
-        let rect = zoomed(CGRect(x: 0, y: inset + CGFloat(viewRow) * renderer.cellHeight, width: 0,
-                                 height: renderer.cellHeight))
+        let rect = zoomed(CGRect(x: 0, y: rowY(viewRow), width: 0, height: renderer.cellHeight))
         return CGRect(x: 0, y: rect.minY, width: bounds.width, height: rect.height)
+    }
+
+    /// The top of a row of the view, in the text's own space: the rows sit `scrollFraction` above their lines. This
+    /// and `viewRow(at:)` are the only ways between rows and points: drawing, hitting, the cursor and invalidating all
+    /// use them, so none can be off by the fraction.
+    func rowY(_ viewRow: Int) -> CGFloat {
+        inset + CGFloat(viewRow) * renderer.cellHeight - scrollFraction
+    }
+
+    /// The row of the view at `y`, in the text's own space (rowY's inverse). A third of a point (scale 3) is not exact
+    /// in binary, so a row's own top divided back came out a hair above it, in the row before: a thousandth of a cell
+    /// is allowed, far less than a pixel (as `grid`).
+    func viewRow(at y: CGFloat) -> Int {
+        Int(floor((y - inset + scrollFraction) / renderer.cellHeight + 0.001))
     }
 
     /// The cell under a point: absolute line and column, clamped to the text area.
@@ -320,7 +360,7 @@ final class TerminalViewCore {
         let point = unzoomed(point)
         let g = shown
         let column = max(0, min(Int((point.x - inset) / renderer.cellWidth), g.columns))
-        let row = Int(floor((point.y - inset) / renderer.cellHeight))
+        let row = viewRow(at: point.y)
         return .init(line: (model?.historyBase ?? 0) + topLine + row, column: column)
     }
 
@@ -329,7 +369,7 @@ final class TerminalViewCore {
         guard let model else { return nil }
         let point = unzoomed(point)
         let column = Int((point.x - inset) / renderer.cellWidth)
-        let viewRow = Int(floor((point.y - inset) / renderer.cellHeight))
+        let viewRow = self.viewRow(at: point.y)
         let row = topLine + viewRow - model.history.count
         guard column >= 0, column < model.columns, row >= 0, row < model.rows else { return nil }
         return (column, row)
@@ -341,9 +381,8 @@ final class TerminalViewCore {
         let viewRow = model.history.count + model.cursor.row - topLine
         // After the committed text still drawn there (unechoed): where the composing text is.
         let column = model.cursor.column + (unechoed.map { TerminalWidth.of($0.text) } ?? 0)
-        return zoomed(CGRect(x: inset + CGFloat(column) * renderer.cellWidth,
-                             y: inset + CGFloat(viewRow) * renderer.cellHeight, width: renderer.cellWidth,
-                             height: renderer.cellHeight))
+        return zoomed(CGRect(x: inset + CGFloat(column) * renderer.cellWidth, y: rowY(viewRow),
+                             width: renderer.cellWidth, height: renderer.cellHeight))
     }
 
     // MARK: Scrolling
@@ -376,8 +415,9 @@ final class TerminalViewCore {
         let offset = max(0, min(liveTop - top, model.history.count))
         jumpedPrompt = nil
         scrollState?.movedAt = Date()
-        if offset != scrollOffset {
+        if offset != scrollOffset || scrollFraction != 0 {
             scrollOffset = offset
+            scrollFraction = 0
             invalidate(nil)
         }
     }
@@ -403,27 +443,66 @@ final class TerminalViewCore {
         }
     }
 
-    /// A scroll gesture of `points` (positive = content moves down, i.e. towards older lines) at `point`. Goes to the
-    /// program when it tracks the mouse or is on the alternate screen; otherwise scrolls the history.
-    func wheel(points: CGFloat, at point: CGPoint, modifiers: UInt32, linesPerNotch: Int? = nil) {
+    /// A scroll gesture of `points` (positive = content moves down, i.e. towards older lines) at `point`: a trackpad's,
+    /// a finger's, a mouse's that scrolls smoothly. Goes to the program when it tracks the mouse or is on the alternate
+    /// screen, a wheel report for each line's worth; otherwise scrolls the history by the points themselves.
+    func wheel(points: CGFloat, at point: CGPoint, modifiers: UInt32) {
         guard let model else { return }
-        let lines: Int
-        if let notch = linesPerNotch {
-            lines = points > 0 ? notch : (points < 0 ? -notch : 0)
-        } else {
-            wheelRemainder += points
-            lines = Int(wheelRemainder / renderer.cellHeight)
-            wheelRemainder -= CGFloat(lines) * renderer.cellHeight
+        guard programWantsMouse || model.alternateScreen else {
+            scroll(points: points)
+            return
         }
+        // Turning back starts afresh: what was gathered the other way would swallow the first line of it.
+        if wheelRemainder != 0, (wheelRemainder < 0) != (points < 0) { wheelRemainder = 0 }
+        wheelRemainder += points
+        let lines = Int(wheelRemainder / renderer.cellHeight)
+        wheelRemainder -= CGFloat(lines) * renderer.cellHeight
         guard lines != 0 else { return }
-        if programWantsMouse || model.alternateScreen {
-            let cell = screenCell(at: point) ?? (0, 0)
-            for _ in 0..<abs(lines) {
-                sendMouse(lines > 0 ? .wheelUp : .wheelDown, button: .unspecified, cell: cell, modifiers: modifiers)
-            }
-        } else {
-            scroll(lines: lines)
+        let cell = screenCell(at: point) ?? (0, 0)
+        for _ in 0..<abs(lines) {
+            sendMouse(lines > 0 ? .wheelUp : .wheelDown, button: .unspecified, cell: cell, modifiers: modifiers)
         }
+    }
+
+    /// Lines a mouse wheel's notch scrolls, as in most terminals.
+    static let linesPerNotch = 3
+
+    /// A mouse wheel that turns in notches: `notches` as the system gives them (positive = towards older lines), more
+    /// for each notch the faster the wheel turns (its acceleration). Each is `linesPerNotch` lines, and a notch never
+    /// scrolls less than one, however small the value it comes with.
+    func wheel(notches: CGFloat, at point: CGPoint, modifiers: UInt32) {
+        guard notches != 0 else { return }
+        let lines = (notches < 0 ? -1 : 1) * max(1, abs(notches)) * CGFloat(Self.linesPerNotch)
+        wheel(points: lines * renderer.cellHeight, at: point, modifiers: modifiers)
+    }
+
+    /// Scrolls the history by `points` (positive = towards older lines): the text moves by them, to the device pixel,
+    /// not a line at a time (see the notes). What is less than a pixel waits for the next gesture.
+    func scroll(points: CGFloat) {
+        guard let model, points != 0, !model.alternateScreen else { return }
+        let height = renderer.cellHeight
+        let pixel = renderer.pixel
+        // Where the view is, in points above the live screen, and where the gesture takes it.
+        let from = CGFloat(scrollOffset) * height - scrollFraction
+        let wanted = from + points + scrollResidue
+        let to = max(0, min(wanted, CGFloat(model.history.count) * height))
+        let snapped = (to / pixel).rounded() * pixel
+        // Past either end nothing is kept: turning back moves at once.
+        scrollResidue = to == wanted ? to - snapped : 0
+        guard snapped != from else { return }
+        jumpedPrompt = nil
+        scrollState?.movedAt = Date()
+        // The line above the view's top, and how far the text is drawn above it; a hair under a line is that line.
+        var lines = Int((snapped / height).rounded(.up))
+        var fraction = CGFloat(lines) * height - snapped
+        if fraction > height - pixel / 2 {
+            lines -= 1
+            fraction = 0
+        }
+        scrollOffset = lines
+        scrollFraction = lines == 0 ? 0 : max(0, fraction)
+        publishScroll()
+        invalidate(nil)
     }
 
     // MARK: Selection
@@ -886,6 +965,7 @@ final class TerminalViewCore {
                 // Put the match a third of the way down the view.
                 let top = max(0, min(liveTop, index - rows / 3))
                 scrollOffset = max(0, min(liveTop - top, model.history.count))
+                scrollFraction = 0
             }
         }
         invalidate(nil)
@@ -920,14 +1000,15 @@ final class TerminalViewCore {
         let range = selectedRange()
         let found = find?.shown == true ? find?.matches(for: model.id) : nil
         let currentFound = find?.currentIndex(for: model.id)
-        let firstRow = max(0, Int(floor((dirty.minY - inset) / cellHeight)))
-        let lastRow = min(g.rows, Int(ceil((dirty.maxY - inset) / cellHeight)))
+        // Rows sit scrollFraction above their lines (see the notes): the row below the grid then shows its top.
+        let firstRow = max(0, viewRow(at: dirty.minY))
+        let lastRow = min(g.rows, viewRow(at: dirty.maxY))
         guard firstRow <= lastRow else { return }
         for viewRow in firstRow...lastRow {
             let index = top + viewRow
             guard index < model.lineCount else { break }
             let line = model.line(index)
-            let y = inset + CGFloat(viewRow) * cellHeight
+            let y = rowY(viewRow)
             renderer.drawBackgrounds(line, styles: model.styles, theme: theme, y: y, inset: inset,
                                      columns: model.columns, in: ctx)
             // Text a trigger matched (sdterm's triggers): marked as a find match is.
@@ -972,8 +1053,9 @@ final class TerminalViewCore {
         }
         // Cursor and marked text, on the live screen.
         let cursorViewRow = model.history.count + model.cursor.row - top
-        if cursorViewRow >= 0, cursorViewRow < g.rows, !model.closed {
-            let y = inset + CGFloat(cursorViewRow) * cellHeight
+        let cursorShown = cursorViewRow < g.rows || (cursorViewRow == g.rows && scrollFraction > 0)
+        if cursorViewRow >= 0, cursorShown, !model.closed {
+            let y = rowY(cursorViewRow)
             // Committed text waiting for its echo, plain, then what is being composed (or the cursor) after it.
             var cursor = model.cursor
             if let waiting = unechoed, waiting.start.row == cursor.row {
@@ -993,7 +1075,7 @@ final class TerminalViewCore {
         if drawsScrollPosition, scrollOffset > 0, model.lineCount > g.rows {
             let height = space.height - 2 * inset
             let knob = max(24, height * CGFloat(g.rows) / CGFloat(model.lineCount))
-            let fraction = CGFloat(top) / CGFloat(max(1, model.lineCount - g.rows))
+            let fraction = (CGFloat(top) + scrollFraction / cellHeight) / CGFloat(max(1, model.lineCount - g.rows))
             ctx.setFillColor(theme.colors.foreground.copy(alpha: 0.35) ?? theme.colors.foreground)
             let rect = CGRect(x: space.width - 6, y: inset + (height - knob) * fraction, width: 3, height: knob)
             ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 1.5, cornerHeight: 1.5, transform: nil))

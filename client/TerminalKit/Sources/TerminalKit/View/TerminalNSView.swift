@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-02
+//  @lastUpdated 2026-11-22
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalNSView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
@@ -519,8 +519,9 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
         let mods = Self.modifiers(event.modifierFlags, optionIsAlt: true)
         if event.hasPreciseScrollingDeltas {
             core.wheel(points: event.scrollingDeltaY, at: point(event), modifiers: mods)
-        } else if event.scrollingDeltaY != 0 {
-            core.wheel(points: event.scrollingDeltaY, at: point(event), modifiers: mods, linesPerNotch: 3)
+        } else {
+            // A wheel that turns in notches: its value is in notches, the system's acceleration in it.
+            core.wheel(notches: event.scrollingDeltaY, at: point(event), modifiers: mods)
         }
     }
 
