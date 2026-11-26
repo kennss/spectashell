@@ -1,6 +1,6 @@
 # Working in the terminal
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-22
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-23
 
 A window holds terminal tabs, and each tab can be split into panes, side by side or stacked, each
 pane with a shell of its own. A shell runs on a host you connect to, or, on a Mac, on the Mac
@@ -165,7 +165,8 @@ connection does. A tab's tile shows its host, and a shell on the Mac has the Mac
 - **Korean, Japanese and Chinese.** Type with your device's input method as usual. The text is
   composed at the cursor, underlined, and reaches the program when you finish each character or
   word. A finished character stays where it was until the program shows it, so the last one does
-  not blink out when you press Return.
+  not blink out when you press Return. Control keys work with the Korean input on: Control-C is
+  Control-C, not Control-ㅊ, and so is Option with a key when it acts as Meta.
 - **A command typed with the Korean input on.** When the shell cannot find a command such as
   `ㅣㄴ`, a line under the pane says "ㅣㄴ was typed with the Korean input on. Run ls?" — the
   keys you meant, read from where they sit on the keyboard. **Run** runs it; × dismisses the line.
@@ -184,6 +185,10 @@ connection does. A tab's tile shows its host, and a shell on the Mac has the Mac
   **Settings ▸ Shell ▸ Scroll Bar** chooses **While Scrolling**, **Always**, a bar at the right
   that keeps its place, or **Off**. A full-screen program keeps its own history, so the bar has
   nothing to show there.
+- **Clear to Start** (Command-K, in the Edit menu) clears what scrolled by and the screen above
+  the line you are typing on, which moves to the top; the program is not told. It clears this
+  device's view only, and a shell a keeper keeps shows the output it kept again when you
+  reconnect.
 - **The bell.** When a program rings the bell, the terminal plays a sound, flashes, or does
   nothing, as **Settings ▸ Shell ▸ Bell** says: **Sound**, **Flash** or **Off** on the Mac,
   **Flash** or **Off** on the iPad and iPhone. A bell in a pane you are not looking at also marks
@@ -194,8 +199,10 @@ ctrl, the arrows and more (see [On the iPad and iPhone](ipad-iphone.md)).
 
 ## Selecting, copying and pasting
 
-- Drag across text to select it. Double-click selects a word, triple-click a line, and Shift-click
-  extends the selection.
+- Drag across text to select it. Double-click selects a word, triple-click a line — the whole line
+  a program printed, every row the terminal wrapped it onto — and Shift-click extends the
+  selection. Drag past the top or bottom of the pane and it keeps scrolling while you hold it
+  there, faster the farther past.
 - **Copy** (Command-C), **Paste** (Command-V) and **Select All** (Command-A) are in the Edit menu.
   A right click on the terminal offers Copy, Paste and Select All too.
 - A long line that the terminal wrapped onto several rows is copied as one line.

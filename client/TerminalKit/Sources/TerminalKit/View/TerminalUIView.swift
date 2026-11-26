@@ -12,7 +12,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-22
+//  @lastUpdated 2026-11-23
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalUIView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
@@ -41,7 +41,8 @@
 //  Tab, forward delete, Return and Delete with a modifier (Shift-Return, which programs may tell from Return), anything
 //  with Control but the app's own shortcuts (TerminalViewCore.isAppShortcut: sdterm's snippets, Control-Option-1 … 9),
 //  which go on to the app's key commands, and anything with Option while it acts as Meta (TerminalPreferences). Control
-//  and Meta letters are the key's Latin letter by its position, whatever the input source (a Korean one gave ㅊ for C).
+//  and Meta keys send the key's own character when it is ASCII, else a letter or digit key's Latin one by its position
+//  (keyCharacter): a Korean input source gave ㅊ for C, and a French keyboard's A sits where a US one has Q.
 //  Bugs fixed in SiliconDesk (2026-10-19, on the iPad): its desktop's Control-1 … 9 went to the program as digits, and
 //  Control-U under the Korean input source sent ㅕ; (2026-10-20) sdterm's snippet keys, Control-Option-1 … 9, went to
 //  the program instead of its Snippets menu. Everything else goes to super and the text system (insertText /
@@ -208,6 +209,7 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     @objc func terminalPreviousPrompt(_ sender: Any?) { core.jumpToPrompt(older: true) }
     @objc func terminalNextPrompt(_ sender: Any?) { core.jumpToPrompt(older: false) }
     @objc func terminalSelectOutput(_ sender: Any?) { core.selectOutput() }
+    @objc func terminalClearToStart(_ sender: Any?) { core.clearToStart() }
     @objc func terminalCopyOutput(_ sender: Any?) {
         if let text = core.outputText() { core.copy(text) }
     }
@@ -589,6 +591,15 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
         return nil
     }
 
+    /// The key's character for a Control or Meta key: its own when it is ASCII (a Latin layout's, so a French
+    /// keyboard's Control-A is its A key, which sits where a US keyboard has Q), else a letter or digit key's by its
+    /// position (a Korean input source's own is a jamo), else its own (Control-[, Control-/).
+    private static func keyCharacter(_ key: UIKey) -> String? {
+        let own = key.charactersIgnoringModifiers
+        if !own.isEmpty, own.unicodeScalars.allSatisfy(\.isASCII) { return own }
+        return latinCharacter(key) ?? (own.isEmpty ? nil : own)
+    }
+
     /// Return (or the keypad's Enter) and Delete: keys the text system takes without their modifiers.
     private static func modifiableTextKey(_ key: UIKey) -> TKTerminalKeyCode? {
         switch key.keyCode {
@@ -657,19 +668,14 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
             }
             return { [weak self] in self?.core.sendKey(code, modifiers: mods) }
         }
-        // Control with a letter or digit: the key's Latin character, by its position — the input source's would turn
-        // Control-C into Control-ㅊ under a Korean one, which no program reads as Control-C. Other keys (Control-[,
-        // Control-/) keep their own character.
-        if flags.contains(.control),
-           let text = Self.latinCharacter(key)
-               ?? (key.charactersIgnoringModifiers.isEmpty ? nil : key.charactersIgnoringModifiers.lowercased()) {
+        // Control with a key: its Latin character (keyCharacter) — the input source's would turn Control-C into
+        // Control-ㅊ under a Korean one, which no program reads as Control-C.
+        if flags.contains(.control), let text = Self.keyCharacter(key)?.lowercased() {
             return { [weak self] in self?.core.sendKey(.character, modifiers: mods, text: text) }
         }
-        // Option acting as Meta: the character with Alt (Shift applied to letters), instead of Option's own character.
-        // Letters and digits come from the key's position, not the input source's characters (a Korean one would make
-        // B ㅠ), so Meta always sends the key's Latin character.
-        if core.optionAsMeta, flags.contains(.alternate),
-           let base = Self.latinCharacter(key) ?? (key.charactersIgnoringModifiers.isEmpty ? nil : key.charactersIgnoringModifiers) {
+        // Option acting as Meta: the character with Alt (Shift applied to letters), instead of Option's own character,
+        // and the key's Latin one (keyCharacter): a Korean input source would make B ㅠ.
+        if core.optionAsMeta, flags.contains(.alternate), let base = Self.keyCharacter(key) {
             let text = flags.contains(.shift) ? base.uppercased() : base.lowercased()
             return { [weak self] in
                 self?.core.sendKey(.character, modifiers: UInt32(TKTerminalModifier.alt.rawValue), text: text)
@@ -866,9 +872,10 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
         case .changed:
             core.extendSelection(to: p)
         case .ended:
+            core.endDrag()
             showEditMenu(at: p)
         default:
-            break
+            core.endDrag()
         }
     }
 
@@ -913,6 +920,7 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
     private func pointerEnded(_ touch: UITouch) {
         guard pointerSelecting else { return }
         pointerSelecting = false
+        core.endDrag()
         if pointerOpenedLink { return }
         let p = touch.location(in: self)
         if pointerReports, core.programWantsMouse, let cell = core.screenCell(at: p) {
@@ -929,6 +937,7 @@ final class TerminalUIView: UIView, UITextInput, UIGestureRecognizerDelegate, @M
             core.sendMouse(.release, button: .left, cell: cell, modifiers: 0)
         }
         pointerSelecting = false
+        core.endDrag()
     }
 
     /// The tap and the drag that scrolls take only a finger's touches; a trackpad's or mouse's are

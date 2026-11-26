@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-23
 
 Every shortcut on the Mac is an item of the menu bar, so you can also find each one there, beside
 the command it gives. Below are the menus in the menu bar's order, each with its items that have a
@@ -61,6 +61,7 @@ Window the window with all its desks. See [Working in the terminal](terminal.md)
 | Shift-Command-Up Arrow | Previous Prompt |
 | Shift-Command-Down Arrow | Next Prompt |
 | Shift-Command-A | Select Output |
+| Command-K | Clear to Start |
 
 Find Next goes up, to older output, and Find Previous down, to newer, since a terminal is searched
 from the bottom up. **Copy Output**, at the end of the Edit menu, has no key. **Move Item Here**
@@ -161,7 +162,7 @@ keys are the Mac's:
   (Command-A), **Paste from History…** (Shift-Command-H), **Find…** (Command-F), **Find Next**
   (Command-G), **Find Previous** (Shift-Command-G), **Previous Prompt** (Shift-Command-Up Arrow),
   **Next Prompt** (Shift-Command-Down Arrow), **Select Output** (Shift-Command-A) and **Copy
-  Output**. They act on the terminal you are typing in.
+  Output**, **Clear to Start** (Command-K). They act on the terminal you are typing in.
 - **View**: **Bigger Text** (Command-+), **Smaller Text** (Command-−), **Actual Size**
   (Command-0), **Show Status Line**, **Show Side Panel** (Option-Command-I), which shows on an iPad
   in landscape, and **Go to Next Waiting** (Shift-Command-U).

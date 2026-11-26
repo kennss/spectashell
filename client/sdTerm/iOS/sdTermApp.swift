@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-02
+//  @lastUpdated 2026-11-23
 //
 //  AppDelegate is the app's UIKit delegate for what SwiftUI does not pass on: remote notifications, by which CloudKit
 //  says another device changed what syncs (AppSync) — a SwiftUI app receives none without a delegate (SpectaBooks
@@ -153,6 +153,8 @@ private struct TerminalCommands: Commands {
             ForEach([TerminalAction.previousPrompt, .nextPrompt, .selectOutput, .copyOutput], id: \.self) {
                 terminalButton($0)
             }
+            Divider()
+            terminalButton(.clearToStart)
         }
         // View, as the Mac's: text size, the status line, the side panel, Go to Next Waiting.
         CommandGroup(before: .toolbar) {

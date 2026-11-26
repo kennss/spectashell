@@ -5,11 +5,13 @@
 //               cursor is drawn; text a trigger matched is marked yellow; the input-method protocol (NSTextInputClient on macOS, UITextInput on iPadOS) sends
 //               composed Korean text exactly once (commit by insertText, by unmarkText, and before a Control key), never
 //               the marked text; and Shift-Return is sent as Return with Shift. Committed text stays drawn until
-//               the program echoes it, so the last syllable does not blink out on Return.
+//               the program echoes it, so the last syllable does not blink out on Return. Control and Meta keys send
+//               the key's Latin character under a Korean input source, whose own is a jamo (Control-C is not
+//               Control-ㅊ).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-10
+//  @lastUpdated 2026-11-23
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalRenderTests.swift on 2026-10-23.
 //
@@ -217,6 +219,43 @@ private func pixel(_ p: (pixels: [UInt8], width: Int, height: Int, core: Termina
                                              isARepeat: false, keyCode: 123))
     view.keyDown(with: left)
     #expect(sent == [.key(TKTerminalKey.with { $0.code = .character; $0.modifiers = 2; $0.text = "b" })])
+}
+
+/// A key event as a Korean input source gives it: the key's own characters are its jamo.
+private func koreanKey(_ keyCode: UInt16, jamo: String, flags: NSEvent.ModifierFlags) throws -> NSEvent {
+    try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                                  context: nil, characters: jamo, charactersIgnoringModifiers: jamo, isARepeat: false,
+                                  keyCode: keyCode))
+}
+
+@MainActor @Test func controlAndMetaSendTheKeysLatinCharacterUnderAKoreanInputSource() throws {
+    let view = TerminalNSView(fontSize: 13)
+    var sent: [TKTerminalInput.OneOf_Kind] = []
+    view.core.send = { sent.append($0) }
+    view.core.bind(try sampleTerminal())
+    sent.removeAll()
+    // Control-C with 2-Set Korean on: the C key's own character is ㅊ (Kennt, 2026-11-23, against iTerm2).
+    view.keyDown(with: try koreanKey(8, jamo: "ㅊ", flags: .control))
+    #expect(sent == [.key(TKTerminalKey.with { $0.code = .character; $0.modifiers = 4; $0.text = "c" })])
+    // The same while a syllable is composed: committed first, then Control-C.
+    sent.removeAll()
+    view.setMarkedText("ㅋ", selectedRange: NSRange(location: 1, length: 0),
+                       replacementRange: NSRange(location: NSNotFound, length: 0))
+    view.keyDown(with: try koreanKey(8, jamo: "ㅊ", flags: .control))
+    #expect(sent == [.text("ㅋ"), .key(TKTerminalKey.with { $0.code = .character; $0.modifiers = 4; $0.text = "c" })])
+    // Option as Meta: Meta-B, and with Shift Meta-B in capitals; B's own is ㅠ.
+    view.core.optionAsMeta = true
+    sent.removeAll()
+    view.keyDown(with: try koreanKey(11, jamo: "ㅠ", flags: .option))
+    view.keyDown(with: try koreanKey(11, jamo: "ㅠ", flags: [.option, .shift]))
+    #expect(sent == [.key(TKTerminalKey.with { $0.code = .character; $0.modifiers = 2; $0.text = "b" }),
+                     .key(TKTerminalKey.with { $0.code = .character; $0.modifiers = 2; $0.text = "B" })])
+    // A Latin input source's own characters stand: Control-[ is Escape's, whatever key gives it.
+    sent.removeAll()
+    view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .control,
+                                                     timestamp: 0, windowNumber: 0, context: nil, characters: "\u{1b}",
+                                                     charactersIgnoringModifiers: "[", isARepeat: false, keyCode: 33)))
+    #expect(sent == [.key(TKTerminalKey.with { $0.code = .character; $0.modifiers = 4; $0.text = "[" })])
 }
 #endif
 

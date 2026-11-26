@@ -10,7 +10,7 @@
 
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-11-02
+// Created: 2026-10-14 · Last updated: 2026-11-23
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/design/01-DESIGN.md §3.1, §3.2). They
@@ -1784,6 +1784,18 @@ public nonisolated struct TKTerminalInput: Sendable {
     set {kind = .focus(newValue)}
   }
 
+  /// Clear (the user's Command-K, true): this emulator's history and the screen above the
+  /// cursor's line are erased and that line moves to the top (term.Terminal.Clear); the program
+  /// is not told. Another device's view keeps its own, and a keeper's replay brings back what it
+  /// kept.
+  public var clear: Bool {
+    get {
+      if case .clear(let v)? = kind {return v}
+      return false
+    }
+    set {kind = .clear(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Kind: Equatable, Sendable {
@@ -1795,6 +1807,11 @@ public nonisolated struct TKTerminalInput: Sendable {
     case mouse(TKTerminalMouse)
     /// The terminal gained (true) or lost (false) keyboard focus.
     case focus(Bool)
+    /// Clear (the user's Command-K, true): this emulator's history and the screen above the
+    /// cursor's line are erased and that line moves to the top (term.Terminal.Clear); the program
+    /// is not told. Another device's view keeps its own, and a keeper's replay brings back what it
+    /// kept.
+    case clear(Bool)
 
   }
 
@@ -3714,7 +3731,7 @@ nonisolated extension TKTerminalMouse: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 nonisolated extension TKTerminalInput: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TerminalInput"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{4}\u{2}terminal_id\0\u{1}text\0\u{1}key\0\u{1}paste\0\u{1}mouse\0\u{1}focus\0\u{b}instance_id\0\u{c}\u{1}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{4}\u{2}terminal_id\0\u{1}text\0\u{1}key\0\u{1}paste\0\u{1}mouse\0\u{1}focus\0\u{1}clear\0\u{b}instance_id\0\u{c}\u{1}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3773,6 +3790,14 @@ nonisolated extension TKTerminalInput: SwiftProtobuf.Message, SwiftProtobuf._Mes
           self.kind = .focus(v)
         }
       }()
+      case 8: try {
+        var v: Bool?
+        try decoder.decodeSingularBoolField(value: &v)
+        if let v = v {
+          if self.kind != nil {try decoder.handleConflictingOneOf()}
+          self.kind = .clear(v)
+        }
+      }()
       default: break
       }
     }
@@ -3806,6 +3831,10 @@ nonisolated extension TKTerminalInput: SwiftProtobuf.Message, SwiftProtobuf._Mes
     case .focus?: try {
       guard case .focus(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularBoolField(value: v, fieldNumber: 7)
+    }()
+    case .clear?: try {
+      guard case .clear(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularBoolField(value: v, fieldNumber: 8)
     }()
     case nil: break
     }

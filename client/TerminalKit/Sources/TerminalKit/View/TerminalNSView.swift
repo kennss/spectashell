@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-22
+//  @lastUpdated 2026-11-23
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalNSView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
@@ -30,6 +30,8 @@
 //      TerminalKey; Option-Left/Right send ESC b / ESC f (word left/right in shells), as macOS Terminal does.
 //   4. With Option acting as Meta (TerminalPreferences), Option and a character key send the character (Shift applied)
 //      with Alt; Option is Alt on special keys too. Otherwise Option types the keyboard's other characters.
+//   Control and Meta keys send the key's Latin character (latinCharacters): under a Korean input source the key's own
+//   is a jamo.
 //   5. Everything else goes through the input method (insertText / setMarkedText).
 //  Page Up/Down scroll the history unless the program is full-screen (alternate screen); Shift-Page Up/Down always go
 //  to the program.
@@ -43,6 +45,7 @@
 
 #if os(macOS)
 import AppKit
+import Carbon.HIToolbox
 
 final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuItemValidation {
     let core: TerminalViewCore
@@ -238,6 +241,32 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
 
     // MARK: Keyboard
 
+    /// The key's character with Shift alone applied, as a Control or Meta key sends it: the event's own when it is
+    /// ASCII, else the key's in the ASCII-capable keyboard layout the user has (ABC under 2-Set Korean). A Korean input
+    /// source makes the C key's own character ㅊ, and Control-ㅊ is no program's Control-C (Kennt, 2026-11-23: it
+    /// typed ㅊ where iTerm2 interrupted). Asking the layout, not the key's place on a US keyboard (TerminalUIView
+    /// has no layout to ask), keeps a French keyboard's Control-A its A key.
+    static func latinCharacters(_ event: NSEvent) -> String? {
+        if let own = event.charactersIgnoringModifiers, !own.isEmpty, own.unicodeScalars.allSatisfy(\.isASCII) {
+            return own
+        }
+        let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource().takeRetainedValue()
+        guard let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        let data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue()
+        guard let bytes = CFDataGetBytePtr(data) else { return nil }
+        // Carbon's modifier state is its modifier bits shifted down a byte.
+        let shift = event.modifierFlags.contains(.shift) ? UInt32(shiftKey >> 8) & 0xFF : 0
+        var deadKeys: UInt32 = 0
+        var length = 0
+        var chars = [UniChar](repeating: 0, count: 4)
+        let status = bytes.withMemoryRebound(to: UCKeyboardLayout.self, capacity: 1) { layout in
+            UCKeyTranslate(layout, event.keyCode, UInt16(kUCKeyActionDown), shift, UInt32(LMGetKbdType()),
+                           OptionBits(kUCKeyTranslateNoDeadKeysMask), &deadKeys, chars.count, &length, &chars)
+        }
+        guard status == noErr, length > 0 else { return nil }
+        return String(utf16CodeUnits: chars, count: length)
+    }
+
     private static func modifiers(_ flags: NSEvent.ModifierFlags, optionIsAlt: Bool) -> UInt32 {
         var m: UInt32 = 0
         if flags.contains(.shift) { m |= UInt32(TKTerminalModifier.shift.rawValue) }
@@ -257,6 +286,7 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
     @objc func terminalPreviousPrompt(_ sender: Any?) { core.jumpToPrompt(older: true) }
     @objc func terminalNextPrompt(_ sender: Any?) { core.jumpToPrompt(older: false) }
     @objc func terminalSelectOutput(_ sender: Any?) { core.selectOutput() }
+    @objc func terminalClearToStart(_ sender: Any?) { core.clearToStart() }
     @objc func terminalCopyOutput(_ sender: Any?) {
         guard let text = core.outputText() else { return }
         core.copy(text)
@@ -282,14 +312,12 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
             }
         }
         if handleSpecialKey(event, flags: flags) { return }
-        if flags.contains(.control), let chars = event.charactersIgnoringModifiers, !chars.isEmpty {
+        if flags.contains(.control), let chars = Self.latinCharacters(event) {
             core.sendKey(.character, modifiers: Self.modifiers(flags, optionIsAlt: core.optionAsMeta),
                          text: chars.lowercased())
             return
         }
-        // The event's own character with Shift only — not the current input source's (a Korean input source would
-        // turn B into ㅠ), so Meta always sends the key's Latin character.
-        if core.optionAsMeta, flags.contains(.option), let chars = event.charactersIgnoringModifiers, !chars.isEmpty {
+        if core.optionAsMeta, flags.contains(.option), let chars = Self.latinCharacters(event) {
             core.sendKey(.character, modifiers: UInt32(TKTerminalModifier.alt.rawValue), text: chars)
             return
         }
@@ -487,6 +515,7 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
             return
         }
         mouseButtonDown = .unspecified
+        core.endDrag()
         if core.selectedRange() == nil { core.clearSelection() }
     }
 

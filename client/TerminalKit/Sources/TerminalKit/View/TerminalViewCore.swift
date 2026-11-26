@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-22
+//  @lastUpdated 2026-11-23
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalViewCore.swift on 2026-10-23.
 //  Changed: what SiliconDesk's widget and session did is the engine's user's, through the hooks the pane view sets
@@ -36,6 +36,10 @@
 //  for him to report. Turning back starts the gathered points afresh. A mouse wheel that turns in notches scrolls
 //  `linesPerNotch` lines a notch, more as the system accelerates it (`wheel(notches:)`); until then every notch was
 //  three lines however fast the wheel turned.
+//
+//  Selecting (2026-11-23, set beside iTerm2): a triple-click takes the whole line a program printed, every row it was
+//  wrapped onto, where it took one row; a drag held past the top or bottom edge keeps scrolling, faster the farther
+//  past (`autoscrollTick`), where it scrolled a line for each move of the pointer and stopped while it stood still.
 //
 //  Paths to host files (TerminalLinks.pathMention) are links once the engine's user says they name a file: a path under
 //  the pointer (Command held) or clicked is asked about (askPaths) from the directory of the prompt above its line —
@@ -515,10 +519,66 @@ final class TerminalViewCore {
 
     func extendSelection(to point: CGPoint) {
         guard selection != nil else { return }
-        // Dragging past the top or bottom edge scrolls.
-        if point.y < inset { scroll(lines: 1) } else if point.y > bounds.height - inset { scroll(lines: -1) }
+        dragPoint = point
+        if autoscrollLines(at: point) != 0 {
+            // Past the top or bottom edge: the view scrolls now, and on while the pointer stays there (endDrag stops it).
+            if autoscrollTimer == nil {
+                autoscrollTick()
+                autoscrollTimer = Timer.scheduledTimer(withTimeInterval: Self.autoscrollInterval, repeats: true) {
+                    [weak self] _ in MainActor.assumeIsolated { self?.autoscrollTick() }
+                }
+            }
+            return
+        }
+        stopAutoscroll()
         selection?.head = position(at: point)
         invalidate(nil)
+    }
+
+    /// A drag that selects ended (or was cancelled): the scrolling past an edge stops.
+    func endDrag() {
+        stopAutoscroll()
+    }
+
+    /// How often a drag held past an edge scrolls, and how many lines a step at most.
+    static let autoscrollInterval: TimeInterval = 0.05
+    static let autoscrollMaxLines = 8
+    /// Scrolls while a selecting drag is held past an edge (extendSelection); nil otherwise.
+    private var autoscrollTimer: Timer?
+    /// Where the selecting drag is.
+    private var dragPoint = CGPoint.zero
+    var isAutoscrolling: Bool { autoscrollTimer != nil }
+
+    /// The lines a step of a drag at `point` scrolls: up (positive) past the top edge, down past the bottom, one more
+    /// for each line's height farther past, so the farther the pointer the faster; 0 inside.
+    func autoscrollLines(at point: CGPoint) -> Int {
+        let h = renderer.cellHeight
+        if point.y < inset {
+            return min(Self.autoscrollMaxLines, 1 + Int((inset - point.y) / h))
+        }
+        if point.y > bounds.height - inset {
+            return -min(Self.autoscrollMaxLines, 1 + Int((point.y - (bounds.height - inset)) / h))
+        }
+        return 0
+    }
+
+    /// A step of the scrolling past an edge: the view scrolls, and the selection reaches the row shown at that edge
+    /// (never a line above the history's first or below the screen's last).
+    func autoscrollTick() {
+        let lines = autoscrollLines(at: dragPoint)
+        guard selection != nil, lines != 0 else {
+            stopAutoscroll()
+            return
+        }
+        scroll(lines: lines)
+        let y = min(max(dragPoint.y, inset), bounds.height - inset - 1)
+        selection?.head = position(at: CGPoint(x: dragPoint.x, y: y))
+        invalidate(nil)
+    }
+
+    private func stopAutoscroll() {
+        autoscrollTimer?.invalidate()
+        autoscrollTimer = nil
     }
 
     func clearSelection() {
@@ -526,6 +586,14 @@ final class TerminalViewCore {
             selection = nil
             invalidate(nil)
         }
+    }
+
+    /// Clear to Start (Command-K): the engine erases the history and the screen above the cursor's line, which moves
+    /// to the top, and tells the views as a cleared history; the view goes back to following output.
+    func clearToStart() {
+        clearSelection()
+        scrollToBottom()
+        send(.clear(true))
     }
 
     func selectAll() {
@@ -545,8 +613,14 @@ final class TerminalViewCore {
         case .character:
             if start == end { return nil }
         case .line:
-            start.column = 0
-            end = .init(line: end.line, column: model.columns)
+            // The whole line a program printed, every row the terminal wrapped it onto (iTerm2's and macOS
+            // Terminal's triple-click; it took one row, Kennt 2026-11-23).
+            var first = start.line, last = end.line
+            let lastLine = model.historyBase + model.lineCount - 1
+            while first > model.historyBase, model.line(first - 1 - model.historyBase).wrapped { first -= 1 }
+            while last < lastLine, model.line(last - model.historyBase).wrapped { last += 1 }
+            start = .init(line: first, column: 0)
+            end = .init(line: last, column: model.columns)
         case .word:
             start.column = wordBoundary(line: start.line, column: start.column, forward: false)
             end.column = wordBoundary(line: end.line, column: end.column, forward: true)

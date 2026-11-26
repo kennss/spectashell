@@ -1,6 +1,6 @@
 # The app — screens, menus, settings, attention and help
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-20
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-23
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -449,7 +449,9 @@ Mac's windows. The complete list, menu by menu, is the user help's Keyboard shor
 - **Edit** — the platform's Undo, Redo, Cut, Copy, Paste and Select All; then the terminal's own
   commands (TerminalKit's `TerminalAction`): Paste from History… (Shift-Command-H), Find…, Find
   Next and Previous (Command-G, Shift-Command-G), Previous and Next Prompt (Shift-Command-Up and
-  Down), Select Output (Shift-Command-A), Copy Output.
+  Down), Select Output (Shift-Command-A), Copy Output, Clear to Start (Command-K: the history and
+  the screen above the line being typed are erased and that line moves to the top, as in macOS
+  Terminal and iTerm2; the program is not told).
 - **Snippets** — the first nine snippets of the host in use (Control-Option-1 … 9), Edit Snippets….
 - **View** — Bigger and Smaller Text, Actual Size, Show Status Line, Show Side Panel
   (Option-Command-I), Go to Next Waiting (Shift-Command-U).

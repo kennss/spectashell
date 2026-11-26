@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-02
+//  @lastUpdated 2026-11-23
 //
 //  The menu bar holds the keys, not the views (TerminalKit's TerminalActions.swift): a key equivalent is answered by
 //  the menu first, so every shortcut lives here; the file manager's keys that would take a text field's own
@@ -124,6 +124,8 @@ enum MainMenu {
         for action in [TerminalAction.previousPrompt, .nextPrompt, .selectOutput, .copyOutput] {
             menu.addItem(terminalItem(action))
         }
+        menu.addItem(.separator())
+        menu.addItem(terminalItem(.clearToStart))
         return menu
     }
 
