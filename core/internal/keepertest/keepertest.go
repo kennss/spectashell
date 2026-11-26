@@ -1,10 +1,11 @@
 // keepertest.go
 // Author: Kennt Kim
-// Created: 2026-11-07 · Last updated: 2026-11-07
+// Created: 2026-11-07 · Last updated: 2026-11-26
 //
-// Purpose: the keeper program for tests (install, bus), built for this machine and packed as the
-// app carries it for a host (install.Package): a Linux binary gzipped, a Mac app bundle,
-// spectashell-keeper.app, in a gzipped tar (Docs/design/02-CONNECTIONS.md §1).
+// Purpose: the keeper program for tests (install, bus, keeperprogram), built for this machine and
+// packed as the app carries it for a host (install.Package): a Linux binary gzipped, a Mac app
+// bundle, spectashell-keeper.app, in a gzipped tar (Docs/design/02-CONNECTIONS.md §1); and as the
+// Mac app carries it for its own shells (Helpers).
 //
 // Notes:
 // - For tests only. The bundle is the shape engine/scripts/build-keeper.sh makes, signed ad hoc:
@@ -86,9 +87,27 @@ const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `
 
-func packBundle(t testing.TB, program, to string) {
-	root := t.TempDir()
-	app := filepath.Join(root, "spectashell-keeper.app")
+// Helpers is the keeper program built as build, as the Mac app carries it for its local shells:
+// Contents/Helpers/spectashell-keeper, a link to the executable of spectashell-keeper.app beside
+// it. Elsewhere it is the binary alone.
+func Helpers(t testing.TB, build string) string {
+	t.Helper()
+	program := Program(t, build)
+	if runtime.GOOS != "darwin" {
+		return program
+	}
+	helpers := t.TempDir()
+	makeBundle(t, program, filepath.Join(helpers, "spectashell-keeper.app"))
+	link := filepath.Join(helpers, "spectashell-keeper")
+	if err := os.Symlink("spectashell-keeper.app/Contents/MacOS/spectashell-keeper", link); err != nil {
+		t.Fatal(err)
+	}
+	return link
+}
+
+// makeBundle makes app, spectashell-keeper.app with program as its executable, signed ad hoc.
+func makeBundle(t testing.TB, program, app string) {
+	t.Helper()
 	if err := os.MkdirAll(filepath.Join(app, "Contents", "MacOS"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -105,6 +124,12 @@ func packBundle(t testing.TB, program, to string) {
 	if out, err := exec.Command("codesign", "--force", "--sign", "-", app).CombinedOutput(); err != nil {
 		t.Fatalf("codesign: %v\n%s", err, out)
 	}
+}
+
+func packBundle(t testing.TB, program, to string) {
+	root := t.TempDir()
+	app := filepath.Join(root, "spectashell-keeper.app")
+	makeBundle(t, program, app)
 	f, err := os.Create(to)
 	if err != nil {
 		t.Fatal(err)

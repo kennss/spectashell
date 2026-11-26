@@ -1,6 +1,6 @@
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-07
+// Created: 2026-10-23 · Last updated: 2026-11-26
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start
@@ -2811,9 +2811,14 @@ type Start struct {
 	// in place of its process's: linked as a C archive, Go took its copy when the app was loaded,
 	// before the app's code ran, so a change the app makes (DemoMode: another keepers' folder, no SSH
 	// agent) would never reach it. Empty: the process's own, as Go took it.
-	Environment   []string `protobuf:"bytes,22,rep,name=environment,proto3" json:"environment,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Environment []string `protobuf:"bytes,22,rep,name=environment,proto3" json:"environment,omitempty"`
+	// The folder local shells' keepers run their program from: a copy of keeper_path's, a folder for
+	// each build, kept while anything runs from it, so a keeper keeps its program when the app is
+	// updated or deleted (keeperprogram; Docs/design/02-CONNECTIONS.md §1). Empty: keeper_path is
+	// run as it is.
+	KeeperPrograms string `protobuf:"bytes,23,opt,name=keeper_programs,json=keeperPrograms,proto3" json:"keeper_programs,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Start) Reset() {
@@ -2998,6 +3003,13 @@ func (x *Start) GetEnvironment() []string {
 		return x.Environment
 	}
 	return nil
+}
+
+func (x *Start) GetKeeperPrograms() string {
+	if x != nil {
+		return x.KeeperPrograms
+	}
+	return ""
 }
 
 // Where to connect, as ssh takes it: the host, then what overrides ~/.ssh/config for it.
@@ -9471,7 +9483,7 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\vterminal_id\x18\x02 \x01(\x04R\n" +
 	"terminalId\x12\x1c\n" +
 	"\tdirectory\x18\x03 \x01(\tR\tdirectory\x12\x14\n" +
-	"\x05paths\x18\x04 \x03(\tR\x05paths\"\x84\x06\n" +
+	"\x05paths\x18\x04 \x03(\tR\x05paths\"\xad\x06\n" +
 	"\x05Start\x12\x19\n" +
 	"\bapp_name\x18\x01 \x01(\tR\aappName\x12\x1f\n" +
 	"\vapp_version\x18\x02 \x01(\tR\n" +
@@ -9503,7 +9515,8 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"deviceHome\x12)\n" +
 	"\x10device_downloads\x18\x14 \x01(\tR\x0fdeviceDownloads\x12!\n" +
 	"\fdevice_trash\x18\x15 \x01(\tR\vdeviceTrash\x12 \n" +
-	"\venvironment\x18\x16 \x03(\tR\venvironment\"\xbb\x01\n" +
+	"\venvironment\x18\x16 \x03(\tR\venvironment\x12'\n" +
+	"\x0fkeeper_programs\x18\x17 \x01(\tR\x0ekeeperPrograms\"\xbb\x01\n" +
 	"\vDestination\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04user\x18\x02 \x01(\tR\x04user\x12\x12\n" +

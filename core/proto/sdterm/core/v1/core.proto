@@ -1,6 +1,6 @@
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-20
+// Created: 2026-10-23 · Last updated: 2026-11-26
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start
@@ -428,6 +428,11 @@ message Start {
   // before the app's code ran, so a change the app makes (DemoMode: another keepers' folder, no SSH
   // agent) would never reach it. Empty: the process's own, as Go took it.
   repeated string environment = 22;
+  // The folder local shells' keepers run their program from: a copy of keeper_path's, a folder for
+  // each build, kept while anything runs from it, so a keeper keeps its program when the app is
+  // updated or deleted (keeperprogram; Docs/design/02-CONNECTIONS.md §1). Empty: keeper_path is
+  // run as it is.
+  string keeper_programs = 23;
 }
 
 // Where to connect, as ssh takes it: the host, then what overrides ~/.ssh/config for it.

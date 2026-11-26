@@ -1,6 +1,6 @@
 # Connections — how SpectaShell reaches a shell
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-12
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-26
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §5, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -23,7 +23,37 @@ sessions do; after a restart of the Mac, which no shell survives, the app asks a
   copies and signs it under a temporary name and renames it into place, so running keepers keep
   their own file. *Evidence:* with a keeper running, a reinstall gave the file a new inode while the
   keeper still ran the old one. An update that replaces the whole app (Sparkle, 01-DESIGN.md §8.2)
-  also leaves running keepers their files.
+  is another matter: it deletes the old app, which the next entry is about.
+- **A local shell's keeper runs a copy of the app's keeper program, never the app's own.** *Bug
+  fixed (2026-11-26):* two shells kept since 2026-11-12 refused `~/Desktop` to everything in them, a
+  new `claude` too ("Operation not permitted"), until their tabs were closed. Their keepers ran the
+  program from the app bundle of build 4, which had been moved to the Trash, and the Trash had been
+  emptied: the keeper ran on from its unlinked file (`lsof +L1`: no link left), but macOS could no
+  longer read its identity (`proc_pidpath` failed for it), and its shells, which answer to it (the
+  next entry), were refused the protected folders. An update does the same to every kept shell:
+  Sparkle 2.9.3 swaps the new app in (`renamex_np`, `RENAME_SWAP`) and removes the old one as it
+  relaunches the app (`SUPlainInstaller` `performCleanup`), not to the Trash. So the core copies the
+  program, as `Contents/Helpers` holds it (the bundle beside the link to its executable), into
+  `~/Library/Application Support/sdTerm/keeper-programs/<build>/` (`Start.keeper_programs`,
+  `core/internal/keeperprogram`) once per build — made in a hidden folder and renamed into place, so
+  a build's folder is whole whenever it exists — and starts each local keeper, and a console in its
+  shell, from there. At each start it removes the other builds' folders that no process of the user
+  runs a program from; a shared lock from the copy to the keeper's start, and an exclusive one for
+  the removal, keep two apps sharing the folder (a release and a debug build) from removing a build
+  the other is about to start. The copy is judged as SpectaShell Keeper, as the app's was: macOS
+  keeps the grant by the bundle id, at any path (the next entry). Not `~/.local/share/spectashell`,
+  the installer's, whose keepers are those SSH connections to this Mac started (`bus/keepers.go`).
+  *Evidence:* a keeper started from a copy of the bundle at another path read `~/Desktop`; with that
+  copy deleted under it, its shell still read for 12 minutes, then was refused at every try, while a
+  keeper started from an intact copy read on beside it — so the refusal comes some time after the
+  deletion, not with it; the core's test `TestALocalShellsKeeperRunsItsBuildsCopyOfTheProgram` fails
+  without the copy (the keeper ran the program the app gave), and `keeperprogram`'s tests check that
+  the copy runs once the source is deleted, keeps its signature, is made once, and that only builds
+  nothing runs are removed. *What it costs:* a copy, about 28 MB, for each build still running.
+  Shells kept before the change still run the app's program, and lose the folders after the first
+  update that follows, once. *Turned down:* the keeper starting the new build's program in its own
+  place (exec, keeping the terminal's descriptor), which must hand over the kept output and the
+  connections, for the same result.
 - **A keeper on a Mac answers for itself to macOS's privacy checks, as SpectaShell Keeper.** *Bug
   fixed (2026-11-07):* shells kept on the Mac reached over SSH from itself lost `~/Desktop` once the
   app relaunched — `ls ~/Desktop` said "Operation not permitted" while `~/Documents` still read.

@@ -1,6 +1,6 @@
 // bus_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-20
+// Created: 2026-10-23 · Last updated: 2026-11-26
 //
 // Purpose: SDCore's message layer driven as the app drives it, with real keepers (this test binary
 // re-run as `keep`): Start answers Ready; a local shell opens and its frames show what it prints;
@@ -8,7 +8,8 @@
 // to it and gets its screen back; Close ends it. Also the LANG a local shell gets, and what of the
 // app's environment it does not get; and this Mac's own shells listed (ListKept.here), as a host's
 // are, for the Running section, with the last lines of their screens; and an ended shell removed,
-// a running one not.
+// a running one not. A local shell's keeper runs its build's copy of the keeper program
+// (Start.keeper_programs), not the app's own.
 
 //go:build unix
 
@@ -30,6 +31,7 @@ import (
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/host/hostboot"
+	"github.com/kennss/spectashell-keeper/host/procs"
 	"github.com/kennss/spectashell-keeper/keeper"
 )
 
@@ -243,6 +245,35 @@ func TestALocalShellOutlivesTheCoreAndComesBack(t *testing.T) {
 			t.Fatalf("the keeper is still listed after Close: %v", keeper.List(keepers))
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A local shell's keeper runs the copy of the keeper program made for its build, not the app's: an
+// update deletes the old app, and a keeper whose program is gone loses its shells' protected
+// folders (keeperprogram, 02-CONNECTIONS.md §1).
+func TestALocalShellsKeeperRunsItsBuildsCopyOfTheProgram(t *testing.T) {
+	base, keepers := testKeepers(t)
+	programs := filepath.Join(base, "programs")
+	a := newApp(t)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Start{Start: &cpb.Start{
+		AppName: "sdTerm", AppVersion: "0.0-test", KeeperPath: os.Args[0], KeeperPrograms: programs,
+		KeepersFolder: "sdTerm-test", KeepersOverride: "SDTERM_TEST_KEEPERS", Build: "test",
+	}}})
+	if ready := a.find("Ready", func(m *cpb.CoreToApp) bool { return m.GetReady() != nil }).GetReady(); ready.GetLocalUnavailable() != "" {
+		t.Fatalf("Ready = %v", ready)
+	}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenLocal{OpenLocal: &pb.TerminalOpen{
+		TerminalId: 1, Argv: []string{"/bin/sh"}, Columns: 60, Rows: 24}}})
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_Input{Input: &pb.TerminalInput{TerminalId: 1,
+		Kind: &pb.TerminalInput_Text{Text: "echo started\n"}}}})
+	a.waitScreen(1, "started")
+	kept := keeper.List(keepers)
+	if len(kept) != 1 {
+		t.Fatalf("keepers = %v, want the shell's", kept)
+	}
+	want := filepath.Join(programs, "test", filepath.Base(os.Args[0]))
+	if got := procs.Executable(kept[0].KeeperPID); got != want {
+		t.Fatalf("the keeper runs %s, want its build's copy %s", got, want)
 	}
 }
 

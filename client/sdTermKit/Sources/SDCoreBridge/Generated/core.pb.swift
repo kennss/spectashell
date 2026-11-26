@@ -10,7 +10,7 @@
 
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-20
+// Created: 2026-10-23 · Last updated: 2026-11-26
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start
@@ -1482,6 +1482,15 @@ public nonisolated struct SCStart: @unchecked Sendable {
   public var environment: [String] {
     get {_storage._environment}
     set {_uniqueStorage()._environment = newValue}
+  }
+
+  /// The folder local shells' keepers run their program from: a copy of keeper_path's, a folder for
+  /// each build, kept while anything runs from it, so a keeper keeps its program when the app is
+  /// updated or deleted (keeperprogram; Docs/design/02-CONNECTIONS.md §1). Empty: keeper_path is
+  /// run as it is.
+  public var keeperPrograms: String {
+    get {_storage._keeperPrograms}
+    set {_uniqueStorage()._keeperPrograms = newValue}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -5944,7 +5953,7 @@ nonisolated extension SCFindRemotePaths: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Start"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}app_name\0\u{3}app_version\0\u{3}keeper_path\0\u{3}keepers_folder\0\u{3}keepers_override\0\u{3}integration_dir\0\u{3}preferred_languages\0\u{1}build\0\u{3}crash_file\0\u{3}memory_limit\0\u{3}ssh_dir\0\u{3}known_hosts\0\u{3}device_key\0\u{3}retired_device_keys\0\u{3}host_keepers\0\u{3}device_name\0\u{3}device_id\0\u{3}listing_key\0\u{3}device_home\0\u{3}device_downloads\0\u{3}device_trash\0\u{1}environment\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}app_name\0\u{3}app_version\0\u{3}keeper_path\0\u{3}keepers_folder\0\u{3}keepers_override\0\u{3}integration_dir\0\u{3}preferred_languages\0\u{1}build\0\u{3}crash_file\0\u{3}memory_limit\0\u{3}ssh_dir\0\u{3}known_hosts\0\u{3}device_key\0\u{3}retired_device_keys\0\u{3}host_keepers\0\u{3}device_name\0\u{3}device_id\0\u{3}listing_key\0\u{3}device_home\0\u{3}device_downloads\0\u{3}device_trash\0\u{1}environment\0\u{3}keeper_programs\0")
 
   fileprivate class _StorageClass {
     var _appName: String = String()
@@ -5969,6 +5978,7 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     var _deviceDownloads: String = String()
     var _deviceTrash: String = String()
     var _environment: [String] = []
+    var _keeperPrograms: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -6001,6 +6011,7 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       _deviceDownloads = source._deviceDownloads
       _deviceTrash = source._deviceTrash
       _environment = source._environment
+      _keeperPrograms = source._keeperPrograms
     }
   }
 
@@ -6041,6 +6052,7 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         case 20: try { try decoder.decodeSingularStringField(value: &_storage._deviceDownloads) }()
         case 21: try { try decoder.decodeSingularStringField(value: &_storage._deviceTrash) }()
         case 22: try { try decoder.decodeRepeatedStringField(value: &_storage._environment) }()
+        case 23: try { try decoder.decodeSingularStringField(value: &_storage._keeperPrograms) }()
         default: break
         }
       }
@@ -6115,6 +6127,9 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       if !_storage._environment.isEmpty {
         try visitor.visitRepeatedStringField(value: _storage._environment, fieldNumber: 22)
       }
+      if !_storage._keeperPrograms.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._keeperPrograms, fieldNumber: 23)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -6146,6 +6161,7 @@ nonisolated extension SCStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         if _storage._deviceDownloads != rhs_storage._deviceDownloads {return false}
         if _storage._deviceTrash != rhs_storage._deviceTrash {return false}
         if _storage._environment != rhs_storage._environment {return false}
+        if _storage._keeperPrograms != rhs_storage._keeperPrograms {return false}
         return true
       }
       if !storagesAreEqual {return false}

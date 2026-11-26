@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-20
+//  @lastUpdated 2026-11-26
 //
 //  Threading: SDCore calls back on its own threads, in order; every message is handed to the main queue with
 //  DispatchQueue.main.async, which keeps that order (a Task would not), and handled there. Frames are acknowledged once
@@ -439,6 +439,10 @@ final class TerminalSession {
             $0.crashFile = support.appendingPathComponent("core-crash.log").path
             #if os(macOS)
             $0.sshDir = DemoMode.subfolder("ssh")?.path ?? (NSHomeDirectory() as NSString).appendingPathComponent(".ssh")
+            // Local shells' keepers run a copy of the app's keeper program kept here, never the app's own: an update
+            // deletes the old app, and a keeper whose program is gone loses its shells' protected folders
+            // (02-CONNECTIONS.md §1).
+            $0.keeperPrograms = support.appendingPathComponent("keeper-programs").path
             #endif
             $0.knownHosts = support.appendingPathComponent("known_hosts").path
             $0.deviceHome = DeviceFiles.home.path(percentEncoded: false)

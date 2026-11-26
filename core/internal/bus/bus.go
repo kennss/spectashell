@@ -1,6 +1,6 @@
 // bus.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-20
+// Created: 2026-10-23 · Last updated: 2026-11-26
 //
 // Purpose: SDCore's message layer (Docs/design/01-DESIGN.md §4.2): it reads the app's messages
 // (AppToCore), runs the terminals they ask for on the engine, and sends back their frames and
@@ -25,6 +25,10 @@
 //   are files.go's; agents' commands to the pages beside their shells are pages.go's.
 // - A crash in Go code is written to Start.crash_file by the runtime (debug.SetCrashOutput), and
 //   the next start hands it to the app (01-DESIGN.md §4.4).
+// - A local shell's keeper, and a console in it, run the copy of the app's keeper program in
+//   Start.keeper_programs (keeperprogram), never the app's own: an update deletes the old app,
+//   and a keeper whose program is gone loses its shells' protected folders
+//   (02-CONNECTIONS.md §1). Older builds' copies go at each start once nothing runs them.
 
 //go:build unix
 
@@ -45,6 +49,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
+	"github.com/kennss/sdTerm/core/internal/keeperprogram"
 	"github.com/kennss/sdTerm/core/internal/sshc"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/host/hostkeeper"
@@ -79,11 +84,14 @@ type Core struct {
 	start      *cpb.Start
 	keepersDir string
 	localErr   string
-	colors     term.Colors
-	hasColors  bool
-	terminals  map[uint64]*terminal
-	opening    map[uint64][]*cpb.AppToCore
-	usedIDs    map[uint64]bool
+	// The copies of the keeper program local shells run (Start.keeper_programs); nil: they run
+	// Start.keeper_path as it is.
+	programs  *keeperprogram.Programs
+	colors    term.Colors
+	hasColors bool
+	terminals map[uint64]*terminal
+	opening   map[uint64][]*cpb.AppToCore
+	usedIDs   map[uint64]bool
 	// The size each terminal's pane last asked for (its open, then each Resize). A keeper keeps
 	// its last client's size, so a link attached again — after a lost connection, or taken back
 	// from another device — is given this one: the pane reports its size once, and an iPhone's
@@ -531,6 +539,15 @@ func (c *Core) onStart(s *cpb.Start) {
 		} else {
 			c.mu.Lock()
 			c.keepersDir = dir
+			if folder := s.GetKeeperPrograms(); folder != "" {
+				programs := &keeperprogram.Programs{Dir: folder, Source: s.GetKeeperPath(), Build: s.GetBuild()}
+				c.programs = programs
+				go func() {
+					if err := programs.Clean(); err != nil {
+						c.log(cpb.Log_LEVEL_ERROR, "older keeper programs could not be removed: "+err.Error())
+					}
+				}()
+			}
 			c.mu.Unlock()
 			c.listenPages(dir, s.GetDeviceId())
 			ready.Machine = thisMachine()
@@ -696,25 +713,44 @@ func (c *Core) localConn(start *cpb.Start, dir string, o *pb.TerminalOpen) (*kee
 			extra[name] = dir
 		}
 	}
-	// A console names the keeper program by its name (hostkeeper.Itself): this Mac's is the app's.
-	launch := termhost.Launch{Argv: hostkeeper.KeeperProgram(o.GetArgv(), start.GetKeeperPath()),
-		Dir: o.GetWorkingDirectory(),
-		Env: shellEnv(c.environment, start.GetPreferredLanguages()), TermProgram: start.GetAppName(), Extra: extra}
-	if o.GetShellIntegration() {
-		launch.IntegrationDir = start.GetIntegrationDir()
+	var conn *keeper.Conn
+	err = c.withKeeperProgram(start, func(program string) error {
+		// A console names the keeper program by its name (hostkeeper.Itself): this Mac's is the
+		// one the keeper runs.
+		launch := termhost.Launch{Argv: hostkeeper.KeeperProgram(o.GetArgv(), program),
+			Dir: o.GetWorkingDirectory(),
+			Env: shellEnv(c.environment, start.GetPreferredLanguages()), TermProgram: start.GetAppName(), Extra: extra}
+		if o.GetShellIntegration() {
+			launch.IntegrationDir = start.GetIntegrationDir()
+		}
+		prog, err := termhost.Prepare(launch)
+		if err != nil {
+			return err
+		}
+		conn, err = keeper.Start([]string{program, "keep"}, keeper.Config{
+			Socket: keeper.SocketPath(dir, id), KeeperID: id,
+			Path: prog.Path, Argv: prog.Argv, Dir: prog.Dir, Env: prog.Env,
+			Columns: int(o.GetColumns()), Rows: int(o.GetRows()),
+			Meta: keeper.Meta{Owner: start.GetAppName(), Persist: o.GetPersist(), RestorationID: o.GetRestorationId(),
+				Origin: o.GetOrigin(), StartedBy: startedBy(start)},
+			Build: start.GetBuild(),
+		}, keeperStartup)
+		return err
+	})
+	return conn, err
+}
+
+// withKeeperProgram calls f with the keeper program a local shell's keeper is to run: the copy of
+// the app's for this build (keeperprogram), kept from removal until f returns, or the app's own
+// when the app gave no folder for copies.
+func (c *Core) withKeeperProgram(start *cpb.Start, f func(program string) error) error {
+	c.mu.Lock()
+	programs := c.programs
+	c.mu.Unlock()
+	if programs == nil {
+		return f(start.GetKeeperPath())
 	}
-	prog, err := termhost.Prepare(launch)
-	if err != nil {
-		return nil, err
-	}
-	return keeper.Start([]string{start.GetKeeperPath(), "keep"}, keeper.Config{
-		Socket: keeper.SocketPath(dir, id), KeeperID: id,
-		Path: prog.Path, Argv: prog.Argv, Dir: prog.Dir, Env: prog.Env,
-		Columns: int(o.GetColumns()), Rows: int(o.GetRows()),
-		Meta: keeper.Meta{Owner: start.GetAppName(), Persist: o.GetPersist(), RestorationID: o.GetRestorationId(),
-			Origin: o.GetOrigin(), StartedBy: startedBy(start)},
-		Build: start.GetBuild(),
-	}, keeperStartup)
+	return programs.Run(f)
 }
 
 // attachment is what a terminal runs on.
