@@ -1,6 +1,6 @@
 // hosts_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-27
 //
 // Purpose: terminals on hosts driven as the app drives them (hosts.go), against the test SSH server
 // (sshtest): a host from ~/.ssh/config opened, its key asked about, its password asked, the device
@@ -139,20 +139,25 @@ func (a *app) signs() (deviceSigns *atomic.Int32) {
 				} else {
 					deviceSigns.Add(1)
 				}
-				digest := sha256.Sum256(q.GetSign().GetData())
-				r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
-				if err != nil {
-					a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Cancel{Cancel: true}})
-					continue
-				}
-				raw := make([]byte, 64)
-				r.FillBytes(raw[:32])
-				s.FillBytes(raw[32:])
-				a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Signature{Signature: raw}})
+				a.signWith(key, q)
 			}
 		}
 	}()
 	return deviceSigns
+}
+
+// signWith answers the SignQuestion q with key's signature, as the app does: P-256's raw r and s.
+func (a *app) signWith(key *ecdsa.PrivateKey, q *cpb.Question) {
+	digest := sha256.Sum256(q.GetSign().GetData())
+	r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
+	if err != nil {
+		a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Cancel{Cancel: true}})
+		return
+	}
+	raw := make([]byte, 64)
+	r.FillBytes(raw[:32])
+	s.FillBytes(raw[32:])
+	a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Signature{Signature: raw}})
 }
 
 func (a *app) answer(id uint64, answer *cpb.Answer) {

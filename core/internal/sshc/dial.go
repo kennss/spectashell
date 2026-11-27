@@ -1,6 +1,6 @@
 // dial.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-27
 //
 // Purpose: one SSH connection along a route (Docs/design/02-CONNECTIONS.md §2): each hop reached
 // over the one before it (a direct-tcpip channel, as ProxyJump does), the first over TCP or a
@@ -167,7 +167,9 @@ func (d *Dialer) dial(ctx context.Context, hops []Hop, p Prompter, listing ssh.S
 			if stopped := login.stoppedBy(); stopped != nil {
 				err = stopped // a key the host took could not sign (auth.go)
 			}
-			return fail(loginError(hop, err))
+			// The device key is offered on every hop but a listing login's last (authMethods).
+			offered := d.Keys.Device != nil && !(listing != nil && i == len(hops)-1)
+			return fail(loginError(hop, err, offered && !login.UsedDeviceKey()))
 		}
 		trace(p, StageLogin, "Logged in to %s %s", hop.Label(), login.how())
 		client := ssh.NewClient(sc, chans, reqs)
@@ -207,6 +209,9 @@ func (w *watchedConn) Read(b []byte) (int, error) {
 type LoginRefusedError struct {
 	Hop Hop
 	Err error
+	// DeviceKey: this device's key was offered and not taken — the host does not hold it, and the
+	// app says how it gets there (06-SYNC.md §1).
+	DeviceKey bool
 }
 
 func (e *LoginRefusedError) Error() string {
@@ -215,13 +220,14 @@ func (e *LoginRefusedError) Error() string {
 
 func (e *LoginRefusedError) Unwrap() error { return e.Err }
 
-func loginError(hop Hop, err error) error {
+// deviceRefused says this device's key was offered to the hop and not taken.
+func loginError(hop Hop, err error, deviceRefused bool) error {
 	var changed *HostKeyChangedError
 	switch {
-	case errors.Is(err, ErrCancelled), errors.As(err, &changed):
+	case errors.Is(err, ErrCancelled), errors.Is(err, ErrNotInFront), errors.As(err, &changed):
 		return err
 	case strings.Contains(err.Error(), "unable to authenticate"):
-		return &LoginRefusedError{Hop: hop, Err: err}
+		return &LoginRefusedError{Hop: hop, Err: err, DeviceKey: deviceRefused}
 	}
 	return fmt.Errorf("%s: %w", hop.Label(), err)
 }

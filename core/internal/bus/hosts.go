@@ -1,6 +1,6 @@
 // hosts.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-27
 //
 // Purpose: terminals on hosts (Docs/design/02-CONNECTIONS.md §2): OpenHost connects over SSH
 // (core/internal/sshc) and runs the host's shell as the terminal's link; what the connection needs
@@ -35,8 +35,11 @@
 //   sleeping Mac — connects again by itself (reconnect): at once, then after 1, 2, 4… up to 30
 //   seconds, and at once again whenever the app asks for a check (CheckConnections, which first
 //   closes the connections that do not answer within checkTimeout). It asks the user only what a
-//   login needs. Once back, the same terminal id is attached anew and the keeper's replay
-//   rebuilds its screen; a keeper found gone ends the trying.
+//   login needs. A login whose device key could not sign because the app was not in front
+//   (sshc.ErrNotInFront: an iPhone locked, its app woken by a network change) is tried again not on
+//   the timer but at the app's next check while in front (untilFront, 02-CONNECTIONS.md §4).
+//   Once back, the same terminal id is attached anew and the keeper's replay rebuilds its screen;
+//   a keeper found gone ends the trying.
 // - A terminal closed while its link is lost has its keeper hung up: the host is reached again,
 //   asking what its login needs, since the user closed it (hangUpClosed, 2026-10-29); a host that
 //   cannot be reached within closeTimeout keeps the shell, to be found by a list. A terminal that
@@ -215,6 +218,12 @@ func (c *Core) connect(ctx context.Context, id uint64, conn *connecting, start *
 			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_HostKeyChanged{HostKeyChanged: &cpb.HostKeyChanged{
 				TerminalId: id, Host: changed.Host, Algorithm: changed.Key.Type(),
 				Fingerprint: sshc.Fingerprint(changed.Key), TrustedFingerprint: sshc.Fingerprint(changed.Trusted)}}})
+		}
+		// A host that does not hold this device's key: the pane says how it gets there (06-SYNC.md §1).
+		var refused *sshc.LoginRefusedError
+		if errors.As(err, &refused) && refused.DeviceKey {
+			c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_DeviceKeyRefused{DeviceKeyRefused: &cpb.DeviceKeyRefused{
+				TerminalId: id, Host: refused.Hop.Label()}}})
 		}
 		if d.GetKeeper() && c.goneWithoutLogin(ctx, id, hops, start, open.GetAdopt(), hostBoot, asker, err) {
 			err = errKeeperGone
@@ -516,6 +525,15 @@ func (c *Core) reconnect(id uint64, rm *remote) {
 			return
 		case rm.ctx.Err() != nil:
 			return
+		case errors.Is(err, sshc.ErrNotInFront):
+			// On the timer, each attempt would log in to the host and fail the same way until the
+			// user opened the app (the iPhone, 2026-11-27).
+			c.log(cpb.Log_LEVEL_INFO, fmt.Sprintf("terminal %d: connecting again when the app is in front", id))
+			if !c.untilFront(rm) {
+				return
+			}
+			delay = time.Second
+			continue
 		}
 		c.log(cpb.Log_LEVEL_INFO, fmt.Sprintf("terminal %d: connecting again failed: %v", id, err))
 		select {
@@ -525,6 +543,26 @@ func (c *Core) reconnect(id uint64, rm *remote) {
 		case <-time.After(delay):
 		}
 		delay = min(delay*2, reconnectMax)
+	}
+}
+
+// untilFront waits for the app's next check while it is in front — CheckConnections, which kicks rm,
+// sent as the app comes forward after SetFront — and says whether rm's terminal is still to connect
+// again: false once it was closed. A check while the app is away (a network change in the
+// background) is not one: the owner could not be asked then either.
+func (c *Core) untilFront(rm *remote) bool {
+	for {
+		select {
+		case <-rm.ctx.Done():
+			return false
+		case <-rm.kick:
+		}
+		c.mu.Lock()
+		front := c.front
+		c.mu.Unlock()
+		if front {
+			return true
+		}
 	}
 }
 
@@ -830,8 +868,11 @@ func (c *Core) checkConnections() {
 
 // openFailure is what the app shows for a connection that did not open.
 func openFailure(err error) string {
-	if errors.Is(err, sshc.ErrCancelled) {
+	switch {
+	case errors.Is(err, sshc.ErrCancelled):
 		return "the login was cancelled"
+	case errors.Is(err, sshc.ErrNotInFront):
+		return sshc.ErrNotInFront.Error()
 	}
 	return err.Error()
 }
@@ -1371,8 +1412,11 @@ func (a *asker) ask(ctx context.Context, host string, q *cpb.Question) (*cpb.Ans
 	c.send(&cpb.CoreToApp{Kind: &cpb.CoreToApp_Question{Question: q}})
 	select {
 	case answer := <-ch:
-		if answer.GetCancel() {
+		switch {
+		case answer.GetCancel():
 			return nil, sshc.ErrCancelled
+		case answer.GetNotInFront():
+			return nil, sshc.ErrNotInFront
 		}
 		return answer, nil
 	case <-ctx.Done():

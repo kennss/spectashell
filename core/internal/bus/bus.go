@@ -1,6 +1,6 @@
 // bus.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-26
+// Created: 2026-10-23 · Last updated: 2026-11-27
 //
 // Purpose: SDCore's message layer (Docs/design/01-DESIGN.md §4.2): it reads the app's messages
 // (AppToCore), runs the terminals they ask for on the engine, and sends back their frames and
@@ -103,7 +103,8 @@ type Core struct {
 	// The app's environment: Start.environment when it gives one, else the process's as Go took it.
 	// Set once, by Start, before anything reads it.
 	environment []string
-	// Whether the device is in front (SetFront, push.go), and what stops renewing its lease.
+	// Whether the device is in front (SetFront, push.go; a reconnect waiting for it, untilFront), and
+	// what stops renewing its lease.
 	front     bool
 	frontStop chan struct{}
 
@@ -310,6 +311,8 @@ func (c *Core) handle(m *cpb.AppToCore) {
 		go c.onHostKeys(k.HostKeys)
 	case *cpb.AppToCore_RemoveKeys:
 		go c.onRemoveKeys(k.RemoveKeys)
+	case *cpb.AppToCore_OwnDevicesOnHost:
+		go c.onOwnDevicesOnHost(k.OwnDevicesOnHost)
 	case *cpb.AppToCore_Take:
 		if t := c.terminal(k.Take.GetTerminalId()); t != nil {
 			t.host.Take()

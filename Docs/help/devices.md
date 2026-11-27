@@ -1,6 +1,6 @@
 # Your devices, keys and iCloud
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-31
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-27
 
 Each of your devices logs in to your hosts with a key of its own, made on the device and never
 copied off it. Your hosts, snippets, triggers and the host keys you trust follow you to your other
@@ -73,6 +73,25 @@ SpectaShell does not offer the key on a host of a team someone else shares with 
 for iCloud, or while this device is taken off your hosts (see
 [Teams](teams.md#a-teams-host-gets-no-key-by-itself) and [Keys wait for
 iCloud](#keys-wait-for-icloud)).
+
+### From another of your devices
+
+A host whose password login is off, as a cloud server's usually is, cannot learn the key from this
+device. Let this device in from one of yours that logs in there already, such as the Mac:
+
+1. On that device, open the host's menu (on the iPhone, touch and hold the host) and choose **Who
+   May Log In…**.
+2. Switch this device on. The sheet lists your other devices that are approved (see [Approving a
+   new device](#approving-a-new-device)), each on or off as the host says now.
+3. Check the fingerprint under **When you save** against the one on this device's Keys page, and
+   choose **Save**.
+
+Switching a device off takes its key off that host again. A device let in can do anything the
+host's account can, each time after its own Face ID, Touch ID or password; a device you take off
+your hosts can never be let in again.
+
+When this device connects to a host that does not hold its key and offers no password, the pane
+says so, with **Copy Public Key**.
 
 To put the key on a host by hand instead, use **Copy Public Key** and add the line to
 `~/.ssh/authorized_keys` there.

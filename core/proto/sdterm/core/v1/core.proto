@@ -1,6 +1,6 @@
 // core.proto
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-26
+// Created: 2026-10-23 · Last updated: 2026-11-27
 //
 // Purpose: the messages between sdTerm's app (Swift) and SDCore (Go, linked into the app), one
 // stream each way through sdcore_send and the callback given to sdcore_start
@@ -155,6 +155,10 @@ message AppToCore {
     // Runs the keeper program's push command on a host or this Mac (08-PUSH.md §3.2): add, remove,
     // list a device's registration; answered with PushCommandDone. 2026-10-30.
     PushCommand push_command = 51;
+    // The user's other devices' login keys on a host, put on and taken off from a device that logs
+    // in there, as the user lets each in (06-SYNC.md §1); answered with OwnDevicesOnHostDone.
+    // 2026-11-27.
+    OwnDevicesOnHost own_devices_on_host = 52;
   }
 }
 
@@ -596,6 +600,11 @@ message Answer {
     bytes signature = 4;
     // The user turned the question down: the connection stops.
     bool cancel = 5;
+    // The device key's owner could not be asked (SignQuestion): the app is not in front, and iOS
+    // shows Face ID and the device's password only over an app in front. The login stops, as for
+    // cancel; a terminal connecting again by itself waits for the app to come to the front
+    // (02-CONNECTIONS.md §4).
+    bool not_in_front = 6;
   }
 }
 
@@ -716,6 +725,10 @@ message CoreToApp {
     SerialPorts serial_ports = 38;
     // The answer to PushCommand.
     PushCommandDone push_command_done = 39;
+    // The answer to OwnDevicesOnHost.
+    OwnDevicesOnHostDone own_devices_on_host_done = 40;
+    // A host refused this device's key, with no other way in left (06-SYNC.md §1). 2026-11-27.
+    DeviceKeyRefused device_key_refused = 41;
   }
 }
 
@@ -794,6 +807,40 @@ message KeysRemoved {
   string error = 2;
   // How many lines were taken out; 0 with no error: the device's keys were not there.
   uint32 removed = 3;
+}
+
+// The user's other devices' login keys on a host this device logs in to (06-SYNC.md §1), as the
+// user lets each device in, host by host, in Who May Log In… of a host of no team's: a device whose
+// key the host does not hold cannot put it there itself where the password login is off.
+message OwnDevicesOnHost {
+  uint64 request_id = 1;
+  Destination destination = 2;
+  // Login lines to put on: a key and its comment ("SpectaShell on iPhone-13"), no options; a key
+  // already there under any line is not added again. A line not so, or holding a revoked key, is
+  // refused before the host is asked anything.
+  repeated string add = 3;
+  // Keys (base64 blobs) whose lines are taken off, whatever their comment. This device's own keys
+  // never are.
+  repeated string remove = 4;
+  // Keys (base64 blobs) to say whether they are on the host, under any line, after the changes.
+  repeated string check = 5;
+}
+
+message OwnDevicesOnHostDone {
+  uint64 request_id = 1;
+  // Why nothing, or not everything, was done; empty when all was.
+  string error = 2;
+  // The keys of OwnDevicesOnHost.check that are on the host.
+  repeated string present = 3;
+}
+
+// A host took none of this device's ways in, and this device's key was among them, not taken: the
+// pane says how the key gets there — from another of the user's devices that logs in there, or by
+// hand (06-SYNC.md §1). Sent before the open's failure.
+message DeviceKeyRefused {
+  uint64 terminal_id = 1;
+  // The hop that refused it, as the connection's log names it ("root@203.0.113.10").
+  string host = 2;
 }
 
 // A line of a host's authorized_keys tagged as a team member's.

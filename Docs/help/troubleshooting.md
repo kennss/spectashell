@@ -1,6 +1,6 @@
 # When something goes wrong
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-07
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-27
 
 When a shell is not simply running, a line under its pane takes the place of the status line and
 says why, with what you can do about it. For a shell in a keeper, **Running** says the same in a
@@ -102,6 +102,14 @@ If you are still asked for a password:
 - When this device's passcode was turned on or off, SpectaShell made the device a new key. Log in
   to each host with its password once and choose **Add Key**: the new key takes the old one's
   place.
+
+## A host does not hold this device's key
+
+"*host* does not hold this device's key" means the host took none of the ways this device offered,
+and asks for no password: a cloud server, say, that you reach from your Mac with the Mac's own key.
+On a device that logs in there, open the host's **Who May Log In…** and switch this device on, or
+use **Copy Public Key** in the pane and add the line to `~/.ssh/authorized_keys` there yourself
+(see [From another of your devices](devices.md#from-another-of-your-devices)).
 
 See [Your devices, keys and iCloud](devices.md).
 

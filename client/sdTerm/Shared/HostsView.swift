@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-27
 //
 //  Running cards come two ways (RunningShells.swift): a shell open here is a tall card with its last lines; one kept
 //  elsewhere is a short card with what runs in it. Two short cards stack beside one tall card, so a mix fills rows
@@ -136,7 +136,11 @@ struct HostsView: View {
             }, done: { listing = nil })
         }
         .sheet(item: $lettingIn) { host in
-            LetInSheet(host: host, connect: model, session: session) { lettingIn = nil }
+            if model.book.team(of: host) != nil {
+                LetInSheet(host: host, connect: model, session: session) { lettingIn = nil }
+            } else {
+                OwnDevicesSheet(host: host, connect: model, session: session) { lettingIn = nil }
+            }
         }
         .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
@@ -586,8 +590,9 @@ struct HostsView: View {
             if host.connection == .ssh {
                 Button("Copy SSH Command") { Clipboard.copy(Self.sshCommand(destination)) }
             }
-            // A team's host: its members' keys, let in by whoever logs in there (07-TEAMS.md §1).
-            if model.book.team(of: host) != nil && editable {
+            // Who logs in there with their own key: a team's members (07-TEAMS.md §1), or on a host of no team's the
+            // user's other devices (06-SYNC.md §1), let in by whoever logs in there.
+            if editable && (model.book.team(of: host) != nil || host.connection == .ssh) {
                 Button("Who May Log In…") { lettingIn = host }
             }
             Divider()

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-27
 //
 //  The iPad's Hosts view (HostsView) laid out as a phone's lists: the same models, the same editors and dialogs, the
 //  same quick connection (a "user@host" typed in the search is offered as a row). A group opens as a page of its own.
@@ -130,7 +130,11 @@ struct PhoneHostsView: View {
             }, done: { listing = nil })
         }
         .sheet(item: $lettingIn) { host in
-            LetInSheet(host: host, connect: connect, session: session) { lettingIn = nil }
+            if connect.book.team(of: host) != nil {
+                LetInSheet(host: host, connect: connect, session: session) { lettingIn = nil }
+            } else {
+                OwnDevicesSheet(host: host, connect: connect, session: session) { lettingIn = nil }
+            }
         }
         .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
@@ -356,8 +360,9 @@ struct PhoneHostsView: View {
             if host.connection == .ssh {
                 Button("Copy SSH Command", systemImage: "doc.on.doc") { Clipboard.copy(HostsView.sshCommand(destination)) }
             }
-            // A team's host: its members' keys, let in by whoever logs in there (07-TEAMS.md §1).
-            if connect.book.team(of: host) != nil && connect.book.canEdit(host) {
+            // Who logs in there with their own key: a team's members (07-TEAMS.md §1), or on a host of no team's the
+            // user's other devices (06-SYNC.md §1), let in by whoever logs in there.
+            if connect.book.canEdit(host) && (connect.book.team(of: host) != nil || host.connection == .ssh) {
                 Button("Who May Log In…", systemImage: "person.badge.key") { lettingIn = host }
             }
             Divider()

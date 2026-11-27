@@ -1,6 +1,6 @@
 // auth.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-27
 //
 // Purpose: logging in to a host (Docs/design/02-CONNECTIONS.md §2), in OpenSSH's order: what the
 // host allows with "none" (Tailscale SSH), the agent's keys, the key files, this device's key, then
@@ -18,6 +18,10 @@
 //   device key there (the M5 iPad, 2026-10-24). The password and keyboard-interactive methods
 //   answer with the stop, asking nothing, and Dial returns it. A wrong passphrase is asked again,
 //   up to three times.
+// - The device key's owner who could not be asked, the app not being in front (iOS shows Face ID
+//   only over an app in front), is ErrNotInFront: it stops the login as a check turned down does,
+//   and a terminal connecting again by itself waits for the app to come to the front (bus,
+//   02-CONNECTIONS.md §4).
 // - RSA keys sign with rsa-sha2-512 or -256 when the host lists them (server-sig-algs), else
 //   ssh-rsa: the signers say which they can (ssh.MultiAlgorithmSigner).
 // - The device key's signature comes from the app as P-256's raw r and s (CryptoKit's
@@ -48,6 +52,10 @@ import (
 // ErrCancelled is a question the user turned down: the connection stops.
 var ErrCancelled = errors.New("cancelled")
 
+// ErrNotInFront is the device key's owner not asked: the app was not in front, where a device asks
+// (Face ID, its password). The connection stops; the user was asked nothing.
+var ErrNotInFront = errors.New("the app was not in front to ask for this device's key")
+
 // SecretKind is what a secret question asks for.
 type SecretKind int
 
@@ -68,8 +76,9 @@ type Secret struct {
 }
 
 // Prompter asks the user, or the app, what a connection needs. host is the hop asking, as
-// Hop.Label shows it. Each returns ErrCancelled when the user turned the question down, or the
-// context's error when the connection stopped meanwhile.
+// Hop.Label shows it. Each returns ErrCancelled when the user turned the question down, the signers
+// ErrNotInFront when the device key's owner could not be asked, or the context's error when the
+// connection stopped meanwhile.
 type Prompter interface {
 	// TrustHostKey asks whether to trust a key never seen for the host q names.
 	TrustHostKey(ctx context.Context, q KeyQuestion) (bool, error)

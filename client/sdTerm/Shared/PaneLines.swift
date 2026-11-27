@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-20
+//  @lastUpdated 2026-11-27
 //
 //  The states and their actions are the design's (02-CONNECTIONS.md §2, §3); their words follow round 3 §8 where the
 //  app knows what they say. The transfer line is hidden while a state line shows.
@@ -28,7 +28,7 @@ import TerminalKit
 /// What a pane's state line says (round 3 §8).
 struct PaneState {
     enum Tone { case neutral, warning, error }
-    enum Action { case takeBack, watch, takeKeyboard, reconnect, reopen, forgetKey, showLog }
+    enum Action { case takeBack, watch, takeKeyboard, reconnect, reopen, forgetKey, copyKey, showLog }
 
     let tone: Tone
     let icon: String
@@ -116,6 +116,14 @@ struct PaneState {
                                  detail: "Its host key changed, so \(AppName.shown) refused the connection.",
                                  actions: [.forgetKey, .reconnect], dim: 0.75)
             }
+            if let refused = handle.deviceKeyRefused {
+                // A host whose password login is off cannot learn this device's key from it: another of the user's
+                // devices that logs in there puts it on (06-SYNC.md §1; CalidaLab's droplet from an iPhone, 2026-11-27).
+                return PaneState(tone: .error, icon: "!", title: "Could not connect to \(host)",
+                                 detail: "\(refused) does not hold this device's key. Let this device in from one that "
+                                    + "logs in there: the host's Who May Log In….",
+                                 actions: [.copyKey, .reconnect], dim: 1)
+            }
             return PaneState(tone: .error, icon: "!",
                              title: handle.isRemote ? "Could not connect to \(host)" : "Could not start the shell",
                              detail: Sentence.of(reason), actions: handle.isRemote ? [.reconnect] : [], dim: 1)
@@ -178,6 +186,8 @@ struct PaneState {
 struct StateLine: View {
     let state: PaneState
     let run: (PaneState.Action) -> Void
+    /// Copy Public Key was used: it says Copied.
+    @State private var copied = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -193,7 +203,10 @@ struct StateLine: View {
             ForEach(Array(state.actions.enumerated()), id: \.offset) { index, action in
                 // A button keeps its width and the title and detail wrap instead: on the iPhone's width the buttons
                 // were squeezed, and Reconnect broke into "Reconnec / t" (the simulator, 2026-11-02).
-                Button(title(action)) { run(action) }
+                Button(title(action)) {
+                    if action == .copyKey { copied = true }
+                    run(action)
+                }
                     .buttonStyle(SDButtonStyle(kind: action == .forgetKey ? .destructive : (index == 0 && action != .forgetKey
                         ? .primary : .secondary), height: 30))
                     .fixedSize()
@@ -213,6 +226,7 @@ struct StateLine: View {
         case .reconnect: "Reconnect"
         case .reopen: "Reopen"
         case .forgetKey: "Forget Old Key…"
+        case .copyKey: copied ? "Copied" : "Copy Public Key"
         case .showLog: "Show Logs"
         }
     }

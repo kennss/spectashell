@@ -1,6 +1,6 @@
 // sshc_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-11-27
 //
 // Purpose: the SSH client against the test server (sshtest): a host key asked about once,
 // then trusted, and a changed one refused until forgotten; a key file's passphrase asked only for
@@ -46,6 +46,8 @@ type prompter struct {
 	trust   bool
 	secrets map[string]string // by kind: "password", "passphrase", "prompt"
 	device  *ecdsa.PrivateKey
+	// away: the app is not in front, so the device key's owner cannot be asked (ErrNotInFront).
+	away bool
 	// knownAs: what each key question said the key is trusted for already.
 	knownAs [][]string
 }
@@ -100,6 +102,9 @@ func (p *prompter) SignForwarded(_ context.Context, host string, data []byte, pu
 
 // signDevice is the device key's signature, or ErrCancelled when the owner turns it down.
 func (p *prompter) signDevice(data []byte) ([]byte, error) {
+	if p.away {
+		return nil, ErrNotInFront
+	}
 	if p.device == nil {
 		return nil, ErrCancelled // the owner turned Face ID down
 	}
@@ -404,6 +409,23 @@ func TestADeviceKeyTurnedDownStopsTheLogin(t *testing.T) {
 	p := &prompter{trust: true, secrets: map[string]string{"password": "pw"}}
 	_, err := d.Dial(ctx(t), []Hop{hopTo(s, "u")}, p)
 	if !errors.Is(err, ErrCancelled) {
+		t.Fatalf("Dial = %v", err)
+	}
+	if got := strings.Join(p.questions(), ","); got != "hostkey,sign" {
+		t.Fatalf("asked %s", got)
+	}
+}
+
+// The device key's owner who could not be asked, the app not in front, stops the login the same way:
+// no password is asked of an app in the background, and Dial says why (the iPhone, 2026-11-27).
+func TestADeviceKeyOwnerNotAskedStopsTheLogin(t *testing.T) {
+	device, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	devicePub, _ := ssh.NewPublicKey(&device.PublicKey)
+	s := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Password: "pw"}).Start(t)
+	d := &Dialer{KnownHosts: &KnownHosts{}, Keys: Keys{Device: devicePub}}
+	p := &prompter{trust: true, secrets: map[string]string{"password": "pw"}, device: device, away: true}
+	_, err := d.Dial(ctx(t), []Hop{hopTo(s, "u")}, p)
+	if !errors.Is(err, ErrNotInFront) {
 		t.Fatalf("Dial = %v", err)
 	}
 	if got := strings.Join(p.questions(), ","); got != "hostkey,sign" {

@@ -1,6 +1,6 @@
 # Connections — how SpectaShell reaches a shell
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-26
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-27
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §5, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -486,6 +486,18 @@ waiting agent, a long command's end) reach the user only while it still runs; a 
 is reached by push (08-PUSH.md, built 2026-10-30): a shell's keeper seals the notification and
 sends it through Calida Lab's relay to APNs, once every device of the user's is away. A plain SSH
 shell has no keeper, so nothing is pushed from it.
+
+**A pane whose login needs Face ID connects again when the app comes to the front, not on its
+timer.** iOS shows Face ID and the device's password only over an app in front; in the background
+LocalAuthentication refuses (`LAError.notInteractive`, "Caller is not running foreground") after
+about five seconds, with nothing shown. On 2026-11-27 an iPhone locked with a keeper's pane open on
+the Mac was woken by a network change: its connection was found dead, the pane connected again by
+itself, the Mac took the device key, and the signature failed, at every attempt of the timer, each
+logged as "the login was cancelled". So the app answers such a signature `not_in_front` — at once
+in the background, or when LocalAuthentication refuses so — the login stops there as for a check
+turned down, and the pane waits for the app's next check while in front (`SetFront`, then
+`CheckConnections`, which the app sends as it comes forward): one Face ID, as the app opens. The
+attempt says why it failed: "the app was not in front to ask for this device's key".
 
 ## 5. Port forwarding
 

@@ -1,6 +1,6 @@
 # Sync — iCloud, and hosts from elsewhere
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-27
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -33,7 +33,25 @@
   had trusted it, and a host presenting a different one is refused as before (02-CONNECTIONS.md §2);
   the user forgets the old key on purpose, and that forgetting syncs too.
 - **Each device logs in with its own key.** A host learns a new device's key by one password login
-  from that device (02-CONNECTIONS.md §2).
+  from that device (02-CONNECTIONS.md §2), or from another of the user's devices that logs in
+  there (the next point).
+- **A device that logs in to a host lets the user's other devices in there, host by host, when the
+  user says: Who May Log In… on a host of no team's** (Kennt, 2026-11-27). The host book syncs, so
+  a host added on the Mac is on the iPhone, and Running lists its shells by the listing keys; but
+  a cloud server's password login is usually off, so the iPhone could not log in there to put its
+  own key on, and every login was refused — CalidaLab's droplet, reached from the Mac with its own
+  `~/.ssh` key, held the iPhone's listing key and no login key of any iPad or iPhone. Who May Log
+  In… lists the user's other devices approved for the keys they publish now, each on or off the
+  host as the host says by its key (`OwnDevicesOnHost`, `sshc.DeviceKeys`), and puts on the
+  device's own line ("SpectaShell on iPhone-13", the line Add Key writes) or takes off every line
+  holding its key. A device waiting for approval is shown, not offered; no revoked key goes on, nor
+  anything on a team's host someone else shares or from a device whose own keys are revoked, the
+  core refusing whatever the app asks; this device's own keys never come off. A pane whose host
+  took none of its ways in, its device key among them, says so and where to let the device in
+  (`DeviceKeyRefused`), with Copy Public Key. *Turned down:* putting every approved device's login
+  key on each host a device logs in to with a key, as listing keys go on (Kennt: the door opened
+  too wide) — approving a device, which gives it only the listing of its shells, would give it a
+  shell on every host at once, unseen; and the hosts' files would change behind the user's back.
 - **A lost or sold device is taken off every host from another: Keys, Your Other Devices, Remove
   from Every Host…** (Kennt, 2026-10-27, after two reviews that day). Each device publishes its
   public keys in a record of its own (`Device`, `device-` and a SHA-256 of the device's id), written

@@ -3,14 +3,15 @@
 //  @description What a window shows for one terminal: the engine's pane (TerminalKit's TerminalPaneView), wired to the
 //               session, and under it, once the terminal ended, a line saying why — with Take Back or Watch for a shell
 //               another device took over, Reconnect for a shell on a host, and Forget Old Key for a host whose key
-//               changed (sdterm.md §1, Docs/design/02-CONNECTIONS.md §2, 02-CONNECTIONS.md §3); while a shell on a host
+//               changed (sdterm.md §1, Docs/design/02-CONNECTIONS.md §2, 02-CONNECTIONS.md §3), and Copy Public Key for
+//               a host that does not hold this device's key (06-SYNC.md §1); while a shell on a host
 //               first connects, how far it has come (ConnectingView), and its connection's log on Show Logs; while it
 //               watches a shell another client holds, who holds it, with Take Keyboard, its whole screen shown
 //               (07-TEAMS.md §1).
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-27
 //
 //  The settings are the device's (TerminalSettingsStore, from the environment). Links open on this device: a page on
 //  the shell's own machine (`http://localhost:8188`) in a pane beside it (05-WINDOWS.md §2, `openPage`), other web
@@ -113,6 +114,8 @@ struct PaneContent: View {
                     case .takeKeyboard: session.take(handle)
                     case .reopen: reopen()
                     case .forgetKey: forgetHostKey()
+                    case .copyKey:
+                        if let line = session.identity?.authorizedKeysLine { Clipboard.copy(line) }
                     case .showLog: showsLog = true
                     }
                 }

@@ -1,6 +1,6 @@
 // otherkeys_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-11-01
+// Created: 2026-10-26 · Last updated: 2026-11-27
 //
 // Purpose: HostKeys driven as the app drives it (otherkeys.go, Docs/design/07-TEAMS.md §1), against
 // the test SSH server: a member's tagged key goes on a host this device logs in to with its own
@@ -8,7 +8,10 @@
 // asks; and a host of a team someone else shares gets no key by itself, nor any host before the app
 // has said its teams' hosts. The keys of the user's devices taken off their hosts (SetRevokedKeys,
 // 06-SYNC.md §1) come off a host at a login, a team's too, and over a login already open; a device
-// whose own key is revoked puts none on until it has new keys.
+// whose own key is revoked puts none on until it has new keys. The user's other devices' login keys go
+// on a host this device logs in to, and come off, by OwnDevicesOnHost; never a revoked one, nor on a
+// team's host someone else shares; and a pane on a host that does not hold this device's key is told
+// so (DeviceKeyRefused), before its open fails (2026-11-27).
 
 //go:build unix
 
@@ -390,4 +393,121 @@ func TestARevokedListingKeyGoesOnNoHost(t *testing.T) {
 	if lineWith(string(got), base64.StdEncoding.EncodeToString(lostPub.Marshal())) != "" {
 		t.Fatalf("the revoked listing key went on:\n%s", got)
 	}
+}
+
+// ownDevicesDone waits for the answer to OwnDevicesOnHost request id.
+func (a *app) ownDevicesDone(id uint64) *cpb.OwnDevicesOnHostDone {
+	a.t.Helper()
+	return a.find("OwnDevicesOnHostDone", func(m *cpb.CoreToApp) bool {
+		return m.GetOwnDevicesOnHostDone().GetRequestId() == id
+	}).GetOwnDevicesOnHostDone()
+}
+
+// An iPhone's login key goes on a host the Mac logs in to, as the user lets it in there, and comes
+// off; this device's own key, asked for too, stays; a revoked key is refused (06-SYNC.md §1).
+func TestAnotherDevicesKeyGoesOnAHostAndComesOff(t *testing.T) {
+	a := newApp(t)
+	a.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	devicePub, _ := ssh.NewPublicKey(&a.device.PublicKey)
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}}).Start(t)
+	a.startWithSSH(box, box)
+	a.signs()
+	go func() { // the host key, the one question this login asks
+		q := a.question(1, "the host key")
+		a.answer(q.GetId(), &cpb.Answer{Kind: &cpb.Answer_Yes{Yes: true}})
+	}()
+	own := base64.StdEncoding.EncodeToString(devicePub.Marshal())
+	file := filepath.Join(box.Home, ".ssh", "authorized_keys")
+	os.MkdirAll(filepath.Dir(file), 0o700)
+	ownLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(devicePub))) + " SpectaShell on Test-Mac"
+	os.WriteFile(file, []byte(ownLine+"\n"), 0o600)
+
+	phoneKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	phonePub, _ := ssh.NewPublicKey(&phoneKey.PublicKey)
+	phone := base64.StdEncoding.EncodeToString(phonePub.Marshal())
+	phoneLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(phonePub))) + " SpectaShell on iPhone-13"
+	dest := &cpb.Destination{Host: "box"}
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OwnDevicesOnHost{OwnDevicesOnHost: &cpb.OwnDevicesOnHost{RequestId: 1,
+		Destination: dest, Add: []string{phoneLine}, Check: []string{phone, own}}}})
+	if done := a.ownDevicesDone(1); done.GetError() != "" || !slices.Equal(done.GetPresent(), []string{phone, own}) {
+		t.Fatalf("after adding: %v", done)
+	}
+	if got, _ := os.ReadFile(file); string(got) != ownLine+"\n"+phoneLine+"\n" {
+		t.Fatalf("authorized_keys:\n%s", got)
+	}
+
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OwnDevicesOnHost{OwnDevicesOnHost: &cpb.OwnDevicesOnHost{RequestId: 2,
+		Destination: dest, Remove: []string{phone, own}, Check: []string{phone, own}}}})
+	if done := a.ownDevicesDone(2); done.GetError() != "" || !slices.Equal(done.GetPresent(), []string{own}) {
+		t.Fatalf("after removing: %v", done)
+	}
+	if got, _ := os.ReadFile(file); string(got) != ownLine+"\n" {
+		t.Fatalf("authorized_keys:\n%s", got)
+	}
+
+	// The iPhone taken off the user's hosts: its key goes on none again.
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetRevokedKeys{SetRevokedKeys: &cpb.SetRevokedKeys{Blobs: []string{phone}}}})
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OwnDevicesOnHost{OwnDevicesOnHost: &cpb.OwnDevicesOnHost{RequestId: 3,
+		Destination: dest, Add: []string{phoneLine}, Check: []string{phone}}}})
+	if done := a.ownDevicesDone(3); done.GetError() == "" || len(done.GetPresent()) != 0 {
+		t.Fatalf("a revoked key: %v", done)
+	}
+	if got, _ := os.ReadFile(file); string(got) != ownLine+"\n" {
+		t.Fatalf("authorized_keys after a revoked key:\n%s", got)
+	}
+}
+
+// A team's host someone else shares gets no other device's key from here: its owner says who logs in.
+func TestNoOtherDevicesKeyGoesOnATeamsHostSomeoneElseShares(t *testing.T) {
+	a := newApp(t)
+	a.teamHostsLater = true
+	a.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	devicePub, _ := ssh.NewPublicKey(&a.device.PublicKey)
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}}).Start(t)
+	a.startWithSSH(box, box)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetTeamHosts{SetTeamHosts: &cpb.SetTeamHosts{Complete: true,
+		Hosts: []*cpb.Destination{{Host: "box"}}}}})
+	phoneKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	phonePub, _ := ssh.NewPublicKey(&phoneKey.PublicKey)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OwnDevicesOnHost{OwnDevicesOnHost: &cpb.OwnDevicesOnHost{RequestId: 1,
+		Destination: &cpb.Destination{Host: "box"},
+		Add:         []string{strings.TrimSpace(string(ssh.MarshalAuthorizedKey(phonePub))) + " SpectaShell on iPhone-13"}}}})
+	if done := a.ownDevicesDone(1); done.GetError() == "" {
+		t.Fatalf("a team's host took another device's key: %v", done)
+	}
+	if n := a.countQuestions(); n != 0 {
+		t.Fatalf("the host was asked %d questions", n)
+	}
+}
+
+// A pane on a host that holds no key of this device's, and takes no password: the app is told the
+// device key was refused, before the open fails, so the pane says how the key gets there.
+func TestAPaneOnAHostWithoutThisDevicesKeyIsToldSo(t *testing.T) {
+	a := newApp(t)
+	a.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	otherPub, _ := ssh.NewPublicKey(&other.PublicKey)
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{otherPub}}).Start(t)
+	a.startWithSSH(box, box)
+	os.WriteFile(a.knownHosts, []byte(knownhosts.Line([]string{knownhosts.Normalize(box.Addr)},
+		box.HostKeys[0].PublicKey())+"\n"), 0o600)
+	a.send(openHost(1, "box"))
+	a.find("the open failed", func(m *cpb.CoreToApp) bool {
+		return m.GetEvent().GetTerminalId() == 1 && m.GetEvent().GetOpenFailed() != ""
+	})
+	// Told before the failure, so the pane has it when it shows the failure.
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, m := range a.messages {
+		if r := m.GetDeviceKeyRefused(); r.GetTerminalId() == 1 {
+			if r.GetHost() == "" {
+				t.Fatalf("DeviceKeyRefused = %v", r)
+			}
+			return
+		}
+		if m.GetEvent().GetTerminalId() == 1 && m.GetEvent().GetOpenFailed() != "" {
+			t.Fatal("the open failed before the device key's refusal was told")
+		}
+	}
+	t.Fatal("no DeviceKeyRefused")
 }

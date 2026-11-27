@@ -1,6 +1,6 @@
 // otherkeys.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-30
+// Created: 2026-10-26 · Last updated: 2026-11-27
 //
 // Purpose: a team's members' keys on a host (Docs/design/07-TEAMS.md §1): their device keys and
 // listing keys put in the login's ~/.ssh/authorized_keys by its owner, who logs in there, taken out
@@ -252,7 +252,7 @@ func PlainKeyLine(line string) error {
 		return err
 	}
 	if len(options) > 0 {
-		return fmt.Errorf("a teammate's key is put on with no options")
+		return fmt.Errorf("a key is put on with no options")
 	}
 	if len(rest) > 0 {
 		return fmt.Errorf("one key to a line")

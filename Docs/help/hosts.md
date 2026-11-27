@@ -1,6 +1,6 @@
 # Hosts and connections
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-01
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-27
 
 A host is a machine you log in to over SSH: a server, a NAS, a router, a cloud machine, another Mac.
 SpectaShell keeps your hosts in a host book, shown on the Hosts page, and opens a shell on one when
@@ -54,7 +54,9 @@ the card on the iPad and iPhone.
 - **Move to Group** puts the host in one of your groups, or with **Remove from Group** takes it out.
 - **Copy SSH Command** copies the command that reaches the host from a shell, such as
   `ssh -p 2222 -J bastion stan@10.0.4.11`.
-- **Who May Log In…**, for a host of a team's group (see [Teams](teams.md)).
+- **Who May Log In…**: on a host of a team's group, who of the team logs in there (see
+  [Teams](teams.md)); on any other host, which of your other devices log in there with their own
+  key (see [From another of your devices](devices.md#from-another-of-your-devices)).
 - **Remove** takes the host out of your book, after asking (see [Removing a
   host](#removing-a-host)).
 

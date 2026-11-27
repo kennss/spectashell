@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-26
+//  @lastUpdated 2026-11-27
 //
 //  Threading: SDCore calls back on its own threads, in order; every message is handed to the main queue with
 //  DispatchQueue.main.async, which keeps that order (a Task would not), and handled there. Frames are acknowledged once
@@ -124,6 +124,9 @@ final class TerminalHandle: Identifiable {
     var origin = ""
     /// The host presented a key other than the one trusted for it (the connection was refused).
     var hostKeyChanged: SCHostKeyChanged?
+    /// The host that refused this device's key, with no other way in left (DeviceKeyRefused): the pane says how the key
+    /// gets there (06-SYNC.md §1). Nil when none did.
+    var deviceKeyRefused: String?
     /// The host's boot when its keeper was last reached (Opened.host_boot), saved with the layout.
     var hostBoot = ""
     /// The host's system as it names it ("Linux", "Darwin"; Opened.host_system), for its kind.
@@ -388,6 +391,8 @@ final class TerminalSession {
     private var hostKeyRequests: [UInt64: (SCHostKeysDone) -> Void] = [:]
     /// RemoveKeys asked of the core and not answered yet, by request id.
     @ObservationIgnored private var removeKeyRequests: [UInt64: (SCKeysRemoved) -> Void] = [:]
+    /// OwnDevicesOnHost asked of the core and not answered yet, by request id.
+    @ObservationIgnored private var ownDevicesRequests: [UInt64: (SCOwnDevicesOnHostDone) -> Void] = [:]
     private var thumbnailRequests: [UInt64: (SCThumbnail) -> Void] = [:]
     private var fileTexts: [UInt64: (SCFileText) -> Void] = [:]
     private var fileWrites: [UInt64: (SCFileWritten) -> Void] = [:]
@@ -970,6 +975,25 @@ final class TerminalSession {
         })
     }
 
+    /// Puts the user's other devices' login keys on the host `destination` goes to (`add`, their authorized_keys lines) and
+    /// takes them off (`remove`, blobs), as the user lets each in there, and says which of `check` are there after
+    /// (06-SYNC.md §1); connects as a terminal does, asking what that asks. This device's own keys never come off.
+    func ownDevicesOnHost(_ destination: SCDestination, add: [String] = [], remove: [String] = [], check: [String],
+                          answer: @escaping (SCOwnDevicesOnHostDone) -> Void) {
+        let id = nextRequest
+        nextRequest += 1
+        ownDevicesRequests[id] = answer
+        core.send(SCAppToCore.with {
+            $0.ownDevicesOnHost = SCOwnDevicesOnHost.with {
+                $0.requestID = id
+                $0.destination = destination
+                $0.add = add
+                $0.remove = remove
+                $0.check = check
+            }
+        })
+    }
+
     /// The hosts of teams someone else shares, whose keys the core changes nothing of by itself (07-TEAMS.md §1);
     /// `complete`: the list is whole, else the core leaves every host's keys alone.
     func setTeamHosts(_ hosts: [SCDestination], complete: Bool) {
@@ -1276,6 +1300,10 @@ final class TerminalSession {
                     : try await DeviceOwner.ask(reason: "connect to \(question.host)")
                 let signature = try store.loadOrCreate(authenticationContext: context).sign(question.sign.data)
                 answer(question.id) { $0.signature = signature }
+            } catch is DeviceOwner.NotInFront {
+                // Not a refusal: SDCore connects again once the app is in front (02-CONNECTIONS.md §4).
+                Self.log.notice("not signed for \(question.host, privacy: .public): the app is not in front")
+                answer(question.id) { $0.notInFront = true }
             } catch {
                 Self.log.error("not signed for \(question.host, privacy: .public): \(String(describing: error), privacy: .public)")
                 answer(question.id) { $0.cancel = true }
@@ -1527,6 +1555,10 @@ final class TerminalSession {
             hostKeyRequests.removeValue(forKey: done.requestID)?(done)
         case .keysRemoved(let done):
             removeKeyRequests.removeValue(forKey: done.requestID)?(done)
+        case .ownDevicesOnHostDone(let done):
+            ownDevicesRequests.removeValue(forKey: done.requestID)?(done)
+        case .deviceKeyRefused(let refused):
+            terminals[refused.terminalID]?.deviceKeyRefused = refused.host
         case .revokedTakenOff(let off):
             Self.log.notice("\(off.removed) line(s) of revoked keys taken off \(off.host, privacy: .public)")
         case .thumbnail(let thumbnail):

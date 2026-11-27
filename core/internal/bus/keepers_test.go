@@ -1,6 +1,6 @@
 // keepers_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-07
+// Created: 2026-10-23 · Last updated: 2026-11-27
 //
 // Purpose: terminals in keepers on hosts (hosts.go, Docs/design/02-CONNECTIONS.md §3), driven as
 // the app drives them against the test SSH server, whose commands run on this machine: the keeper
@@ -16,7 +16,8 @@
 // commands. How each connecting went is told as it goes (ConnectProgress), an attempt each. A
 // terminal's arrangement reaches its keeper, and one given while its link is lost reaches it when
 // the link is made again (2026-10-30), and the device that started a keeper is told whoever adopts it
-// (2026-10-30).
+// (2026-10-30). A terminal lost while the app is away, whose login needs the device key, connects
+// again when the app is in front, not on its timer (2026-11-27).
 
 //go:build unix
 
@@ -516,6 +517,66 @@ func TestTheListingKeyListsAHostWithNoOneAsked(t *testing.T) {
 		if q := m.GetQuestion(); q != nil && q.GetSign() == nil {
 			t.Fatalf("asked %v for a listing", q)
 		}
+	}
+}
+
+// A shell on a host whose login needs the device key, lost while the app is away: the owner cannot be
+// asked then (iOS shows Face ID only over an app in front) and the app answers so. The terminal waits
+// for the app to come to the front, rather than logging in to the host again on its timer to fail
+// the same way, and connects again when it does — an iPhone locked with a keeper's pane open was
+// woken by a network change and failed so at every attempt, each said to be cancelled (2026-11-27).
+func TestAShellLostWhileTheAppIsAwayConnectsAgainWhenItIsInFront(t *testing.T) {
+	_, runtimeDir := testKeepers(t)
+	a := newApp(t)
+	a.device, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	devicePub, _ := ssh.NewPublicKey(&a.device.PublicKey)
+	box := (&sshtest.Server{Keys: []ssh.PublicKey{devicePub}, Env: []string{"SPECTASHELL_RUNTIME_DIR=" + runtimeDir}}).Start(t)
+	a.startWithSSHAndKeepers(box, box, hostKeepers(t, "test-build"), "test-build")
+	os.WriteFile(a.knownHosts, []byte(knownhosts.Line([]string{knownhosts.Normalize(box.Addr)},
+		box.HostKeys[0].PublicKey())+"\n"), 0o600)
+	front := func(f bool) {
+		a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_SetFront{SetFront: &cpb.SetFront{Front: f}}})
+	}
+	front(true)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_OpenHost{OpenHost: &cpb.OpenHost{
+		Terminal:    &pb.TerminalOpen{TerminalId: 1, Columns: 60, Rows: 20},
+		Destination: &cpb.Destination{Host: "box", Keeper: true}}}})
+	a.signWith(a.device, a.question(1, "the device key's signature"))
+	opened := a.find("Opened", func(m *cpb.CoreToApp) bool { return m.GetOpened().GetTerminalId() == 1 }).GetOpened()
+
+	// The app goes away, and the connection drops meanwhile: the terminal connects again by itself,
+	// and the app cannot ask its owner.
+	front(false)
+	box.DropAll()
+	a.find("Lost, reconnecting", func(m *cpb.CoreToApp) bool {
+		return m.GetLost().GetTerminalId() == 1 && m.GetLost().GetReconnecting()
+	})
+	asked := a.question(2, "the device key's signature, away")
+	if asked.GetSign() == nil {
+		t.Fatalf("second question = %v", asked)
+	}
+	a.answer(asked.GetId(), &cpb.Answer{Kind: &cpb.Answer_NotInFront{NotInFront: true}})
+	a.find("waiting for the front", func(m *cpb.CoreToApp) bool {
+		return m.GetLog().GetMessage() == "terminal 1: connecting again when the app is in front"
+	})
+
+	// The app comes forward: it says so and asks for a check, as AppModel.becameActive does, and the
+	// terminal connects again at once, its owner asked then.
+	front(true)
+	a.send(&cpb.AppToCore{Kind: &cpb.AppToCore_CheckConnections{CheckConnections: &cpb.CheckConnections{}}})
+	a.signWith(a.device, a.question(3, "the device key's signature, in front"))
+	a.find("Opened again", func(m *cpb.CoreToApp) bool {
+		o := m.GetOpened()
+		return o.GetTerminalId() == 1 && o.GetKeeperId() == opened.GetKeeperId() && o != opened
+	})
+	// The attempt made while away said why it failed: not a login the user cancelled.
+	attempts := a.progress(1)
+	if len(attempts) != 3 {
+		t.Fatalf("%d attempts told", len(attempts))
+	}
+	last := attempts[1][len(attempts[1])-1].GetLine()
+	if last != "Could not connect: the app was not in front to ask for this device's key" {
+		t.Fatalf("the attempt away ended with %q", last)
 	}
 }
 
