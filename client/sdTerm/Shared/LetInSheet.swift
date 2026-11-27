@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-27
 //
 //  What is on the host is read from the host: every line the app puts there is tagged with its team, member, device and
 //  kind (GroupTeam.line, HostLine), and the core reads them back (Kennt's review, 2026-10-26). So a device replaced, or a
@@ -179,6 +179,7 @@ struct LetInSheet: View {
             }
         }
         .disabled(tagged == nil || saving || standing == .elsewhere)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14).padding(.vertical, 6)
         .accessibilityIdentifier("letin.\(key.deviceName)")
     }
@@ -209,6 +210,7 @@ struct LetInSheet: View {
             }
         }
         .disabled(tagged == nil || saving)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14).padding(.vertical, 6)
     }
 

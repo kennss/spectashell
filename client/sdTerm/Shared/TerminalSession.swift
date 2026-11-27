@@ -488,14 +488,11 @@ final class TerminalSession {
     /// told to keepers so another device can say who holds a shell (KEEPER.md §3).
     /// This device's own id, made once and kept on it: two devices may share a name — iPadOS tells an app only "iPad" —
     /// and a device must tell the shells it holds from those another of its name holds (2026-10-25: each of two iPads
-    /// took the other's shells for its own).
-    static let deviceID: String = {
-        let key = "app.deviceID"
-        if let id = AppDefaults.store.string(forKey: key), !id.isEmpty { return id }
-        let id = UUID().uuidString
-        AppDefaults.store.set(id, forKey: key)
-        return id
-    }()
+    /// took the other's shells for its own). Kept in the Keychain beside its keys, so an app installed again is the same
+    /// device (DeviceID, 2026-11-27); the defaults' key holds it too, as it did alone before.
+    static let deviceID: String = DeviceID.load(service: DemoMode.isOn ? DemoMode.keychainService
+                                                    : KeychainIdentityStore.service,
+                                                defaults: AppDefaults.store, defaultsKey: "app.deviceID")
 
     /// Whether this device holds `kept`: by its id, or by its name for a keeper told none (before 2026-10-25).
     static func holdsHere(_ kept: TKKeptTerminal) -> Bool {

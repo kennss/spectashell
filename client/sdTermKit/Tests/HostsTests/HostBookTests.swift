@@ -6,11 +6,12 @@
 //               kinds, colours and groups (a group's Through for its hosts, a removed group leaving its hosts); the
 //               devices' public keys, one record per device, the later winning; which devices are approved — the
 //               first of all and those before it, then by an approved one — and the keys taken off the hosts, revoked
-//               for good whatever the device writes; and the book surviving its file, private to the user.
+//               for good whatever the device writes; a device installed again under a new id, one device still approved;
+//               and the book surviving its file, private to the user.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-27
 //
 
 import Foundation
@@ -291,6 +292,34 @@ struct HostBookTests {
         #expect(!approvedAgain, "revoked keys are never approved")
         book.receive(device("ipad-new", "N"))
         #expect(book.standing(of: device("ipad-new", "N")) == .waiting)
+    }
+
+    /// A device installed again by a build that kept its id in the app's defaults came back with its Keychain keys under
+    /// a new id (2026-11-27: the M5 iPad, approved under its old id and waiting under its new one). Its keys stay
+    /// approved under the new id, and its record drops the old one, here and when the old one comes from iCloud after;
+    /// another device's record, with keys of its own, stays.
+    @Test func aDeviceInstalledAgainIsOneDeviceStillApproved() {
+        var book = HostBook()
+        book.receive(device("mac", "M"))
+        book.approveAsFirst("mac", named: "Mac")
+        book.receive(device("ipad-old", "I"))
+        book.approve("ipad-old", by: "mac", named: "Mac")
+        let again = device("ipad-new", "I")
+        #expect(book.standing(of: again) != .waiting, "its keys were approved, under whatever id")
+        let changed = book.setOwnDevice(deviceID: "ipad-new", deviceName: "iPad", listingKey: again.listingKey,
+                                        loginKey: again.loginKey, loginKeyMade: nil)
+        #expect(changed)
+        #expect(book.devices.map(\.deviceID) == ["ipad-new", "mac"], "its former self went; the Mac stayed")
+        #expect(book.listingKeyLines.sorted() == [device("mac", "M").listingKey, again.listingKey].sorted())
+        let approved = book.approve("ipad-new", by: "mac", named: "Mac")
+        #expect(!approved, "nothing waits to be approved")
+        book.receive(device("ipad-old", "I"))
+        let dropped = book.dropFormerSelves(of: "ipad-new"), none = book.dropFormerSelves(of: "ipad-new")
+        #expect(dropped && !none)
+        #expect(book.devices.map(\.deviceID) == ["ipad-new", "mac"])
+        let unchanged = book.setOwnDevice(deviceID: "ipad-new", deviceName: "iPad", listingKey: again.listingKey,
+                                          loginKey: again.loginKey, loginKeyMade: nil)
+        #expect(!unchanged, "the same record, with no former self, is no change")
     }
 
     /// Starting over, for a user with no approved device at hand, revokes every other device's keys and approves this

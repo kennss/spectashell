@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-27
 //
 //  Taken out of ConnectView.swift on 2026-10-23, when the Hosts view (HostsView.swift, design round 3) replaced New
 //  Connection.
@@ -547,7 +547,8 @@ final class ConnectModel {
     }
 
     /// Devices, approvals and revoked keys another device added, changed or removed. This device's own record, deleted
-    /// elsewhere, is put back: the device is still here, and its shells would go unlisted on the others.
+    /// elsewhere, is put back: the device is still here, and its shells would go unlisted on the others. A record of
+    /// this device's under an id it had before, with its keys, goes (HostBook.dropFormerSelves).
     func receive(devices: [UserDevice], removing removedDevices: [String], approvals: [DeviceApproval] = [],
                  removingApprovals removedApprovals: [DeviceApproval] = [], revoked: [RevokedKey] = [],
                  removingRevoked removedRevoked: [RevokedKey] = []) {
@@ -560,6 +561,7 @@ final class ConnectModel {
         if removedDevices.contains(TerminalSession.deviceID) {
             setOwnDevice(name: TerminalSession.deviceName)
         }
+        book.dropFormerSelves(of: TerminalSession.deviceID)
         devicesChanged()
     }
 

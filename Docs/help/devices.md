@@ -180,7 +180,8 @@ On the new device, the Keys page says **This device waits for your approval**. T
 4. Choose **Approve**, then confirm with Face ID, Touch ID or your device's password.
 
 Your devices put its listing key on your hosts at their logins from then on. Approval is of the
-device's keys: a device that makes new keys waits again.
+device's keys: a device that makes new keys waits again. SpectaShell deleted and installed again
+keeps the device's keys, so the device stays approved, and stays one device in your lists.
 
 ### When no approved device is at hand
 

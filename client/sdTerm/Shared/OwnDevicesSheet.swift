@@ -122,6 +122,7 @@ struct OwnDevicesSheet: View {
             }
         }
         .disabled(present == nil || saving)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14).padding(.vertical, 6)
         .accessibilityIdentifier("owndevices.\(device.deviceName)")
     }

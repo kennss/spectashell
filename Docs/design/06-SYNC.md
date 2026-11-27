@@ -89,8 +89,8 @@
   taking it off locks that device out.
 - **A device taken off cannot give itself back: it makes new keys, and an approved device approves
   them** (Kennt, 2026-10-27). What is revoked is keys, not a device: a revoked key never goes on a
-  host again, under whatever device id it comes back — the id lives in the app's defaults, and the
-  app installed again keeps its Keychain keys but makes a new id. The device taken off says so on
+  host again, under whatever device id it comes back — the app installed again keeps its Keychain
+  keys, and until 2026-11-27 made a new id. The device taken off says so on
   its Keys page, with who took it off and when; Make New Keys… (Face ID) writes over its old keys in
   the Keychain, which is the end of a Secure Enclave key, whose wrapped blob was the only way to it
   (`KeychainIdentityStore.replace`), tells the core the new ones (`SetDeviceKeys`), and the device
@@ -118,6 +118,21 @@
   signed with its team's profile, and no CloudKit web services token is ever made for it, so a rule
   the app keeps is a rule of the records. *Cost:* a new device needs one approval from another,
   once.
+- **A device is its keys: its id lives in the Keychain beside them, an approval follows its listing
+  key under any id, and a device drops its former selves' records** (Kennt, 2026-11-27). The id was
+  in the app's defaults, which an app deleted and installed again loses while its Keychain keeps the
+  keys, so the device came back as a second record with the same keys under a new id. *Evidence:*
+  the Mac's book held the iPad Pro (M5) twice, the same keys under two ids, approved under the old
+  one and waiting under the new, and Who May Log In… listed it both offered and not offered. Now
+  the id is a Keychain item of the identity's service (`device-id`, ThisDeviceOnly, never
+  synchronized; Identity's `DeviceID`), taken from the defaults once on a device updated from a
+  build before; `standing(of:)` finds an approval by the listing key alone, since only the device
+  holding a key can publish it and sign with it; and a device, as it writes its record and as
+  records come from iCloud, deletes every other record publishing one of its keys
+  (`dropFormerSelves`), and its member keys in teams the same way (`publishOwnKeys`). Only the
+  device itself drops them, as only it writes its record. A team host's line put on for the former
+  id stays until the team's owner takes it off in Who May Log In…, where it is listed as no longer
+  one of the member's devices.
 - **The Mac, distributed directly, needs a Developer ID provisioning profile** for CloudKit, which
   Apple's capability table lists for Developer ID apps; the same profile lets the Mac use the
   data-protection keychain, which SiliconDesk's Mac app could not without one

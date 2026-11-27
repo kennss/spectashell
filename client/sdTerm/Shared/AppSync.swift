@@ -11,7 +11,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-11-27
 //
 //  The trusted host keys are the core's (its known_hosts file); the app holds the list the core last sent. A key from
 //  another device is sent to the core and counted as trusted at once, until the core's answer to that request
@@ -359,12 +359,18 @@ final class AppSync: SyncSource {
     }
 
     /// Puts this device's key in each team it may change and does not own (07-TEAMS.md §1), or brings it up to date
-    /// there — its name, or a key made anew; a team it may only view gets none, which it could not write.
+    /// there — its name, or a key made anew; a team it may only view gets none, which it could not write. Its keys
+    /// published under an id it had before go: the same device, installed again by a build that kept its id in the
+    /// defaults (Identity's DeviceID), would be offered twice.
     func publishOwnKeys() {
         guard let identity = session.identity else { return }
         let key = "\(identity.algorithm) \(identity.keyBlob)"
         let listing = session.listingIdentity.map { "\($0.algorithm) \($0.keyBlob)" } ?? ""
         for (group, team) in connect.book.teams where !team.isMine && team.canEdit {
+            for former in team.memberKeys where former.deviceID != TerminalSession.deviceID
+                && (former.key == key || (!listing.isEmpty && former.listingKey == listing)) {
+                connect.setMemberKey(nil, deviceID: former.deviceID, in: group)
+            }
             let own = team.memberKeys.first { $0.deviceID == TerminalSession.deviceID }
             guard own?.key != key || own?.listingKey != listing || own?.deviceName != TerminalSession.deviceName
             else { continue }

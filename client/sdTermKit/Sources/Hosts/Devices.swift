@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-11-27
 //
 //  A device that receives notifications from hosts publishes its seal key in its record (`pushSealKey`, 08-PUSH.md
 //  §3.1), so any other device can write a host's file for it.
@@ -19,9 +19,10 @@
 //  device renamed while it was taken off wrote it back as not taken off: the later record won.)
 //
 //  A device's standing (`standing(of:)`): its keys revoked, else approved for the listing key it publishes now, else
-//  waiting. Approval is of keys, not of a device: new keys wait for approval again, and a revoked key is never put on a
-//  host again, under whatever device id it comes back — a device id lives in the app's defaults, and an app installed
-//  again keeps its Keychain keys but makes a new id.
+//  waiting. Approval is of keys, not of a device: new keys wait for approval again, a revoked key is never put on a host
+//  again, and an approved one stays approved, under whatever device id it comes back. A device id lived in the app's
+//  defaults until 2026-11-27, and an app installed again kept its Keychain keys under a new id; it is in the Keychain now
+//  (Identity's DeviceID), and a device drops its former selves' records (`dropFormerSelves`).
 //
 //  Who may approve and revoke is the app's to say (ConnectModel): only an approved device, but for the first device of
 //  all and the escape of a user with no approved device at hand (`startOver`). The records can be trusted to hold only
@@ -167,8 +168,8 @@ extension HostBook {
     /// Where `device` stands, by the keys it publishes now.
     public func standing(of device: UserDevice) -> DeviceStanding {
         if let revoked = revocation(of: device) { return .revoked(revoked) }
-        if let listing = device.listingBlob,
-           let approval = approvals.first(where: { $0.deviceID == device.deviceID && $0.listingKey == listing }) {
+        // By the key alone: only the device holding it can publish it and sign with it, under whichever id.
+        if let listing = device.listingBlob, let approval = approvals.first(where: { $0.listingKey == listing }) {
             return .approved(approval)
         }
         return .waiting
@@ -200,11 +201,25 @@ extension HostBook {
         let seal = pushSealKey ?? kept?.pushSealKey ?? ""
         if let kept, kept.listingKey == listingKey, kept.loginKey == loginKey, kept.deviceName == deviceName,
            kept.loginKeyMade == loginKeyMade, kept.pushSealKey == seal {
-            return false
+            return dropFormerSelves(of: deviceID)
         }
         receive(UserDevice(deviceID: deviceID, deviceName: deviceName, listingKey: listingKey, loginKey: loginKey,
                            loginKeyMade: loginKeyMade, pushSealKey: seal))
+        dropFormerSelves(of: deviceID)
         return true
+    }
+
+    /// Drops the records of device `deviceID`'s former selves: another id publishing one of the keys it publishes now —
+    /// the same device, installed again by a build whose id lived in the app's defaults, which kept its Keychain keys
+    /// under a new id (2026-11-27: the M5 iPad, approved under its old id and waiting under its new one). Only the device
+    /// itself does this, for its own keys, as only it writes its record. Whether any went.
+    @discardableResult
+    public mutating func dropFormerSelves(of deviceID: String) -> Bool {
+        guard let own = devices.first(where: { $0.deviceID == deviceID }) else { return false }
+        let keys = Set(own.blobs)
+        let before = devices.count
+        devices.removeAll { $0.deviceID != deviceID && !keys.isDisjoint(with: $0.blobs) }
+        return devices.count != before
     }
 
     /// The devices that receive notifications from hosts (08-PUSH.md §3.1).
