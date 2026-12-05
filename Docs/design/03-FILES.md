@@ -1,6 +1,6 @@
 # Files — SFTP and the file manager
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-12-05
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §5, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -59,6 +59,21 @@ the app's `HostFiles.swift`. What changed from the plan, and why:
   a host whole, and the Running cards cut them to "/Users…" (found 2026-10-23 on the iPad).
 - **A host's file that is not text opens in Quick Look** on the Mac too, which offers its app,
   Share and Save; it is downloaded first into the app's caches, a folder per download.
+
+**Every transfer keeps many SFTP blocks in flight, both ways** (2026-12-05). pkg/sftp reads with
+up to 64 requests at once through a file's `WriteTo`, but writes one 32 KB block per round trip
+unless asked, and a copy that wrapped the file in a reader to count its bytes read one block per
+round trip too. So downloads were fast, and everything else was bound by the round trip: an upload
+from a phone over a 120 ms link was about 260 KB/s, a photo of 4 MB some 15 seconds.
+`latency_test.go` holds each byte 25 ms each way; before the change, 2 MiB took 3.9 s to upload,
+3.9 s to copy to a host, 3.8 s from one and 7.7 s between two, against 0.35 s to download. A host's
+file opened for writing now writes what `io.Copy` gives with up to 64 blocks in flight
+(`ReadFromWithConcurrency`), and a copy between places reads its source on a goroutine through a
+pipe, so both sides pipeline (`copyAll`): 0.49 s, 0.54 s, 0.44 s and 0.87 s. pkg/sftp leaves
+pipelined writes off because a failed one can leave a hole before the end; every such write here
+goes to a hidden name that is removed on failure, so none is seen. The idea came from rust
+commander (`hbbio/rc`), whose 0.3.1 pipelined its SFTP reads; it is GPL, and nothing of its code was
+taken.
 
 A file manager for remote hosts follows in M7, made from SiliconDesk's (§2).
 

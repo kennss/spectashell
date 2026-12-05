@@ -1,6 +1,6 @@
 // copytree.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-30
+// Created: 2026-10-25 · Last updated: 2026-12-05
 //
 // Purpose: an item copied, or removed, file by file through a Host's file system
 // (Docs/design/03-FILES.md §2.1): what `cp -a` and `rm -rf` do on a host, done in Go where no
@@ -22,7 +22,6 @@ package files
 
 import (
 	"context"
-	"io"
 	"os"
 	"path"
 	"time"
@@ -89,13 +88,12 @@ func copyFile(ctx context.Context, from fileSystem, src string, to fileSystem, d
 		return describe(err, dst)
 	}
 	base := *done
-	r := &counting{ctx: ctx, r: in, progress: func(n int64) {
+	err = copyAll(ctx, out, in, func(n int64) {
 		*done = base + n
 		if progress != nil {
 			progress(*done)
 		}
-	}}
-	_, err = io.Copy(out, r)
+	})
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}

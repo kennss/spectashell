@@ -1,6 +1,6 @@
 // files.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-01
+// Created: 2026-10-23 · Last updated: 2026-12-05
 //
 // Purpose: a host's files over its SSH connection (Docs/design/03-FILES.md §1) — what the terminal
 // needs where files meet it: a file dropped on a pane uploaded into the user's Downloads there, a
@@ -23,6 +23,10 @@
 //   folder it was printed in, `~` the home, `a/` and `b/` of git diff dropped when the path names
 //   nothing as it is; the answer is the cleaned path, a symbolic link not followed.
 // - Cancelling the context stops a transfer at its next block and removes its temporary file.
+// - Every transfer keeps many of SFTP's blocks in flight both ways: a download through the file's
+//   WriteTo, an upload through its ReadFrom (fsys.go), and a copy between places (copyAll) through
+//   both at once, so one between two hosts waits on neither. One block per round trip had made an
+//   upload over a 120 ms link from a phone about 260 KB/s (found 2026-12-05, latency_test.go).
 
 package files
 
@@ -423,6 +427,26 @@ func (c *counting) Read(p []byte) (int, error) {
 		c.progress(c.n)
 	}
 	return n, err
+}
+
+// copyAll copies src to dst until src ends, stopping at the next block when ctx ends; progress gets
+// the bytes read so far. src is read on a goroutine into a pipe, so a host's file is read through
+// its WriteTo, many blocks in flight, while dst's ReadFrom writes as many (see the notes).
+func copyAll(ctx context.Context, dst io.Writer, src io.Reader, progress func(int64)) error {
+	pr, pw := io.Pipe()
+	read := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(pw, src)
+		pw.CloseWithError(err)
+		read <- err
+	}()
+	_, err := io.Copy(dst, &counting{ctx: ctx, r: pr, progress: progress})
+	// Writing stopped first (a failure, a stop): the reading stops at its next block.
+	pr.CloseWithError(err)
+	if readErr := <-read; err == nil && readErr != nil {
+		err = readErr
+	}
+	return err
 }
 
 // countingWriter writes to w, reporting the bytes written and stopping when ctx ends.

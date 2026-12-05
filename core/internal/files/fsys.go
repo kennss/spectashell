@@ -1,6 +1,6 @@
 // fsys.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-30
+// Created: 2026-10-25 · Last updated: 2026-12-05
 //
 // Purpose: what a Host reads and writes its files through (Docs/design/03-FILES.md §2.1): a host's
 // SFTP session, or this device's own files (Go's os), behind one interface, so the file manager's
@@ -13,6 +13,11 @@
 // - The device's ReadDir gives each entry as Lstat would (a link as a link), as SFTP's READDIR does.
 // - What only the device can say — the disk an item is on, its owner's names, an APFS clone — is
 //   asked through the optional interfaces below; SFTP says none of it.
+// - A host's file opened for writing takes what io.Copy gives with up to 64 of SFTP's 32 KB blocks
+//   in flight (pipelined), not one per round trip: over a phone's 120 ms that was 260 KB/s at most.
+//   A write that fails can leave a hole before the end, so every copy into a host's file writes a
+//   hidden name and removes it on failure (an upload, a copy between places).
+//   A file's Write (a text saved) still sends one block at a time.
 
 //go:build unix
 
@@ -98,8 +103,14 @@ func (s sftpFiles) OpenFile(p string, flag int) (file, error) {
 	if err != nil {
 		return nil, err
 	}
-	return f, nil
+	return pipelined{f}, nil
 }
+
+// pipelined is a host's file that io.Copy writes with many blocks in flight (see the notes).
+type pipelined struct{ *sftp.File }
+
+// ReadFrom writes what r gives at the file's offset, as many blocks at once as SFTP allows.
+func (f pipelined) ReadFrom(r io.Reader) (int64, error) { return f.File.ReadFromWithConcurrency(r, 0) }
 
 // Remove is SFTP's for a file or a link, and RMDIR for a folder.
 func (s sftpFiles) Remove(p string) error { return s.c.Remove(p) }
