@@ -5,14 +5,14 @@
 //               Alt (Shift applied) — the key's own character, whatever the input source (a Korean one would make B ㅠ)
 //               — Option otherwise leaves the key to the input method, and Option-Left moves by word either way, with
 //               the numeric-pad flag a real arrow key carries; a key the input method passes on (Return after a
-//               Korean syllable) keeps its modifiers; the bell offers what the device can do. The font: D2Coding
+//               Korean syllable) keeps its modifiers; Delete on the last letter composed sends nothing; the bell offers what the device can do. The font: D2Coding
 //               by default on a device with Korean among its languages, SF Mono elsewhere; the choice kept as text; the bundled D2Coding loaded
 //               with its bold, an italic made by slanting; its Hangul exactly two cells wide; a missing font falling
 //               back to SF Mono.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-15
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-12-10
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalPreferencesTests.swift on 2026-10-23.
 //
@@ -97,6 +97,60 @@ import Testing
     // A command no key sent (a menu's) carries none.
     view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
     #expect(sent.last?.modifiers == 0)
+}
+
+/// Delete on the last letter composed: macOS's Korean input method commits it and then passes Delete on (insertText ㅎ,
+/// deleteBackward — recorded from it, 2026-12-10). The two cancel out: nothing reaches the program. Sent, the pair
+/// erased the character before the letter where Kennt typed (2026-12-10).
+@MainActor @Test func deletingTheLastLetterComposedSendsNothing() throws {
+    let view = TerminalNSView(fontSize: 13)
+    var sent: [String] = []
+    view.core.send = { kind in
+        switch kind {
+        case .text(let text): sent.append("text " + text)
+        case .key(let key): sent.append("key \(key.code)")
+        default: break
+        }
+    }
+    let none = NSRange(location: NSNotFound, length: 0)
+    func mark(_ text: String) { view.setMarkedText(text, selectedRange: NSRange(location: 1, length: 0), replacementRange: none) }
+    func press(_ keyCode: UInt16, _ chars: String) throws {
+        view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                          windowNumber: 0, context: nil, characters: chars,
+                                                          charactersIgnoringModifiers: chars, isARepeat: false,
+                                                          keyCode: keyCode)))
+    }
+    // What the input method did, as recorded: Delete on ㅎ, and ㄴ after ㅏ (which ends ㅏ and begins ㄴ).
+    view.inputMethod = { event in
+        switch event.keyCode {
+        case 51:
+            mark("ㅎ")
+            view.insertText("ㅎ", replacementRange: none)
+            view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        case 1:
+            mark("ㅏ")
+            view.insertText("ㅏ", replacementRange: none)
+            mark("ㄴ")
+        default: break
+        }
+    }
+
+    mark("ㅎ")
+    try press(51, "\u{7f}")
+    #expect(sent.isEmpty, "the letter and the Delete cancel out")
+    #expect(!view.hasMarkedText())
+
+    // What ends one letter and begins another still sends the first, before what follows.
+    mark("ㅏ")
+    try press(1, "ㄴ")
+    #expect(sent == ["text ㅏ"])
+    #expect(view.core.markedText == "ㄴ")
+
+    // Delete with nothing composed is Delete.
+    view.core.discardMarkedText()
+    view.inputMethod = { _ in view.doCommand(by: #selector(NSResponder.deleteBackward(_:))) }
+    try press(51, "\u{7f}")
+    #expect(sent.last == "key backspace")
 }
 #endif
 

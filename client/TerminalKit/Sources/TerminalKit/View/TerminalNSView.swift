@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-23
+//  @lastUpdated 2026-12-10
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalNSView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
@@ -26,6 +26,11 @@
 //      was pressed with (keyFlags): Shift-Return typed at the end of a Korean word is Shift-Return, a new line in
 //      Claude Code, where it went as a plain Return and sent the message (Kennt, 2026-10-30; a space typed first,
 //      ending the syllable, made it work). Control-keys first commit what is composed, then go to the program.
+//      What the input method commits during such a key is held until the key's handling ends (committed): Delete on
+//      the last letter composed is, from macOS's Korean input method, the letter committed and Delete passed on
+//      (insertText ㅎ, deleteBackward; recorded 2026-12-10), and the two cancel out. Both were sent until then: zsh
+//      took the pair as typed, but where Kennt typed, the character before the letter went instead, a space or a
+//      letter (2026-12-10).
 //   3. Special keys (arrows, function keys, Return, Tab, Delete, Escape, ...) and Control combinations become
 //      TerminalKey; Option-Left/Right send ESC b / ESC f (word left/right in shells), as macOS Terminal does.
 //   4. With Option acting as Meta (TerminalPreferences), Option and a character key send the character (Shift applied)
@@ -330,14 +335,29 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
     /// Hands a key to the input method: the input context, or what a test puts in its place.
     var inputMethod: ((NSEvent) -> Void)?
 
+    /// What the input method committed during the key it is handling while composing, held until the key's handling
+    /// ends, so a Delete passed on after it takes it back (see the notes); nil when nothing is held back.
+    private var committed: String?
+
     private func toInputMethod(_ event: NSEvent, flags: NSEvent.ModifierFlags) {
         keyFlags = flags
-        defer { keyFlags = nil }
+        if core.hasMarkedText { committed = "" }
+        defer {
+            keyFlags = nil
+            sendCommitted()
+        }
         if let inputMethod {
             inputMethod(event)
         } else {
             inputContext?.handleEvent(event)
         }
+    }
+
+    /// Sends what the input method committed and was held back, before whatever comes after it.
+    private func sendCommitted() {
+        guard let text = committed else { return }
+        committed = nil
+        core.insertText(text)
     }
 
     /// Keys that are not text. Returns false for anything else.
@@ -398,12 +418,24 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
 
     func insertText(_ string: Any, replacementRange: NSRange) {
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        if committed != nil {
+            committed! += text
+            return
+        }
         core.insertText(text)
     }
 
     override func doCommand(by selector: Selector) {
         // The key passed on is sent with the modifiers it was pressed with; none when no key is being handled.
         let mods = keyFlags.map { Self.modifiers($0, optionIsAlt: core.optionAsMeta) } ?? 0
+        if selector == #selector(deleteBackward(_:)), var text = committed, !text.isEmpty {
+            // The input method committed the last letter composed and passed Delete on: it takes that letter back.
+            text.removeLast()
+            committed = text
+            if text.isEmpty { core.discardMarkedText() }
+            return
+        }
+        sendCommitted()
         switch selector {
         case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)):
             core.sendKey(.enter, modifiers: mods)
@@ -432,6 +464,7 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        if committed?.isEmpty == false { sendCommitted() }
         core.setMarkedText(text)
     }
 
