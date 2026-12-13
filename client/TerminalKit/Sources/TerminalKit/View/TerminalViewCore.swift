@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-11-23
+//  @lastUpdated 2026-12-13
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalViewCore.swift on 2026-10-23.
 //  Changed: what SiliconDesk's widget and session did is the engine's user's, through the hooks the pane view sets
@@ -768,10 +768,12 @@ final class TerminalViewCore {
 
     // MARK: Input
 
-    func insertText(_ text: String) {
+    /// Sends text typed or committed. `replacingComposition`: it is what a composition the view drew became, though
+    /// the marked text may be gone already (TerminalNSView holds what a key commits until the key ends).
+    func insertText(_ text: String, replacingComposition: Bool = false) {
         guard !text.isEmpty else { return }
         // Text that replaces what the view drew, or follows text still waiting, is drawn until echoed.
-        let drawn = !markedText.isEmpty || unechoed?.keysAfter == false
+        let drawn = replacingComposition || !markedText.isEmpty || unechoed?.keysAfter == false
         markedText = ""
         scrollToBottom()
         clearSelection()

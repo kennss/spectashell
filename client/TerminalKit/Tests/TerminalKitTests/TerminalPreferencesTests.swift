@@ -12,7 +12,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-15
-//  @lastUpdated 2026-12-10
+//  @lastUpdated 2026-12-13
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Tests/DeskRenderTests/TerminalPreferencesTests.swift on 2026-10-23.
 //
@@ -99,9 +99,11 @@ import Testing
     #expect(sent.last?.modifiers == 0)
 }
 
-/// Delete on the last letter composed: macOS's Korean input method commits it and then passes Delete on (insertText ㅎ,
-/// deleteBackward — recorded from it, 2026-12-10). The two cancel out: nothing reaches the program. Sent, the pair
-/// erased the character before the letter where Kennt typed (2026-12-10).
+/// Delete on the last letter composed: macOS's Korean input method commits it, clears the composition the view still
+/// shows, and passes Delete on (insertText ㅎ, setMarkedText "", deleteBackward — recorded from it in a window holding
+/// the composition as the view does, 2026-12-13). The letter and the Delete cancel out: nothing reaches the program.
+/// Sent, the pair erased the character before the letter where Kennt typed (2026-12-10); build 12 still sent it, on
+/// the empty marked text (2026-12-13).
 @MainActor @Test func deletingTheLastLetterComposedSendsNothing() throws {
     let view = TerminalNSView(fontSize: 13)
     var sent: [String] = []
@@ -126,10 +128,12 @@ import Testing
         case 51:
             mark("ㅎ")
             view.insertText("ㅎ", replacementRange: none)
+            mark("")
             view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
         case 1:
             mark("ㅏ")
             view.insertText("ㅏ", replacementRange: none)
+            mark("")
             mark("ㄴ")
         default: break
         }
@@ -140,11 +144,16 @@ import Testing
     #expect(sent.isEmpty, "the letter and the Delete cancel out")
     #expect(!view.hasMarkedText())
 
-    // What ends one letter and begins another still sends the first, before what follows.
+    // What ends one letter and begins another still sends the first, before what follows, and draws it until the
+    // program echoes it, as the composition it replaced was drawn.
+    let model = TerminalModel(id: TerminalID(1))
+    try model.apply(TKTerminalFrame.with { $0.seq = 1; $0.startOver = true; $0.columns = 12; $0.rows = 3 })
+    view.core.bind(model)
     mark("ㅏ")
     try press(1, "ㄴ")
     #expect(sent == ["text ㅏ"])
     #expect(view.core.markedText == "ㄴ")
+    #expect(view.core.shownInput == "ㅏㄴ")
 
     // Delete with nothing composed is Delete.
     view.core.discardMarkedText()

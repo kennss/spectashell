@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-14
-//  @lastUpdated 2026-12-10
+//  @lastUpdated 2026-12-13
 //
 //  Taken from SiliconDesk's client/SiliconDeskKit/Sources/DeskRender/Terminal/TerminalNSView.swift on 2026-10-23.
 //  Changed: the view is a pane of a real window and takes the keyboard as any view does (Docs/design/05-WINDOWS.md §1),
@@ -30,7 +30,10 @@
 //      the last letter composed is, from macOS's Korean input method, the letter committed and Delete passed on
 //      (insertText ㅎ, deleteBackward; recorded 2026-12-10), and the two cancel out. Both were sent until then: zsh
 //      took the pair as typed, but where Kennt typed, the character before the letter went instead, a space or a
-//      letter (2026-12-10).
+//      letter (2026-12-10). The view shows the composition until the key ends, and to such a client the input method
+//      clears it between the two (insertText ㅎ, setMarkedText "", deleteBackward; recorded 2026-12-13, in a window
+//      that held it as the view does): build 12 sent the letter on that empty marked text, and the pair went out as
+//      before (Kennt, 2026-12-13, the bytes recorded in a local shell). Only a composition begun sends what is held.
 //   3. Special keys (arrows, function keys, Return, Tab, Delete, Escape, ...) and Control combinations become
 //      TerminalKey; Option-Left/Right send ESC b / ESC f (word left/right in shells), as macOS Terminal does.
 //   4. With Option acting as Meta (TerminalPreferences), Option and a character key send the character (Shift applied)
@@ -357,7 +360,8 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
     private func sendCommitted() {
         guard let text = committed else { return }
         committed = nil
-        core.insertText(text)
+        // It is what the composition shown when the key began became, though the input method may have cleared that.
+        core.insertText(text, replacingComposition: true)
     }
 
     /// Keys that are not text. Returns false for anything else.
@@ -464,7 +468,10 @@ final class TerminalNSView: NSView, @preconcurrency NSTextInputClient, NSMenuIte
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
-        if committed?.isEmpty == false { sendCommitted() }
+        // Only a new composition sends what is held first. An empty one while something is held is the input method
+        // clearing the composition the commit replaced, which a client that still shows it hears before the key passed
+        // on (recorded 2026-12-13): the commit stays held, so a Delete after it still takes it back.
+        if !text.isEmpty, committed?.isEmpty == false { sendCommitted() }
         core.setMarkedText(text)
     }
 
