@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-11-07
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-12-13
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -528,9 +528,24 @@ require, so the direction of §3.2 holds by construction. The Go module is a rep
 
 ### 8.1 Licences
 
+**sdTerm's own code is published under the GNU GPL, version 3; the engine stays under Apache 2.0**
+(Kennt, 2026-12-13). Open source is how a terminal that holds people's SSH keys earns their trust,
+and how SiliconScope was found. The GPL keeps a copy from going out closed, and on the App Store
+only the copyright holder can ship GPL code, so a rebuilt copy cannot be sold there. That holds only
+while every line of the app is Calida Lab's: a pull request is read as a proposal and the change is
+written here anew, its author credited (CONTRIBUTING.md), as SiliconScope does. The engine and the
+keeper take pull requests as they come: a contribution comes in under Apache 2.0 (its section 5),
+which lets it into the GPL app and onto the App Store alike. No App Store exception is added to the
+GPL: it would let a copy onto the store too. *Turned down:* a CLA, which keeps contributors away and
+buys a right the rewriting makes needless; the Functional Source License (no competing use for two
+years), which is not an open-source licence and would be argued over; MIT or Apache 2.0 for the app,
+under which a copy could be sold.
+
 **Only permissive licences, so sdTerm can be sold** (Kennt, 2026-10-23; the engine is no longer sold
 on its own, §3.2). A GPL or AGPL library anywhere in the app would bind the whole of it to that
-licence, and one slips in easily — SnowChat's client is AGPL.
+licence, and one slips in easily — SnowChat's client is AGPL. Published under the GPL itself since
+2026-12-13, the app is still sold on the App Store, which needs every author's leave: a GPL library
+of someone else's would need theirs.
 
 - **Allowed:** MIT, BSD (2- and 3-clause), Apache 2.0, ISC, zlib, and public domain. Fonts under the
   SIL Open Font License 1.1, which binds only the font itself: it may ship inside a paid app, whole

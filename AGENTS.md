@@ -1,6 +1,6 @@
 # AGENTS.md — working on sdTerm
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-11-07
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-12-13
 
 Instructions for coding agents (and people) changing this repository. Read this first, then the
 document for the part you touch. [`CLAUDE.md`](CLAUDE.md) only points here.
@@ -117,7 +117,9 @@ scripts/release-mac.sh
 # IPadTeamSyncWalkthrough on the owner's other iPad, IPadMemberWalkthrough and IPadWatchWalkthrough
 # on a member's iPad of another Apple ID (Watch needs its Face ID), PhoneTeamWalkthrough on the
 # owner's iPhone. Docs/USERS.md's patterns: UserPatternsWalkthrough on the M5, with
-# TEST_RUNNER_SDTERM_HOST (user@address) and someone at it for Face ID. Their pictures are attachments:
+# TEST_RUNNER_SDTERM_HOST (user@address) and someone at it for Face ID. A page beside its shell:
+# PagesWalkthrough on the M5, with TEST_RUNNER_SDTERM_HOST a host running ComfyUI on 8188, its
+# shells kept. Their pictures are attachments:
 # `xcrun xcresulttool export attachments --path <result> --output-path <folder>`
 cd client && TEST_RUNNER_SDTERM_WALKTHROUGH=1 xcodebuild -project sdTerm.xcodeproj -scheme sdTerm-iOS \
   -destination 'id=<the iPad>' -allowProvisioningUpdates -resultBundlePath <result> test
@@ -219,7 +221,10 @@ the Xcode project. Never edit them by hand; change the source and regenerate.
   (fonts: SIL OFL 1.1); never GPL, LGPL, AGPL, SSPL or no-selling terms, and nothing without a
   licence. Adding one adds its licence to the list in 01-DESIGN.md §8.1 in the same commit, and
   `scripts/check-licences.py` must pass. Code from GPL projects (kitty, iTerm2) is never copied;
-  their behaviour may be followed.
+  their behaviour may be followed. sdTerm's own code is under the GPL, version 3
+  ([LICENSE](LICENSE)), and stays all Calida Lab's so it can go out on the App Store too: a pull
+  request is a proposal, and its change is written here anew with credit, never merged as it came
+  ([CONTRIBUTING.md](CONTRIBUTING.md), 01-DESIGN.md §8.1).
 - **Security.** sdTerm runs no network service of its own but one — the push relay, Calida Lab's,
   used only by devices and hosts that turned notifications on, which cannot read them
   (08-PUSH.md) — and the app and the keeper still listen on nothing: a host is reached over the

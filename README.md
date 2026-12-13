@@ -1,6 +1,6 @@
 # sdTerm
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-12-13
 >
 > The app is shown to its users as **SpectaShell**, of the Specta family; sdTerm is the name of
 > the code ([AGENTS.md](AGENTS.md)).
@@ -24,4 +24,9 @@ its keyboard.
   [Docs/TEAM-ACCOUNTS.md](Docs/TEAM-ACCOUNTS.md)
 - Working on it — layout, building, testing, conventions: [AGENTS.md](AGENTS.md)
 
-Calida Lab. All rights reserved.
+## Licence
+
+SpectaShell is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)).
+Copyright 2026 Calida Lab. The engine and the keeper (`engine/`, `kennss/spectashell-keeper`) are
+under the Apache License 2.0, in their own repository. Issues are welcome; pull requests are read as
+proposals ([CONTRIBUTING.md](CONTRIBUTING.md)).
