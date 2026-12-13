@@ -1,6 +1,6 @@
 # buf.gen.yaml
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-29
+# Created: 2026-10-23 · Last updated: 2026-12-13
 #
 # Purpose: generates the app layer's Go message code (core.proto) into core/gen. Run
 # `go generate ./gen` in core/.
@@ -15,7 +15,7 @@ managed:
   override:
     - file_option: go_package_prefix
       path: sdterm
-      value: github.com/kennss/sdTerm/core/gen
+      value: github.com/kennss/spectashell/core/gen
     - file_option: go_package_prefix
       path: terminal
       value: github.com/kennss/spectashell-keeper/gen

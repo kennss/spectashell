@@ -1,6 +1,6 @@
 // devicekeys_test.go
 // Author: Kennt Kim
-// Created: 2026-11-27 · Last updated: 2026-11-27
+// Created: 2026-11-27 · Last updated: 2026-12-13
 //
 // Purpose: the user's other devices' login keys on a host (devicekeys.go, Docs/design/06-SYNC.md
 // §1), against the test SSH server, whose home is a folder of the test's: a device's line goes on
@@ -23,7 +23,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 func TestOtherDevicesKeysGoOnAndComeOffAndThisDevicesStays(t *testing.T) {

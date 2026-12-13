@@ -1,6 +1,6 @@
 // ends.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-30
+// Created: 2026-10-26 · Last updated: 2026-12-13
 //
 // Purpose: how a shell's keeper ended, for a device whose shell is gone (engine/Docs/KEEPER.md §7,
 // Docs/design/02-CONNECTIONS.md §3): every hangup names this device to the keeper (who), and a
@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"time"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	"github.com/kennss/spectashell-keeper/keeper"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
 )
 
 // who is this device as it names itself to keepers (termhost.Config.Client, ClientID).

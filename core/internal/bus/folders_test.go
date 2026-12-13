@@ -1,6 +1,6 @@
 // folders_test.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-25
+// Created: 2026-10-24 · Last updated: 2026-12-13
 //
 // Purpose: the file manager's messages (folders.go, lookups.go) against the test server:
 // ListFolder connects by itself, asking of no terminal, and lists a folder, then says unchanged
@@ -22,8 +22,8 @@ import (
 	"strings"
 	"testing"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 func (a *app) folder(id uint64) *cpb.Folder {

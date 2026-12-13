@@ -1,6 +1,6 @@
 // folders.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-30
+// Created: 2026-10-24 · Last updated: 2026-12-13
 //
 // Purpose: the file manager's messages (Docs/design/03-FILES.md §2): ListFolder answered with
 // Folder, and FileOp — a new folder, a rename, Move to Trash, Put Back, Delete Immediately, Empty
@@ -28,8 +28,8 @@ import (
 	"errors"
 	"time"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/files"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/files"
 )
 
 func (c *Core) onListFolder(l *cpb.ListFolder) {

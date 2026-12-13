@@ -1,6 +1,6 @@
 // lookups.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-30
+// Created: 2026-10-24 · Last updated: 2026-12-13
 //
 // Purpose: what the file manager reads of a host besides its folders (Docs/design/03-FILES.md §2):
 // GetInfo answered with Info as a folder's count grows, SearchFiles with Found as items are found,
@@ -26,8 +26,8 @@ import (
 	"errors"
 	"time"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/files"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/files"
 )
 
 const (

@@ -1,6 +1,6 @@
 // telnet_test.go
 // Author: Kennt Kim
-// Created: 2026-10-29 · Last updated: 2026-10-30
+// Created: 2026-10-29 · Last updated: 2026-12-13
 //
 // Purpose: a telnet session the app connects itself (telnet.go, Docs/design/02-CONNECTIONS.md §6):
 // its connecting told, its output drawn, its typing sent with Return as the network's end of line,
@@ -21,8 +21,8 @@ import (
 	"strings"
 	"testing"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
 )
 
 func openTelnet(id uint64, host string, port int) *cpb.AppToCore {

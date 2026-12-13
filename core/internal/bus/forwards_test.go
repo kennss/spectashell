@@ -1,6 +1,6 @@
 // forwards_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-02
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: Port Forwarding (forwards.go): a host's port opened here carries a connection both
 // ways; its number taken when free, else the next free one; a port named and in use fails; a
@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // echoServer answers each line with the line back, on 127.0.0.1; it stops with the test.

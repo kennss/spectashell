@@ -1,6 +1,6 @@
 // bus.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-27
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: SDCore's message layer (Docs/design/01-DESIGN.md §4.2): it reads the app's messages
 // (AppToCore), runs the terminals they ask for on the engine, and sends back their frames and
@@ -48,15 +48,15 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/keeperprogram"
-	"github.com/kennss/sdTerm/core/internal/sshc"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/host/hostkeeper"
 	"github.com/kennss/spectashell-keeper/host/pages"
 	"github.com/kennss/spectashell-keeper/keeper"
 	"github.com/kennss/spectashell-keeper/term"
 	"github.com/kennss/spectashell-keeper/termhost"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/keeperprogram"
+	"github.com/kennss/spectashell/core/internal/sshc"
 )
 
 const (

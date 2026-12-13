@@ -32,18 +32,21 @@ Decided with Kennt on 2026-10-23, after the direction:
 
 - **The app is called SpectaShell where the user sees it** — the Home Screen, the Dock, the menus,
   the windows, every sentence that names the app (`AppName.shown`, from the bundle's display name in
-  `client/project.yml`). sdTerm stays the name of what depends on it: the code, its modules and the
-  repository, the bundle id and iCloud container (a new one would start the synced data and the
-  device key anew), the keepers' owner and `TERM_PROGRAM`. What a host holds is named after the
-  product (Kennt, 2026-10-29, before any user but him had a keeper): the program
-  `spectashell-keeper`, its folder `~/.local/share/spectashell`, the keepers' folder
-  `/tmp/spectashell-<uid>` (`~/Library/Application Support/SpectaShell` on a Mac) and the variable
-  that moves it, `SPECTASHELL_RUNTIME_DIR` (`SDTERM_RUNTIME_DIR` until 2026-11-01) — a developer
-  reading their server should not meet a name the product does not have. It replaced
-  `sdterm-keeper` and `sdterm` without a migration: the keepers then running were his.
-  The device key's comment in hosts' authorized_keys is "SpectaShell on <device>" from 2026-10-24
-  (Kennt: the Add Key question shows it); keys put there before keep "sdTerm on …", and Add Key
-  finds a key by itself, not its line, so none is added twice.
+  `client/project.yml`). sdTerm stays the name of what depends on it: the code and its folders, the
+  bundle id and iCloud container (a new one would start the synced data and the device key anew),
+  the keepers' owner and `TERM_PROGRAM`. The repository is named after the product since it went
+  public (Kennt, 2026-12-13): `kennss/spectashell`, beside the engine's `kennss/spectashell-keeper`,
+  and its Go modules with it (`github.com/kennss/spectashell/core`, `…/relay`), since a module's
+  path is its repository's. What a host holds is named after the product (Kennt, 2026-10-29, before
+  any user but him had a keeper): the program `spectashell-keeper`, its folder
+  `~/.local/share/spectashell`, the keepers' folder `/tmp/spectashell-<uid>`
+  (`~/Library/Application Support/SpectaShell` on a Mac) and the variable that moves it,
+  `SPECTASHELL_RUNTIME_DIR` (`SDTERM_RUNTIME_DIR` until 2026-11-01) — a developer reading their
+  server should not meet a name the product does not have. It replaced `sdterm-keeper` and `sdterm`
+  without a migration: the keepers then running were his. The device key's comment in hosts'
+  authorized_keys is "SpectaShell on <device>" from 2026-10-24 (Kennt: the Add Key question shows
+  it); keys put there before keep "sdTerm on …", and Add Key finds a key by itself, not its line, so
+  none is added twice.
 
 - **The Mac opens local shells, so the Mac app is distributed directly** (Developer ID,
   notarized, not sandboxed), as iTerm2 and Ghostty are: a sandboxed shell cannot reach the user's

@@ -1,6 +1,6 @@
 // install_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-07
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: putting the keeper on a host (install.go), over SSH to the test server, which runs its
 // commands on this machine: the keeper for this system lands in ~/.local/share/spectashell/<build>/
@@ -23,9 +23,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kennss/sdTerm/core/internal/keepertest"
-	"github.com/kennss/sdTerm/core/internal/sshc"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	"github.com/kennss/spectashell/core/internal/keepertest"
+	"github.com/kennss/spectashell/core/internal/sshc"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // keepers builds the keeper for this machine as build, into a folder as the app carries them.

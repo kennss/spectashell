@@ -1,6 +1,6 @@
 // forwards.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-02
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: Port Forwarding (Docs/design/02-CONNECTIONS.md §5, design ROUND3.md §5): a port of a
 // host opened on this device — connections to 127.0.0.1:<local> here go, over the host's SSH
@@ -35,8 +35,8 @@ import (
 	"sync"
 	"syscall"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/sshc"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/sshc"
 )
 
 // maxTries is how many ports after the remote one are tried when it is in use here.

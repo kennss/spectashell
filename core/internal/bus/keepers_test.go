@@ -1,6 +1,6 @@
 // keepers_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-27
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: terminals in keepers on hosts (hosts.go, Docs/design/02-CONNECTIONS.md §3), driven as
 // the app drives them against the test SSH server, whose commands run on this machine: the keeper
@@ -39,11 +39,11 @@ import (
 	"testing"
 	"time"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/keepertest"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/keeper"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/keepertest"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // hostKeepers builds the keeper for this machine as build, packed as the app carries it.

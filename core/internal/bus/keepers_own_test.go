@@ -1,6 +1,6 @@
 // keepers_own_test.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-11-01
+// Created: 2026-10-25 · Last updated: 2026-12-13
 //
 // Purpose: this Mac's own keepers (keepers.go): a keeper a connection to this Mac started — run by
 // the keeper program the installer puts in ~/.local/share/spectashell — shares the keepers' folder with
@@ -20,10 +20,10 @@ import (
 	"strings"
 	"testing"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/host/hostkeeper"
 	"github.com/kennss/spectashell-keeper/keeper"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
 )
 
 func TestAKeeperAConnectionToThisMacStartedIsNotItsOwn(t *testing.T) {

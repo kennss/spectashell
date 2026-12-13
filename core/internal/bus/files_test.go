@@ -1,6 +1,6 @@
 // files_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-29
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: files between the app and a terminal's host (files.go), driven as the app drives them:
 // a file uploaded into the host's Downloads over the terminal's connection, asking nothing more; the
@@ -16,9 +16,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // transferEnd waits for transfer id's end.

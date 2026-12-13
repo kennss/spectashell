@@ -31,10 +31,10 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/sshc"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/sshc"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // hostKeysDone waits for the answer to HostKeys request id.

@@ -1,4 +1,4 @@
-module github.com/kennss/sdTerm/relay
+module github.com/kennss/spectashell/relay
 
 go 1.26.0
 

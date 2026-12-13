@@ -1,6 +1,6 @@
 // main.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: SDCore's C interface (Docs/design/01-DESIGN.md §4.2), built with -buildmode=c-archive
 // into SDCore.xcframework and linked into the app: three functions, messages both ways.
@@ -35,7 +35,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/kennss/sdTerm/core/internal/bus"
+	"github.com/kennss/spectashell/core/internal/bus"
 )
 
 var (

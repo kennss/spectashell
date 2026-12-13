@@ -470,7 +470,7 @@ sdTerm/
 │   ├── cmd/spectashell-keeper      the keeper program
 │   ├── Docs/KEEPER.md         the keeper protocol
 │   └── scripts/               build-keeper.sh
-├── core/                      THE APP LAYER — Go module github.com/kennss/sdTerm/core
+├── core/                      THE APP LAYER — Go module github.com/kennss/spectashell/core
 │   ├── proto/core.proto       connecting, questions, the host book (imports terminal.proto)
 │   ├── internal/sshc          SSH: login, host keys, jumps, shells, exec, SFTP; the SSH links
 │   ├── internal/sshconfig     ~/.ssh/config

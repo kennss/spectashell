@@ -1,6 +1,6 @@
 // pages_test.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-11-07
+// Created: 2026-10-25 · Last updated: 2026-12-13
 //
 // Purpose: an agent's page command from its shell to the app and back (pages.go,
 // Docs/design/05-WINDOWS.md §3), end to end: the keeper program's `page` command typed into a kept
@@ -22,11 +22,11 @@ import (
 	"testing"
 	"time"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/keepertest"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/host/pages"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/keepertest"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // waitSocket waits until the socket at path exists; failing, it says what the core logged.

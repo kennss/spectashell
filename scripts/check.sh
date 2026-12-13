@@ -1,7 +1,7 @@
 #!/bin/sh
 # check.sh
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-30
+# Created: 2026-10-23 · Last updated: 2026-12-13
 #
 # Purpose: runs every check of the repository (AGENTS.md): the protobuf files (buf lint), the
 # generated code being up to date, the engine's, the core's and the push relay's Go (vet, tests
@@ -33,7 +33,7 @@ fi
 echo "== the engine depends on nothing above it"
 # Its packages import nothing of sdTerm's, and none but the keeper program's own (host/, cmd/)
 # import the keeper program's packages.
-if (cd engine && go list -deps ./... | grep -q 'github.com/kennss/sdTerm'); then
+if (cd engine && go list -deps ./... | grep -q 'github.com/kennss/spectashell/'); then
 	echo "check.sh: the engine imports the app layer (Docs/design/01-DESIGN.md §3.2)" >&2
 	exit 1
 fi

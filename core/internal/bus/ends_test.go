@@ -1,6 +1,6 @@
 // ends_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-11-01
+// Created: 2026-10-26 · Last updated: 2026-12-13
 //
 // Purpose: a shell another device closed, opened again from a pane that held it (ends.go,
 // engine/Docs/KEEPER.md §7): on a host and on this Mac, the pane is told it is gone with how its keeper
@@ -22,10 +22,10 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/keeper"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 	"golang.org/x/crypto/ssh/knownhosts"
 	"time"
 )

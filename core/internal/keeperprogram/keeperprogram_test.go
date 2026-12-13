@@ -1,6 +1,6 @@
 // keeperprogram_test.go
 // Author: Kennt Kim
-// Created: 2026-11-26 · Last updated: 2026-11-26
+// Created: 2026-11-26 · Last updated: 2026-12-13
 //
 // Purpose: tests for the copies of the keeper program local shells run: a copy outlives the app
 // it came from, is made once per build and still signed, and Clean removes only what nothing runs.
@@ -23,7 +23,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kennss/sdTerm/core/internal/keepertest"
+	"github.com/kennss/spectashell/core/internal/keepertest"
 )
 
 func TestAKeeperProgramOutlivesTheAppItCameFrom(t *testing.T) {

@@ -1,6 +1,6 @@
 // hostkeeper_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-11-01
+// Created: 2026-10-26 · Last updated: 2026-12-13
 //
 // Purpose: the keeper program's commands on a host when the program is gone from it (keeperssh.go),
 // over SSH to the test server, whose commands run on this machine: each command says so in its own
@@ -26,9 +26,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kennss/sdTerm/core/internal/sshc"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
 	"github.com/kennss/spectashell-keeper/host/hostkeeper"
+	"github.com/kennss/spectashell/core/internal/sshc"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 type trustAll struct{}

@@ -1,6 +1,6 @@
 // main.go
 // Author: Kennt Kim
-// Created: 2026-11-01 · Last updated: 2026-11-01
+// Created: 2026-11-01 · Last updated: 2026-12-13
 //
 // Purpose: a demo SSH host for the website's recordings (scripts/site-media/README.md): the app in
 // a simulator logs in to it as it would to a server, and what the pictures show is the demo's —
@@ -49,7 +49,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 	"golang.org/x/crypto/ssh"
 )
 

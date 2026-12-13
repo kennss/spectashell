@@ -1,6 +1,6 @@
 // agent_test.go
 // Author: Kennt Kim
-// Created: 2026-10-29 · Last updated: 2026-11-01
+// Created: 2026-10-29 · Last updated: 2026-12-13
 //
 // Purpose: the agent forwarded to a shell kept on a host (Attach with forward, keeper/agent.go),
 // over SSH to the test server, which forwards an agent as sshd does: a shell started with it names
@@ -33,10 +33,10 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/kennss/sdTerm/core/internal/sshc"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
 	"github.com/kennss/spectashell-keeper/host/hostkeeper"
 	"github.com/kennss/spectashell-keeper/keeper"
+	"github.com/kennss/spectashell/core/internal/sshc"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // deviceAgent serves a keyring holding one key on a socket, as the Mac's SSH agent does.

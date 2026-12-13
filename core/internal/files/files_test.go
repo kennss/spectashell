@@ -1,6 +1,6 @@
 // files_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-25
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: a host's files (files.go) against the test SSH server, with SFTP and without it (the
 // commands' way), and this device's own (device.go): the user's folders; an upload landing in a folder made for it, a second of the
@@ -24,7 +24,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // both runs test with a host that serves SFTP, with one that does not, and on this device's own

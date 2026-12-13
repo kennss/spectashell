@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # build-manual.py
 # Author: Kennt Kim
-# Created: 2026-10-30 · Last updated: 2026-11-21
+# Created: 2026-10-30 · Last updated: 2026-12-13
 #
 # Purpose: writes the pages of SpectaShell's website that are made from this repository, in the
 # site's design (/assets/spectashell/site.css): the manual, from the user help in Docs/help — its
@@ -574,11 +574,14 @@ def write_menu_assets(root):
     """menu.js, and the menu's block of site.css in place of the last one."""
     write(root, 'assets/spectashell/menu.js', MENU_JS)
     path = os.path.join(root, 'assets', 'spectashell', 'site.css')
-    css = open(path).read()
+    # A folder the site was never built in (scripts/check.sh's) has no site.css yet: the menu's block
+    # starts it.
+    css = open(path).read() if os.path.exists(path) else ''
     css = re.sub(re.escape(MENU_CSS_BEGIN) + '.*?' + re.escape(MENU_CSS_END) + '\n?', '', css, flags=re.S)
     # The blank line each block is put after would stay where the block was, one more at each build.
     css = re.sub(r'\n{3,}', '\n\n', css)
-    open(path, 'w').write(css.rstrip('\n') + '\n\n' + MENU_CSS_BEGIN + '\n' + MENU_CSS + MENU_CSS_END + '\n')
+    before = css.rstrip('\n') + '\n\n' if css.strip() else ''
+    open(path, 'w').write(before + MENU_CSS_BEGIN + '\n' + MENU_CSS + MENU_CSS_END + '\n')
 
 
 def foot(note):

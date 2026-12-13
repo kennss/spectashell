@@ -1,6 +1,6 @@
 // forward_test.go
 // Author: Kennt Kim
-// Created: 2026-10-29 · Last updated: 2026-10-29
+// Created: 2026-10-29 · Last updated: 2026-12-13
 //
 // Purpose: the agent forwarded to a host (forward.go), reached from the host as a program there
 // reaches it: the Mac agent's keys sign as they do in OpenSSH; this device's key is offered beside
@@ -27,7 +27,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // macAgent serves a keyring holding one Ed25519 key on a socket, as the Mac's SSH agent does.

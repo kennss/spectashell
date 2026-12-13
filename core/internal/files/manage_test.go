@@ -1,6 +1,6 @@
 // manage_test.go
 // Author: Kennt Kim
-// Created: 2026-10-24 · Last updated: 2026-10-25
+// Created: 2026-10-24 · Last updated: 2026-12-13
 //
 // Purpose: the file manager's work (manage.go) against the test SSH server: a folder listed with
 // its entries, its links and their targets, and not again while unchanged, or refused without
@@ -29,7 +29,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 	"golang.org/x/crypto/ssh"
 )
 

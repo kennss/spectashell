@@ -1,6 +1,6 @@
 // device_test.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-30
+// Created: 2026-10-25 · Last updated: 2026-12-13
 //
 // Purpose: this device's own files as a Host (device.go, Docs/design/03-FILES.md §2.1), and the
 // copy between two places (between.go). Every test of the file manager runs on the device too
@@ -27,7 +27,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // otherDisk is the device's files with the folder other on a disk of its own, as the stand-in

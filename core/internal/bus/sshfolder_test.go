@@ -1,6 +1,6 @@
 // sshfolder_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-23
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: reading the user's SSH files and agent for the Keys and Known Hosts screens
 // (sshfolder.go): the public key files with their fingerprints and comments, the agent's keys,
@@ -23,8 +23,8 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/sshc"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/sshc"
 )
 
 func TestTheSSHFolderIsReadNotWritten(t *testing.T) {

@@ -10363,8 +10363,8 @@ const file_sdterm_core_v1_core_proto_rawDesc = "" +
 	"\n" +
 	"LEVEL_INFO\x10\x02\x12\x0f\n" +
 	"\vLEVEL_ERROR\x10\x03\x12\x0f\n" +
-	"\vLEVEL_FAULT\x10\x04B\xb2\x01\n" +
-	"\x12com.sdterm.core.v1B\tCoreProtoP\x01Z7github.com/kennss/sdTerm/core/gen/sdterm/core/v1;corev1\xa2\x02\x03SCX\xaa\x02\x0eSdterm.Core.V1\xca\x02\x0eSdterm\\Core\\V1\xe2\x02\x1aSdterm\\Core\\V1\\GPBMetadata\xea\x02\x10Sdterm::Core::V1b\x06proto3"
+	"\vLEVEL_FAULT\x10\x04B\xb7\x01\n" +
+	"\x12com.sdterm.core.v1B\tCoreProtoP\x01Z<github.com/kennss/spectashell/core/gen/sdterm/core/v1;corev1\xa2\x02\x03SCX\xaa\x02\x0eSdterm.Core.V1\xca\x02\x0eSdterm\\Core\\V1\xe2\x02\x1aSdterm\\Core\\V1\\GPBMetadata\xea\x02\x10Sdterm::Core::V1b\x06proto3"
 
 var (
 	file_sdterm_core_v1_core_proto_rawDescOnce sync.Once

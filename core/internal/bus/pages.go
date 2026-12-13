@@ -1,6 +1,6 @@
 // pages.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-30
+// Created: 2026-10-25 · Last updated: 2026-12-13
 //
 // Purpose: a coding agent's commands to the pages beside its shell (Docs/design/05-WINDOWS.md §3),
 // as the core takes them: on the Mac at this device's socket among its own keepers (listenPages),
@@ -26,10 +26,10 @@ import (
 	"fmt"
 	"time"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/keeperssh"
-	"github.com/kennss/sdTerm/core/internal/sshc"
 	"github.com/kennss/spectashell-keeper/host/pages"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/keeperssh"
+	"github.com/kennss/spectashell/core/internal/sshc"
 )
 
 // pageReplyTimeout is how long the core waits for the app's reply to a page command: a wait

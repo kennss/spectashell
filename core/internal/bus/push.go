@@ -1,6 +1,6 @@
 // push.go
 // Author: Kennt Kim
-// Created: 2026-10-30 · Last updated: 2026-10-30
+// Created: 2026-10-30 · Last updated: 2026-12-13
 //
 // Purpose: the core's part of push (Docs/design/08-PUSH.md): whether this device is in front,
 // told to every keeper attached as a lease (SetFront; KEEPER.md §2.2) — at once, again every
@@ -24,9 +24,9 @@ import (
 	"strings"
 	"time"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/keeperssh"
-	"github.com/kennss/sdTerm/core/internal/sshc"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/keeperssh"
+	"github.com/kennss/spectashell/core/internal/sshc"
 )
 
 const (

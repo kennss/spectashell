@@ -1,6 +1,6 @@
 // telnet.go
 // Author: Kennt Kim
-// Created: 2026-10-29 · Last updated: 2026-10-30
+// Created: 2026-10-29 · Last updated: 2026-12-13
 //
 // Purpose: consoles' own requests (Docs/design/02-CONNECTIONS.md §6): a telnet session the app
 // connects itself (OpenTelnet), on an iPad or iPhone with no host to go through — the engine's
@@ -25,12 +25,12 @@ import (
 	"strconv"
 	"time"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/keeperssh"
-	"github.com/kennss/sdTerm/core/internal/sshc"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/telnet"
 	"github.com/kennss/spectashell-keeper/termhost"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/keeperssh"
+	"github.com/kennss/spectashell/core/internal/sshc"
 )
 
 // telnetTimeout bounds reaching a telnet server, as a console server that does not answer is said

@@ -28,11 +28,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/host/hostboot"
 	"github.com/kennss/spectashell-keeper/host/procs"
 	"github.com/kennss/spectashell-keeper/keeper"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
 )
 
 // testKeepers makes a keepers' folder for the test, named by SDTERM_TEST_KEEPERS for the core's

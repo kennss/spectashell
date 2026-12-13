@@ -28,9 +28,9 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // startWithSSH starts the core with an SSH folder whose config names box and wall, a known_hosts

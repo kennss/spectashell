@@ -1,6 +1,6 @@
 // sshfolder.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: the user's own SSH files and agent, read for the app's Keys and Known Hosts screens
 // (design ROUND3.md §4): the public keys in ~/.ssh, the keys the agent holds, and the lines of
@@ -30,8 +30,8 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/sshc"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/sshc"
 )
 
 func (c *Core) onReadSSHFolder(r *cpb.ReadSSHFolder) {

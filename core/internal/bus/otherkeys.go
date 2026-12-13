@@ -1,6 +1,6 @@
 // otherkeys.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-11-27
+// Created: 2026-10-26 · Last updated: 2026-12-13
 //
 // Purpose: HostKeys (Docs/design/07-TEAMS.md §1): a team's members' device keys put on a host by
 // someone who logs in there, taken off, and which of them are there, over the host's connection — a
@@ -29,8 +29,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/sshc"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/sshc"
 )
 
 // onHostKeys changes and reads teammates' keys on a host, and answers with HostKeysDone.

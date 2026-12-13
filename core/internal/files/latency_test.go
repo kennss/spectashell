@@ -1,6 +1,6 @@
 // latency_test.go
 // Author: Kennt Kim
-// Created: 2026-12-05 · Last updated: 2026-12-05
+// Created: 2026-12-05 · Last updated: 2026-12-13
 //
 // Purpose: transfers to and from a host over a link with a long round trip, as an iPhone on a
 // cellular network reaches a computer at home: an upload, a download, and copies between the device
@@ -30,7 +30,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // slowHost is a host with SFTP whose home is home, over a link that holds each byte oneWay in each

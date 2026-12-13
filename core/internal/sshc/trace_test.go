@@ -1,6 +1,6 @@
 // trace_test.go
 // Author: Kennt Kim
-// Created: 2026-10-25 · Last updated: 2026-10-25
+// Created: 2026-10-25 · Last updated: 2026-12-13
 //
 // Purpose: a connection's trace (trace.go) against the test server: reaching the host, its key
 // asked about and trusted, then known, the login and what it asked — in that order of stages,
@@ -16,7 +16,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kennss/sdTerm/core/internal/sshtest"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // tracer is a prompter that also records the trace.

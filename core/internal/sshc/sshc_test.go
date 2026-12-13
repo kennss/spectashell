@@ -34,9 +34,9 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"github.com/kennss/sdTerm/core/internal/sshconfig"
-	"github.com/kennss/sdTerm/core/internal/sshtest"
 	"github.com/kennss/spectashell-keeper/keeper"
+	"github.com/kennss/spectashell/core/internal/sshconfig"
+	"github.com/kennss/spectashell/core/internal/sshtest"
 )
 
 // prompter answers as the test says and records what it was asked.

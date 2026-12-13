@@ -1,6 +1,6 @@
 // files.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: files between this device and a host (Docs/design/03-FILES.md §1, 03-FILES.md §2) —
 // Upload into the user's Downloads there (a terminal's) or a folder the file manager names,
@@ -33,9 +33,9 @@ import (
 	"sync"
 	"time"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/files"
-	"github.com/kennss/sdTerm/core/internal/sshc"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/files"
+	"github.com/kennss/spectashell/core/internal/sshc"
 )
 
 // progressEvery is how often a running transfer reports.

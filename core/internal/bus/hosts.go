@@ -1,6 +1,6 @@
 // hosts.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-27
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: terminals on hosts (Docs/design/02-CONNECTIONS.md §2): OpenHost connects over SSH
 // (core/internal/sshc) and runs the host's shell as the terminal's link; what the connection needs
@@ -75,16 +75,16 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	cpb "github.com/kennss/sdTerm/core/gen/sdterm/core/v1"
-	"github.com/kennss/sdTerm/core/internal/install"
-	"github.com/kennss/sdTerm/core/internal/keeperssh"
-	"github.com/kennss/sdTerm/core/internal/sshc"
-	"github.com/kennss/sdTerm/core/internal/sshconfig"
 	pb "github.com/kennss/spectashell-keeper/gen/terminal/v1"
 	"github.com/kennss/spectashell-keeper/host/hostkeeper"
 	"github.com/kennss/spectashell-keeper/keeper"
 	"github.com/kennss/spectashell-keeper/term"
 	"github.com/kennss/spectashell-keeper/termhost"
+	cpb "github.com/kennss/spectashell/core/gen/sdterm/core/v1"
+	"github.com/kennss/spectashell/core/internal/install"
+	"github.com/kennss/spectashell/core/internal/keeperssh"
+	"github.com/kennss/spectashell/core/internal/sshc"
+	"github.com/kennss/spectashell/core/internal/sshconfig"
 )
 
 const (

@@ -1,6 +1,6 @@
 // route.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: where a connection goes, hop by hop (Docs/design/02-CONNECTIONS.md §2): a destination as
 // ssh takes it — an alias of ~/.ssh/config or [user@]host, and what overrides the file — turned
@@ -32,7 +32,7 @@ import (
 
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"github.com/kennss/sdTerm/core/internal/sshconfig"
+	"github.com/kennss/spectashell/core/internal/sshconfig"
 )
 
 // maxJumps is how many hosts a route may have, jumps included.
