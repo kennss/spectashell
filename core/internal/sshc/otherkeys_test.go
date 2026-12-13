@@ -1,6 +1,6 @@
 // otherkeys_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-10-30
+// Created: 2026-10-26 · Last updated: 2026-12-13
 //
 // Purpose: a team's members' keys on a host (otherkeys.go, Docs/design/07-TEAMS.md §1), against the
 // test SSH server, whose home is a folder of the test's: members' lines go on tagged, once each,

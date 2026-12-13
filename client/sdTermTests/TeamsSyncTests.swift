@@ -14,7 +14,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-12-13
 //
 
 import CloudKit
@@ -194,7 +194,7 @@ struct TeamsSyncTests {
     }
 
     /// Someone invited who has not accepted has no name iCloud gives: they are named by where they were invited, and
-    /// said to be invited (2026-10-26: the Mac said "Shared with someone, Robin Lee").
+    /// said to be invited (2026-10-26: the Mac said "Shared with someone, " and the name of the one who had accepted).
     @Test func theLineNamesThePeopleInvitedByWhereTheyWereInvited() {
         let share = TeamShare(role: .owner, people: [
             .init(name: "Kennt Kim", role: .owner, accepted: true),

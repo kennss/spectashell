@@ -1,6 +1,6 @@
 # Teams
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-10-29
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-12-13
 
 A team is a group of hosts you share with other people. Everyone you invite sees the group and its
 hosts in their own SpectaShell and connects to them, and one let in on the same account as you can

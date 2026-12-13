@@ -1,6 +1,6 @@
 // otherkeys_test.go
 // Author: Kennt Kim
-// Created: 2026-10-26 · Last updated: 2026-11-27
+// Created: 2026-10-26 · Last updated: 2026-12-13
 //
 // Purpose: HostKeys driven as the app drives it (otherkeys.go, Docs/design/07-TEAMS.md §1), against
 // the test SSH server: a member's tagged key goes on a host this device logs in to with its own

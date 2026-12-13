@@ -1,6 +1,6 @@
 # Site media — the website's recordings, made again with one command
 
-> Author: Kennt Kim · Created: 2026-11-01 · Last updated: 2026-11-20
+> Author: Kennt Kim · Created: 2026-11-01 · Last updated: 2026-12-13
 
 The website shows the app at work in short videos, one for each thing it claims (Kennt, 2026-11-01:
 "at the level of getmoshi.app, which shows the product moving, not screenshots"). They are recorded
@@ -85,7 +85,7 @@ scripts/site-media/studio.sh down               # after: the demo host and its k
 | `switch` | iPhone | Settings, closing in on Notify This Device as it turns on. The simulator gets no push token and shows "Waiting for Apple…" under the switch, so the frames after the tap are the frame before it with the switch's own pixels from after it |
 | `desk` | all three | The Overview's picture: the Mac's window, Claude Code asking before an edit, Codex's review, the run's log on the demo host and the page; before it the iPad on the run's dashboard and the iPhone on a deploy asking before production. Claude Code is given 90 seconds to reach its question, where its default permission mode holds it |
 | `stills` | iPad | Hosts, SFTP, Port Forwarding, Snippets, Keys and History with seed.py's data, turned and cropped to the page as the site's pictures are |
-| `PageTour` | iPad | aurora's page opened beside its shell and driven by `spectashell-keeper page`. Does not work yet: the page never loads and a page of port 0 opens (Docs/TODO-2026-10-27.md) |
+| `PageTour` | iPad | aurora's page opened beside its shell and driven by `spectashell-keeper page`. Its first takes found the page never loading and a page of port 0 opening: the forward's state and its port reached the page as two changes, so the page loaded port 0 between them (fixed on 2026-11-02, `ForwardUpdateTests`; not recorded again since) |
 | `Notifications` | iPhone | A command's own notification (OSC 777) arriving on the Home Screen through the relay, no app open. Not recorded yet: the simulator's app gets no APNs token (Settings says "Waiting for Apple…"; its apsd reaches the sandbox and holds the app's iCloud topic, never the app's own), 2026-11-01 |
 
 ## Why a scene is recorded after its test

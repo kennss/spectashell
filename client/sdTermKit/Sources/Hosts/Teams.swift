@@ -7,7 +7,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-12-13
 //
 //  A group's hosts are its team's: a host moved into a shared group goes to the team's zone, and out of it back to the
 //  user's own. So are its members' device keys (TeamMemberKey): each member who may change the team publishes their

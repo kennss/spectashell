@@ -1,6 +1,6 @@
 # Teams — sharing hosts and shells
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-12-13
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them
@@ -34,7 +34,7 @@ which a member can fetch again by the share's link at any time, names them, with
 name and address. A member's device fetches it once per team in a run when the owner is unnamed,
 and on accepting takes it from the invitation; the book keeps a name once known, so a share read
 again before it is does not take it away. The group's line then says "Yongsoo Kim's team", and the
-owner's address where iCloud gives no name. *Evidence:* Robin's iPad, 2026-10-27: the share's
+owner's address where iCloud gives no name. *Evidence:* a member's iPad, 2026-10-27: the share's
 owner had an empty name and no contact, its metadata's owner "Yongsoo Kim" and his address; the
 line said "A team". *Turned down:* the owner writing their own name in the team's zone — a claim,
 where iCloud's is known.
@@ -159,12 +159,12 @@ Running's listing — and one missed would write to a teammate's account.
 **This release trusts a member let in on a host with its whole account** (Kennt, 2026-10-26, after
 a review). A member let in logs in as the host's account, so they can do anything it may: read its
 `~/.ssh`, reach its keepers' sockets (0600, the account's own), list every kept shell with its last
-lines (`spectashell-keeper list`), and watch or take any of them. *Evidence:* on 2026-10-26 Robin's
-iPad, let in on the GPU box as kennt, watched Kennt's shell and took its keyboard, and opening its
-card the usual way takes it over. So the app says it where people decide — the sheet that shares a
-group (TeamShareSheet) and Who May Log In… — and hides nothing. *Turned down:* hiding the owner's
-shells from members in Running, which would look like a protection and be none. Keeping members
-apart takes an account of their own on each host; its design is
+lines (`spectashell-keeper list`), and watch or take any of them. *Evidence:* on 2026-10-26 a
+member's iPad, let in on the GPU box as kennt, watched Kennt's shell and took its keyboard, and
+opening its card the usual way takes it over. So the app says it where people decide — the sheet
+that shares a group (TeamShareSheet) and Who May Log In… — and hides nothing. *Turned down:* hiding
+the owner's shells from members in Running, which would look like a protection and be none. Keeping
+members apart takes an account of their own on each host; its design is
 [TEAM-ACCOUNTS.md](../TEAM-ACCOUNTS.md), proposed.
 
 **Who published a key is iCloud's to say, not the key's.** A key is offered only when iCloud says
@@ -175,7 +175,7 @@ in another's record — whose creator stays the other's. Another key is shown, n
 who may only view the team cannot write in it, so cannot publish a key: their group page offers Send
 My Key…, which sends the key by Messages or Mail, and Who May Log In… takes a key pasted in.
 
-**A member let in gets their listing key too** (Kennt, 2026-10-26: Robin's iPad watched Kennt's
+**A member let in gets their listing key too** (Kennt, 2026-10-26: a member's iPad watched Kennt's
 shell only while it had a connection to the host). Each member's device publishes its listing key
 with its device key, and Who May Log In… puts it on beside it, restricted by the host as every
 listing key is (`restrict,command=… list`, 02-CONNECTIONS.md §3; `HostKeys.add_listing`), so the

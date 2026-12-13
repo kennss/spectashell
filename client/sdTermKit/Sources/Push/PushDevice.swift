@@ -9,7 +9,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-30
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-12-13
 //
 //  A host's command is run by the app (`PushDevice.Run`: `push add|remove|list` on that host, its input on stdin), so
 //  this file and PushHostFiles know nothing of SSH or the core and are tested against a relay of their own.
@@ -25,7 +25,7 @@
 //  whose records the app drops from the book, so whichever device reaches the host next writes this device's file
 //  there with a new key (PushHostFiles.plan). Until 2026-10-31 it was only a problem in Settings: a book that lost its
 //  records for a while (a book replaced on the device) took the keys off, the records came back, and that host never
-//  pushed to the device again (TODO-2026-10-27.md §10).
+//  pushed to the device again.
 //
 
 import CryptoKit

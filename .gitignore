@@ -1,6 +1,6 @@
 # .gitignore
 # Author: Kennt Kim
-# Created: 2026-10-23 · Last updated: 2026-10-31
+# Created: 2026-10-23 · Last updated: 2026-12-13
 #
 # Purpose: files git should never track — build products, machine-specific files and secrets. Generated
 # source (the protobuf code) is committed; what a build makes from it is not.
@@ -29,3 +29,7 @@ client/sdTerm/*/*.entitlements
 # Secrets: an APNs key (.p8) and the like never go in the repository, wherever they were saved
 # (Docs/design/08-PUSH.md §7.2).
 *.p8
+
+# Working lists (Docs/TODO-<date>.md): kept on the Mac they are written on, not in the published
+# repository, since they name people and machines.
+Docs/TODO-*.md

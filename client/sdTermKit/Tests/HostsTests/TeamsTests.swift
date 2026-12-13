@@ -14,7 +14,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-12-13
 //
 
 import Foundation
@@ -280,7 +280,7 @@ struct TeamsTests {
         #expect(keyFingerprint("not base64!") == "")
     }
 
-    /// A member reads the share with its owner unnamed — an empty name, no contact (Robin's iPad, 2026-10-27) — and
+    /// A member reads the share with its owner unnamed — an empty name, no contact (a member's iPad, 2026-10-27) — and
     /// learns them from the share's metadata: the owner is named where the share said nothing, no one else is, and a
     /// name known before stays when the share is read again without it.
     @Test func aTeamsOwnerIsNamedFromWhatICloudSaysOfThem() {

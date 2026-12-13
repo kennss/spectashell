@@ -1,6 +1,6 @@
 # TEAM-ACCOUNTS — a team's members, each on an account of their own
 
-> Author: Kennt Kim · Created: 2026-10-26 · Last updated: 2026-10-30
+> Author: Kennt Kim · Created: 2026-10-26 · Last updated: 2026-12-13
 >
 > Status: proposed, for Kennt's review. Nothing here is built. Decided first, on 2026-10-26: this
 > release trusts a member let in on a host with its whole account (07-TEAMS.md §1), and keeping
@@ -10,7 +10,7 @@
 
 Who May Log In… (07-TEAMS.md §1) lets a teammate in on a host by putting their device key in the
 owner's own `authorized_keys`. They then log in as the owner, and an account cannot tell two people
-apart. On 2026-10-26 Robin's iPad, let in on the GPU box as kennt, watched Kennt's shell and took
+apart. On 2026-10-26 a member's iPad, let in on the GPU box as kennt, watched Kennt's shell and took
 its keyboard; with the same login it could equally read `~/.ssh`, list every kept shell with its
 last lines (`spectashell-keeper list`, which can hold a token printed in a terminal), and take any
 of them.

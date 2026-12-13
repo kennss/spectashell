@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-26
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-12-13
 //
 //  Only the people invited can open an invitation (CKAllowedSharingOptions.specifiedRecipientsOnly); the owner chooses,
 //  for each, whether they may change the group or only view it. The share is made when the user picks how to send it

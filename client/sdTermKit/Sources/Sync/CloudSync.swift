@@ -10,7 +10,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-10-31
+//  @lastUpdated 2026-12-13
 //
 //  Lessons from SpectaBooks and SpectaKool (their ReadingSyncEngine and SchoolSync, 2026-09 and 2026-10), kept here:
 //    - Every fetch and send runs in a detached task. A `Task { }` started while a delegate event is handled is, to
@@ -559,7 +559,7 @@ public final class CloudSync {
     }
 
     /// Asks iCloud who owns a team this user is in, by its share's metadata: the share itself leaves its owner unnamed
-    /// to its members (an empty name, no contact — Robin's iPad, 2026-10-27), and the metadata names them as the
+    /// to its members (an empty name, no contact — a member's iPad, 2026-10-27), and the metadata names them as the
     /// invitation did. Once per team in a run; the source is told the share again with the owner named.
     private func askOwner(_ url: URL, of zone: SyncZone) {
         guard let container, !askingOwner.contains(zone) else { return }
