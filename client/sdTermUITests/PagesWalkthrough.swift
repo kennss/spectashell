@@ -6,11 +6,12 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-12-13
 //
 //  As the other walkthroughs, it acts on the device's own data and runs only with TEST_RUNNER_SDTERM_WALKTHROUGH=1. It
-//  expects ComfyUI listening on 8188 on the GPU box (kennt@100.64.0.20), and the device key's Face ID at launch. The
-//  shell it opens is hung up at its end. Pictures are kept as attachments.
+//  expects ComfyUI listening on 8188 on the GPU box, given as TEST_RUNNER_SDTERM_HOST (user@address, a host with
+//  shells kept), and the device key's Face ID at launch. The shell it opens is hung up at its end. Pictures are kept as
+//  attachments.
 //
 //  The link is found on the screen by its cell: the shell is cleared first, so the address is the first row, and the
 //  cell's size is the pane's over the status line's "columns × rows".
@@ -21,14 +22,18 @@ import XCTest
 @MainActor
 final class PagesWalkthrough: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "ai.calidalab.sdterm")
+    private let env = ProcessInfo.processInfo.environment
 
     override func setUp() async throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["SDTERM_WALKTHROUGH"] == "1",
+        try XCTSkipUnless(env["SDTERM_WALKTHROUGH"] == "1",
                           "It acts on the device's own data; set TEST_RUNNER_SDTERM_WALKTHROUGH=1 to run it.")
         continueAfterFailure = false
     }
 
     func testAPageOpensBesideItsShell() throws {
+        let host = env["SDTERM_HOST"] ?? ""
+        let at = try XCTUnwrap(host.lastIndex(of: "@"), "Give TEST_RUNNER_SDTERM_HOST, as user@address.")
+        let user = String(host[..<at]), address = String(host[host.index(after: at)...])
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         dismissQuestions()
@@ -38,14 +43,14 @@ final class PagesWalkthrough: XCTestCase {
         // walkthrough's, never one it took over (a coding agent's, kept on the box).
         let runningRow = app.descendants(matching: .any)["sidebar.running"].firstMatch
         XCTAssertTrue(runningRow.waitForExistence(timeout: 10), "the sidebar lists Running")
-        let listed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'kept · kennt · 100.64.0.20'")).firstMatch
+        let listed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "kept · \(user) · \(address)")).firstMatch
         XCTAssertTrue(listed.waitForExistence(timeout: 30), "the box's kept shells are listed, so the count is whole")
         let before = Int(runningRow.label.components(separatedBy: ", ").last ?? "") ?? 0
         let search = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Search hosts'")).firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10), "Hosts has its search")
         search.tap()
-        search.typeText("kennt@100.64.0.20")
-        let connect = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Connect to kennt@100.64.0.20'")).firstMatch
+        search.typeText(host)
+        let connect = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Connect to \(host)")).firstMatch
         XCTAssertTrue(connect.waitForExistence(timeout: 5), "the search offers to connect")
         connect.tap()
         let terminal = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Terminal'")).firstMatch

@@ -1,6 +1,6 @@
 // noroute_test.go
 // Author: Kennt Kim
-// Created: 2026-10-27 · Last updated: 2026-10-27
+// Created: 2026-10-27 · Last updated: 2026-12-13
 //
 // Purpose: a first hop's "no route to host" (dial.go, dialAgain): one that comes at once — the
 // system refusing a new build the local network until it knows it — is tried again, and the

@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-12-13
 //
 //  The last lines of a shell open here are its pane's (TerminalModel's screen); of a shell elsewhere, its keeper's,
 //  which draws its output and writes them into its description (KEEPER.md §4, 2026-10-25) — none from an earlier

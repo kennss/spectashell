@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-12-13
 //
 //  Kennt, 2026-10-25: a short animation like Termius's while a server connects, and its logs. The view shows only once
 //  connecting has taken longer than `ConnectingView.delay` — a shell back on a connection already open is there in a

@@ -5,7 +5,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-23
-//  @lastUpdated 2026-11-01
+//  @lastUpdated 2026-12-13
 //
 //  Runs only when SDTERM_SNAPSHOT_DIR names a folder; each screen is drawn in an off-screen window, as AppKit draws it,
 //  and written there as a PNG. The app is these tests' host, which opens nothing of the user's (AppDelegate.isTestHost).

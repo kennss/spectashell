@@ -11,7 +11,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-12-13
 //
 //  Replaces HostsSidebarTests, whose first test is here; its Hosts tab among the system's window tabs is gone (Kennt,
 //  2026-10-25: the Mac's tabs became the iPad's strip, in the title bar's row). The shells here are never opened:

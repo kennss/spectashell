@@ -1,6 +1,6 @@
 # The app — screens, menus, settings, attention and help
 
-> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-11-23
+> Author: Kennt Kim · Created: 2026-10-30 · Last updated: 2026-12-13
 >
 > Part of SpectaShell's design, [01-DESIGN.md](01-DESIGN.md) §6, moved out of it on 2026-10-30 as
 > it was; each decision keeps its date. Sections of other documents are named with them

@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-29
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-12-13
 //
 
 import Foundation

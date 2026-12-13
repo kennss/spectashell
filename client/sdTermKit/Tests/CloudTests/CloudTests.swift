@@ -8,7 +8,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-25
-//  @lastUpdated 2026-10-30
+//  @lastUpdated 2026-12-13
 //
 //  The signing cases are from the AWS signing test suite (github.com/awslabs/aws-c-auth,
 //  tests/aws-signing-test-suite/v4: get-vanilla, get-vanilla-query-order-encoded, get-vanilla-query-unreserved,
@@ -122,7 +122,7 @@ struct DigitalOceanTests {
         }
         let machines = try await DigitalOcean(token: "dop_v1_test", transport: transport).machines()
         #expect(machines.map(\.name) == ["web-1", "db"])
-        #expect(machines[0] == CloudMachine(id: "34", name: "web-1", publicAddress: "203.0.113.10",
+        #expect(machines[0] == CloudMachine(id: "34", name: "web-1", publicAddress: "203.0.113.34",
                                             privateAddress: "10.10.0.34", region: "sgp1", os: "ubuntu", user: "root"))
         #expect(machines[1].os == "rocky" && machines[1].user == "root")
         #expect(transport.requests.count == 2)

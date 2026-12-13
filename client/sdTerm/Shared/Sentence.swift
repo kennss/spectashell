@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-27
-//  @lastUpdated 2026-10-27
+//  @lastUpdated 2026-12-13
 //
 //  Was four copies (PaneLines, Attention, FilesModel, PortForwardingView), each capitalising the first letter whatever
 //  it began: a connection's error starts with its hop, "kennt@192.168.1.120: dial tcp …", and the Mac's pane said

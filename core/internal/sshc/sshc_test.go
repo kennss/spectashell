@@ -1,6 +1,6 @@
 // sshc_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-27
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: the SSH client against the test server (sshtest): a host key asked about once,
 // then trusted, and a changed one refused until forgotten; a key file's passphrase asked only for

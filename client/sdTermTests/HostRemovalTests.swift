@@ -6,7 +6,7 @@
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-10-29
-//  @lastUpdated 2026-10-29
+//  @lastUpdated 2026-12-13
 //
 //  Until 2026-10-28 the editors removed a cloud's host with ConnectModel.remove, and its cloud's next listing brought
 //  it back; only the card's menu kept it removed.

@@ -1,6 +1,6 @@
 // hostkeys.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-10-30
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: the host keys this device trusts (Docs/design/02-CONNECTIONS.md §2), as OpenSSH trusts
 // them: a key never seen is shown to the user (its fingerprint) and saved once trusted; a key other
