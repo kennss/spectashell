@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # build-manual.py
 # Author: Kennt Kim
-# Created: 2026-10-30 · Last updated: 2026-12-13
+# Created: 2026-10-30 · Last updated: 2026-12-14
 #
 # Purpose: writes the pages of SpectaShell's website that are made from this repository, in the
 # site's design (/assets/spectashell/site.css): the manual, from the user help in Docs/help — its
@@ -46,6 +46,10 @@
 #   that iPad and iPhone follow beside it. They link a name that stays, SpectaShell.dmg, which the
 #   release points at its newest disk image (01-DESIGN.md §8.2), so no page changes with a release. The fold is the script's:
 #   without it the links wrap as before, so the menu is never out of reach.
+# - The source is linked from every page since the repository went public (Kennt, 2026-12-14): the
+#   GitHub mark last in the menu's links (with its name where they fold behind the button: beside
+#   "Get the Beta" it pushed the bar onto two lines on a phone), and "GitHub" in the foot, both to
+#   REPOSITORY.
 # - Docs/site's pages are written like the help, but a link in them is a whole address, as they
 #   are read on the website alone.
 
@@ -58,7 +62,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HELP = os.path.join(ROOT, 'Docs', 'help')
 SITE_DOCS = os.path.join(ROOT, 'Docs', 'site')
-CSS_VERSION = '15'
+# The stylesheet's version in every page's link to it, raised with each change to its rules, so a browser or Cloudflare
+# holding the last one fetches it again (16: the menu's GitHub mark, 2026-12-14).
+CSS_VERSION = '16'
 
 
 # Inline: code spans, links, emphasis.
@@ -348,6 +354,8 @@ DOWNLOAD = '/spectashell/download/SpectaShell.dmg'
 # The iPad and iPhone beta's public TestFlight link (Kennt, 2026-11-04: the beta review passed).
 TESTFLIGHT = 'https://testflight.apple.com/join/wMgwwcKb'
 DOWNLOAD_NOTE = 'Free · macOS 15, iPadOS 18, iOS 18 or later'
+# SpectaShell's source (README.md), linked from the menu and the foot.
+REPOSITORY = 'https://github.com/kennss/spectashell'
 # Where the menu's Get the Beta goes: the home page's buttons (build_site.py puts the anchor there).
 BETA = '/spectashell/#beta'
 # The end of a download group, so a build finds a group it made before and makes it again (build_site.py's downloads).
@@ -366,20 +374,24 @@ MENU = [('/spectashell/', 'Overview'), ('/spectashell/sessions/', 'Sessions'), (
 # support page are the help's and Docs/site's, in English only, and every language's menu and foot say so.
 LANGS = {
     'ko': {'name': '한국어', 'language': '언어', 'menu_label': '메뉴', 'beta': '베타 받기',
+           'source': 'GitHub의 SpectaShell 소스',
            'menu': ('개요', 'Sessions', 'Agents', '알림', 'SSH 클라이언트', '비교', '보안', '매뉴얼(영문)'),
            'download': ('Mac 베타 다운로드', 'iPad·iPhone 베타 참여', '무료 · macOS 15, iPadOS 18, iOS 18 이상'),
            'foot': ('보안', '매뉴얼(영문)', '개인정보 처리방침(영문)', '지원(영문)')},
     'ja': {'name': '日本語', 'language': '言語', 'menu_label': 'メニュー', 'beta': 'ベータ版を入手',
+           'source': 'GitHubのSpectaShellのソース',
            'menu': ('概要', 'セッション', 'エージェント', '通知', 'SSHクライアント', '比較', 'セキュリティ',
                     'マニュアル（英語）'),
            'download': ('Mac版ベータをダウンロード', 'iPad・iPhoneのベータに参加', '無料 · macOS 15、iPadOS 18、iOS 18以降'),
            'foot': ('セキュリティ', 'マニュアル（英語）', 'プライバシーポリシー（英語）', 'サポート（英語）')},
     'zh-Hans': {'name': '简体中文', 'language': '语言', 'menu_label': '菜单', 'beta': '获取测试版',
+                'source': 'GitHub 上的 SpectaShell 源代码',
                 'menu': ('概览', '会话', '智能体', '通知', 'SSH 客户端', '对比', '安全', '使用手册（英文）'),
                 'download': ('下载 Mac 测试版', '加入 iPad 和 iPhone 测试', '免费 · 支持 macOS 15、iPadOS 18、iOS 18 及更高版本'),
                 'foot': ('安全', '使用手册（英文）', '隐私政策（英文）', '帮助与支持（英文）')},
 }
 ENGLISH = {'name': 'English', 'language': 'Language', 'menu_label': 'Menu', 'beta': 'Get the Beta',
+           'source': 'SpectaShell’s source on GitHub',
            'menu': tuple(label for _, label in MENU),
            'download': ('Download the Mac Beta', 'Join the iPad & iPhone Beta', DOWNLOAD_NOTE),
            'foot': ('Security', 'Manual', 'Privacy', 'Support')}
@@ -415,6 +427,9 @@ def download_button(style: str, lang: str = 'en', note: bool = True) -> str:
             f'<span style="font-size: 13px; color: #8a8e98">{words}</span></span>{DOWNLOAD_END}')
 
 
+# The source's link in the menu: GitHub's mark (Octicons' mark-github, MIT), drawn in the link's colour.
+GITHUB = ('<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.06-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>')
+
 # The language list's mark: a globe, drawn in the link's colour.
 GLOBE = ('<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">'
          '<circle cx="8" cy="8" r="6.5"/><path d="M1.5 8h13M8 1.5c1.9 2 2.8 4.1 2.8 6.5S9.9 12.5 8 14.5'
@@ -449,6 +464,7 @@ def nav(current, lang='en', page=None):
 <div class="ss-links" id="ss-links">
 {links}
 {switch}
+<a class="ss-nl ss-gh" href="{REPOSITORY}" rel="noopener" aria-label="{words['source']}" title="{words['source']}">{GITHUB}<span class="ss-gh-t">GitHub</span></a>
 </div>
 <a class="ss-btn" href="{beta}" style="display: inline-flex; align-items: center; min-height: 38px; margin-left: 4px; padding: 0 14px; border-radius: 10px; background: #ffb84d; color: #1a1410; font-weight: 600; font-size: 14px">{words['beta']}</a>
 <button class="ss-menu" type="button" aria-controls="ss-links" aria-expanded="false" aria-label="{words['menu_label']}" hidden><span></span><span></span><span></span></button>
@@ -467,7 +483,7 @@ def menu(current, page=None):
 
 def foot_links(lang='en'):
     """The foot's links on a page in `lang`: Security in that language; the manual, Privacy and Support in English, and
-    on another language's page marked so."""
+    on another language's page marked so; the source on GitHub; the address to write to."""
     def a(path, label):
         target = localized(path, lang)
         extra = ' hreflang="en"' if lang != 'en' and target == path else ''
@@ -475,6 +491,7 @@ def foot_links(lang='en'):
     paths = ('/spectashell/security/', '/spectashell/manual/', '/spectashell/privacy/', '/spectashell/support/')
     return ('<div style="display: flex; flex-wrap: wrap; gap: 8px 20px">'
             + ''.join(a(path, label) for path, label in zip(paths, words_of(lang)['foot']))
+            + f'<a href="{REPOSITORY}" rel="noopener" style="color: #a8acb4">GitHub</a>'
             + '<a href="mailto:kennt@calidalab.ai" style="color: #a8acb4">kennt@calidalab.ai</a></div>')
 
 
@@ -536,6 +553,11 @@ MENU_CSS = """.ss-navr{display:flex;align-items:center;gap:0 20px}
 .ss-menu{display:none;align-items:center;justify-content:center;flex-direction:column;gap:5px;width:44px;height:44px;margin-right:-8px;padding:0;border:0;border-radius:10px;background:transparent;cursor:pointer}
 .ss-menu span{display:block;width:20px;height:2px;border-radius:1px;background:#e9eaed;transition:transform .2s ease,opacity .2s ease}
 .ss-menu:focus-visible{outline:2px solid #ffb84d;outline-offset:2px}
+.ss-nav a.ss-gh{display:inline-flex;align-items:center;gap:10px;min-height:44px;color:#a8acb4}
+.ss-nav a.ss-gh:hover{color:#e9eaed}
+.ss-nav a.ss-gh:focus-visible{outline:2px solid #ffb84d;outline-offset:2px;border-radius:6px}
+.ss-nav a.ss-gh svg{flex:none;width:20px;height:20px}
+.ss-nav .ss-gh-t{display:none}
 .ss-lang{position:relative}
 .ss-lang>summary{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:#a8acb4;font-size:14px;cursor:pointer;list-style:none;-webkit-user-select:none;user-select:none}
 .ss-lang>summary::-webkit-details-marker{display:none}
@@ -555,6 +577,7 @@ MENU_CSS = """.ss-navr{display:flex;align-items:center;gap:0 20px}
 .ss-nav.ss-js.ss-open .ss-links{display:flex}
 .ss-nav.ss-js .ss-links .ss-nl{display:flex;align-items:center;min-height:48px;font-size:16px;border-bottom:1px solid #16181c}
 .ss-nav.ss-js .ss-links .ss-nl:last-child{border-bottom:0}
+.ss-nav.ss-js .ss-links .ss-gh-t{display:inline}
 .ss-nav.ss-js .ss-lang>summary{display:flex;min-height:48px;font-size:16px}
 .ss-nav.ss-js .ss-lang-list{position:static;min-width:0;padding:0 0 6px 22px;background:none;border:0;box-shadow:none}
 .ss-nav.ss-js .ss-links .ss-lang-list .ss-nl{min-height:44px;padding:0;font-size:15px;border-bottom:0}

@@ -1,6 +1,6 @@
 # Security and privacy
 
-> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-11-07
+> Author: Kennt Kim · Created: 2026-10-27 · Last updated: 2026-12-14
 
 SpectaShell has no account of its own. It reaches your hosts over your own SSH login, syncs through
 your own iCloud, and runs no network service on your device or your hosts. Its one server is a relay
@@ -245,6 +245,11 @@ device](devices.md#a-lost-or-sold-device).
   own files, which a sandboxed app's shells cannot.
 - **The iPad and iPhone app** comes from the App Store, sandboxed as every app there is. It opens
   no local shells: its shells run on your hosts.
+- **Its source is published.** The app's is under the GNU General Public License, version 3, at
+  [github.com/kennss/spectashell](https://github.com/kennss/spectashell); the keeper's and the
+  terminal engine's under Apache 2.0, at
+  [github.com/kennss/spectashell-keeper](https://github.com/kennss/spectashell-keeper). What the app
+  does with your keys, your hosts and your iCloud can be read there.
 
 ## Good to know
 
