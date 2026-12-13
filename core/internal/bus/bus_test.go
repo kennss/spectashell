@@ -1,6 +1,6 @@
 // bus_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-26
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: SDCore's message layer driven as the app drives it, with real keepers (this test binary
 // re-run as `keep`): Start answers Ready; a local shell opens and its frames show what it prints;
@@ -158,6 +158,40 @@ func (a *app) screen(id uint64) string {
 	return strings.Join(out, "\n")
 }
 
+// diagnosis says what the core had sent, but frames, and the keepers in the test's folder, for a
+// wait that timed out: the wait alone said only what did not come.
+func (a *app) diagnosis() string {
+	var b strings.Builder
+	a.mu.Lock()
+	var said []string
+	for _, m := range a.messages {
+		if m.GetFrame() != nil {
+			continue
+		}
+		s := fmt.Sprint(m)
+		if len(s) > 300 {
+			s = s[:300] + "…"
+		}
+		said = append(said, s)
+	}
+	a.mu.Unlock()
+	if len(said) > 40 {
+		fmt.Fprintf(&b, "\n(%d earlier messages left out)", len(said)-40)
+		said = said[len(said)-40:]
+	}
+	b.WriteString("\nthe core sent, but frames:")
+	for _, s := range said {
+		b.WriteString("\n  " + s)
+	}
+	if dir := os.Getenv("SDTERM_TEST_KEEPERS"); dir != "" {
+		fmt.Fprintf(&b, "\nkeepers in %s:", dir)
+		for _, d := range keeper.List(dir) {
+			fmt.Fprintf(&b, "\n  %s pid %d running %q", d.KeeperID, d.KeeperPID, procs.Executable(d.KeeperPID))
+		}
+	}
+	return b.String()
+}
+
 // find returns the first message that ok accepts, waiting up to 10 seconds.
 func (a *app) find(what string, ok func(*cpb.CoreToApp) bool) *cpb.CoreToApp {
 	a.t.Helper()
@@ -172,7 +206,7 @@ func (a *app) find(what string, ok func(*cpb.CoreToApp) bool) *cpb.CoreToApp {
 		}
 		a.mu.Unlock()
 		if time.Now().After(deadline) {
-			a.t.Fatalf("timed out waiting for %s", what)
+			a.t.Fatalf("timed out waiting for %s%s", what, a.diagnosis())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -183,7 +217,7 @@ func (a *app) waitScreen(id uint64, text string) {
 	deadline := time.Now().Add(10 * time.Second)
 	for !strings.Contains(a.screen(id), text) {
 		if time.Now().After(deadline) {
-			a.t.Fatalf("timed out waiting for %q on the screen:\n%s", text, a.screen(id))
+			a.t.Fatalf("timed out waiting for %q on the screen:\n%s%s", text, a.screen(id), a.diagnosis())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

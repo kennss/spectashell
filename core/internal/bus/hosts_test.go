@@ -1,6 +1,6 @@
 // hosts_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-27
+// Created: 2026-10-23 · Last updated: 2026-12-13
 //
 // Purpose: terminals on hosts driven as the app drives them (hosts.go), against the test SSH server
 // (sshtest): a host from ~/.ssh/config opened, its key asked about, its password asked, the device
@@ -91,7 +91,7 @@ func (a *app) question(n int, what string) *cpb.Question {
 		}
 		a.mu.Unlock()
 		if time.Now().After(deadline) {
-			a.t.Fatalf("timed out waiting for %s", what)
+			a.t.Fatalf("timed out waiting for %s%s", what, a.diagnosis())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
