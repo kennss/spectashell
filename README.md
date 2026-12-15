@@ -1,6 +1,6 @@
 # SpectaShell — a terminal for the Mac, the iPad and the iPhone
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-12-13
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-12-16
 >
 > SpectaShell, of the Specta family, is the app's name; sdTerm is the name of its code
 > ([AGENTS.md](AGENTS.md)).
@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://www.calidalab.ai/spectashell/">Website</a> ·
-  <a href="https://www.calidalab.ai/spectashell/download/SpectaShell.dmg">Download for the Mac</a> ·
+  <a href="https://github.com/kennss/spectashell/releases/latest/download/SpectaShell.dmg">Download for the Mac</a> ·
   <a href="https://testflight.apple.com/join/wMgwwcKb">TestFlight for the iPad and iPhone</a> ·
   <a href="https://www.calidalab.ai/spectashell/manual/">Manual</a>
 </p>

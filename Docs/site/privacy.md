@@ -1,6 +1,6 @@
 # Privacy Policy
 
-> Author: Kennt Kim · Created: 2026-11-01 · Last updated: 2026-11-02
+> Author: Kennt Kim · Created: 2026-11-01 · Last updated: 2026-12-16
 
 This policy covers SpectaShell for Mac, iPad and iPhone, its notification relay, and this website.
 Calida Lab makes SpectaShell. In short: SpectaShell has no account, shows no ads, sends no usage
@@ -53,10 +53,11 @@ directly, never through Calida Lab. What SpectaShell puts on a host, all of it i
 is in [What SpectaShell puts on a
 host](https://www.calidalab.ai/spectashell/manual/security/#what-spectashell-puts-on-a-host).
 
-The Mac app, downloaded from this website, checks this website for updates: once a day if you let
-it, and when you choose Check for Updates…. That request carries the app's name and version and
-nothing else about your Mac, and is logged like any request to the website (below). The iPad and
-iPhone app updates through the App Store.
+The Mac app checks this website for updates: once a day if you let it, and when you choose Check
+for Updates…. That request carries the app's name and version and nothing else about your Mac, and
+is logged like any request to the website (below). The app, and each update to it, is downloaded
+from SpectaShell's releases on GitHub, under GitHub's privacy statement; Calida Lab sees only how
+many times each was downloaded. The iPad and iPhone app updates through the App Store.
 
 ## Apple
 

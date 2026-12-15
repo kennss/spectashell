@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # release-mac.sh
 # Author: Kennt Kim
-# Created: 2026-11-01 · Last updated: 2026-11-20
+# Created: 2026-11-01 · Last updated: 2026-12-16
 #
 # Purpose: makes the Mac app people download (AGENTS.md: the Mac app is distributed directly,
 # Developer ID, notarized, not sandboxed): archive the Release build, export it signed with the
 # Developer ID certificate against the production iCloud and push, check every signature and
 # entitlement in it, notarize and staple the app, then a DMG of it, signed, notarized and stapled,
 # and the appcast that offers it to the copies already installed (Sparkle 2, Updater.swift).
+# Publishing them is scripts/publish-mac.sh's, then the website's.
 #
 # Usage: scripts/release-mac.sh                    (writes .build/release-mac/SpectaShell-<version>-<build>.dmg
 #                                                   and .build/release-mac/appcast/appcast.xml)
@@ -37,9 +38,14 @@
 #   a known place.
 # - The appcast: generate_appcast signs the notarized DMG with SpectaShell's EdDSA key (Sparkle's
 #   keychain account "spectashell", made with generate_keys; never in the repository) and writes
-#   appcast.xml for SUFeedURL, its download under https://www.calidalab.ai/spectashell/download/.
-#   Both are published there by hand (Docs/design/01-DESIGN.md §8.2). Without the key the release
-#   stops before the appcast.
+#   appcast.xml for SUFeedURL, its download the DMG of the GitHub release v<version>-<build>, which
+#   scripts/publish-mac.sh makes; the appcast goes to the website by hand after it, so it never
+#   offers a download not there yet (Docs/design/01-DESIGN.md §8.2). Until 0.9.0 (13) the DMGs were
+#   on the website too, under /spectashell/download/. Without the key the release stops before the
+#   appcast.
+# - The commit the release is built from is written to $OUT/commit, for publish-mac.sh's tag; with
+#   changes not committed, "dirty" instead, and publish-mac.sh refuses it, since its source could
+#   not be read.
 # - The key reaches generate_appcast through generate_keys, the program that made it and so the one
 #   the keychain lets read it without asking: exported into a folder of this user's alone (mktemp
 #   -d), read on standard input, and erased at once, even on failure. generate_appcast reading the
@@ -62,10 +68,16 @@ APP="$EXPORT/SpectaShell.app"
 PACKAGES="$OUT/packages"
 SPARKLE_BIN="$PACKAGES/artifacts/sparkle/Sparkle/bin"
 SPARKLE_ACCOUNT="spectashell"
-DOWNLOADS="https://www.calidalab.ai/spectashell/download/"
+RELEASES="https://github.com/kennss/spectashell/releases/download"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
+
+if [ -z "$(git status --porcelain --untracked-files=no)" ]; then
+  git rev-parse HEAD >"$OUT/commit"
+else
+  echo dirty >"$OUT/commit"
+fi
 
 echo "==> The project, from client/project.yml"
 (cd client && xcodegen generate >/dev/null)
@@ -187,9 +199,13 @@ cp "$DMG" "$APPCAST/"
 keydir="$(mktemp -d)"
 trap 'rm -P -f "$keydir/key" 2>/dev/null; rm -rf "$keydir"' EXIT
 "$SPARKLE_BIN/generate_keys" --account "$SPARKLE_ACCOUNT" -x "$keydir/key" >/dev/null
-"$SPARKLE_BIN/generate_appcast" --ed-key-file - --download-url-prefix "$DOWNLOADS" "$APPCAST" <"$keydir/key"
+"$SPARKLE_BIN/generate_appcast" --ed-key-file - --download-url-prefix "$RELEASES/v$VERSION-$BUILD/" "$APPCAST" <"$keydir/key"
 rm -P -f "$keydir/key"
 grep -q "sparkle:edSignature" "$APPCAST/appcast.xml" || { echo "release-mac: the appcast's update is not signed" >&2; exit 1; }
 
 echo "==> Done: $DMG and $APPCAST/appcast.xml"
 shasum -a 256 "$DMG"
+if [ "$(cat "$OUT/commit")" = dirty ]; then
+  echo "  (built with changes not committed: scripts/publish-mac.sh will refuse it)"
+fi
+echo "Next, when Kennt calls the release: scripts/publish-mac.sh <notes.md>"

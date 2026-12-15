@@ -1,6 +1,6 @@
 # AGENTS.md — working on sdTerm
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-12-13
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-12-16
 
 Instructions for coding agents (and people) changing this repository. Read this first, then the
 document for the part you touch. [`CLAUDE.md`](CLAUDE.md) only points here.
@@ -80,7 +80,7 @@ for the part you change.
 | `client/TerminalKit/` | The engine's Swift side: the terminal model and views, renderer, fonts, themes, find, links, key row | Swift 6 |
 | `client/sdTermKit/` | The app layer's Swift below its interface: `SDCoreBridge` (SDCore.xcframework and its messages), `Layout` (windows, tabs, panes, saved), `Identity` (the device key), `Hosts` (the host book), `Snippets` (saved commands), `Triggers` (patterns in what shells print), `Sync` (iCloud, 06-SYNC.md §1), `Cloud` (a cloud's machines and their credentials, 06-SYNC.md §2), `HelpBook` (the user help as the Help page reads it, 04-APP.md §7), `Push` (notifications from hosts, 08-PUSH.md; the extension's too, so CryptoKit and Foundation alone) | Swift 6 |
 | `client/sdTerm/` | The app: Mac and iOS targets, and their Notification Service Extension (`Notifications`, one source built for each) (XcodeGen, `client/project.yml`) | Swift 6 |
-| `scripts/` | Builds (`build-core.sh`; the keeper's is `engine/scripts/build-keeper.sh`, run through `build-keepers.sh`, which signs the Mac's with the Developer ID), the Mac release (`release-mac.sh`) and the iOS upload (`release-ios.sh`, 01-DESIGN.md §8.2), checks (`check.sh`, `check-licences.py`, `check-doc-refs.py`), code generation (`gen-swift.sh`, `protoc-gen-swift.sh`, and the generators under **Generated files**), the website's manual, privacy and support pages and menu (`build-manual.py`) and its sitemap from the pages (`build-sitemap.py`), the website's recordings (`site-media/`, its README), and `take-from-silicondesk.py` | Shell, Python, Swift |
+| `scripts/` | Builds (`build-core.sh`; the keeper's is `engine/scripts/build-keeper.sh`, run through `build-keepers.sh`, which signs the Mac's with the Developer ID), the Mac release (`release-mac.sh`, published as a GitHub release by `publish-mac.sh`) and the iOS upload (`release-ios.sh`, 01-DESIGN.md §8.2), checks (`check.sh`, `check-licences.py`, `check-doc-refs.py`), code generation (`gen-swift.sh`, `protoc-gen-swift.sh`, and the generators under **Generated files**), the website's manual, privacy and support pages and menu (`build-manual.py`) and its sitemap from the pages (`build-sitemap.py`), the website's recordings (`site-media/`, its README), and `take-from-silicondesk.py` | Shell, Python, Swift |
 | `Docs/` | The design in `design/`, numbered in reading order: the whole in brief (`01-DESIGN.md`), then each part (`02-CONNECTIONS.md`, `03-FILES.md`, `04-APP.md`, `05-WINDOWS.md`, `06-SYNC.md`, `07-TEAMS.md`, `08-PUSH.md`, `09-LOOKS.md`); how people use a terminal (`USERS.md`); what the first eleven days built, measured (`ACHIEVEMENTS.md`); proposals under review (`TEAM-ACCOUNTS.md`); the user help (`help/`); the website's privacy policy and support page (`site/`) | Markdown |
 
 ## Build and test
@@ -111,6 +111,9 @@ cd client && xcodegen generate && xcodebuild -project sdTerm.xcodeproj -scheme s
 # push, notarized and stapled, as .build/release-mac/SpectaShell-<version>-<build>.dmg (01-DESIGN.md §8.2).
 # SKIP_NOTARIZE=1 builds and checks it without Apple's notary
 scripts/release-mac.sh
+# Then its GitHub release, tagged v<version>-<build>, whose DMG the site's buttons and the appcast
+# point at; the appcast goes to the site after it, by hand
+scripts/publish-mac.sh <notes.md>
 
 # Walks through the screens on a real device, on that device's own data (they make one snippet or
 # trigger and delete it; they cancel what restored tabs ask at launch): only when asked. The iPad's

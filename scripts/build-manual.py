@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # build-manual.py
 # Author: Kennt Kim
-# Created: 2026-10-30 · Last updated: 2026-12-14
+# Created: 2026-10-30 · Last updated: 2026-12-16
 #
 # Purpose: writes the pages of SpectaShell's website that are made from this repository, in the
 # site's design (/assets/spectashell/site.css): the manual, from the user help in Docs/help — its
@@ -50,6 +50,11 @@
 #   GitHub mark last in the menu's links (with its name where they fold behind the button: beside
 #   "Get the Beta" it pushed the bar onto two lines on a phone), and "GitHub" in the foot, both to
 #   REPOSITORY.
+# - The Mac download is the repository's newest GitHub release since 2026-12-16 (Kennt: a public
+#   repository with no release reads as abandoned, and a release counts its downloads and tells its
+#   watchers): DOWNLOAD, a name that stays from one release to the next (scripts/publish-mac.sh).
+#   The site's own /spectashell/download/SpectaShell.dmg, which the buttons led to before
+#   (DOWNLOAD_BEFORE), is sent there by the web server, for the links to it already out.
 # - Docs/site's pages are written like the help, but a link in them is a whole address, as they
 #   are read on the website alone.
 
@@ -350,7 +355,9 @@ HEAD = '''<!DOCTYPE html>
 '''
 
 # The Mac app's newest disk image, under a name that stays (the notes); and what is said beside its button.
-DOWNLOAD = '/spectashell/download/SpectaShell.dmg'
+DOWNLOAD = 'https://github.com/kennss/spectashell/releases/latest/download/SpectaShell.dmg'
+# Where the buttons led before, so a build finds a button made then (build_site.py's downloads) and makes it again.
+DOWNLOAD_BEFORE = ('/spectashell/download/SpectaShell.dmg',)
 # The iPad and iPhone beta's public TestFlight link (Kennt, 2026-11-04: the beta review passed).
 TESTFLIGHT = 'https://testflight.apple.com/join/wMgwwcKb'
 DOWNLOAD_NOTE = 'Free · macOS 15, iPadOS 18, iOS 18 or later'

@@ -1,12 +1,13 @@
 //
 //  @file        Updater.swift
 //  @description The Mac app's updates (Docs/design/01-DESIGN.md §8.2): Sparkle 2 reads the appcast at calidalab.ai,
-//               and installs a newer release only when its DMG is signed with SpectaShell's EdDSA key, whose public
-//               half is in Info.plist (SUFeedURL, SUPublicEDKey). The app menu's Check for Updates… asks it at once.
+//               downloads the DMG it names (a GitHub release's since 2026-12-16), and installs it only when it is
+//               signed with SpectaShell's EdDSA key, whose public half is in Info.plist (SUFeedURL, SUPublicEDKey).
+//               The app menu's Check for Updates… asks it at once.
 //  @author      Kennt Kim
 //  @company     Calida Lab
 //  @created     2026-11-02
-//  @lastUpdated 2026-11-20
+//  @lastUpdated 2026-12-16
 //
 //  Started only in a Release build, the one people download (scripts/release-mac.sh). A Debug build — the one installed
 //  from Xcode on the author's Mac, or the host of the unit tests — has no updater: Sparkle would replace it with the

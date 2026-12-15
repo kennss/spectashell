@@ -1,6 +1,6 @@
 # sdTerm — design
 
-> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-12-13
+> Author: Kennt Kim · Created: 2026-10-23 · Last updated: 2026-12-16
 >
 > Status: **draft for Kennt's review.** The direction and the three decisions in
 > [AGENTS.md](../../AGENTS.md) are agreed; everything else here is a proposal until Kennt agrees to
@@ -602,19 +602,30 @@ Checked on 2026-10-23, for what §3 to §7 name:
 
 - **The Mac app is notarized and updates itself with Sparkle 2** (Kennt, 2026-10-23; built
   2026-11-02), as SiliconScope does: an EdDSA-signed appcast, its `SUFeedURL` and `SUPublicEDKey` in
-  Info.plist. sdTerm's repository is private, so its GitHub releases are not public: the appcast
-  (`https://www.calidalab.ai/spectashell/appcast.xml`) and the disk images
-  (`/spectashell/download/SpectaShell-<version>-<build>.dmg` from 0.9.0 (2), and `SpectaShell.dmg`,
-  a link to the newest, which every Download for Mac button on the site points at, so no page
-  changes with a release) are served from calidalab.ai, behind Cloudflare like the other sites
-  (Kennt, 2026-11-02: a 72 MB DMG costs the server next to nothing; Cloudflare R2 is the way out if
-  downloads grow). The key is SpectaShell's own, not SiliconScope's — Sparkle's keychain account
-  `spectashell` on the releasing Mac — so one app's key signs no other's updates; losing it would
-  leave the installed copies with no update they accept, so it must be exported and kept apart
-  (`generate_keys --account spectashell -x`). The updater runs in Release builds only
-  (`Updater.swift`): a Debug build installed from Xcode would otherwise be replaced by the release
-  of its version. The CloudKit entitlement needs a Developer ID provisioning profile in the app
-  (06-SYNC.md §1).
+  Info.plist. The appcast is served from calidalab.ai
+  (`https://www.calidalab.ai/spectashell/appcast.xml`, behind Cloudflare like the other sites), so
+  the copies installed never change feeds. The key is SpectaShell's own, not SiliconScope's —
+  Sparkle's keychain account `spectashell` on the releasing Mac — so one app's key signs no other's
+  updates; losing it would leave the installed copies with no update they accept, so it must be
+  exported and kept apart (`generate_keys --account spectashell -x`). The updater runs in Release
+  builds only (`Updater.swift`): a Debug build installed from Xcode would otherwise be replaced by
+  the release of its version. The CloudKit entitlement needs a Developer ID provisioning profile in
+  the app (06-SYNC.md §1).
+- **The disk images are the repository's GitHub releases** (Kennt, 2026-12-16), each tagged
+  `v<version>-<build>` at the commit it was built from, with its DMG twice: under its own name,
+  which the appcast's update points at, and as `SpectaShell.dmg`, which every Download for Mac
+  button on the site reaches through `releases/latest/download/SpectaShell.dmg`, so no page changes
+  with a release. A public repository showing no release reads as abandoned to the developers who
+  land on it, and a release counts its downloads and tells its watchers, where the site's own copies
+  were counted only by reading Cloudflare's logs. Until then, while the repository was private, the
+  DMGs were on calidalab.ai (`/spectashell/download/SpectaShell-<version>-<build>.dmg` from 0.9.0
+  (2), and `SpectaShell.dmg` a link to the newest); build 13's appcast still points there, and the
+  web server sends the old `SpectaShell.dmg` to the newest release, for the links to it already
+  out. The order of a release: `scripts/release-mac.sh` builds it and writes the appcast for its
+  release, `scripts/publish-mac.sh` makes the release and checks both downloads give the DMG's
+  bytes, and only then the appcast goes to the site, so it never offers a download not there yet.
+  `release-mac.sh` does not publish because the website's demo is built with it too
+  (`scripts/site-media/shoot.sh desk`).
 - **One script makes the Mac release, and checks it before Apple does** (`scripts/release-mac.sh`,
   2026-11-01). It archives the Release build, exports it with Developer ID against production iCloud
   and push, checks every signature (Developer ID, hardened runtime, a secure timestamp) — the
