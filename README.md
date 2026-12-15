@@ -27,6 +27,19 @@ It is in a free public beta, with no account and no sign-up: the Mac app is a no
 that updates itself, and the iPad and iPhone app is on TestFlight. The App Store version comes
 after the beta.
 
+## Why I made it
+
+One day my terminal offered an update, and I clicked Install without thinking. It restarted, and
+nine sessions went down with it. The work running in them had stopped, and I had to bring every one
+of them back by hand. It drove me up the wall.
+
+My agents were running for longer and longer stretches, but the moment I left my desk, I lost them.
+I couldn't pick up where I'd left off from another MacBook, my iPad, or my iPhone. I couldn't even
+tell when an agent had finished, or when it was waiting for my permission.
+
+Eventually I'd had enough and decided to build my own. It started as a tool just for me. I use it
+every day and I'm happy with it, so now I'm sharing it.
+
 ![Claude Code, Codex and a page of the dev server's port in one desk on the Mac](Docs/readme/desk-mac.jpg)
 
 ## What it does
